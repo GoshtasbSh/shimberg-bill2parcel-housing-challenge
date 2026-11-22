@@ -18,6 +18,7 @@ import pytest
 from b2p.assumptions import load_assumptions
 from b2p.cli import main
 from b2p.eligibility import eligibility, settings_for
+from b2p.options import BUILD_OPTIONS
 from b2p.pipeline import (
     COLUMNS,
     DEFAULT_SCENARIOS,
@@ -39,7 +40,7 @@ from synth_store import CITY_A, CITY_B, write_attributes, write_places, write_po
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ["adu-benchmark", "missing-middle-benchmark"]
-NON_KEEP = ("adu", "duplex", "triplex_fourplex", "small_apartments")
+NON_KEEP = tuple(o for o in BUILD_OPTIONS if o != "transit_multifamily")
 BRIEF_COLUMNS = (
     "allowed_today",
     "allowed_under_bill",
@@ -107,7 +108,7 @@ def test_pipeline_writes_options_and_funnel_for_each_scenario_on_the_synthetic_s
 ) -> None:
     for scenario in SCENARIOS:
         table = options(run, scenario)
-        assert table.num_rows == 40 * 5  # 40 county 11 parcels, 5 options
+        assert table.num_rows == 40 * len(BUILD_OPTIONS)  # 40 county 11 parcels
         assert set(BRIEF_COLUMNS) <= set(table.column_names)
         funnel = json.loads((run / scenario / "funnel.json").read_text("utf-8"))
         names = [s["name"] for s in funnel["bill"]["all"]]
@@ -148,7 +149,9 @@ def test_parcel_id_dictionary_has_no_duplicate_ids_when_two_counties_share_an_id
     assert len(pc.unique(ids)) < len(ids)
     written = _keys(read_parcels(data, [11, 12]))["parcel_id"]
     assert len(pc.unique(written.dictionary)) == len(written.dictionary)
-    assert column.column("parcel_id").to_pylist() == ids.to_pylist() * 5
+    assert column.column("parcel_id").to_pylist() == ids.to_pylist() * len(
+        BUILD_OPTIONS
+    )
 
 
 def test_two_county_pipeline_output_is_byte_identical_on_six_reruns(
@@ -199,12 +202,22 @@ def test_cli_run_deterministic_refuses_a_scenario_with_pending_rules(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    # V19 L0b approved rules/livelocal.yaml, so the refusal runs on a copy whose
+    # first rule is pending again (same review gate, D-4.11 G252).
+    import yaml
+
     monkeypatch.setenv("B2P_DATA_DIR", str(data))
-    argv = ["run", "deterministic", "--counties", "11", "--scenarios", "livelocal"]
-    code = main([*argv, "--out", str(tmp_path)])
+    doc = yaml.safe_load((ROOT / "rules" / "livelocal.yaml").read_text("utf-8"))
+    doc["rules"][0]["status"] = "pending"
+    rules = tmp_path / "rules" / "livelocal-pending.yaml"
+    rules.parent.mkdir()
+    rules.write_text(yaml.safe_dump(doc, sort_keys=False), "utf-8")
+    out = tmp_path / "runs"
+    argv = ["run", "deterministic", "--counties", "11", "--scenarios", str(rules)]
+    code = main([*argv, "--out", str(out)])
     assert code == 1
     assert "pending" in capsys.readouterr().err
-    assert not any(tmp_path.iterdir())
+    assert not out.exists() or not any(out.iterdir())
 
 
 def test_pipeline_refuses_an_unknown_scenario(data: Path, tmp_path: Path) -> None:
@@ -239,7 +252,7 @@ def test_a_parcel_with_a_null_use_code_is_missing_inputs_never_feasible(
 ) -> None:
     table = options(run).to_pylist()
     rows = [r for r in table if r["parcel_id"] == "SYN-11005"]
-    assert len(rows) == 5
+    assert len(rows) == len(BUILD_OPTIONS)
     for row in rows:
         assert row["status_bill"] == "missing_inputs"
         assert "use_code" in row["missing"]
@@ -266,6 +279,12 @@ def test_today_columns_match_eligibility_computed_from_the_scenario(
     rf = load_rules(ROOT / "rules" / "missing-middle-benchmark.yaml")
     resolved = resolve(rf, load_baseline(b2p_pipeline.BASELINE), parcels)
     direct = eligibility(resolved, parcels, "today", settings_for(rf, params))
+    # V11e WP1 FIX: the run also turns a NOT FOUND that cannot bind into a known 0.
+    from b2p.envelope import cannot_bind
+
+    direct = {
+        o: cannot_bind(o, e, resolved.today, parcels, params) for o, e in direct.items()
+    }
     table = options(run)
     for option in NON_KEEP:
         rows = pc.equal(table.column("option"), option)
@@ -339,7 +358,7 @@ def test_run_json_records_inputs_hashes_counties_and_settings(run: Path) -> None
     assert got["parcels"]["rows"] == 40
     assert len(got["parcels"]["hash"]) == 64
     assert "provisional default" in got["settings"]["note"]
-    assert got["insurance_source"] == "none"
+    assert got["insurance_source"] == "insurance: not modeled"
     outputs = got["outputs"]["missing-middle-benchmark"]
     assert len(outputs["options.parquet"]) == 64
     assert len(got["outputs"]["today"]["today.parquet"]) == 64
@@ -347,15 +366,16 @@ def test_run_json_records_inputs_hashes_counties_and_settings(run: Path) -> None
 
 def test_run_settings_change_one_value_without_code(data: Path, tmp_path: Path) -> None:
     base = run_deterministic([11], ["adu-benchmark"], tmp_path / "a", data)
-    free = replace(default_settings(), adu_fee_per_unit_usd=0.0)
-    cheap = RunSettings(proforma=free)
+    # V13: the ADU fee setting is gone (fees come from b2p.fees); the pro forma rent
+    # bedrooms setting is the one value changed here.
+    studio = replace(default_settings(), rent_bedrooms={"adu": 0})
+    cheap = RunSettings(proforma=studio)
     other = run_deterministic([11], ["adu-benchmark"], tmp_path / "b", data, cheap)
     rows = pc.equal(options(base, "adu-benchmark").column("option"), "adu")
-    fees_a = options(base, "adu-benchmark").filter(rows).column("cost_fees")
-    fees_b = options(other, "adu-benchmark").filter(rows).column("cost_fees")
-    assert pc.max(fees_b).as_py() == 0.0
-    assert pc.max(fees_a).as_py() > 0.0
-    assert run_json(other)["settings"]["proforma"]["adu_fee_per_unit_usd"] == 0.0
+    value_a = options(base, "adu-benchmark").filter(rows).column("value")
+    value_b = options(other, "adu-benchmark").filter(rows).column("value")
+    assert value_a != value_b
+    assert run_json(other)["settings"]["proforma"]["rent_bedrooms"] == {"adu": 0}
 
 
 def test_baseline_overrides_in_run_settings_reach_the_today_side(
@@ -484,3 +504,125 @@ def test_parcels_hash_changes_when_a_value_or_a_null_changes() -> None:
     renamed = base.rename_columns(["num", "t"])
     hashes = {table_hash(t) for t in (base, changed_value, changed_null, renamed)}
     assert len(hashes) == 4
+
+
+@pytest.fixture(scope="module")
+def fee_run(data: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("fee-runs")
+    return run_deterministic([11], ["fees-benchmark", "adu-benchmark"], out, data)
+
+
+def test_options_carry_fee_complete_and_the_missing_fee_parts(fee_run: Path) -> None:
+    # V13 D-1.20: no ordinance housing type for the duplex, so its fee is NOT FOUND,
+    # flagged, known_sum 0; the option stays computed (team lead 2026-11-08).
+    table = options(fee_run, "adu-benchmark")
+    assert {"fee_complete", "fee_missing"} <= set(table.column_names)
+    today = pq.read_table(fee_run / "today.parquet")
+    assert {"fee_complete_today", "fee_missing_today"} <= set(today.column_names)
+    duplex = table.filter(pc.equal(table.column("option"), "duplex"))
+    assert not any(duplex.column("fee_complete").to_pylist())
+    texts = set(duplex.column("fee_missing").to_pylist())
+    assert all("housing type NOT FOUND for duplex" in t or "no place code" in t
+               for t in texts), texts  # fmt: skip
+    assert pc.max(duplex.column("cost_fees")).as_py() == 0.0
+
+
+def test_fees_benchmark_prices_both_sides_at_the_handbook_basis(fee_run: Path) -> None:
+    # D-1.20 benchmark 5 with FI-14: today $50,000 per unit, bill half of it, review
+    # cost folded into the basis on both sides; its own today.parquet holds that today.
+    own = pq.read_table(fee_run / "fees-benchmark" / "today.parquet")
+    bill = options(fee_run, "fees-benchmark")
+    basis = load_rules(ROOT / "rules" / "fees-benchmark.yaml").rules[0].value
+    units_t = np.asarray(own.column("units_today").to_pylist(), float)
+    units_b = np.asarray(bill.column("units_bill").to_pylist(), float)
+    fees_t = np.asarray(own.column("cost_fees_today").to_pylist())
+    fees_b = np.asarray(bill.column("cost_fees").to_pylist())
+    ok_t = np.asarray(own.column("computed_today").to_pylist())
+    ok_b = np.asarray(bill.column("computed").to_pylist())
+    assert ok_t.any() and ok_b.any()
+    np.testing.assert_array_equal(fees_t[ok_t], basis * units_t[ok_t])
+    np.testing.assert_array_equal(fees_b[ok_b], basis * 0.5 * units_b[ok_b])
+    assert pc.max(own.column("cost_review_today")).as_py() == 0.0
+    assert pc.max(bill.column("cost_review")).as_py() == 0.0
+    shared = pq.read_table(fee_run / "today.parquet")
+    assert pc.max(shared.column("cost_fees_today")).as_py() < basis
+    assert run_json(fee_run)["fees"]["own_today"] == ["fees-benchmark"]
+    assert not (fee_run / "adu-benchmark" / "today.parquet").exists()
+
+
+def test_histograms_read_the_fees_benchmark_own_today(
+    fee_run: Path, data: Path
+) -> None:
+    from b2p.histograms import TODAY, HistogramSettings, build
+
+    s = load_assumptions(ROOT / "assumptions" / "fl-2026q3.yaml")
+    h = build(fee_run, ["fees-benchmark", "adu-benchmark"],
+              HistogramSettings.from_assumptions(s), data)  # fmt: skip
+    keys = {(t.scenario, t.side) for t in h.strata}
+    assert ("fees-benchmark", "today") in keys and (TODAY, "today") in keys
+    assert ("adu-benchmark", "today") not in keys
+
+
+def test_a_state_pack_edit_makes_a_new_deterministic_run(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Gate round 1 (lead ruling, 2026-11-09): same pack bytes, same run; an edit, new.
+    from b2p import states  # noqa: PLC0415
+
+    monkeypatch.delenv(states.STATE_ENV, raising=False)
+    text = (states.STATES_DIR / "fl.yaml").read_text(encoding="utf-8")
+    ids = []
+    for name, body in (
+        ("a", text),
+        ("b", text),
+        ("c", text.replace("intangible_tax_mills: 2.0", "intangible_tax_mills: 2.5")),
+    ):
+        folder = tmp_path / "packs" / name
+        folder.mkdir(parents=True)
+        (folder / "fl.yaml").write_text(body, encoding="utf-8")
+        monkeypatch.setattr(states, "STATES_DIR", folder)
+        ids.append(
+            run_deterministic([11], ["adu-benchmark"], tmp_path / "out", data).name
+        )
+    assert ids[0] == ids[1] != ids[2]
+
+
+def test_run_json_names_the_envelope_known_limits(run: Path) -> None:
+    # V11d (lead check of WP2, 2026-11-15): the setbacks label reaches run.json.
+    from b2p.envelope import KNOWN_LIMITS
+
+    got = run_json(run)["envelope_known_limits"]
+    assert got == list(KNOWN_LIMITS)
+    # V11e replaced it: setbacks now bound the footprint where they are known.
+    assert any(t.startswith("setbacks bound the footprint only where") for t in got)
+
+
+def test_run_json_counts_the_setback_basis(run: Path) -> None:
+    # V11e: every parcel has one basis; the synthetic store has no setbacks cited.
+    from b2p.envelope import SETBACK_BASIS
+
+    got = run_json(run)["envelope_setbacks"]
+    assert set(got["parcels"]) == set(SETBACK_BASIS)
+    assert sum(got["parcels"].values()) > 0
+    assert all(n >= 0 for n in got["binding"].values())
+    # V11e WP3a: rows whose footprint is the whole lot (coverage none, no setbacks).
+    assert set(got["whole_lot"]) == set(got["binding"]) | {"adu"}
+
+
+def test_run_json_counts_parcels_on_the_class_pick(run: Path) -> None:
+    # V11d WP4 part 2: values from the D-1.40 class pick are PROXY; run.json counts
+    # them per jurisdiction and class, naming the picked district.
+    got = run_json(run)["baseline_sources"]
+    assert got["note"].startswith("PROXY")
+    for row in got["cells"]:
+        assert set(row) == {
+            "jurisdiction",
+            "zoning_class",
+            "picked_district",
+            "own_district",
+            "own_code_rows",
+            "class_pick_proxy",
+        }
+        assert (
+            min(row["own_district"], row["own_code_rows"], row["class_pick_proxy"]) >= 0
+        )

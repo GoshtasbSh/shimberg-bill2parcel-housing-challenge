@@ -1,6 +1,9 @@
 // The gallery's Figma page-04 component sheet: one specimen per component PNG in docs/design/figma-v2/components/, in a forced light
 // and a forced dark block, each tagged data-spec / data-spec-theme for the component gate (app/e2e/figma/components.json), plus the
 // frame-level pieces with no page-04 PNG. Session F1 made it (WP2). Specimen boxes have the PNG size; content inside uses flow layout.
+// Session F3 (round 1, add-only) added the restyled county map specimen (map-florida-counties): light is the page-04 component (every
+// county tier 3 at 1000 x 979), dark is the page-06 D2 instance (the D2 tier classes at 839 x 821.5). Styling only; map logic is V29's.
+// Run 10 (H2): a specimen inside a Scroll region keeps its PNG width (no max-width squeeze to the block); the region scrolls instead.
 import { useState } from "react";
 import { Card, Dialog } from "../kit/Card";
 import { Button } from "../kit/Controls";
@@ -10,6 +13,8 @@ import { FuturesStrip } from "../kit/FuturesStrip";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { Brand, Seal, SourceMarker, TierChip, type Tier } from "../kit/Marks";
 import { Stamp, STAMP_KINDS, type StampKind } from "../kit/Stamp";
+import { RESULTS } from "../content/results";
+import CountyMap, { type MapClass, type MapStyle } from "../pages/results/CountyMap";
 import { SPECIMEN as T, SPECIMEN_IS_SYNTHETIC } from "./page04-text";
 
 type Theme = "light" | "dark";
@@ -25,6 +30,7 @@ const CSS = `.p4{display:flex;flex-direction:column;gap:24px}
 .p4-icons .p4-fig{width:96px}
 .p4-icons .p4-spec{display:flex;color:var(--text-primary)}
 .p4-scroll{overflow-x:auto;max-width:100%}
+.p4-scroll>.p4-fig,.p4-scroll .p4-spec{max-width:none}
 .p4-scroll:focus-visible{border-radius:4px}
 @media (min-width:600px){[data-spec="seal-run-check"] .seal-detail{white-space:nowrap}}`;
 /* The seal specimen holds the Figma insets exactly (15.5 / 19.5), so the detail line (Inter wght-only, 0.7 px wider than Figma's 342)
@@ -65,6 +71,24 @@ const TIERS: Array<{ tier: Tier; slug: string; w: number }> = [
   { tier: "3", slug: "3", w: 153 },
   { tier: "excluded", slug: "excluded", w: 93 },
 ];
+/** The D2 dark instance's tier per county (figma mode only; the same lists as pages/results/figmaResults.ts frameTierClass, kept here
+ *  so the gallery and the results route share no chunk: sharing one adds 9 B gz to the first route, measured 2026-11-09). */
+const D2_TIERS: Record<string, MapClass> =
+  import.meta.env.MODE !== "figma"
+    ? {}
+    : Object.fromEntries([
+        ...["12001", "12011", "12057", "12073", "12086", "12095", "12103"].map((f) => [f, "tier-1"]),
+        ...["12009", "12021", "12031", "12071", "12099", "12101", "12105", "12115", "12117", "12127"].map((f) => [f, "tier-2"]),
+        ["12087", "excluded"],
+      ]);
+const d2Tier = (fips: string): MapClass => D2_TIERS[fips] ?? "tier-3";
+
+/** The county map specimen per theme: box (the PNG size), map size, county class and strokes (1.2 viewBox units at the map scale). */
+const MAP_SPEC: Record<Theme, { w: number; h: number; mw: number; mh: number; classOf: (fips: string) => MapClass; style: MapStyle }> = {
+  light: { w: 1000, h: 979, mw: 1000, mh: 979, classOf: () => "tier-3", style: { stroke: 1.2, dash: [3.4884, 2.3256] } },
+  dark: { w: 840, h: 822, mw: 839.122, mh: 821.5, classOf: d2Tier, style: { stroke: 1.00695, dash: [2.92717, 1.95145] } },
+};
+
 const TRACE_ICONS: IconName[] = ["quote", "file-text", "engine", "chart"];
 
 /** Dark icon specimens are the page-06 instances the dark PNGs were rendered from: size in px and the token the instance paints with. */
@@ -131,6 +155,11 @@ function Block({ theme }: { theme: Theme }): React.JSX.Element {
       </Scroll>
       <Spec name="clause-quote" theme={theme} w={light ? 520 : 340} h={light ? 240 : 256}><ClauseQuote {...clause} /></Spec>
       {light ? <Spec name="trace-chain" theme={theme} w={809} h={52}><TraceChain steps={trace} /></Spec> : null}
+      <Scroll label={`County map specimen, ${theme}`}>
+        <Spec name="map-florida-counties" theme={theme} w={MAP_SPEC[theme].w} h={MAP_SPEC[theme].h} style={{ background: "var(--map-water)" }}>
+          <CountyMap width={MAP_SPEC[theme].mw} height={MAP_SPEC[theme].mh} classOf={MAP_SPEC[theme].classOf} style={MAP_SPEC[theme].style} label={`${RESULTS.mapLabel}, ${theme}`} />
+        </Spec>
+      </Scroll>
       <div className="p4-icons">
         {(Object.keys(FIGMA_ICONS) as IconName[]).map((n) => {
           const dark = ICON_DARK[n];

@@ -207,11 +207,11 @@ def test_a_swap_in_progress_finishes_before_the_fetch_process_stops(
     real_commit = registry.commit_fetch
     stopped = threading.Event()
 
-    def slow_commit(*args: Any) -> Any:
+    def slow_commit(*args: Any, **kwargs: Any) -> Any:
         threading.Thread(target=lambda: (commit.acquire(), stopped.set())).start()
         time.sleep(0.3)
         assert not stopped.is_set()
-        return real_commit(*args)
+        return real_commit(*args, **kwargs)
 
     monkeypatch.setattr(registry, "commit_fetch", slow_commit)
     state = fetch_layer("syn-0", None, tmp_path / "layers")

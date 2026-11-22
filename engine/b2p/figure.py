@@ -10,9 +10,12 @@ figure.ts and the API's Figure component are generated from that one file.
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import numpy as np
+import numpy.typing as npt
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -33,7 +36,8 @@ from b2p.manifests import (
     RunManifest,
     StateResult,
 )
-from b2p.rules import Hex64
+from b2p.outcome_draws import STATE, OutcomeDraws, read_outcome_draws
+from b2p.rules import Hex64, read_yaml
 from b2p.vocab import (
     Badge,
     BandBasis,
@@ -47,7 +51,7 @@ from b2p.vocab import (
 
 # The schema version every Figure and answers file carries; readers refuse another
 # major (D-3.5). Bump the minor for an added optional field, the major otherwise.
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"  # V30: threshold_share and threshold_min_homes (minor)
 SchemaVersion = Annotated[
     str, StringConstraints(pattern=r"^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 ]
@@ -74,6 +78,16 @@ def units_basis(horizon: int, difference: bool) -> str:
 
 _YEARS = {5: "five", 10: "ten"}
 UNITS_BASIS = units_basis(5, difference=False)
+
+
+class ThresholdRule(BaseModel):
+    """The meaningful-effect rule behind a Figure's threshold (D-3.16, protocol.yaml):
+    T is share x today per draw, at least min_homes for a county (None on a state)."""
+
+    model_config = _STRICT
+
+    share: float
+    min_homes: float | None = None
 
 
 class FlipInput(BaseModel):
@@ -111,6 +125,10 @@ class _Figure(BaseModel):
     p_gt0: Share | None = None
     p_meaningful: Share | None = None
     threshold: float | None = None
+    # V30 (checker 2026-11-16): the meaningful-effect rule behind threshold, read from
+    # protocol.yaml at run time, so the caption's words follow the one editable value.
+    # One shared definition keeps the generated validator small (ARCH-18 bytes).
+    threshold_rule: "ThresholdRule | None" = None
     floor_share: Share | None = None
     new_plat: float | None = None
     flip_input: FlipInput | None = None
@@ -324,9 +342,91 @@ BAND_LINE = (
     "counts is not in it"
 )
 NOT_BACKTESTED_LINE = "this county's baseline is not yet checked against past permits"
+# V30 (A2 block, AMENDMENT-A2): the approval-time line, in the amendment's words.
+BY_RIGHT_LINE = (
+    "Time saved by by-right approval is not modelled; only the discretionary review "
+    "fee is."
+)
+BASELINE_NOT_BACKTESTED_LINE = (
+    "today's baseline is not yet checked against past permits; the six-origin "
+    "backtest has not run, so no backtest stamp is shown"
+)
+# The scenario name of the shared baseline Figure (b2p.histograms.TODAY).
+BASELINE = "today"
 NO_POOLED_GATE_LINE = (
     "the statewide check against past permits (the pooled backtest gate) has not run"
 )
+
+
+# V30 (WP1, B16): P(effect > T) per draw (D-3.16) with T read from protocol.yaml at
+# run time, never a copy (lead decision 2026-11-16, Q2).
+PROTOCOL = Path(__file__).resolve().parents[2] / "validation" / "protocol.yaml"
+
+
+@dataclass(frozen=True)
+class MeaningfulEffect:
+    """protocol.yaml thresholds.meaningful_effect: per draw, T is share x that draw's
+    today total, and at least min_homes for a county or district (D-3.16;
+    `estimate`)."""
+
+    share: float
+    min_homes: float
+
+
+def meaningful_effect(path: Path = PROTOCOL) -> MeaningfulEffect | None:
+    """Return the meaningful-effect rule of protocol.yaml, or None when the file or
+    the key is absent (then no Figure carries p_meaningful)."""
+    if not path.is_file():
+        return None
+    # The one guarded YAML reader of the engine (b2p.rules: size, alias and depth
+    # guards, libyaml scan); no module loads YAML on its own.
+    thresholds = read_yaml(path).get("thresholds")
+    rule = thresholds.get("meaningful_effect") if isinstance(thresholds, dict) else None
+    if not isinstance(rule, dict) or not isinstance(rule.get("value"), dict):
+        return None
+    v = rule["value"]
+    return MeaningfulEffect(
+        share=float(v["share_of_today_5yr_total_per_draw"]),
+        min_homes=float(v["min_homes_county_or_district"]),
+    )
+
+
+@dataclass(frozen=True)
+class DiffStats:
+    """The per-draw statistics of one difference Figure."""
+
+    mean: float
+    p_gt0: float
+    p_meaningful: float | None
+    threshold: float | None
+
+
+def difference_stats(
+    diff: npt.NDArray[np.float64],
+    today: npt.NDArray[np.float64],
+    effect: MeaningfulEffect | None,
+    county: bool,
+) -> DiffStats:
+    """Return the mean, P(> 0) and P(effect > T) of a per-draw difference.
+
+    Per draw T = share x today; a county or district also takes at least min_homes,
+    the state does not (D-3.16, FI-16). threshold is the median per-draw T, the number
+    a caption shows. The effect must be strictly more than T."""
+    d = np.asarray(diff, dtype=np.float64)
+    p_meaningful: float | None = None
+    threshold: float | None = None
+    if effect is not None:
+        t = effect.share * np.asarray(today, dtype=np.float64)
+        if county:
+            t = np.maximum(t, effect.min_homes)
+        p_meaningful = float(np.mean(d > t))
+        threshold = float(np.median(t))
+    return DiffStats(
+        mean=float(np.mean(d)),
+        p_gt0=float(np.mean(d > 0)),
+        p_meaningful=p_meaningful,
+        threshold=threshold,
+    )
 
 
 def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
@@ -341,6 +441,8 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
         line = not_simulated_line(rules.approved, rules.not_simulated)
         if line is not None:
             lines.append(line)
+        if rules.by_right:
+            lines.append(BY_RIGHT_LINE)
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -359,9 +461,61 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
     return fields, lines
 
 
-def county_figure(row: CountyResult, m: RunManifest) -> CountyFigure:
-    """Return the difference Figure of one county result row of run m."""
+P_MEANINGFUL_SCOPE_LINE = (
+    "the chance it adds more than T is defined on five-year permits only (T is 1% of "
+    "today's five-year permit total), so it is not shown for this outcome or horizon"
+)
+
+
+def _in_scope(m: RunManifest) -> bool:
+    """D-3.16 defines T on today's five-year permit total (checker 2026-11-16)."""
+    return m.outcome_metric == "permits_authorized" and m.horizon_years == 5
+
+
+def _stats(
+    draws: OutcomeDraws | None,
+    key: tuple[str, str],
+    effect: MeaningfulEffect | None,
+    county: bool,
+    m: RunManifest,
+    lines: list[str],
+) -> dict[str, Any]:
+    """The per-draw fields of a difference Figure (V30 WP1), empty without draws.
+    Outside five-year permits P(effect > T) is left unset and cannot_say says why."""
+    if draws is None or key not in draws.diff:
+        return {}
+    if effect is not None and not _in_scope(m):
+        effect = None
+        lines.append(P_MEANINGFUL_SCOPE_LINE)
+    st = difference_stats(draws.diff[key], draws.today[key], effect, county)
+    return {
+        "mean": st.mean,
+        "p_gt0": st.p_gt0,
+        "p_meaningful": st.p_meaningful,
+        "threshold": st.threshold,
+        "threshold_rule": (
+            None
+            if effect is None
+            else ThresholdRule(
+                share=effect.share, min_homes=effect.min_homes if county else None
+            )
+        ),
+    }
+
+
+def county_figure(
+    row: CountyResult,
+    m: RunManifest,
+    draws: OutcomeDraws | None = None,
+    effect: MeaningfulEffect | None = None,
+) -> CountyFigure:
+    """Return the difference Figure of one county result row of run m; with the run's
+    per-draw outcomes it also carries mean, P(> 0) and P(effect > T)."""
     fields, lines = _common(m, row.scenario)
+    if row.no_estimate_reason is None:
+        fields.update(
+            _stats(draws, (row.scenario, row.county_fips), effect, True, m, lines)
+        )
     if row.backtest_pass is None:
         lines.append(NOT_BACKTESTED_LINE)
     _no_backtest_yet(row.backtest_pass)
@@ -383,10 +537,15 @@ def county_figure(row: CountyResult, m: RunManifest) -> CountyFigure:
 
 
 def state_figure(
-    row: StateResult, counties: Sequence[CountyResult], m: RunManifest
+    row: StateResult,
+    counties: Sequence[CountyResult],
+    m: RunManifest,
+    draws: OutcomeDraws | None = None,
+    effect: MeaningfulEffect | None = None,
 ) -> StateFigure:
     """Return the difference Figure of one state result row, given its county rows."""
     fields, lines = _common(m, row.scenario)
+    fields.update(_stats(draws, (row.scenario, STATE), effect, False, m, lines))
     if not row.pooled_gate_passed:
         lines.append(NO_POOLED_GATE_LINE)
     if row.excluded_counties:
@@ -419,18 +578,77 @@ def state_figure(
     )
 
 
+def baseline_figure(
+    m: RunManifest, counties: Sequence[CountyResult], draws: OutcomeDraws
+) -> StateFigure:
+    """Return the state level Figure of today's shared baseline (D-3.9: always
+    reported, whatever the gate): today's homes over the counties estimated in every
+    scenario. It carries no backtest stamp until the six-origin backtest runs (V26)."""
+    fields, lines = _common(m, BASELINE)
+    today = draws.today[(BASELINE, STATE)]
+    median, p10, p90 = _band(today)
+    kept = {c for (s, c) in draws.today if s == BASELINE and c != STATE}
+    rows = {c.county_fips: c for c in counties}
+    excluded = sorted(set(rows) - kept)
+    parcels = sum(r.residential_parcels for r in rows.values())
+    tiers: dict[CoverageTier, int] = {}
+    for c in sorted(rows):
+        tiers[rows[c].coverage_tier] = tiers.get(rows[c].coverage_tier, 0) + 1
+    shared = {rows[c].coverage_tier for c in kept if c in rows}
+    tier: CoverageTier = shared.pop() if len(shared) == 1 else "not_computed"
+    fields.update(
+        stamp_scope="level",
+        side="today",
+        units_basis=units_basis(m.horizon_years, difference=False),
+        stamp=None,
+        mean=float(np.mean(today)),
+    )
+    return StateFigure(
+        **fields,
+        level="state",
+        median=median,
+        p10=p10,
+        p90=p90,
+        pooled_gate_passed=False,
+        coverage_tier=tier,
+        tier_counts=dict(sorted(tiers.items())),
+        estimated_counties=sorted(kept),
+        excluded_counties=excluded,
+        excluded_parcel_share=(
+            sum(rows[c].residential_parcels for c in excluded) / parcels
+            if parcels
+            else None
+        ),
+        cannot_say=[*lines, BASELINE_NOT_BACKTESTED_LINE, NO_POOLED_GATE_LINE],
+    )
+
+
+def _band(x: npt.NDArray[np.float64]) -> tuple[float, float, float]:
+    """The median, p10 and p90 of draws, as b2p.aggregate bands them."""
+    q = np.maximum.accumulate(np.percentile(x, [10.0, 50.0, 90.0])) + 0.0
+    return float(q[1]), float(q[0]), float(q[2])
+
+
 def answers(
-    m: RunManifest, state: Sequence[StateResult], counties: Sequence[CountyResult]
+    m: RunManifest,
+    state: Sequence[StateResult],
+    counties: Sequence[CountyResult],
+    draws: OutcomeDraws | None = None,
+    effect: MeaningfulEffect | None = None,
 ) -> AnswersFile:
-    """Return the answers file of run m: a state Figure per scenario, then its
-    county Figures, in scenario and county order."""
+    """Return the answers file of run m: with per-draw outcomes, first the stamped
+    state baseline Figure, then per scenario its state Figure and county Figures, in
+    scenario and county order."""
     if m.methods is None or m.methods_ref is None or m.run_hash is None:
         raise ValueError(f"refused: run {m.run_id} has no methods map or methods_ref")
     figures: list[Figure] = []
+    if draws is not None and (BASELINE, STATE) in draws.today:
+        one = {c.county_fips: c for c in counties}
+        figures.append(Figure(baseline_figure(m, list(one.values()), draws)))
     for row in state:
         own = [c for c in counties if c.scenario == row.scenario]
-        figures.append(Figure(state_figure(row, own, m)))
-        figures.extend(Figure(county_figure(c, m)) for c in own)
+        figures.append(Figure(state_figure(row, own, m, draws, effect)))
+        figures.extend(Figure(county_figure(c, m, draws, effect)) for c in own)
     return AnswersFile(
         schema_version=SCHEMA_VERSION,
         run_hash=m.run_hash,
@@ -440,8 +658,9 @@ def answers(
     )
 
 
-def answers_from_run(run_dir: Path) -> AnswersFile:
-    """Return the answers of a simulation run folder (manifest, state and counties)."""
+def answers_from_run(run_dir: Path, protocol: Path = PROTOCOL) -> AnswersFile:
+    """Return the answers of a simulation run folder (manifest, state, counties and,
+    from V30, its per-draw outcomes), with T read from protocol at call time."""
 
     def read(name: str) -> Any:
         return json.loads((run_dir / name).read_text(encoding="utf-8"))
@@ -449,4 +668,6 @@ def answers_from_run(run_dir: Path) -> AnswersFile:
     m = RunManifest.model_validate(read("manifest.json"))
     state = [StateResult.model_validate(r) for r in read("state.json")]
     counties = [CountyResult.model_validate(r) for r in read("counties.json")]
-    return answers(m, state, counties)
+    return answers(
+        m, state, counties, read_outcome_draws(run_dir), meaningful_effect(protocol)
+    )

@@ -1,0 +1,28 @@
+# This file lists the bus transfer stations that an official agency source names, for the "listed" bus-hub sensitivity of the Live Local "major transportation hub" (06-DESIGN D-1.29). Session V22 (WP2) made it; b2p.transit_classes reads it through b2p.rules.read_yaml.
+# Each hub names its NTAD 959b4adc stops by feed_id and stop_id, the source URL, the access date and a verbatim quote. A statewide list of bus transfer stations was NOT FOUND, so every county without a row runs with no listed bus hubs (the "none" sensitivity equals the "listed" one there).
+# Excluded on purpose: the RTS Eastside Transfer Station (groundbreaking announced 2026-10-14, not built) and NTAD feed 40040_1 stop 7046 "Gainesville RTS Downtown Station" (a feed other than the 40030_1 feed whose stops carry the RTS names; no agency source lists it).
+schema_version: 1
+statewide_list: NOT FOUND
+hubs:
+- county_fips: '12001'
+  name: Rosa Parks Downtown Station
+  agency: Regional Transit System (RTS), City of Gainesville
+  stops:
+  - feed_id: '40030_1'
+    stop_id: '1'
+    ntad_stop_name: Rosa Parks RTS Downtown Station
+  source_url: https://go-rts.com/summary-of-times-2-2-2/
+  access_date: 2026-11-08
+  quote: '1 Rosa Parks Transfer Station to Butler Plaza Transfer Station'
+  match_note: 'RTS page "Fall 2026 Service Dates & Summary of Times" (service August 17, 2026 to January 3, 2027) names "Rosa Parks Transfer Station" as a route end and abbreviates it RPDS ("First run RPDS 7:06am"). The only NTAD stop in the Alachua box whose name contains "Rosa Parks" is 40030_1 stop 1, "Rosa Parks RTS Downtown Station" (transit-ntad snapshot 2026-10-16).'
+- county_fips: '12001'
+  name: Butler Plaza Transfer Station
+  agency: Regional Transit System (RTS), City of Gainesville
+  stops:
+  - feed_id: '40030_1'
+    stop_id: '1493'
+    ntad_stop_name: Butler Plaza Transfer Station
+  source_url: https://go-rts.com/summary-of-times-2-2-2/
+  access_date: 2026-11-08
+  quote: '1 Rosa Parks Transfer Station to Butler Plaza Transfer Station'
+  match_note: 'Same RTS page; "Butler Plaza Transfer Station" (BPTS) as a route end. NTAD 40030_1 stop 1493 has exactly that name; the other "Butler Plaza" stops are ordinary stops (shops, North) and are not listed.'

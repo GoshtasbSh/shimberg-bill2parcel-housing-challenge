@@ -24,6 +24,7 @@ from synth import (
     layer_manifest,
     parcels_gdb,
 )
+from synth_parcels import write_new_layers
 from synth_store import (
     CITY_A,
     CITY_B,
@@ -61,10 +62,19 @@ COLUMNS = [
     *["rent_source", "rent_reason", "rent_premium_new_build", "rent_premium_reason"],
     *["income_limit_80_p4", "income_limit_120_p4"],
     *[f"rent_limit_{p}_{n}br" for p in (80, 120) for n in range(5)],
-    *["total_millage", "millage_source", "impact_fee_total_sf", "impact_fee_reason"],
+    *["total_millage", "millage_source"],
     *["ceiling_units_per_year", "flood_zone", "sfha", "flood_reason", "transit_dist_m"],
     *["transit_within_1mi", "zoning_class", "zoning_source", "zoning_confidence"],
     *["zoning_reason", "in_acsc", "acsc_name", "zoning_code"],
+    # Session V22: the walk distance (fix round: transit_dist_m keeps the pre-V22
+    # rule) and the stop class columns (D-1.29 hub, D-1.37 TOD major stop)
+    *["walk_dist_m", "walk_within_1mi", "walk_dist_basis"],
+    *["transit_stop_quarter_mi", "hub_dist_m", "hub_listed_dist_m", "hub_half_mi"],
+    *["hub_listed_half_mi", "tod_major_dist_m", "tod_major_half_mi"],
+    "tod_major_basis",
+    # Session V11e: the lot's minimum rotated rectangle sides (setback bound)
+    *["lot_width_ft", "lot_depth_ft"],
+    "compat_dist_m",  # V11e WP3 rest: distance to a compatibility neighbour district
 ]
 EXPECTED_REPORT = {
     "polygons": 50,
@@ -212,6 +222,23 @@ def test_parcels_view_has_one_row_per_parcel_id(
     assert main(["data", "fetch", "parcels-fgio", "--counties", "11"]) == 0
     sql = "SELECT count(*), count(DISTINCT (co_no, parcel_id)) FROM parcels"
     assert rows(sql, data) == [(31, 31)]
+
+
+def test_parcels_view_has_the_lot_width_and_depth_in_feet(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # V11e: a 20 m x 30 m box in the synthetic metre projection; the joins (and so
+    # the lot shape) are built when a spatial layer is there.
+    write_new_layers(data)
+    box = [(11, "SYN-BOX", shapely.box(566_200, 640_000, 566_220, 640_030))]
+    gdb = parcels_gdb(tmp_path / "Box.gdb", SYN_PARCELS + box)
+    monkeypatch.setenv("B2P_FGIO_GDB", str(gdb))
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(copy_real_layers(tmp_path / "layers")))
+    assert main(["data", "fetch", "parcels-fgio", "--counties", "11"]) == 0
+    sql = "SELECT lot_width_ft, lot_depth_ft FROM parcels WHERE parcel_id = 'SYN-BOX'"
+    ((width, depth),) = rows(sql, data)
+    assert width == pytest.approx(20 / 0.3048, rel=1e-9)
+    assert depth == pytest.approx(30 / 0.3048, rel=1e-9)
 
 
 def test_a_duplicate_attribute_row_does_not_add_a_parcel(data: Path) -> None:

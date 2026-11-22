@@ -7,6 +7,7 @@ dependents, and so a fetch swaps new data in only when it fully succeeded. The S
 a review made those processes stop on Ctrl-C or when their parent dies. Session V03
 made a fetch commit through datalock.commit_fetch: a new immutable object, data.lock
 rows, a new generation and one pointer swap, so a running reader keeps its old data.
+Session V11b added the data.lock rows of the vintage objects a layer catalogues.
 """
 
 import fcntl
@@ -53,6 +54,7 @@ from b2p.manifests import (
 )
 from b2p.rules import YamlError, read_yaml
 from b2p.store import partitions, scratch_folder
+from b2p.vintage import lock_rows as vintage_rows
 
 __all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_index"]
 # Counties of the active state pack (Florida: 67, DOR county numbers 11 to 77).
@@ -335,8 +337,9 @@ def fetch_layer(
             with _COMMIT, _SHARED_COMMIT:
                 if _ABANDONED.is_set():
                     raise FetchStopped(f"the {layer_id} fetch was stopped")
+                extra = vintage_rows(new, layer_id, state.manifest.license)
                 final, snapshot = commit_fetch(
-                    layer_id, new, counties, state.manifest, snap.date
+                    layer_id, new, counties, state.manifest, snap.date, extra_rows=extra
                 )
                 status, coverage = _coverage(final, layer_id)
                 fields = {"status": status, "coverage": coverage, "snapshot": snapshot}

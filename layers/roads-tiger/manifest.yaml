@@ -1,0 +1,33 @@
+# Layer manifest for walkable road segments from the Census TIGER/Line 2025 county roads files.
+# Session V22 made it; status stays stale until b2p data fetch roads-tiger writes a snapshot.
+id: roads-tiger
+name: Walkable roads, Census TIGER/Line 2025 county roads (MTFCC S1100 and S1630 dropped)
+source_url: https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12001_roads.zip
+license: 'public domain: TIGER/Line Shapefiles are a work of the United States Census Bureau, a United States government work not subject to copyright (17 U.S.C. 105). Team lead approval: STATUS Decisions row "V22 roads (A3 exception)", 2026-11-08.'
+fetch_command: b2p data fetch roads-tiger
+join_key: linearid
+fields:
+- linearid
+- fullname
+- rttyp
+- mtfcc
+- source_fips
+- geometry
+consumer_steps:
+- eligibility
+refresh_cadence: yearly, when the Census Bureau publishes a new TIGER/Line vintage
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2025-09-22'
+  sha256: 8356437a9f59b9b0871707582617f51f7d0c3418b4afb84fc94a749e8895c2e0
+  rows: 16816
+known_limits:
+- 'Walk network rule (06-DESIGN D-1.29): every TIGER/Line road segment except MTFCC S1100 (Primary Road, limited access) and S1630 (Ramp). Segments are kept whole; no sidewalk, crossing or path data is used, so the network is the road centre lines.'
+- 'County line buffer (FI-10): the county partition co_no=NN holds the county''s own roads file plus the segments of every neighbouring county file that lie within 805 m of the county polygon (counties-census, measured in the state metric CRS EPSG:6439). Neighbours are the counties whose polygon meets that 805 m buffer; for Alachua they are 12007, 12019, 12023, 12041, 12075, 12083, 12107 and 12125, the eight files of the team lead approval. A segment in two county files (same LINEARID) is kept once, the county''s own row first. source_fips names the file a segment came from.'
+- 'Data rule (A3): only Alachua (12001) and its eight neighbour files are fetched on this machine; raw zips are deleted after conversion. The fetch needs the counties-census layer for the county polygons.'
+- Geometry is WKB in EPSG:4269 (NAD83 geographic degrees), as the TIGER/Line file gives it; b2p.walknet projects it to the state metric CRS.
+- 'Buffer reach (FI-10): the approved buffer is 805 m (team lead Decisions row "V22 roads (A3 exception)"), so every network distance up to 805 m is exact near a county line; a distance between 805 m and 1 mile (1,609.344 m) near a line can miss a stop across it or overstate the distance, because the path may leave the buffered roads.'
+- 'Snapping (06-DESIGN D-1.29): parcel points and stops snap to the nearest graph vertex, not onto a segment, so a distance is never below the straight line and can exceed the true walk by up to the two snap legs.'
+- 'Neighbour files for Alachua: https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12007_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12019_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12023_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12041_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12075_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12083_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12107_roads.zip, https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12125_roads.zip.'
+- 'V22 fetch on 2026-11-08, b2p data fetch roads-tiger --counties 11 into a worktree-local data dir: the nine zips answered with Last-Modified 2025-09-22 at the latest. Kept per file (MTFCC S1100 and S1630 dropped counts are of the whole file): 12001 16,044 (dropped S1100 2, S1630 83); 12007 146 (S1630 11); 12019 10; 12023 61 (S1100 4); 12041 68; 12075 68; 12083 276 (S1100 4, S1630 1); 12107 79; 12125 111. 47 neighbour rows repeat an Alachua LINEARID and are kept once, so co_no=11 holds 16,816 segments (16,044 Alachua, 772 neighbour). data.lock row roads-tiger 12001 (permissive): 16,816 rows, sha256 a516ed7ef9e5d6187753ad8cda021e14ee8eb402ec09746eb30532543aa9a781.'

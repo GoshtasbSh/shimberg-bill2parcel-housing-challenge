@@ -260,17 +260,30 @@ REAL_CLASSES = {
     "bebr-projections": "fetch-only",
     "construction-cost-bps": "permissive",
     "counties-census": "permissive",
+    "databook-dor": "public-record",  # V11b: the reviewed nal-dor text
     "flood-nfhl": "unclassified",
-    "impact-fees": "refused",
+    "impact-fees": "fetch-only",  # team lead ruling 2026-11-16
     "income-limits-fhfc": "refused",
     "millage-dor": "public-record",
     "nal-dor": "public-record",
+    "sdf-dor": "public-record",
+    "nfip-policies": "permissive",  # V14b: OpenFEMA terms, US Government Work
+    "oir-premiums": "fetch-only",  # V14b: OIR states no reuse terms (R-3.15)
     "parcels-fgio": "public-record",
+    "parcels-fgio-rest": "public-record",  # V11b: the reviewed parcels-fgio text
+    "parcels-mapdata-dor": "public-record",  # V11b: the reviewed nal-dor text
     "permits-bps": "permissive",
     "places-census": "permissive",
     "property-insurance": "unclassified",
     "rents-acs": "permissive",
+    "census-vintages": "permissive",
+    "nal-prior-dor": "public-record",  # V15: the reviewed nal-dor text
+    "fit-vintages": "permissive",  # V20: Board policy + nfip-policies text
+    "census-seq-vintages": "permissive",  # V20: Census quotes, sequence files
+    "housing-units-pep": "permissive",  # V20 WP3: Census quotes, PEP tables
+    "roads-tiger": "permissive",
     "transit-gtfs": "fetch-only",
+    "transit-ntad": "attribution",
     "zoning-proxy": "attribution",
     "zoning-rules": "public-record",
     "zoning-verified": "public-record",
@@ -449,18 +462,34 @@ def test_identifier_allowlist_holds_only_shipping_classes() -> None:
 
 # The reviewed table: sha256 of the normalised text of each real manifest licence text
 # whose class is usable today. Pinned so a new entry needs a test change.
+# impact-fees quotes the Municode/CivicPlus terms ("strictly prohibited"), so once the
+# reviewed text is altered the refused pattern names it: refused, still never usable.
+REFUSED_WHEN_ALTERED = {"impact-fees"}
 REVIEWED_LAYERS = {
     "bebr-projections": "fetch-only",
+    "impact-fees": "fetch-only",
     "construction-cost-bps": "permissive",
     "counties-census": "permissive",
     "millage-dor": "public-record",
     "nal-dor": "public-record",
     "parcels-fgio": "public-record",
+    "parcels-fgio-rest": "public-record",
+    "parcels-mapdata-dor": "public-record",
+    "databook-dor": "public-record",
+    "nfip-policies": "permissive",
+    "oir-premiums": "fetch-only",
     "permits-bps": "permissive",
     "places-census": "permissive",
     "rents-acs": "permissive",
+    "census-vintages": "permissive",
+    "nal-prior-dor": "public-record",
+    "fit-vintages": "permissive",
+    "census-seq-vintages": "permissive",
+    "housing-units-pep": "permissive",
+    "roads-tiger": "permissive",
     "transit-gtfs": "fetch-only",
     "transit-gtfs-flix-us": "fetch-only",
+    "transit-ntad": "attribution",
     "zoning-proxy": "attribution",
     "zoning-rules": "public-record",
     "zoning-verified": "public-record",
@@ -470,6 +499,42 @@ REVIEWED_LAYERS = {
 V11A_REVIEWED = {"transit-gtfs-flix-us", "zoning-proxy", "zoning-rules"}
 # The V12 row (rents-acs) is the builder's proposal until the team lead confirms it.
 V12_PROPOSED = {"rents-acs"}
+# Rows the team lead approved in STATUS Decisions rows "V22 roads (A3 exception)" and
+# "V22 NTAD stops" (2026-11-08).
+V22_REVIEWED = {"roads-tiger", "transit-ntad"}
+# The V14b rows (nfip-policies, oir-premiums) are the builder's proposal until the team
+# lead confirms them.
+V14B_PROPOSED = {"nfip-policies", "oir-premiums"}
+# The V20 row (fit-vintages): builder proposal, lead row "V20 W1-12 licences".
+V20_PROPOSED = {"fit-vintages", "census-seq-vintages", "housing-units-pep"}
+# Lead decision row "V11b licence tuples" (2026-11-09): the V11b layers share the
+# reviewed text of an already reviewed layer of the same agency.
+V11B_SHARED = {
+    "parcels-fgio-rest": "parcels-fgio",
+    "parcels-mapdata-dor": "nal-dor",
+    "databook-dor": "nal-dor",
+}
+
+
+# Session V15: census-vintages shares the rents-acs text (builder proposal) and
+# nal-prior-dor the nal-dor text (round 2, team lead OK of 2026-11-09).
+V15_SHARED = {"census-vintages": "rents-acs", "nal-prior-dor": "nal-dor"}
+
+
+def test_v15_layers_sit_in_the_reviewed_entry_of_their_shared_text() -> None:
+    for layer, shared in V15_SHARED.items():
+        entries = [e for e in REVIEWED_LICENCES.values() if layer in e.layers]
+        assert len(entries) == 1, layer
+        assert shared in entries[0].layers, layer
+        assert "V15 builder" in entries[0].note, layer
+
+
+def test_v11b_layers_sit_in_the_reviewed_entry_of_their_shared_text() -> None:
+    for layer, shared in V11B_SHARED.items():
+        entries = [e for e in REVIEWED_LICENCES.values() if layer in e.layers]
+        assert len(entries) == 1, layer
+        assert shared in entries[0].layers, layer
+        assert "V11b licence tuples" in entries[0].note, layer
 
 
 def _real_text(layer: str) -> str:
@@ -507,7 +572,15 @@ def test_reviewed_table_is_exactly_the_reviewed_real_layers() -> None:
             "V11a licence classes"
             if set(entry.layers) <= V11A_REVIEWED
             else "V12 builder"
-            if set(entry.layers) <= V12_PROPOSED
+            if set(entry.layers) - set(V15_SHARED) <= V12_PROPOSED
+            else "V22 roads (A3 exception)"
+            if set(entry.layers) <= V22_REVIEWED
+            else "V14b builder"
+            if set(entry.layers) <= V14B_PROPOSED
+            else "V20 builder"
+            if set(entry.layers) <= V20_PROPOSED
+            else "impact-fees licence"
+            if set(entry.layers) == {"impact-fees"}
             else "V03 reviewed layer licences"
         )
         assert row in entry.note
@@ -521,7 +594,9 @@ def test_one_changed_character_drops_a_reviewed_text(layer: str) -> None:
     assert classify_licence(text) == REVIEWED_LAYERS[layer]
     i = next(i for i, ch in enumerate(text) if ch.isalpha())
     changed = text[:i] + ("x" if text[i].lower() != "x" else "y") + text[i + 1 :]
-    assert classify_licence(changed) == "unclassified"
+    assert classify_licence(changed) == (
+        "refused" if layer in REFUSED_WHEN_ALTERED else "unclassified"
+    )
     assert (
         classify_licence(text + " Commercial use only by agencies.")
         != (REVIEWED_LAYERS[layer])
@@ -569,7 +644,9 @@ def test_foreign_letters_are_refused_even_with_a_free_path(text: str) -> None:
 @pytest.mark.parametrize("layer", sorted(REVIEWED_LAYERS))
 def test_a_reviewed_text_plus_a_foreign_restriction_is_not_usable(layer: str) -> None:
     text = _real_text(layer) + " 商用禁止"
-    assert classify_licence(text) == "unclassified"
+    assert classify_licence(text) == (
+        "refused" if layer in REFUSED_WHEN_ALTERED else "unclassified"
+    )
     assert license_problem(text, "free from the portal") is not None
 
 
@@ -658,7 +735,9 @@ def test_a_reviewed_text_plus_a_symbol_restriction_is_not_usable() -> None:
 def test_a_reviewed_text_plus_any_odd_character_is_not_usable(
     layer: str, tail: str
 ) -> None:
-    assert classify_licence(_real_text(layer) + " " + tail) == "unclassified"
+    assert classify_licence(_real_text(layer) + " " + tail) == (
+        "refused" if layer in REFUSED_WHEN_ALTERED else "unclassified"
+    )
 
 
 @pytest.mark.parametrize("text", BUG_G)
@@ -836,23 +915,31 @@ def test_bug_h_fix_does_not_refuse_plain_words(text: str) -> None:
 
 # Review round 6 (V03 WP1, BUG-J): the round 5 glued NC or ND rules backtracked over
 # every split of one long token, so one form submission of "cc by " + "nc" * 16000 +
-# "x" took about 13 s (quadratic). Each hostile shape must now finish under 50 ms in
+# "x" took about 13 s (quadratic). Each hostile shape must now scale linearly in
 # classify_licence and in license_problem (which checks the add-layer form field).
+# Project lead fix 2026-11-14 (team lead OK): a fixed wall-clock limit failed when other
+# work loaded the Mac, so the check is a growth ratio (best of several runs at n and
+# 10 n; linear gives about 10, quadratic about 100) plus a loose ceiling that still
+# catches the old 13 s case.
 BUG_J_N = 16000
-BUG_J_SHAPES = {
-    "cc by nc": "cc by " + "nc" * BUG_J_N + "x",
-    "by ncsa": "by " + "ncsa" * BUG_J_N + "x",
-    "cc nc": "cc " + "nc" * BUG_J_N + "x",
-    "CC BY 4.0 nc": "CC BY 4.0 " + "nc" * BUG_J_N + "x",
-    "Creative Commons Attribution nd": "Creative Commons Attribution "
-    + "nd" * BUG_J_N
-    + "q",
-    "by spaced": "by " * BUG_J_N + "x",
-    "cc spaced sa": "cc " + "sa " * BUG_J_N + "x",
-    "attribution glued": "attribution" + "sa" * BUG_J_N + "x",
-    "creativecommons glued": "creativecommons" + "ncsa" * BUG_J_N + "x",
-    "names spaced": "CC BY " + "sa nc " * BUG_J_N + "x",
+BUG_J_BUILDERS = {
+    "cc by nc": lambda n: "cc by " + "nc" * n + "x",
+    "by ncsa": lambda n: "by " + "ncsa" * n + "x",
+    "cc nc": lambda n: "cc " + "nc" * n + "x",
+    "CC BY 4.0 nc": lambda n: "CC BY 4.0 " + "nc" * n + "x",
+    "Creative Commons Attribution nd": lambda n: (
+        "Creative Commons Attribution " + "nd" * n + "q"
+    ),
+    "by spaced": lambda n: "by " * n + "x",
+    "cc spaced sa": lambda n: "cc " + "sa " * n + "x",
+    "attribution glued": lambda n: "attribution" + "sa" * n + "x",
+    "creativecommons glued": lambda n: "creativecommons" + "ncsa" * n + "x",
+    "names spaced": lambda n: "CC BY " + "sa nc " * n + "x",
 }
+
+# Growth over a 10x larger input: linear is about 10 (measured 10.0 at load 14),
+# quadratic about 100. 40 leaves room for timer noise and still fails on quadratic.
+_MAX_GROWTH = 40.0
 
 
 def _seconds(func, *args) -> float:  # type: ignore[no-untyped-def]
@@ -863,13 +950,38 @@ def _seconds(func, *args) -> float:  # type: ignore[no-untyped-def]
     return time.perf_counter() - start
 
 
-@pytest.mark.parametrize("name", sorted(BUG_J_SHAPES))
-def test_hostile_long_tokens_are_classified_in_linear_time(name: str) -> None:
-    text = BUG_J_SHAPES[name]
+def _best(func, *args, runs: int = 5) -> float:  # type: ignore[no-untyped-def]
+    # The fastest of several runs: load from other programs only ever adds time.
+    return min(_seconds(func, *args) for _ in range(runs))
+
+
+def _assert_linear(build, small: int, ceiling: float, name: str) -> None:  # type: ignore[no-untyped-def]
+    short, long_ = build(small), build(small * 10)
     classify_licence("cc by nc")  # warm-up
-    assert _seconds(classify_licence, text) < 0.05, name
-    assert _seconds(license_problem, text, "free path") < 0.05, name
-    assert _seconds(license_problem, text, None) < 0.05, name
+    for func, extra in (
+        (classify_licence, ()),
+        (license_problem, ("free path",)),
+        (license_problem, (None,)),
+    ):
+        # A floor of 20 microseconds keeps a near-zero short time from inflating
+        # the ratio.
+        t_short = max(_best(func, short, *extra), 2e-5)
+        # The long input is timed again (up to 5 times, keeping the fastest) only
+        # while it fails, so a quiet machine pays for one long run and a busy one
+        # gets retries.
+        t_long = float("inf")
+        for _ in range(5):
+            t_long = min(t_long, _seconds(func, long_, *extra))
+            if t_long < ceiling and t_long / t_short < _MAX_GROWTH:
+                break
+        assert t_long < ceiling, (name, func.__name__, extra, t_long)
+        growth = t_long / t_short
+        assert growth < _MAX_GROWTH, (name, func.__name__, extra, t_short, t_long)
+
+
+@pytest.mark.parametrize("name", sorted(BUG_J_BUILDERS))
+def test_hostile_long_tokens_are_classified_in_linear_time(name: str) -> None:
+    _assert_linear(BUG_J_BUILDERS[name], BUG_J_N // 10, 1.0, name)
 
 
 # Review round 6 (V03 WP1, BUG-I): "Attribution" and "Creative Commons" next to NC or
@@ -1170,36 +1282,35 @@ def test_sampled_cc_nc_nd_grid_is_refused_with_and_without_a_free_path() -> None
 
 
 # Review round 7 (BUG-K): the new CC-word and NC-token rules stay linear. Each 1 MB
-# hostile text must finish under 1 s in classify_licence and in license_problem.
+# hostile text must scale linearly in classify_licence and in license_problem: the
+# growth ratio from 100 KB to 1 MB stays under _MAX_GROWTH and 1 MB stays under 5 s
+# (about 0.2 s measured; project lead fix 2026-11-14, as for BUG-J above).
 _MB = 1_000_000
-BUG_K_MEGABYTE_SHAPES = {
-    "by spaced": "by " * (_MB // 3),
-    "nc spaced": "nc " * (_MB // 3),
-    "by nc spaced": "by nc " * (_MB // 6),
-    "attrib glued": "attrib" * (_MB // 6) + "x",
-    "attributionby glued": "attributionby" * (_MB // 13) + "x",
-    "sa glued": "sa" * (_MB // 2) + "x",
-    "ccbysa glued": "ccbysa" * (_MB // 6) + "x",
-    "creativecommons glued": "creativecommons" * (_MB // 15) + "x",
-    "nc glued": "nc" * (_MB // 2) + "x",
-    "sand spaced": "sand " * (_MB // 5),
-    "n c spaced": "n c " * (_MB // 4),
-    "non comm spaced": "non comm " * (_MB // 9),
-    "share alike spaced": "share alike " * (_MB // 12),
-    "sa nc pairs": "sa nc " * (_MB // 6),
-    "nc sa pairs": "nc sa " * (_MB // 6),
-    "unit soup": "ccbyscsancndigo" * (_MB // 15) + "x",
-    "sharealike glued": "sharealike" * (_MB // 10) + "x",
-    "by then long token": "by " + "q" * _MB,
+BUG_K_BUILDERS = {
+    "by spaced": lambda m: "by " * (m // 3),
+    "nc spaced": lambda m: "nc " * (m // 3),
+    "by nc spaced": lambda m: "by nc " * (m // 6),
+    "attrib glued": lambda m: "attrib" * (m // 6) + "x",
+    "attributionby glued": lambda m: "attributionby" * (m // 13) + "x",
+    "sa glued": lambda m: "sa" * (m // 2) + "x",
+    "ccbysa glued": lambda m: "ccbysa" * (m // 6) + "x",
+    "creativecommons glued": lambda m: "creativecommons" * (m // 15) + "x",
+    "nc glued": lambda m: "nc" * (m // 2) + "x",
+    "sand spaced": lambda m: "sand " * (m // 5),
+    "n c spaced": lambda m: "n c " * (m // 4),
+    "non comm spaced": lambda m: "non comm " * (m // 9),
+    "share alike spaced": lambda m: "share alike " * (m // 12),
+    "sa nc pairs": lambda m: "sa nc " * (m // 6),
+    "nc sa pairs": lambda m: "nc sa " * (m // 6),
+    "unit soup": lambda m: "ccbyscsancndigo" * (m // 15) + "x",
+    "sharealike glued": lambda m: "sharealike" * (m // 10) + "x",
+    "by then long token": lambda m: "by " + "q" * m,
 }
 
 
-@pytest.mark.parametrize("name", sorted(BUG_K_MEGABYTE_SHAPES))
+@pytest.mark.parametrize("name", sorted(BUG_K_BUILDERS))
 def test_bug_k_patterns_run_in_linear_time_on_one_megabyte(name: str) -> None:
-    text = BUG_K_MEGABYTE_SHAPES[name]
-    classify_licence("cc by nc")  # warm-up
-    assert _seconds(classify_licence, text) < 1.0, name
-    assert _seconds(license_problem, text, "free path") < 1.0, name
+    _assert_linear(BUG_K_BUILDERS[name], _MB // 10, 5.0, name)
 
 
 # Team lead decision, 2026-11-06 (V03 WP1 run 19): the block-list loop ends. A usable
@@ -1355,7 +1466,7 @@ def test_run_19_repro_texts_are_not_usable_and_are_refused(text: str) -> None:
     assert license_problem(text, None) is not None
     if classify_licence(text) == "refused":
         assert license_problem(text, "Free at https://example.gov/data") is not None
-    assert _seconds(classify_licence, text) < 0.05
+    assert _best(classify_licence, text, runs=3) < 0.05
 
 
 class _Never:

@@ -46,9 +46,9 @@ def clause() -> Clause:
 
 def test_the_system_prompt_lists_every_registry_field_with_its_unit_and_type() -> None:
     for spec in REGISTRY.values():
-        assert (
-            f"{spec.name} | {spec.value_type} | {spec.unit}\n" in SYSTEM_PROMPT + "\n"
-        )
+        line = f"{spec.name} | {spec.value_type} | {spec.unit}\n"
+        # V19: fields added after extract-v2 stay out, so its recordings still replay
+        assert (line in SYSTEM_PROMPT + "\n") is spec.in_prompt
 
 
 def test_the_system_prompt_says_extract_only_quote_verbatim_never_invent_numbers() -> (

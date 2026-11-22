@@ -36,10 +36,10 @@ SIGNALS = Path({signals!r})
 real = registry.commit_fetch
 
 
-def slow_commit(*args):
+def slow_commit(*args, **kwargs):
     (SIGNALS / "committing").touch()
     time.sleep(3)
-    return real(*args)
+    return real(*args, **kwargs)
 
 
 def fetch(out_dir, counties=None):

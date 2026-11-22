@@ -1,11 +1,14 @@
 // Tests for the route registries: public.tsx concatenates static, results and compare; workbench.tsx is its own list; App composes both.
-// Session F1 made them (WP3), so F2 to F5 can add routes in separate files and / and /gallery keep working.
+// Session F1 made them (WP3), so F2 to F5 can add routes in separate files and / and /gallery keep working. Session F2 (WP1) moved "/"
+// into the static group (the D1/M1 home page), so the static count is 1 and / shows the D1 heading. Session V28 (BN-3) checks routes/app.ts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import App from "../App";
+import { HOME } from "../content/home";
+import { appRoutes } from "./app";
 import { publicRoutes } from "./public";
 import { compareRoutes } from "./public/compare";
 import { resultsRoutes } from "./public/results";
@@ -13,17 +16,25 @@ import { staticRoutes } from "./public/static";
 import { workbenchRoutes } from "./workbench";
 
 describe("route registries", () => {
-  it("public.tsx is static + results + compare, each empty at F1", () => {
+  it("public.tsx is static + results + compare (F2 WP2: static holds \"/\", D6, D7 and D10; F3 WP1: results holds /fl/:bill/:run; WP3 adds /fl/:bill/:run/why)", () => {
     expect(publicRoutes).toEqual([...staticRoutes, ...resultsRoutes, ...compareRoutes]);
-    expect([staticRoutes, resultsRoutes, compareRoutes, workbenchRoutes].map((r) => r.length)).toEqual([0, 0, 0, 0]);
+    expect([staticRoutes, resultsRoutes, compareRoutes].map((r) => r.length)).toEqual([4, 2, 3]);
+    expect(staticRoutes.map((r) => r.path)).toEqual(["/", "/how-it-works", "/fl/:bill/:run/reproduce", "/ut/:bill/:run"]);
   });
-  it("App.tsx composes both registries", () => {
-    const src = readFileSync(join(__dirname, "..", "App.tsx"), "utf8");
+  it("workbench.tsx holds only /workbench routes (Session F5 added them)", () => {
+    expect(workbenchRoutes.length).toBeGreaterThan(0);
+    for (const r of workbenchRoutes) expect(r.path).toMatch(/^\/workbench(\/|$)/);
+  });
+  it("App.tsx registers routes/app.ts, which composes both registries outside the static build (Session V28 BN-3)", () => {
+    const app = readFileSync(join(__dirname, "..", "App.tsx"), "utf8");
+    expect(app).toMatch(/appRoutes/);
+    const src = readFileSync(join(__dirname, "app.ts"), "utf8");
     expect(src).toMatch(/publicRoutes/);
     expect(src).toMatch(/workbenchRoutes/);
+    expect(appRoutes).toEqual([...publicRoutes, ...workbenchRoutes]);
   });
-  it("keeps / working", () => {
+  it("keeps / working", async () => {
     render(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>);
-    expect(screen.getByRole("heading", { name: "Bill2Parcel" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: HOME.title }, { timeout: 5000 })).toBeInTheDocument();
   });
 });

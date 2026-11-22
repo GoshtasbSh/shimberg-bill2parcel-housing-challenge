@@ -135,6 +135,21 @@ TS_HEADER = (
 )
 
 
+def render_empty_ts(v: Vocab) -> str:
+    """Return app/src/api/emptyValue.ts: only the label empty_value.no_value.
+
+    Session V10 added it: first-route code (formatCount) shows the vocabulary
+    label without loading the whole VOCAB chunk (ARCH-18 first-route bytes).
+    """
+    entry = next(e for e in v.groups["empty_value"].entries if e.id == "no_value")
+    return (
+        TS_HEADER
+        + "// Only empty_value.no_value, for first-route code (Session V10).\n\n"
+        + "/** The label of a missing number; a known reason follows a colon. */\n"
+        + f"export const NO_VALUE = {json.dumps(entry.label)};\n"
+    )
+
+
 def render_ts(v: Vocab) -> str:
     """Return app/src/api/vocab.ts: the VOCAB constant plus its id types."""
     lines = [TS_HEADER, "export const VOCAB = {"]

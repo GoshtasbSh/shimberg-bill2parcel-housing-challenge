@@ -1,0 +1,43 @@
+# Layer manifest for one prior-year Florida DOR NAL roll (2023F), Alachua rows only, read from the statewide staging zip.
+# Session V15 made it under the team lead's written OK of 2026-11-09 (one statewide download); b2p.vintage_build reads it at origin 2024.
+id: nal-prior-dor
+name: Florida DOR NAL prior-year roll 2023F, Alachua rows (backtest origin 2024)
+source_url: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp/NAL
+license: public record (Florida Department of Revenue property tax roll data portal)
+fetch_command: b2p data fetch nal-prior-dor --counties 11
+join_key: co_no + vintage + parcel_id
+fields:
+- co_no
+- vintage
+- parcel_id
+- asmnt_yr
+- roll
+- dor_uc
+- jv
+- lnd_val
+- lnd_sqfoot
+- tot_lvg_area
+- act_yr_blt
+- eff_yr_blt
+- no_res_unts
+- no_buldng
+- homestead
+- tax_auth_cd
+- jv_hmstd
+- exemptions
+consumer_steps: []
+refresh_cadence: none; a prior-year roll is a fixed past input (06-DESIGN D-1.38), a changed zip is refused by its locked sha256
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-10-29'
+  sha256: 1c107cac0346547ac3a2a2b2ef041c106e63fc59a1b60a7e8eddc04688d10fd9
+  rows: 106744
+known_limits:
+- 'Team lead written OK 2026-11-09 (STATUS Decisions "V15 prior NAL"): one statewide download only, 2023F.zip (listed 872,655,425 bytes), cap 900,000,000 bytes for this fetch only; a listed size other than 872,655,425 is refused. Other years wait for the statewide server (A3). B2P_STATEWIDE is never set.'
+- The zip (67 county CSVs, member 2023F\NAL_2023_11Alachua_F.csv for Alachua) is checked by b2p.zip_guard, the Alachua member is read from the zip without unpacking anything to disk, and the zip is deleted right after. Only CO_NO 11 rows are kept.
+- 'Columns read: CO_NO, PARCEL_ID, ASMNT_YR, DOR_UC, JV, LND_VAL, LND_SQFOOT, TOT_LVG_AREA, ACT_YR_BLT, EFF_YR_BLT, NO_RES_UNTS, NO_BULDNG, TAX_AUTH_CD, JV_HMSTD, EXEMPTIONS. OWN_*, FIDU_*, S_LEGAL and every address are never read (D-2.3).'
+- 'The 2023 layout has no EXMPT_01 column; EXEMPTIONS holds "code;value;code;value..." (for example 01;25000;02;25000). homestead = a pair with code 01 at a pair start and a value above 0 (estimate: layout read from the file, the 2023 users guide not opened): 53,439 of 106,744 Alachua rows. The fetch of 2026-11-09 recorded an earlier, looser pattern in its catalogue details; on these rows both give the same 53,439.'
+- 'Fetch of 2026-11-09 (scratch copy of the data folder): 872,655,425 bytes in 4 min 19 s, raw zip sha256 8b2501ee1498cd693acf466a2ad0959857dcfd3d749ce71d7f465d3a0b0e9bba, HTTP Last-Modified 2026-11-03, 106,744 Alachua rows and ids, ASMNT_YR 2023 on every row, sum JV 36,824,872,155; the zip was deleted after reading.'
+- 'As-of: the zip member date of the Alachua CSV (2026-10-29 in the 2026-11-03 re-post), the earliest date the file gives; the DOR posting date of the 2023 Final roll before the re-post is NOT FOUND. So the strict D-1.38 rule refuses it for origin 2024, and the labelled path names it (pseudo-out-of-sample).'
+- Alachua only (CO_NO 11). One data.lock row for the vintage object (source nal-prior-dor-2023f, sha256 of the raw statewide zip).

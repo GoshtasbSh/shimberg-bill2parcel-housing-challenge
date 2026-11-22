@@ -19,27 +19,25 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 
 from b2p import states
 from b2p.assumptions import AssumptionSet
+from b2p.options import ALL_OPTIONS, REGISTRY, UNIT_OPTIONS, spec
 from b2p.rules import RulesFile, effective_county_area
 from b2p.scenario import (
     BASELINE_FIELD,
     BASELINE_KEYS,
+    COMPAT_RULE_FIELD,
+    PERMITTED_FIELD,
+    PROXY,
     ZONING_CLASSES,
     Resolved,
     default_assumptions,
+    option_bits,
     setting_values,
 )
 
 Array = npt.NDArray[Any]
 Side = Literal["today", "bill"]
 
-OPTIONS: tuple[str, ...] = (
-    "keep",
-    "adu",
-    "duplex",
-    "triplex_fourplex",
-    "small_apartments",
-    "transit_multifamily",
-)
+OPTIONS: tuple[str, ...] = ALL_OPTIONS  # keep plus the registry (V13, b2p.options)
 # In order of precedence: the first that applies to a parcel and option is its status.
 STATUSES: tuple[str, ...] = (
     "no_estimate",
@@ -48,28 +46,29 @@ STATUSES: tuple[str, ...] = (
     "missing_inputs",
     "eligible",
 )
-_MULTI = OPTIONS[2:]
+_MULTI = UNIT_OPTIONS  # every option that counts units (all but the ADU)
+# BPS classes of multi-unit buildings (V11d per-building limit; townhouse is 1-unit).
+_MULTI_UNIT_BPS = frozenset({"2-units", "3-4 units", "5+ units"})
 RENT_COLUMNS: tuple[str, ...] = tuple(f"rent_{b}br" for b in range(5))
 PREMIUM_COLUMN = "rent_premium_new_build"  # per parcel, from rents-acs (V12)
 
 # Per-lot unit caps an option may use; the largest known cap wins. NaN with no NOT
 # FOUND flag means no per-lot cap (density governs, checked by the envelope).
+# The fields follow the option's zoning track in the registry (multi or transit).
+_TRACK_CAPS = {
+    "multi": ("max_units_by_right", "mm_max_units"),
+    "transit": ("max_units_by_right", "transit_max_units"),
+}
+_TRACK_STORIES = {
+    "multi": ("height_max_stories", "mm_max_stories"),
+    "transit": ("height_max_stories", "transit_max_stories"),
+}
 UNIT_CAP_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {
-        "duplex": ("max_units_by_right", "mm_max_units"),
-        "triplex_fourplex": ("max_units_by_right", "mm_max_units"),
-        "small_apartments": ("max_units_by_right", "mm_max_units"),
-        "transit_multifamily": ("max_units_by_right", "transit_max_units"),
-    }
+    {o: _TRACK_CAPS[spec(o).track] for o in UNIT_OPTIONS}
 )
 # Stories an option may use; the largest known value wins (as for the unit caps).
 STORY_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {
-        "duplex": ("height_max_stories", "mm_max_stories"),
-        "triplex_fourplex": ("height_max_stories", "mm_max_stories"),
-        "small_apartments": ("height_max_stories", "mm_max_stories"),
-        "transit_multifamily": ("height_max_stories", "transit_max_stories"),
-    }
+    {o: _TRACK_STORIES[spec(o).track] for o in UNIT_OPTIONS}
 )
 
 # Parcel columns that may be missing, in the order a missing list names them.
@@ -93,6 +92,29 @@ _BIT = {name: np.uint32(1 << i) for i, name in enumerate(INPUT_COLUMNS)}
 _NF_SHIFT, _CLASS_SHIFT = 16, 24
 _NF_BIT = {key: np.uint32(1 << (_NF_SHIFT + i)) for i, key in enumerate(BASELINE_KEYS)}
 _NF_MASK = int(np.bitwise_or.reduce(list(_NF_BIT.values())))
+# V11e WP2b: the by-right single-family permission (Resolved field, not a baseline
+# key) of the options that build a detached house; its NOT FOUND takes free bit 15.
+SF_PERMISSION = "sf_detached_by_right"
+SF_PERMISSION_OPTIONS = frozenset({"single_family_detached"})
+_SF_BIT = np.uint32(1 << 15)
+_CLASS_BITS = np.uint32(0xF << _CLASS_SHIFT)
+# V11e WP1 FIX (lead decision 2026-11-15): baseline values that only lower the
+# units (an upper bound on the footprint or the building), so a NOT FOUND one cannot
+# bind where the envelope at its most permissive value is already below the minimum
+# (b2p.envelope.cannot_bind). The per-lot cap and the density are never in it.
+UPPER_BOUND_KEYS: tuple[str, ...] = ("lot_coverage_max", "height_max_stories")
+_UPPER_MASK = np.uint32(sum(int(_NF_BIT[k]) for k in UPPER_BOUND_KEYS))
+_BELOW_CLASS = np.uint32((1 << _CLASS_SHIFT) - 1)
+
+
+def only_upper_bounds(bits: Array) -> Array:
+    """Return True where a missing-bits pattern holds at least one NOT FOUND upper
+    bound (UPPER_BOUND_KEYS) and no other missing entry (the class bits only name
+    the zoning class)."""
+    low = np.asarray(bits, dtype=np.uint32) & _BELOW_CLASS
+    return np.asarray(((low & _UPPER_MASK) > 0) & ((low & ~_UPPER_MASK) == 0))
+
+
 # Columns each option needs besides use_code (base), rent and the exemption inputs.
 _MULTI_NEEDS = (
     "zoning_class",
@@ -101,14 +123,13 @@ _MULTI_NEEDS = (
     "living_area",
     "total_millage",
 )
+_TRACK_NEEDS = {
+    "adu": ("zoning_class", "lot_sqft", "living_area", "total_millage"),
+    "multi": _MULTI_NEEDS,
+    "transit": (*_MULTI_NEEDS, "transit_dist_m"),
+}
 _NEEDS: Mapping[str, tuple[str, ...]] = MappingProxyType(
-    {
-        "adu": ("zoning_class", "lot_sqft", "living_area", "total_millage"),
-        "duplex": _MULTI_NEEDS,
-        "triplex_fourplex": _MULTI_NEEDS,
-        "small_apartments": _MULTI_NEEDS,
-        "transit_multifamily": (*_MULTI_NEEDS, "transit_dist_m"),
-    }
+    {o.name: _TRACK_NEEDS[o.track] for o in REGISTRY}
 )
 _SIDE_TEXT = {"today": "today", "bill": "under the bill"}
 
@@ -295,14 +316,50 @@ def missing_names(bits: int) -> tuple[str, ...]:
     A NOT FOUND baseline value reads "baseline <key> NOT FOUND (<zoning class>)".
     """
     names = [name for name in INPUT_COLUMNS if bits & int(_BIT[name])]
-    if bits & _NF_MASK:
+    if bits & (_NF_MASK | int(_SF_BIT)):
         cls = ZONING_CLASSES[(bits >> _CLASS_SHIFT) & 0xF]
         names += [
             f"baseline {key} NOT FOUND ({cls})"
             for key in BASELINE_KEYS
             if bits & int(_NF_BIT[key])
         ]
+        if bits & int(_SF_BIT):
+            names.append(f"baseline {SF_PERMISSION} NOT FOUND ({cls})")
     return tuple(names)
+
+
+def _sf_permission(
+    values: Mapping[str, Array],
+    not_found: Mapping[str, Array],
+    allowed: Array,
+    why: Array,
+    zoning_nf: Array,
+    bits: Array,
+    known: Array,
+    class_bits: Array,
+    class_text: Array,
+    flag: bool,
+    when: str,
+) -> tuple[Array, Array, Array, Array]:
+    """Add the by-right single-family permission (V11e WP2b) to the zoning answer.
+
+    A cited or derived False refuses the option; NOT FOUND (no quoted use table or
+    definition) is a missing input, its own bit (15) with the class bits."""
+    n = len(allowed)
+    sf = np.asarray(values.get(SF_PERMISSION, np.zeros(n, bool)), dtype=bool)
+    sf_nf = np.asarray(not_found.get(SF_PERMISSION, np.ones(n, bool)), dtype=bool)
+    no = ~sf & ~sf_nf & allowed
+    why = why.copy()
+    why[no] = (
+        "zoning class " + class_text[no] + " does not permit a single-family "
+        f"dwelling by right {when}"
+    )
+    allowed = allowed & sf & ~sf_nf
+    if flag:
+        add = sf_nf & known
+        bits = bits | np.where(add, _SF_BIT, np.uint32(0)).astype(np.uint32)
+        np.bitwise_or(bits, class_bits, out=bits, where=add)
+    return allowed, why, zoning_nf | sf_nf, bits
 
 
 def _names(bits: Array) -> tuple[Array, Array, Array]:
@@ -412,7 +469,7 @@ def _side_nf_bits(
     multi = common | _flag_bits(
         [
             ("min_lot_per_unit_sqft", density),
-            ("height_max_stories", _all(not_found, STORY_FIELDS["duplex"])),
+            ("height_max_stories", _all(not_found, _TRACK_STORIES["multi"])),
         ],
         n,
     )
@@ -424,13 +481,13 @@ def _side_nf_bits(
             ),
             (
                 "height_max_stories",
-                _all(not_found, STORY_FIELDS["transit_multifamily"]),
+                _all(not_found, _TRACK_STORIES["transit"]),
             ),
         ],
         n,
     )
-    out = {"adu": adu, "transit_multifamily": transit}
-    out |= {o: multi for o in _MULTI if o != "transit_multifamily"}
+    by_track = {"adu": adu, "multi": multi, "transit": transit}
+    out = {o.name: by_track[o.track] for o in REGISTRY}
     for bits in (adu, multi, transit):
         np.multiply(bits, known, out=bits)
     return out
@@ -489,8 +546,27 @@ def eligibility(
     when = _SIDE_TEXT[side]
 
     proxy = _bool_text(parcels, "zoning_source", "proxy")
+    # V11d: a parcel whose zoning values come from the D-1.40 class pick (not its
+    # own district or code row) is PROXY too.
+    src = resolved.sources
+    if src is not None and len(src.index.fallback) == n:
+        proxy = proxy | src.index.fallback
+    else:
+        src = None
+    # V11e c1 (lead decision 2026-11-16): per option, also PROXY where a field the
+    # option reads holds a class PROXY fill (on the bill side, where no rule moved it).
+    proxy_read = _proxy_reads(src, values, resolved.today, side == "bill", n)
+    permitted = values.get(PERMITTED_FIELD)
+    bit_of = option_bits()
     living = existing_living_area(parcels, cfg)
     null_bits = _null_bits(parcels, living)
+    # V11e WP3 rest: lots within 100 ft of Gainesville's SF district (Sec. 30-4.8).
+    rule_of = values.get(COMPAT_RULE_FIELD)
+    compat = np.zeros(n, dtype=bool) if rule_of is None else np.isfinite(rule_of)
+    rule_at = np.where(compat, rule_of if rule_of is not None else 0, 0).astype(int)
+    sources_now = resolved.sources
+    compat_texts = () if sources_now is None else sources_now.compat_texts
+    compat &= rule_at < len(compat_texts)
     idx, class_text = _class_names(parcels)
     known = idx < len(ZONING_CLASSES)
     class_bits = np.where(known, idx, 0).astype(np.uint32)
@@ -564,6 +640,32 @@ def eligibility(
         )
         if side_nf is not None:
             bits |= _nf_bits(option, side_nf[option], zoning_nf, known, class_bits)
+        if option in SF_PERMISSION_OPTIONS:
+            # A one-story house (b2p.envelope.ONE_STORY_OPTIONS): no height limit can
+            # bind it, so a NOT FOUND height is never one of its missing inputs.
+            bits = bits & ~_NF_BIT["height_max_stories"]
+            bits = np.where(bits & ~_CLASS_BITS, bits, np.uint32(0)).astype(np.uint32)
+            allowed, why, zoning_nf, bits = _sf_permission(
+                values, not_found, allowed, why, zoning_nf, bits, known, class_bits,
+                class_text, side_nf is not None, when,
+            )  # fmt: skip
+        per_building = values.get("max_units_per_building")
+        if (
+            compat.any()
+            and per_building is not None
+            and option != "adu"
+            and spec(option).bps_class in _MULTI_UNIT_BPS
+        ):  # V11e WP3 rest: name the compatibility rule that refuses the building
+            need_units = cfg.min_units[option]
+            hit = compat & ~allowed & (per_building < need_units)
+            if hit.any():
+                why = why.copy()
+                texts = np.array(compat_texts, dtype=object)
+                why[hit] = texts[rule_at[hit]] + f" {when}; {option} needs {need_units}"
+        if permitted is not None and src is not None:  # V11e b1: the use table
+            allowed, why, zoning_nf = _permitted(
+                option, permitted, bit_of, src, allowed, why, zoning_nf
+            )
         tuples, texts, pattern = _names(bits)
         missing_text = texts[pattern]
 
@@ -605,11 +707,86 @@ def eligibility(
             eligible=a.status == "eligible",
             status=a.status,
             reason=a.reason,
-            proxy_flag=proxy,
+            proxy_flag=proxy | proxy_read.get(option, False),
             missing=missing,
             missing_bits=bits,
         )
     return out
+
+
+# V11e c1: the fields each option reads whose value can be a class PROXY fill: unit
+# cap, density (min lot per unit), coverage and height; the ADU its permission.
+def _read_fields(option: str) -> tuple[str, ...]:
+    if option == "adu":
+        return ("adu_allowed",)
+    return (
+        *UNIT_CAP_FIELDS[option],
+        "min_lot_per_unit_sqft",
+        "lot_coverage_max",
+        *STORY_FIELDS[option],
+    )
+
+
+def _proxy_reads(
+    src: Any,
+    values: Mapping[str, Array],
+    today: Mapping[str, Array],
+    bill: bool,
+    n: int,
+) -> dict[str, Array]:
+    """Return, per option, where a field it reads holds a class PROXY fill (the
+    parcel's own row is NOT FOUND there); on the bill side only where the bill
+    value is today's (no rule moved it)."""
+    if src is None:
+        return {}
+    flag: dict[str, Array] = {}
+    hit: dict[str, Array] = {}
+    for option in OPTIONS[1:]:
+        out = np.zeros(n, dtype=bool)
+        for name in _read_fields(option):
+            if name not in hit:
+                if name not in src.kinds:
+                    hit[name] = np.zeros(n, dtype=bool)
+                    continue
+                k = src.kinds[name][src.index.cell] == PROXY
+                if bill and name in values and name in today:
+                    a = np.asarray(values[name])
+                    b = np.asarray(today[name])
+                    if a.dtype.kind == "f":
+                        k &= (a == b) | (np.isnan(a) & np.isnan(b))
+                    else:
+                        k &= a == b
+                hit[name] = k
+            out |= hit[name]
+        flag[option] = out
+    return flag
+
+
+def _permitted(
+    option: str,
+    mask: Array,
+    bit_of: Mapping[str, int],
+    src: Any,
+    allowed: Array,
+    why: Array,
+    zoning_nf: Array,
+) -> tuple[Array, Array, Array]:
+    """Refuse the option where the parcel's own district lists the options its quoted
+    use table permits and this option is not one (V11e b1)."""
+    m = np.asarray(mask, dtype=np.float64)
+    listed = np.isfinite(m)
+    if not listed.any():
+        return allowed, why, zoning_nf
+    bits = np.where(listed, m, 0.0).astype(np.int64)
+    off = listed & ((bits >> bit_of[option]) & 1 == 0)
+    if not off.any():
+        return allowed, why, zoning_nf
+    why = why.copy()
+    sections = np.array(src.permitted_section, dtype=object)[src.index.cell[off]]
+    why[off] = np.array(
+        [f"use not permitted in district ({s})" for s in sections], dtype=object
+    )
+    return allowed & ~off, why, zoning_nf & ~off
 
 
 def _zoning(
@@ -643,6 +820,29 @@ def _zoning(
         allowed = ~nf & (cap >= need)
         blocked = ~allowed & ~nf
         reason = _no_texts(n)
+        # V11d: a cited units-per-building limit refuses a multi-unit building option
+        # that needs more (Gainesville U2: small-scale multi-family 2 to 4 per
+        # building), whatever the per-lot answer; one-unit forms (townhouse) are not
+        # multi-unit buildings.
+        per_building = values.get("max_units_per_building")
+        if per_building is not None and spec(option).bps_class in _MULTI_UNIT_BPS:
+            over = per_building < need  # NaN: no limit
+            if over.any():
+                allowed &= ~over
+                nf = nf & ~over
+                blocked = blocked & ~over
+                # One text per distinct (class, limit) pair, then a lookup per parcel.
+                lims, lim_at = np.unique(per_building[over], return_inverse=True)
+                pairs, pair_at = np.unique(
+                    idx[over] * len(lims) + lim_at.reshape(-1), return_inverse=True
+                )
+                limit_texts = [
+                    f"zoning class {classes[p // len(lims)]} allows at most "
+                    f"{lims[p % len(lims)]:g} units per building {when}; "
+                    f"{option} needs {need}"
+                    for p in pairs
+                ]
+                reason[over] = np.array(limit_texts, object)[pair_at.reshape(-1)]
         if blocked.any():
             # One text per distinct (class, cap) pair, then a lookup per parcel.
             caps, cap_at = np.unique(cap[blocked], return_inverse=True)

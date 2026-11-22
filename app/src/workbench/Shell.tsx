@@ -1,0 +1,253 @@
+// The workbench desktop shell (W frames: 256 px sidebar with the project switcher and nine sections, the 56 px top bar with the job tray,
+// and the inner scrolling pane) and the create-project form the entry and the switcher share. Session F5 made it (WP1).
+// Figma keys follow keys/<frame>.json; in any mode but figma the keyer returns undefined, so no data-figma-key ships.
+// WP3 linked Check and run (/check) and Results (the latest run's /runs/:run, only when a run exists).
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import type { Job, Project, ProjectSummary } from "../api/workbench";
+import { FIGMA_ICONS } from "../kit/figma-icons";
+import { fk } from "../kit/figmaKey";
+import { GlyphText } from "../kit/GlyphText";
+import { Brand } from "../kit/Marks";
+import { Button } from "../kit/Controls";
+import { FIGMA, keyer, useApi } from "./client";
+import { COPY, NAV, NEW_COPY } from "./copy";
+import { ErrorBox } from "./states";
+
+type IconName = keyof typeof FIGMA_ICONS;
+export type NavId = keyof typeof NAV;
+
+/** Section routes under /workbench/projects/:id; null = built by a later session (V28b or WP2/WP3): rendered in figma mode only. */
+const SECTIONS: Array<{ id: NavId; icon: IconName; to: string | null }> = [
+  { id: "tasks", icon: "grid", to: "" },
+  { id: "bill", icon: "file-text", to: "" },
+  { id: "draft", icon: "sparkles", to: "/draft" },
+  { id: "review", icon: "check-circle", to: "/review" },
+  { id: "data", icon: "layers", to: null },
+  { id: "check", icon: "play", to: "/check" },
+  { id: "results", icon: "chart", to: null },
+  { id: "parcel", icon: "pin", to: null },
+  { id: "settings", icon: "sliders", to: null },
+];
+
+/** decided (WP2): the W3c sidebar badge "<n> decided" once no rule is left. */
+export type SideState = { left?: number | null; decided?: number | null; runs?: number | null; bill?: boolean; draft?: boolean; data?: boolean; latestRun?: string | null };
+
+/** The create-project form: POST /projects {title}; a refusal shows the API's reason and items exactly (the client adds no title rule).
+ *  `to` picks the page after creation (Session V28 BN-4: the dashboard's New bill lands on the draft page); default the project page. */
+export function CreateForm({ autoFocus = false, to }: { autoFocus?: boolean; to?: (id: string) => string }): React.JSX.Element {
+  const api = useApi();
+  const go = useNavigate();
+  const id = useId();
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const submit = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const p = await api.createProject(title);
+      go(to ? to(p.id) : `/workbench/projects/${encodeURIComponent(p.id)}`);
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="wb-form" onSubmit={(e) => void submit(e)} noValidate>
+      <label htmlFor={id}>{NEW_COPY.projectTitle}</label>
+      <input id={id} name="title" type="text" autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={autoFocus} aria-describedby={error ? `${id}-err` : undefined} />
+      {error ? <ErrorBox error={error} id={`${id}-err`} compact /> : null}
+      <Button kind="primary" size="m" type="submit" disabled={busy}>{busy ? NEW_COPY.creating : NEW_COPY.createProject}</Button>
+    </form>
+  );
+}
+
+function Switcher({ k, project }: { k: (p?: string) => string | undefined; project: Project | null }): React.JSX.Element {
+  const api = useApi();
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<ProjectSummary[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [creating, setCreating] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const Chevron = FIGMA_ICONS["chevron-down"];
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api.listProjects().then((r) => live && setRows(r), (e: unknown) => live && setError(e));
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    const onDown = (e: MouseEvent): void => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      live = false;
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [open, api]);
+  const title = project?.title ?? "";
+  return (
+    <div className="wb-projwrap" ref={wrap}>
+      <button ref={button} type="button" className="wb-proj" aria-expanded={open} aria-controls={menuId} onClick={() => { setOpen((o) => !o); setCreating(false); }} {...fk(k("Workbench sidebar[0]/Frame[1]"))}>
+        <span className="wb-proj-text" {...fk(k("Workbench sidebar[0]/Frame[1]/Frame[0]"))}>
+          <span className="wb-proj-over" {...fk(k("Workbench sidebar[0]/Frame[1]/Frame[0]/Project[0]"))}>{COPY.project}</span>
+          <span className="wb-proj-title" {...fk(k(`Workbench sidebar[0]/Frame[1]/Frame[0]/${title}[0]`))}>{title}</span>
+        </span>
+        <span className="wb-proj-gap" aria-hidden="true" />
+        <Chevron size={14} {...fk(k("Workbench sidebar[0]/Frame[1]/Icon/chevron-down[0]"))} />
+      </button>
+      {open ? (
+        <ul className="wb-menu" id={menuId} aria-label={NEW_COPY.switcherLabel}>
+          {error ? <li><ErrorBox error={error} compact /></li> : null}
+          {rows === null && !error ? <li aria-busy="true"><span className="wb-pending">{NEW_COPY.pending}</span></li> : null}
+          {(rows ?? []).map((r) => (
+            <li key={r.id}>
+              <Link to={`/workbench/projects/${encodeURIComponent(r.id)}`} aria-current={r.id === project?.id ? "page" : undefined} onClick={() => setOpen(false)}>
+                {r.title}
+                <small>{r.label}</small>
+              </Link>
+            </li>
+          ))}
+          <li>
+            {creating ? <CreateForm autoFocus /> : <button type="button" className="wb-new" onClick={() => setCreating(true)}>{NEW_COPY.newProject}</button>}
+          </li>
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k: (p?: string) => string | undefined; base: string; active: NavId; side: SideState }): React.JSX.Element | null {
+  const label = NAV[s.id];
+  const nk = `Workbench sidebar[0]/nav ${label}[0]`;
+  const Glyph = FIGMA_ICONS[s.icon];
+  const Ok = FIGMA_ICONS["check-circle"];
+  const ok = (s.id === "bill" && side.bill) || (s.id === "draft" && side.draft) || (s.id === "data" && side.data);
+  const badge = s.id === "review" && side.left ? `${side.left} left` : s.id === "review" && side.left === 0 && side.decided ? `${side.decided} decided` : s.id === "results" && side.runs ? `${side.runs} runs` : null;
+  const inner = (
+    <>
+      <Glyph size={18} {...fk(k(`${nk}/Icon/${s.icon}[0]`))} />
+      <span className="wb-navl"><span {...fk(k(`${nk}/${label}[0]`))}>{label}</span></span>
+      {badge ? <span className={`wb-badge${s.id === "review" ? " warn" : ""}`} {...fk(k(`${nk}/Frame[1]`))}><span {...fk(k(`${nk}/Frame[1]/${badge}[0]`))}>{badge}</span></span> : null}
+      {ok ? <Ok size={14} className="wb-ok" {...fk(k(`${nk}/Icon/check-circle[${s.icon === "check-circle" ? 1 : 0}]`))} /> : null}
+    </>
+  );
+  const current = s.id === active ? "page" : undefined;
+  // WP3: Results opens the latest run; with no run there is nothing to open, so live it is not rendered (never a dead link).
+  const to = s.id === "results" && side.latestRun ? `/runs/${encodeURIComponent(side.latestRun)}` : s.to;
+  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={`${base}${to}`} aria-current={current} {...fk(k(nk))}>{inner}</Link></li>;
+  if (!FIGMA) return null; // pending-V28b / WP2-WP3 route: drawn in figma mode only, never a dead link
+  return <li><span className={`wb-navi${s.id === "tasks" ? " home" : ""}`} aria-current={current} {...fk(k(nk))}>{inner}</span></li>;
+}
+
+/**
+ * The project switcher and the section links of the sidebar. F5r WP-C (WCAG 1.4.10): the M8 phone review offers the same controls,
+ * under the same role and name, behind its bill chip disclosure; the desktop sidebar renders the same nodes as before.
+ */
+export function SideMenu({ k, project, active, side }: { k: (p?: string) => string | undefined; project: Project | null; active: NavId; side: SideState }): React.JSX.Element {
+  const base = project ? `/workbench/projects/${encodeURIComponent(project.id)}` : "/workbench";
+  return (
+    <>
+      <Switcher k={k} project={project} />
+      <div className="wb-gap8" aria-hidden="true" />
+      <nav aria-label={NEW_COPY.sections}>
+        <ul className="wb-nav">
+          {SECTIONS.map((s) => <NavItem key={s.id} s={s} k={k} base={base} active={active} side={side} />)}
+        </ul>
+      </nav>
+    </>
+  );
+}
+
+/** The job tray: running and failed compile/run jobs of this project, from GET /jobs (the latest job of each kind). */
+export function trayFor(jobs: Job[] | null): { text: string; bad: boolean } {
+  if (!jobs) return { text: COPY.noJobs, bad: false };
+  const latest = new Map<string, Job>();
+  for (const j of jobs) {
+    const cur = latest.get(j.kind);
+    if (!cur || Date.parse(j.submitted_at) >= Date.parse(cur.submitted_at)) latest.set(j.kind, j);
+  }
+  const all = [...latest.values()];
+  const running = all.filter((j) => j.state === "running" || j.state === "queued").length;
+  const failed = all.filter((j) => j.state === "failed").length;
+  if (running) return { text: NEW_COPY.jobsRunning(running), bad: false };
+  if (failed) return { text: NEW_COPY.jobsFailed(failed), bad: true };
+  return { text: COPY.noJobs, bad: false };
+}
+
+type ShellProps = {
+  frame: string;
+  active: NavId;
+  project: Project | null;
+  side: SideState;
+  title: string;
+  tray: { text: string; bad: boolean };
+  children: React.ReactNode;
+  /** WP2: an extra class on the content pane (W3 uses its own padding and a column layout). */
+  contentClass?: string;
+};
+
+export function Shell({ frame, active, project, side, title, tray, children, contentClass }: ShellProps): React.JSX.Element {
+  const k = keyer(frame);
+  const Key = FIGMA_ICONS.key;
+  const Search = FIGMA_ICONS.search;
+  const Clock = FIGMA_ICONS.clock;
+  const MapIcon = FIGMA_ICONS.map;
+  const tb = "Main[0]/Workbench top bar[0]";
+  return (
+    <div className="wb" {...fk(k())}>
+      <aside className="wb-side" aria-label={COPY.workbench} {...fk(k("Workbench sidebar[0]"))}>
+        <div className="wb-brandrow" {...fk(k("Workbench sidebar[0]/Frame[0]"))}>
+          <Brand figmaKey={k("Workbench sidebar[0]/Frame[0]/Brand[0]")} />
+          <span className="wb-tag" {...fk(k("Workbench sidebar[0]/Frame[0]/Frame[0]"))}><span {...fk(k("Workbench sidebar[0]/Frame[0]/Frame[0]/Workbench[0]"))}>{COPY.workbench}</span></span>
+        </div>
+        <SideMenu k={k} project={project} active={active} side={side} />
+        <div className="wb-fill" aria-hidden="true" />
+        {/* B1 (WP2): the provider is not known to the client (W8 settings is V28b), so the pill is drawn in figma mode only. */}
+        {FIGMA ? <div className="wb-ai" {...fk(k("Workbench sidebar[0]/AI pill[0]"))}>
+          <Key size={16} {...fk(k("Workbench sidebar[0]/AI pill[0]/Icon/key[0]"))} />
+          <span className="wb-ai-text" {...fk(k("Workbench sidebar[0]/AI pill[0]/Frame[0]"))}>
+            <span className="wb-ai-name" {...fk(k(`Workbench sidebar[0]/AI pill[0]/Frame[0]/${COPY.aiName}[0]`))}>{COPY.aiName}</span>
+            <span className="wb-ai-sub" {...fk(k(`Workbench sidebar[0]/AI pill[0]/Frame[0]/${COPY.aiKey}[0]`))}>{COPY.aiKey}</span>
+          </span>
+        </div> : null}
+      </aside>
+      <div className="wb-main" {...fk(k("Main[0]"))}>
+        <header className="wb-top" {...fk(k(tb))}>
+          <p className="wb-top-title"><span {...fk(k(`${tb}/${title}[0]`))}>{title}</span></p>
+          <span className="wb-fill" aria-hidden="true" />
+          {FIGMA ? (
+            <span className="wb-search" {...fk(k(`${tb}/Frame[1]`))}>
+              <Search size={14} {...fk(k(`${tb}/Frame[1]/Icon/search[0]`))} />
+              <span {...fk(k(`${tb}/Frame[1]/${COPY.search}[0]`))}>{COPY.search}</span>
+              <span className="wb-kbd" {...fk(k(`${tb}/Frame[1]/Frame[0]`))}><span {...fk(k(`${tb}/Frame[1]/Frame[0]/${COPY.searchKey}[0]`))}><GlyphText text={COPY.searchKey} /></span></span>
+            </span>
+          ) : null}
+          <span className={`wb-tray${tray.bad ? " bad" : ""}`} role="status" {...fk(k(`${tb}/Job tray[0]`))}>
+            <Clock size={14} {...fk(k(`${tb}/Job tray[0]/Icon/clock[0]`))} />
+            <span {...fk(k(`${tb}/Job tray[0]/${tray.text}[0]`))}>{tray.text}</span>
+          </span>
+          {FIGMA ? (
+            <span className="wb-preview" {...fk(k(`${tb}/Frame[2]`))}>
+              <MapIcon size={14} {...fk(k(`${tb}/Frame[2]/Icon/map[0]`))} />
+              <span {...fk(k(`${tb}/Frame[2]/${COPY.preview}[0]`))}>{COPY.preview}</span>
+            </span>
+          ) : null}
+        </header>
+        <main className="wb-scroll">
+          <div className={contentClass ? `wb-content ${contentClass}` : "wb-content"} {...fk(k("Main[0]/Content[0]"))}>{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}

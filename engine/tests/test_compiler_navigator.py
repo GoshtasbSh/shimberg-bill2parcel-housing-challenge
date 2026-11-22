@@ -36,7 +36,7 @@ from conftest import TEST_TARGET
 
 BILL = Path(__file__).parent / "fixtures" / "compiler" / "bills"
 CONTRADICTION = BILL / "synthetic-contradiction.txt"
-ONLY = "only UF NaviGator (https://api.ai.it.ufl.edu/v1) is allowed by project decision"
+ONLY = "only the hosts listed in llm_hosts.yaml are allowed"  # V05c, A1-2
 JSON_OBJECT = {"type": "json_object"}
 RULE_KEYS = {
     "kind",
@@ -115,8 +115,6 @@ def test_the_uf_navigator_base_url_is_allowed() -> None:
 @pytest.mark.parametrize(
     "url",
     [
-        "https://api.openai.com/v1",
-        "https://api.anthropic.com/v1",
         "https://api.ai.it.ufl.edu.evil.com/v1",
         "https://evil-api.ai.it.ufl.edu/v1",
         "https://ai.it.ufl.edu/v1",
@@ -127,25 +125,36 @@ def test_the_uf_navigator_base_url_is_allowed() -> None:
 def test_any_other_host_or_port_is_refused_naming_the_project_decision(
     url: str,
 ) -> None:
+    # Session V05c (A1-2): the project decision is now the llm_hosts.yaml allowlist.
     with pytest.raises(ProviderError) as info:
         check_base_url(url)
     assert ONLY in str(info.value)
 
 
 @pytest.mark.parametrize(
+    "url", ["https://api.openai.com/v1", "https://api.anthropic.com/v1"]
+)
+def test_the_other_allowlisted_hosts_are_allowed_since_a1_2(url: str) -> None:
+    check_base_url(url)
+
+
+@pytest.mark.parametrize(
     "url",
     ["http://api.ai.it.ufl.edu/v1", "http://127.0.0.1:8000/v1", "http://localhost/v1"],
 )
-def test_plain_http_is_refused_even_to_navigator_or_this_machine(url: str) -> None:
+def test_plain_http_is_refused_even_to_navigator_or_this_machine(
+    url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("B2P_LOCAL_MODE", raising=False)
     with pytest.raises(ProviderError) as info:
         check_base_url(url)
-    assert ONLY in str(info.value)
+    assert ONLY in str(info.value) or "B2P_LOCAL_MODE=1" in str(info.value)
 
 
-def test_load_config_refuses_a_base_url_that_is_not_navigator(
+def test_load_config_refuses_a_base_url_that_is_not_allowlisted(
     provider_env: dict[str, str], sentinel: str
 ) -> None:
-    env = provider_env | {"B2P_LLM_BASE_URL": "https://api.openai.com/v1"}
+    env = provider_env | {"B2P_LLM_BASE_URL": "https://api.example.com/v1"}
     with pytest.raises(ProviderError) as info:
         load_config(env)
     assert ONLY in str(info.value)

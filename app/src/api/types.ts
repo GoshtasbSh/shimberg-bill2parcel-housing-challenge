@@ -344,6 +344,8 @@ export interface paths {
         /**
          * Compile Project
          * @description Queue a compile of the project's bill; refused first with no_bill or no_model.
+         *     With body.provider (A1-2) the chosen host is called with the key of the
+         *     X-B2P-LLM-Key header, used for this compile only and never written anywhere.
          */
         post: operations["compile_project_api_projects__project_id__compile_post"];
         delete?: never;
@@ -1018,8 +1020,11 @@ export interface components {
         /**
          * CompileRequest
          * @description The body of POST /compile; subsection limits a statute compile to one part.
+         *     provider (V05c) picks the model host and id; without it the env file's
+         *     NaviGator settings or the fixture replay are used, as before.
          */
         CompileRequest: {
+            provider?: components["schemas"]["ProviderChoice"] | null;
             /** Subsection */
             subsection?: string | null;
         };
@@ -1128,6 +1133,8 @@ export interface components {
             stamp_scope: "level" | "difference";
             /** @default null */
             threshold: number | null;
+            /** @default null */
+            threshold_rule: components["schemas"]["ThresholdRule"] | null;
             units_basis: string;
         };
         /** CountyResult */
@@ -1161,6 +1168,51 @@ export interface components {
             /** Scenario */
             scenario: string;
             today?: components["schemas"]["Level"] | null;
+        };
+        /**
+         * DeveloperParking
+         * @description Session V14a (D-1.43): spaces per unit builders provide without a mandate,
+         *     r_dev per class over b2p.options.R_DEV_CLASSES. No agency source gives it, so the
+         *     block is labelled estimate with source NOT FOUND. One uniform u moves every class
+         *     (comonotone): r = low + u x (high - low); the deterministic run takes u =
+         *     deterministic_quantile. It applies on both sides of the scenario.
+         */
+        DeveloperParking: {
+            /** Citation */
+            citation: string;
+            /** Classes */
+            classes: {
+                [key: string]: components["schemas"]["ParkingRange"];
+            };
+            /** Deterministic Quantile */
+            deterministic_quantile: number;
+            /**
+             * Draw
+             * @constant
+             */
+            draw: "comonotone_uniform";
+            /** Figure Text */
+            figure_text: string[];
+            /**
+             * Label
+             * @constant
+             */
+            label: "estimate";
+            /**
+             * Sides
+             * @constant
+             */
+            sides: "both";
+            /**
+             * Source
+             * @constant
+             */
+            source: "NOT FOUND";
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "spaces per unit";
         };
         /**
          * DraftInfo
@@ -1265,7 +1317,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "rules" | "assumptions" | "assumption_key" | "baseline" | "parcels" | "ceilings" | "layer_snapshot";
+            role: "rules" | "assumptions" | "assumption_key" | "baseline" | "parcels" | "ceilings" | "layer_snapshot" | "state_pack";
             /** Sha256 */
             sha256: string;
         };
@@ -1532,15 +1584,32 @@ export interface components {
             feasible_today: boolean;
             /** Feasible Under Bill */
             feasible_under_bill: boolean;
+            /** Insurance Annual Usd */
+            insurance_annual_usd?: number | null;
+            /**
+             * Insurance Proxy
+             * @default false
+             */
+            insurance_proxy: boolean;
             /**
              * Option
              * @enum {string}
              */
-            option: "keep" | "adu" | "duplex" | "triplex_fourplex" | "small_apartments" | "transit_multifamily";
+            option: "keep" | "adu" | "duplex" | "triplex_fourplex" | "small_apartments" | "transit_multifamily" | "townhouse" | "single_family_detached";
             /** P Profit */
             p_profit: number;
             /** Parcel Id */
             parcel_id: string;
+        };
+        /**
+         * ParkingRange
+         * @description One r_dev class's swept range, spaces per unit (D-1.43).
+         */
+        ParkingRange: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
         };
         /**
          * Project
@@ -1624,6 +1693,18 @@ export interface components {
             title: string;
         };
         /**
+         * ProviderChoice
+         * @description A1-2 (Session V05c): the model a compile calls, chosen per request. base_url
+         *     must pass check_base_url (llm_hosts.yaml, or a loopback model in local mode); the
+         *     key is never in the body, only in the X-B2P-LLM-Key header of that request.
+         */
+        ProviderChoice: {
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+        };
+        /**
          * RecordedRule
          * @description An approved rule the engine records but does not simulate (A2-2): its field is
          *     outside the field registry or not read by the engine, or it has no value (a lookup
@@ -1671,14 +1752,24 @@ export interface components {
              */
             basis: "source" | "assumption";
             citation: components["schemas"]["Citation"];
+            /**
+             * Conditions
+             * @default any
+             * @enum {string}
+             */
+            conditions: "any" | "all";
             /** Confidence */
             confidence: number;
+            /** Distance Column */
+            distance_column?: ("walk_dist_m" | "hub_dist_m" | "hub_listed_dist_m" | "tod_major_dist_m") | null;
             /** Evidence Quote */
             evidence_quote?: string | null;
             /** Field */
             field: string;
             /** Id */
             id: string;
+            /** Jurisdiction Kind */
+            jurisdiction_kind?: ("municipality" | "county") | null;
             /**
              * Kind
              * @enum {string}
@@ -1689,6 +1780,20 @@ export interface components {
             narrowing?: components["schemas"]["Narrowing"] | null;
             /** Note */
             note?: string | null;
+            /**
+             * Op
+             * @default set
+             * @enum {string}
+             */
+            op: "set" | "at_least" | "at_most" | "reference" | "scale_of_reference";
+            /** Reference */
+            reference?: string | null;
+            /**
+             * Reference Vintage
+             * @default higher_of_both
+             * @enum {string}
+             */
+            reference_vintage: "higher_of_both" | "as_of_2023_07_01";
             /** Reviewed At */
             reviewed_at?: string | null;
             /** Reviewer */
@@ -1698,6 +1803,11 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "approved" | "edited" | "rejected";
+            /**
+             * Unincorporated
+             * @default false
+             */
+            unincorporated: boolean;
             /** Unit */
             unit: string;
             /** Value */
@@ -1726,6 +1836,7 @@ export interface components {
         };
         /** RulesFile */
         RulesFile: {
+            assumptions?: components["schemas"]["ScenarioAssumptions"] | null;
             /**
              * Baseline
              * @default local_zoning
@@ -1816,6 +1927,10 @@ export interface components {
         /** RunManifest */
         RunManifest: {
             assumptions: components["schemas"]["InputRef"];
+            /** Cap Fix */
+            cap_fix?: {
+                [key: string]: unknown;
+            } | null;
             /** Counties */
             counties?: number[];
             /** Counties Per Chunk */
@@ -1835,10 +1950,16 @@ export interface components {
             fingerprint?: {
                 [key: string]: unknown;
             } | null;
+            /** Frame Hash */
+            frame_hash?: string | null;
             /** Geography */
             geography: string;
             /** Git Commit */
             git_commit: string | null;
+            /** Hard Cost */
+            hard_cost?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Horizon Years
              * @enum {integer}
@@ -1850,6 +1971,12 @@ export interface components {
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
             /** Lock Sha */
             lock_sha?: string | null;
+            /**
+             * Manifest Version
+             * @default 2
+             * @enum {integer}
+             */
+            manifest_version: 1 | 2;
             /** Methods */
             methods?: {
                 [key: string]: string;
@@ -1868,7 +1995,8 @@ export interface components {
             outputs?: {
                 [key: string]: string;
             };
-            rules: components["schemas"]["InputRef"];
+            /** Rules */
+            rules: components["schemas"]["InputRef"][];
             /** Rules Simulated */
             rules_simulated?: {
                 [key: string]: components["schemas"]["ScenarioRules"];
@@ -1952,12 +2080,21 @@ export interface components {
             status: "unpublished" | "published" | "archived";
         };
         /**
+         * ScenarioAssumptions
+         * @description A scenario's own labelled assumptions (Session V14a: benchmark 4 only).
+         */
+        ScenarioAssumptions: {
+            developer_parking: components["schemas"]["DeveloperParking"];
+        };
+        /**
          * ScenarioDelta
          * @description This run minus the other run for one scenario (None when a side has none).
          */
         ScenarioDelta: {
             /** Median */
             median: number | null;
+            /** Note */
+            note?: string | null;
             /** P10 */
             p10: number | null;
             /** P90 */
@@ -1972,6 +2109,11 @@ export interface components {
         ScenarioRules: {
             /** Approved */
             approved: string[];
+            /**
+             * By Right
+             * @default false
+             */
+            by_right: boolean;
             /** Not Simulated */
             not_simulated: components["schemas"]["RecordedRule"][];
         };
@@ -1986,6 +2128,10 @@ export interface components {
             county_area?: ("unincorporated" | "whole_county") | null;
             /** Jurisdictions */
             jurisdictions: string[];
+            /** Options */
+            options?: ("adu" | "duplex" | "triplex_fourplex" | "small_apartments" | "transit_multifamily" | "townhouse" | "single_family_detached")[] | null;
+            /** Options Note */
+            options_note?: string | null;
             /** Thresholds */
             thresholds?: {
                 [key: string]: boolean | number | string;
@@ -2117,6 +2263,8 @@ export interface components {
             stamp_scope: "level" | "difference";
             /** @default null */
             threshold: number | null;
+            /** @default null */
+            threshold_rule: components["schemas"]["ThresholdRule"] | null;
             tier_counts?: {
                 [key: string]: number;
             };
@@ -2245,6 +2393,16 @@ export interface components {
             status: "ok" | "off" | "not_available" | "dropped";
             /** Text */
             text: string | null;
+        };
+        /**
+         * ThresholdRule
+         * @description The meaningful-effect rule behind a Figure's threshold (D-3.16, protocol.yaml):
+         *     T is share x today per draw, at least min_homes for a county (None on a state).
+         */
+        ThresholdRule: {
+            /** @default null */
+            min_homes: number | null;
+            share: number;
         };
         /** TornadoBar */
         TornadoBar: {

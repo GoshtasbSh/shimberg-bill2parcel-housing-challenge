@@ -49,6 +49,16 @@ ENGINE_ENV = (
     "B2P_PARCELS_PER_CHUNK",
     "B2P_WORKSPACE",
 )
+# Session V05c (A1-2): a deny step after the allowlists, so a model variable or a name
+# that reads as a secret never reaches a child even if a later edit lists it above.
+_SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "AUTH")
+
+
+def _secret_name(name: str) -> bool:
+    upper = name.upper()
+    return upper.startswith("B2P_LLM_") or any(w in upper for w in _SECRET_WORDS)
+
+
 JOB_FLAG = "--b2p-job="  # the last argv item of a job's child: --b2p-job=<job id>
 TERM_EXIT = 143  # the exit status child_code gives a child stopped by SIGTERM
 # First lines of every child's -c code: SIGTERM raises SystemExit, so finally blocks
@@ -168,10 +178,12 @@ def child_env(
 ) -> dict[str, str]:
     """Return the environment of a child: BASE_ENV names present in source (default
     os.environ), plus the ENGINE_ENV names present there when engine is True (run,
-    seed-store and live children), with the engine folders from the settings."""
+    seed-store and live children), with the engine folders from the settings. A
+    B2P_LLM_* name or one naming a key, token, secret or password is never passed
+    (V05c, A1-2), and a per-request model key is never in os.environ at all."""
     source = os.environ if source is None else source
     names = BASE_ENV + ENGINE_ENV if engine else BASE_ENV
-    env = {k: source[k] for k in names if source.get(k)}
+    env = {k: source[k] for k in names if source.get(k) and not _secret_name(k)}
     if data_dir is not None:
         env["B2P_DATA_DIR"] = str(data_dir)
     if layers_dir is not None:

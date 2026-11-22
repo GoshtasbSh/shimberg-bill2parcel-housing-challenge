@@ -291,7 +291,10 @@ def test_every_committed_manifest_is_byte_identical_to_write_manifest_output(
 ) -> None:
     layers = Path(__file__).parents[2] / "layers"
     paths = sorted(layers.glob("*/manifest.yaml"))
-    assert len(paths) == 18
+    # V22: roads-tiger, transit-ntad; V11b: parcels-fgio-rest and the vintage layers;
+    # V14a: sdf-dor; V14b: nfip-policies, oir-premiums; V15: census-vintages and
+    # nal-prior-dor; V20: fit-vintages, census-seq-vintages, housing-units-pep
+    assert len(paths) == 31
     for path in paths:
         copy_path = tmp_path / f"{path.parent.name}.yaml"
         copy_path.write_bytes(path.read_bytes())

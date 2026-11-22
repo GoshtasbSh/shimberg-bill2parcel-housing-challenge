@@ -31,9 +31,21 @@ CITED = {
     "market_rent_acs_vintage",
     "income_rent_limits_year",
     "unit_sqft_adu",
-    "fee_per_unit_default_usd",
-    "adu_fee_per_unit_usd",
+    # V14b (D-1.17): the H.15 prime rate, the 12 CFR 365 caps, the Census SOC months.
+    "prime_rate_h15",
+    "loan_to_value_cap_1_to_4_units",
+    "loan_to_value_cap_5_plus_units",
+    "construction_months_1_unit",
+    "construction_months_2_to_4_units",
+    "construction_months_5_plus_units",
+    # V11e WP2d: derived from quoted NAHB 2024 shares (citation, verified false).
+    "soft_cost_share_for_sale",
+    "builder_margin_for_sale",
+    # V29 AR9: the FDOR Residential use codes, the per-1,000 map denominator.
+    "residential_use_codes",
 }
+# V14b: keys the default set holds outside the engine's key lists (the rate's parts).
+RATE_PARTS = {"prime_rate_h15", "interest_rate_spread"}
 ACS_BASE = (
     "https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/"
     "data/5YRData/"
@@ -75,10 +87,10 @@ def with_distribution(key: str, value: object, dist: dict[str, Any]) -> dict[str
 def test_default_set_loads_with_every_core_key() -> None:
     s = load_assumptions(DEFAULT)
     assert s.id == "fl-2026q3"
-    assert s.version == "1.7.0"
+    assert s.version == "1.13.1"  # V11e-fix: for-sale margin 0.1569 (1.13.0 V29 AR9)
     assert missing_core_keys(s) == []
     keys = set(CORE_KEYS) | CITED | set(PRO_FORMA_KEYS) | set(SETTING_KEYS)
-    keys |= set(SIMULATION_KEYS) | set(CALIBRATION_KEYS)
+    keys |= set(SIMULATION_KEYS) | set(CALIBRATION_KEYS) | RATE_PARTS
     assert {a.key for a in s.assumptions} == keys
 
 
@@ -125,15 +137,19 @@ def test_stochastic_order_equals_file_order() -> None:
     s = load_assumptions(DEFAULT)
     assert stochastic_keys(s) == [
         "hard_cost_per_sqft",
+        "hard_cost_scale_1_to_4_units",
+        "hard_cost_scale_5_plus_units",
         "soft_cost_share",
         "builder_margin",
         "cap_rate",
         "interest_rate",
+        "loan_to_cost",
         "rent_premium_new_build",
         "take_up_rate_adu",
         "take_up_rate_missing_middle",
         "take_up_rate_multifamily",
         "local_veto_probability",
+        "wind_insurance_multiplier",
     ]
 
 

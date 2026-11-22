@@ -66,18 +66,18 @@ groups:
   place_name: null
   applies_in: countywide
   category: school
-  status: not_found
-  basis: null
-  amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
-  null_reason: "no official sentence found saying no school impact fee is levied; EDR reports 0 revenue for SFY 1998 to 2025, but revenue is not the levy, so the amount is left NULL rather than 0"
+  status: none_levied
+  basis: per_unit
+  amounts: {sf: 0, mf_low: 0, mf_mid: 0, mf_high: 0}
+  null_reason: null
   effective_date: null
-  date_note: EDR coverage State Fiscal Years 1998 to 2025 (coverage period, not an effective date)
+  date_note: FY25 county capital plan; School Board 2025-26 budget; 5-year work program FY2024-25 to FY2028-29
   tiers: null
-  source_url: https://edr.state.fl.us/Content/local-government/data/data-a-to-z/impfeesd.xlsx
-  page: "Florida Legislature EDR workbook 'Impact Fee Revenue Reported in School Districts Capital Project Funds', sheet Totals by Fiscal Year, row Alachua; corroborated by Alachua County Code Title 36 (Municode), which has only fire, transportation, mobility and park impact fee chapters"
-  quote: "Alachua 0 0 0 ... 0 (every State Fiscal Year 1998 through 2025)"
-  note: "Was none_levied (0) until the 2026-10-04 review; changed to not_found because the 0 is an inference from revenue data, not a quoted statement. EDR reports revenue collected, not the levy, and stops at June 2025. The county calculator (effective 2026-03-01) returns only mobility, fire and park charges, and the county Capacity Fees page lists only those three. School capacity is handled by concurrency and proportionate-share mitigation."
-  verify_votes: 2/2
+  source_url: https://alachuacounty.us/Depts/OMB/Budget%20Book/SEC6%2001%20FY25%20CBFP%20Narrative.pdf
+  page: "Alachua County OMB, FY25 Capital Budget and Financial Plan narrative, IMPACT FEES section, PDF p.5 of 11 (accessed 2026-11-16)"
+  quote: "Currently, the County imposes three impact fees: 1) Fire; 2) Transportation (Mobility); 3) Parks."
+  note: "no fee levied, inferred from the official list of county impact fees (LEAD DECISION 2026-11-16, STATUS 'Alachua fees decided', V11e WP2c; team lead may override). A Florida school impact fee is adopted by county ordinance, and the county lists only fire, mobility and parks. Corroborated by the School District of Alachua County 2025-26 District Summary Budget (FLDOE, https://cdn.fldoe.org/file/7507/AlachuaTotalBUD2526.PDF, pp.39, 42, 45: account 3496 Impact Fees 0.00) and the 5-Year District Facilities Work Program adopted 1/21/2025 (https://cdn.fldoe.org/core/fileparse.php/9948/urlt/ALACHUA2025.pdf, p.9: Impact fees received $0 for FY2024-25 to FY2028-29). Before: not_found (EDR revenue 0 was not a levy statement). Source collection: V11e-scratch/fees-helper.md (lead research agent, 2026-11-16)."
+  verify_votes: lead decision
 - jurisdiction: City of Gainesville
   county_fips: '12001'
   place_geoid: '1225175'
@@ -102,18 +102,18 @@ groups:
   place_name: Gainesville
   applies_in: city
   category: mobility
-  status: not_found
-  basis: null
-  amounts: {sf: null}
-  null_reason: only a DRAFT mobility fee schedule (Feb 2025) exists; no adopted mobility fee ordinance found
+  status: none_levied
+  basis: per_unit
+  amounts: {sf: 0}
+  null_reason: null
   effective_date: null
-  date_note: null
+  date_note: 2024-09-10 report date; the city's ImagineGNV mobility fee adoption is postponed (draft schedule Feb 2025 never adopted)
   tiers: null
-  source_url: https://www.gainesvillefl.gov/files/assets/public/v/2/communications-office/documents/draft-gainesville-mobility-fee-feb-2025.pdf
-  page: "No adopted LDC mobility fee ordinance on Municode (code codified through Ord. 2024-740; 2026 ordinances listed are solid waste and stormwater) or in the Gainesville Legistar API. Not used."
-  quote: null
-  note: null
-  verify_votes: n/a (not_found)
+  source_url: https://www.gainesvillefl.gov/files/assets/public/v/1/housing-amp-community-development/documents/draft-irr-2024-sep10-2024-ahac-public-hearing-final.pdf
+  page: "2024 Incentives and Recommendations Report (AHAC), PDF p.9 (printed p.7), item 2 Modification of impact fee requirements (accessed 2026-11-16)"
+  quote: "The City does not require the payment of impact fees for new development."
+  note: "LEAD DECISION 2026-11-16 (STATUS 'Alachua fees decided', V11e WP2c). Single-family on an existing lot of record: no city mobility or transportation charge; the TMPA requires no payment from 'single family and accessory dwelling units on existing lots of record' (city-hosted Mobility Plan and Mobility Fee FAQ v1.5, 12/17/2024, consultant document, weak: https://gainesvillefl.gov/files/assets/public/v/1/communications-office/documents/gnv-mp-mf-streamlined-faq-dec-2024-v-1.5.pdf). Multifamily and new subdivisions in TMPA Zones B to M: NOT FOUND, negotiated per project (TMPA agreement); no unit rate, so only sf is given here."
+  verify_votes: lead decision
 - jurisdiction: City of Newberry
   county_fips: '12001'
   place_geoid: '1248200'
@@ -393,7 +393,7 @@ groups:
   status: not_found
   basis: null
   amounts: {sf: null, mf_low: null, mf_mid: null, mf_high: null}
-  null_reason: no impact fee chapter found and no document found stating none is levied
+  null_reason: "no official schedule online (2020 resolution not published): no impact fee chapter found and no document found stating none is levied; impactfees.org is not an official source (LEAD DECISION 2026-11-16, V11e WP2c)"
   effective_date: null
   date_note: null
   tiers: null

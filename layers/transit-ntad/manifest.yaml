@@ -1,0 +1,40 @@
+# Layer manifest for transit stops from the BTS NTAD National Transit Map Stops layer.
+# Session V22 made it; status stays stale until b2p data fetch transit-ntad writes a snapshot.
+id: transit-ntad
+name: Transit stops, BTS NTAD National Transit Map Stops
+source_url: https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NTAD_National_Transit_Map_Stops/FeatureServer/0/query
+license: 'U.S. Department of Transportation, Bureau of Transportation Statistics, National Transportation Atlas Database (NTAD), National Transit Map Stops, ArcGIS Online item 959b4adc. Item licenseInfo: "Creative Commons Attribution 3.0 United States (CC-BY-3.0)". Item accessInformation: "Acknowledgment of the United States Department of Transportation (USDOT), Bureau of Transportation Statistics (BTS), and the following agencies with data under the Creative Commons Attribution 3.0 United States (CC-BY-3.0) license: City of Lawndale; and Via Mobility Services." Attribution: Bill2Parcel uses transit stops from the USDOT BTS National Transportation Atlas Database (NTAD) National Transit Map. Team lead approval: STATUS Decisions row "V22 NTAD stops", 2026-11-08.'
+fetch_command: b2p data fetch transit-ntad
+join_key: feed_id, stop_id
+fields:
+- objectid
+- ntd_id
+- feed_id
+- stop_id
+- stop_name
+- location_type
+- parent_station
+- stop_type
+- stop_type_text
+- stop_lat
+- stop_lon
+- download_date
+- lon
+- lat
+- geometry
+consumer_steps:
+- eligibility
+- map
+refresh_cadence: when BTS refreshes the National Transit Map (it reads the agency GTFS feeds)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-10-16'
+  sha256: 60fa5ced52ee9112184c52e769e0b85e9e49a82dc5c662db2bc619fce899f3f5
+  rows: 979
+known_limits:
+- Only the NTAD ArcGIS Online item 959b4adc3ff94bc6a46f2c1d515d09aa (https://www.arcgis.com/home/item.html?id=959b4adc3ff94bc6a46f2c1d515d09aa), CC-BY-3.0 US, is read; the CC-BY-NC bus atlas items are never used (06-DESIGN D-1.29). The license text names the item by its first eight characters (959b4adc) because the data.lock row stores that reviewed text unchanged.
+- 'Query: every stop whose point meets the box of the county polygon buffered by 805 m (FI-10), envelope in EPSG:4326, paged with resultOffset at the layer maxRecordCount. Stops are not clipped to the county, so a stop just across the line counts.'
+- stop_type_text is kept exactly as the layer gives it; on 2026-11-08 its Alachua values were the text "Bus" with literal double quotes and blanks. lon and lat are the point geometry (outSR 4326); stop_lat and stop_lon are the layer fields as given.
+- 'Snapshot date: the layer editingInfo lastEditDate, else the latest download_date (the day BTS read an agency feed).'
+- 'V22 fetch on 2026-11-08, b2p data fetch transit-ntad --counties 11 into a worktree-local data dir: 979 stops in the box lon -82.666873 to -82.040723, lat 29.409807 to 29.952479 (Alachua plus 805 m); stop_type_text "Bus" (with the quotes) 975 and blank 4; feed_id 40030_1 971, 40920_1 6, 40040_1 2; layer lastEditDate 2026-10-16 (latest download_date 2026-09-23). data.lock row transit-ntad 12001 (attribution): 979 rows, sha256 53f7289380f18128453376a86b4943da21c91258ac065be3d8e865bf948e0538.'

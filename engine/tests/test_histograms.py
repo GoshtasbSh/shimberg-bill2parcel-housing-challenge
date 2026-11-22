@@ -164,8 +164,16 @@ def small(
     computed: list[bool] | None = None,
     threshold: list[float] | None = None,
 ) -> pa.Table:
-    """Return one parcel's five option rows for choose_option (threshold 0 unless
-    given, so surplus equals residual)."""
+    """Return one parcel's option rows for choose_option (threshold 0 unless
+    given, so surplus equals residual). Lists name the first options; later options
+    (V13: townhouse) get no units, residual 0 and not computed."""
+    pad = K - len(units)
+    residual = [*residual, *[0.0] * pad]
+    units = [*units, *[0] * pad]
+    if computed is not None:
+        computed = [*computed, *[False] * pad]
+    if threshold is not None:
+        threshold = [*threshold, *[0.0] * pad]
     return pa.table(
         {
             "side": ["bill"] * K,
@@ -488,7 +496,8 @@ def test_build_stores_each_distinct_break_even_point_with_its_counts(
     per_units = np.bincount(h.atom_stratum, weights=h.atom_units, minlength=s)
     assert np.array_equal(per_parcels, h.parcels.sum(axis=(1, 2)))
     assert np.array_equal(per_units, h.units.sum(axis=(1, 2)))
-    keys = np.stack([h.atom_stratum, h.atom_cost, h.atom_rent], axis=1)
+    # V13 D-1.36: the parcel's exact millage is an atom key too.
+    keys = np.stack([h.atom_stratum, h.atom_millage, h.atom_cost, h.atom_rent], axis=1)
     assert len(np.unique(keys, axis=0)) == len(keys)  # one atom per distinct point
     at_point = (h.atom_cost == 2.5) & (h.atom_rent == 0.4)
     assert int(h.atom_parcels[at_point].max()) > 1
@@ -600,3 +609,31 @@ def test_a_scenario_listed_twice_or_named_today_is_refused(
         build(run, ["s1", "s1"], settings)
     with pytest.raises(ValueError, match="no scenario"):
         build(run, [TODAY], settings)
+
+
+def test_fee_is_an_atom_axis_and_atoms_equal_brute_force() -> None:
+    # V13 D-1.12: two parcels identical but for the fee never share an atom; the
+    # feasible counts read from the atoms equal the per-parcel rule (1e-12 relative).
+    from b2p.simulate import brute_force_feasible, feasible_units
+
+    edges = bin_edges(0.1, 10.0, 20)
+    s = [Stratum("12001", "x", "bill", "duplex", "vacant")]
+    bc = np.array([1.3, 1.3, 1.3, 0.8])
+    br = np.array([0.9, 0.9, 0.9, 1.2])
+    fee = np.array([4120.0, 4120.0, 4120.000001, 0.0])
+    units = np.array([2.0, 3.0, 5.0, 7.0])
+    h = from_points(s, np.zeros(4, np.int64), bc, br, units, edges, fee=fee)
+    assert h.atom_stratum.size == 3
+    np.testing.assert_array_equal(np.sort(h.atom_fee), [0.0, 4120.0, 4120.000001])
+    same = from_points(s, np.zeros(4, np.int64), bc, br, units, edges)
+    assert same.atom_stratum.size == 2
+    rng = np.random.default_rng(7)
+    cost, rent = rng.uniform(0.6, 1.6, 64), rng.uniform(0.6, 1.6, 64)
+    got, _ = feasible_units(h, cost, rent)
+    brute = np.array(
+        [
+            (units * brute_force_feasible(bc, br, c, r)).sum()
+            for c, r in zip(cost, rent, strict=True)
+        ]
+    )
+    np.testing.assert_allclose(got[0], brute, rtol=1e-12, atol=0)

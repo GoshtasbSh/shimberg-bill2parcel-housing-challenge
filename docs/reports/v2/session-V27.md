@@ -1,0 +1,188 @@
+This is the report of session V27 (static export of grids and clause levels; workbench exposure rules, ARCH-19 and ARCH-24).
+It holds the read-only PREP plan written before GO; no code, test, rule or data changed in PREP.
+
+## PREP plan
+
+Written 2026-11-16 on branch v3/V27 at main fe636472. Sources read: RUNBOOK-v2 lines 655-676 (V27 fence), RUNBOOK-v2 section 4 items 23-24 (lines 996-997), RUNBOOK-v3 line 133 (W16 row) and line 556 (skills), AMENDMENT-A4 lines 12, 23, 42-43, 11-ARCHITECTURE ARCH-18, ARCH-19, ARCH-24 (lines 65, 66, 71) and section 6 items 9 and 11, STATUS rows 337 (V27 venue), 363 (V28 bills dashboard, WD-4).
+
+### Fence (summary)
+- Purpose: the judged site is static and read-only; any hosted workbench is locked down (D-2.3, D-4.12; gaps A32, C8, V22).
+- WP1 ARCH-19 export: grids and clause levels only, no parcel geometry; 1 km grid in EPSG:5070 named by the state pack; cells with fewer than k residential parcels are suppressed into a total; complementary suppression (total only if >= k parcels and >= 2 cells, else the smallest other cell, deterministic); A13 county with < 2 publishable cells publishes the county total only; A05 two runs of one lock suppress identical cell ids; `synthetic: true` copied only from source entries that carry it.
+- WP1 A2 part: methods map once per run, methods_ref on every Figure, "Variants run" ledger (none dropped), at most two method-delta Figures; tested on a fixture variant (real ones come from V25b). WD-4: `make publish` exports each project's `published_run_id` only, plus a static list of published bills.
+- WP2 ARCH-24: refuse start on a non-loopback bind without login credential AND TLS; login per TL12; cookie HttpOnly + Secure + SameSite=Strict; CrossSiteGuard stays as a second check; rate limits on login and live evaluate; per-user job quotas; TRUSTED_HOSTS from config; on non-loopback: compile and statewide-job routes 403, wildcard hosts refused at start, CORS only the configured public origin.
+- Gate: make test lint bench green; <= 25 MB per run; bench = `make publish` wall, static bytes, live-site first load. Venue: WP1 NAVIGATOR, WP2 CLAUDE (STATUS row 337). No checker spawned in this session (prompt rule).
+
+### File:line map (worktree V27 at fe636472)
+- api/b2p_api/app.py:79 `TRUSTED_HOSTS = ("127.0.0.1", "localhost")` (fence said :62; moved). :80 CLIENT_HEADER.
+- app.py:144-163 Settings; :170-174 `_check_origins` (wildcard origin already refused); :204-250 load_settings (B2P_API_ORIGINS, A3 county rule :237-241).
+- app.py:445-457 HostGuard (exact host list); :460-478 CrossSiteGuard (fence :343-363; moved).
+- app.py:806-814 middleware order (BodyLimit, CORS, CrossSiteGuard, HostGuard); :869-873 bind probe on 127.0.0.1; :890-926 main, `uvicorn.run(host="127.0.0.1")` at :926 (fence :658-693; moved).
+- api/b2p_api/projects.py:773 POST compile; :845 compile log. runs.py:865-880 POST publish sets `published_run_id` (:877); :378 publish state. jobs.py:224 JobRunner (one FIFO worker), :465 submit (quota hook point).
+- engine/b2p/figure.py:244-265 AnswersFile (methods once, methods_ref checked per Figure); :422-440 `answers()`. runhash.py methods_ref. manifests.py:1122 methods_ref field.
+- engine/b2p/states.py:183 `metric_crs`, :328 metric_crs(); states/fl.yaml:12 `metric_crs: EPSG:6439` (not 5070). engine/b2p/parcels_view.sql:18 parcel lon/lat (input to binning; never exported).
+- Makefile: no `publish` target yet. No grid, cell or suppression code exists anywhere in engine/ or api/. No statewide-job route exists yet (V25 adds it).
+
+### Failing tests to write first
+WP1 (engine/tests/test_static_export.py, api/tests/test_publish.py):
+1. cell id = floor(x/1000), floor(y/1000) in the pack's grid CRS; CRS read from the pack, not hard-coded.
+2. planted one-parcel cell is absent from the export and counted in the suppressed total.
+3. complementary: suppressed total published only at >= k parcels and >= 2 cells, else the smallest other cell (tie: lowest cell id) is suppressed.
+4. differencing: published cells + suppressed total + county total cannot recover any single suppressed cell.
+5. A13: county with < 2 publishable cells publishes the county total only. A05: two runs on one lock give identical suppressed ids.
+6. k unset in config refuses the export (no default value in code).
+7. no parcel id, lon, lat or geometry key anywhere in the output; `synthetic: true` present only when the source entry has it.
+8. <= 25 MB per run; methods map once; every methods_ref resolves; fixture variant appears in the ledger; <= 2 method-delta Figures.
+9. publish exports only `published_run_id` per project and writes the published-bills list (WD-4).
+10. (after V25) grid point == job Figure byte-equal.
+WP2 (api/tests/test_exposure.py): start refused on 0.0.0.0 without credential + TLS; 401 without login; cookie flags; 429 after the login and evaluate limits; N+1th job refused; non-loopback compile and statewide-job routes 403; wildcard TRUSTED_HOSTS refuses start; foreign-origin CORS preflight refused; CrossSiteGuard still refuses when exposed and logged in.
+
+### Interfaces assumed from unmerged sessions
+- V25 (worktree V25 at main, no commits yet): grid and cache entries as files with lever id, 3-5 clause levels, per-cell or per-county values, `lock_sha`, and `synthetic` only when built on a synthetic store; a job Figure for any grid point; the statewide amendment-job route path; the posix_spawn run lane with a submit point that can carry a user id. Assumed: grid values keyed by county FIPS plus residential parcel points, so V27 bins and suppresses at export time.
+- V25b: real variant Figures in the AnswersFile format (figure.py:244); V27 tests only a fixture variant.
+- V28: static DataSource adapter reads the ARCH-18 split (shell + per-county + per-grid files). Assumed layout: `publish/<run_hash>/shell.json`, `counties/<fips>.json`, `grids/<lever>.json`, plus `publish/bills.json`. V28 may rename; V27 keeps it one module constant.
+
+### BUILDABLE NOW
+- WP1a: pure suppression module (new engine/b2p/grid_export.py) and tests 1-8 on tiny synthetic fixtures; plus a `grid_crs` field in engine/b2p/states.py and states/fl.yaml (if Q2 = yes). No V25 input needed; none of V20, V11e, V21, V34 edits these files (checked with git diff main...HEAD in each worktree).
+- WP2a: exposure rules in api/b2p_api/app.py (non-loopback refusal, TRUSTED_HOSTS from config, wildcard host refusal, CORS public origin, compile 403, login + cookie + rate limit) once TL12 is answered. app.py is not touched by any active session.
+- Not now: test 9 and the `make publish` target (V34 edits Makefile; wait for its merge), test 10, statewide-job 403 and per-user quotas (need V25 routes and run lane).
+
+### Risks
+- V25 grid format differs from the assumption: binning moves to V25 output or V27 adapts; keep the suppression function input-agnostic (cell id, parcel count, value).
+- k NOT FOUND until counsel answers: the export refuses without it; tests use a fixture k, labelled fixture.
+- FL pack CRS is EPSG:6439, ARCH-19 says EPSG:5070: needs a separate grid CRS field (Q2).
+- "Residential parcel" for the k count depends on the DOR land-use code list (RUNBOOK-v2 section 4 item 26, NOT FOUND, V29).
+- Shared Mac load 19.6 at PREP: benches are builder timings, not judged.
+- V25 also revises jobs.py and runs.py: WP2 quota work must land after V25 to avoid conflicts.
+
+### TEAM LEAD questions (lead decides per A4 line 42), with recommendations
+- Q1 TL12 judged site: static and read-only, built by `make publish`, no API on the judged host. Recommended: yes (D-4.12).
+- Q2 Grid CRS: add pack field `grid_crs: EPSG:5070` beside `metric_crs: EPSG:6439`. Recommended: yes (ARCH-19, FA6).
+- Q3 Login method: password login per named user, hashed with argon2id via argon2-cffi. PyPI page read 2026-11-16: licence "MIT", version 25.1.0 (2025-06-03). Hashes live in a credential file outside the repo, set by the team lead, never pasted into a session. Recommended: approve argon2-cffi 25.1.0. Alternative: no exposed workbench at all (WP2 builds only the refusal rules).
+- Q4 Rate limits and quotas: in-process limiter, standard library, no new dependency; values in config, declared before launch. Suggested starting values, four limits, each `estimate` (no source): login 5 per minute per client, live evaluate 60 per minute per user, 1 concurrent job per user, session 8 hours. The 1 concurrent job matches the single FIFO worker, jobs.py:224.
+- Q5 Export layout: as in "Interfaces" above, one module constant shared with V28. Recommended: yes.
+- Q6 Order: build WP1a and WP2a now; `make publish`, grid == job test and quotas after V34 and V25 merge. Recommended: yes.
+
+### OTHER-TEAM (listed, not decided)
+- Set k with counsel (11-ARCH section 6 item 11, D-2.3). Not decided here.
+- Login credential setup by the team lead (never pasted into the session).
+- Hosting and any push of the judged site; repo public flip.
+- Residential DOR land-use code list (V29, section 4 item 26) if counsel ties k to it.
+
+## GO and STEP 0
+
+GO V27 from the project lead, 2026-11-16 (LEAD DECISION, delegated; STATUS row "A-wave prep answers"): Q1-Q6 yes as recommended; build WP1a and WP2a only. Merged main 5488aaf9 into v3/V27.
+
+STEP 0 `make test lint` under the full-test lock (lock 01:44 to 02:04 EST, load 41.95 at start): 5994 passed, 18 skipped, 1 failed. The failure is the timing test `engine/tests/test_simulate.py::test_one_thousand_draws_on_the_sample_take_under_two_seconds` ("1,000 draws took 2.290 s", limit 2.0 s), on unchanged main code. Re-run alone at load 8: passed 3 of 3 (3.53 s, 2.98 s, 2.85 s wall per pytest run). `make lint` rc 0. Read as a load flake, not a code failure; the end-of-session full run checks it again.
+
+## WP1a BUILT (static grid export core, ARCH-19)
+
+Tests first: engine/tests/test_grid_export.py (28 tests) failed at collection (no module), then passed after the build (28 passed).
+
+Built:
+- engine/b2p/grid_export.py (new): `cell_index` (floor of metres / 1000), `bin_points` (EPSG:4326 to the grid CRS, pyproj), `index_cells` (one packed 1-D key per parcel, built once per data lock), `aggregate_indexed` and `aggregate` (np.bincount sums), `suppressed_mask` and `suppress` (cells under k hidden; then the smallest other cell, lowest (ix, iy) on a tie, until the hidden cells cover >= k parcels and >= 2 cells; a county with < 2 publishable cells publishes its county total only), `export_grid` (lever, level, lock_sha, grid_crs, cell_m, k, counties; `synthetic` copied only when the source carries it), `run_bundle` (each methods map once keyed by methods_ref, Figures must resolve, "Variants run" ledger of every variant in id order, at most two method-delta Figures each naming a ledger variant), `dumps` (compact sorted JSON, NaN refused), `load_config` and `PublishConfig.required_k`.
+- assumptions/publish.yaml (new): `k: null`, labelled NOT FOUND, set by the team lead with counsel. Every export refuses while it is null; k below 2 is refused.
+- engine/b2p/states.py: optional pack field `grid_crs` and `states.grid_crs(pack)` (projected-in-metres check, refuses a pack naming none); `_checked_crs` names the field in its message. states/fl.yaml: `grid_crs: EPSG:5070` (EPSG dataset https://epsg.org/crs_5070/, accessed 2026-11-16; pyproj names it "NAD83 / Conus Albers", projected, metres).
+
+Fence tests covered: 1 cell index and grid CRS from the pack (5070 for fl, missing and geographic refused, lon/lat binning, per-cell sums); 2 planted one-parcel cell absent and inside the suppressed total; 3 complementary suppression incl. tie rule and two small cells pulling a third; 4 differencing (planted 1, 2 and 4 parcels: hidden sum spans >= 2 cells and equals no single hidden cell); 5 A13 county-total-only and A05 identical hidden ids across levels and input order; 6 k unset, 0, -1, 1 refused, committed config refuses, k read from a file; 7 no parcel id, lon, lat or geometry key, synthetic only from source; 8 methods once with refs resolving, unresolved ref refused, ledger keeps all 4 variants, 3 method-deltas refused, delta naming no ledger variant refused, 25 grids from 300,000 points in 4.7 MB (budget 25 MB).
+
+Bench (builder timing, not judged; shared Mac, load 9.9 to 10.4): 25 lever grids from 300,000 fixture points, 5 runs. First build (2-D np.unique per grid): median 9.278 s. After packing the cell key into one int64 and building the index once per lock: median 0.575 s (min 0.457 s), 4,713,561 bytes. The 2-D path was replaced in the same WP; `test_index_cells_matches_a_2d_unique` proves the packed key gives the same cells and inverse. No existing engine stage changed (the state pack gains one optional field), so `make bench` stages are not touched.
+
+Checks: targeted pytest (grid_export, states, geo, datalock) green; ruff, ruff format, mypy on the changed files clean; `make guard` rc 0.
+
+Not in WP1a (waits as planned): `make publish` target and WD-4 publish list (V34 edits the Makefile), grid point == job Figure (V25).
+
+## WP2a BUILT (workbench exposure rules, ARCH-24 a-d and f, without quotas)
+
+Tests first: api/tests/test_exposure.py (22 tests) failed at collection (no module `b2p_api.exposure`), then passed after the build (22 passed).
+
+Built:
+- api/b2p_api/exposure.py (new): `check_exposure` (a non-loopback bind is refused without a credential file, without both TLS files, without an https public origin; wildcard trusted hosts refused always), `check_credential_path` and `load_users` (file outside the repo, mode 600 or tighter, JSON `{"users": {name: "$argon2id$..."}}`, 1 to 100 users), `Sessions` (argon2id verify; an unknown user is checked against a decoy hash so timing does not tell which names exist; token = 32 random bytes, only its sha256 is kept; expiry per session; at most 1000 live sessions), cookie `b2p_session` with `Path=/; HttpOnly; Secure; SameSite=Strict`, `SlidingWindow` limiter, middlewares `ExposureGuard` (403 `not_on_exposed_server` on `/api/projects/{id}/compile...` when the bind is not loopback), `AuthGuard` (401 `login_required` on every path but `/api/health` and `/api/login` once a credential file is set; user put in scope state), `RateLimit` (429 `rate_limited` with Retry-After: login per client address, live evaluate per user).
+- api/b2p_api/app.py: Settings gains bind_host, trusted_hosts, credentials, tls_cert, tls_key, public_origin, login_per_min, evaluate_per_min, session_hours; load_settings reads B2P_API_HOST, B2P_API_TRUSTED_HOSTS (replaces the TRUSTED_HOSTS constant, which stays as the default), B2P_API_CREDENTIALS, B2P_API_TLS_CERT, B2P_API_TLS_KEY, B2P_API_PUBLIC_ORIGIN, B2P_API_LOGIN_PER_MIN, B2P_API_EVALUATE_PER_MIN, B2P_API_SESSION_HOURS (1 to 24). create_app runs check_exposure first; CORS and CrossSiteGuard use only the public origin when exposed; HostGuard uses the configured hosts; CrossSiteGuard stays as the second check (test: a logged-in write without the client header still gets 403 cross_site). Login and logout routes are kept out of the OpenAPI schema, so app/src/api/openapi.json and types.ts (edited by V11e and V21) do not change; V28 adds the login screen. `serve` binds B2P_API_HOST and passes the TLS files to uvicorn; the port probe uses the bind host.
+- Values (lead decision Q4, four limits, all `estimate`, no source, declared before any launch): login 5 per minute per client, live evaluate 60 per minute per user, 1 concurrent job per user, session 8 hours. The job limit is enforced in WP2b (carryover).
+- Dependency: argon2-cffi 25.1.0 added to api/pyproject.toml with `uv add` (licence MIT, PyPI page read 2026-11-16). It pulls argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1 (MIT-0) and pycparser 3.12 (BSD-3-Clause), licences read from the installed package metadata; the licence lines are a comment beside the dependency. uv.lock and engine/b2p/uv_lock.sha256 (`make uv-lock-digest`) updated.
+
+Fence tests covered: start refused on 0.0.0.0, a LAN address, :: and a host name without credential, without TLS, and without an https public origin; wildcard host refused at start and in load_settings; credential file readable by others or inside the repo refused; non-argon2id hash refused; 401 without login (health stays open); wrong password and unknown user 401; forged cookie 401; cookie flags; logout ends the session; 429 after the login limit and after the live evaluate limit (a stand-in evaluate route, V25 owns the real one); sliding window frees after 60 s; exposed compile and compile log 403, loopback compile not blocked; exposed CORS preflight: foreign origin and localhost:5173 get no allow header, the public origin does; exposed host not in config 400; `serve` passes host and TLS files to uvicorn.
+
+Checks: api/tests (all files) plus test_treehash: 430 passed, 1 skipped, then 1 failure in `test_tool_check_exits_1_on_mismatch_and_write_fixes_it` at load 14.8; re-run alone 3 of 3 passed and the whole file 20 passed (a uv subprocess under load; the end-of-session full run checks it again). ruff, ruff format and mypy clean on api/.
+
+Bench (builder timing, not judged; load 10.6): GET /api/health through the whole middleware stack, 2000 requests x 5 runs, median us per request, alternating before (ebdca3e2 app.py) and after: before 2271.8 and 1756.5, after 1697.1 and 1152.2. Load noise is larger than any difference; no slowdown seen. The two added middlewares do one dict lookup and one regex search per request when login is off.
+
+Not in WP2a (waits as planned): per-user job quotas (ARCH-24 (e)) and the statewide-job 403 need V25's run lane and routes (WP2b).
+
+## END (this GO: WP1a and WP2a only)
+
+### DONE
+- WP1a static grid export core (ebdca3e2): engine/b2p/grid_export.py, engine/tests/test_grid_export.py, assumptions/publish.yaml, engine/b2p/states.py, states/fl.yaml.
+- WP2a workbench exposure rules (bd536b06): api/b2p_api/exposure.py, api/b2p_api/app.py, api/tests/test_exposure.py, api/pyproject.toml, uv.lock, engine/b2p/uv_lock.sha256.
+
+### NOT DONE
+- WP1b: the `make publish` target, writing each project's `published_run_id` export and the published-bills list (WD-4), the export file layout on disk, and the `make publish` wall, static bytes and first-load bench. Waits for V34 (it edits the Makefile). CARRYOVER -> V27 (resume).
+- WP1c: grid point == job Figure byte-equal, and real grid input. Waits for V25. CARRYOVER -> V27 (resume).
+- WP2b: per-user job quotas (ARCH-24 (e)) and the statewide-job 403. Waits for V25's run lane and routes. CARRYOVER -> V27 (resume).
+- Q2 binding note for WP1b (lead round 1): `k: null` must block every publish path, not only `export_grid`. WP1b adds one test per path (CLI, API route if any, `make publish`) that refuses while `assumptions/publish.yaml` has `k: null`, and a test that no export file is written on refusal.
+- Independent checkers (Spatial Data Scientist, AI-Generated Code Security Auditor) not run: this prompt says not to spawn one. The lead's gate runs them.
+
+### BUGS
+- None found in existing code. One slow first build of my own code (2-D np.unique per grid, 9.278 s for 25 grids) was replaced in WP1a by a packed 1-D key built once per lock (0.575 s). `test_index_cells_matches_a_2d_unique` covers it.
+
+### BENCH
+All are builder timings on the shared Mac and are not judged. Baseline parent: main 5488aaf9 merged at ebdca3e2's parent.
+- Grid export, 25 grids from 300,000 synthetic points, 5 runs: first build 9.278 s median, then 0.575 s median. Kept the faster version.
+- API request, GET /api/health through every middleware, median us per request: before 2271.8 and 1756.5, after 1697.1 and 1152.2 (load 10.6). Noise is larger than the difference and no slowdown was seen. Kept.
+- No existing engine stage changed, so `make bench` was not run.
+
+### NUMBERS
+Every figure is from a synthetic fixture: 300,000 points, 25 grids, 4,713,561 bytes (budget 25 MB). k = 5 is a fixture value only. The real k is NOT FOUND (counsel). The four limit values (login 5 per minute, evaluate 60 per minute, 1 concurrent job per user, session 8 hours) are `estimate`s.
+
+### CHECKS
+- STEP 0 at load 42: 5994 passed and 1 timing flake (test_simulate, 2.29 s against a 2.0 s limit; passed 3 of 3 alone). Lint rc 0.
+- Final `make test lint` under the lock (03:13 to 03:27 EST, load 11.3 at start): pytest 6045 passed, 18 skipped, 0 failed. Vitest: 762 passed, 20 skipped, 3 failed. The failures were findBy timeouts in src/workbench/review-page.test.tsx (2) and src/workbench/run-pages.test.tsx (1). No app file is in this diff. Both files re-run alone at load 27: 56 of 56 passed. `make lint` rc 0 after that. `make guard` rc 0 before each commit.
+- Fence gate items for this GO: WP1a tests 1-8 pass; WP2a tests for (a) (b) (c) (d) (f) pass, except the statewide route; (e) quota is open (WP2b).
+
+### FOR THE TEAM LEAD
+- TEAM NOTE: set k with counsel (OTHER-TEAM). Until then `assumptions/publish.yaml` holds `k: null` and every export is refused.
+- TEAM NOTE: credential file (OTHER-TEAM). To expose a workbench, the team lead writes a file outside the repo with mode 600 holding `{"users": {"<name>": "<argon2id hash>"}}` and sets B2P_API_CREDENTIALS, B2P_API_TLS_CERT, B2P_API_TLS_KEY, B2P_API_PUBLIC_ORIGIN (https), B2P_API_HOST and B2P_API_TRUSTED_HOSTS. Never paste them into a session. Declare the four `estimate` limits (login, evaluate, 1 concurrent job, session 8 hours) before any launch.
+- Counts vs values: residential counts per cell can be rebuilt from the public parcel roll, so small-cell suppression mainly protects model values. A shown value bounded by a count could still narrow a hidden value. For counsel with k (OTHER-TEAM).
+- Limit: an attacker who knows the hidden cell ids and replays the whole rule can still pin a count in rare tables (seed 37, k = 2). The audit follows the lead's spec attacker (published numbers and bounds only).
+- A workbench behind a proxy must use the credential file; an open loopback server refuses proxied requests with 403 `proxied_without_login`.
+- Login and logout are kept out of the OpenAPI schema, so V28 needs no regenerated types to add the login screen. V28 should know the route is POST /api/login {user, password}, answered with 204 and the cookie.
+
+### NEXT
+After V34 and V25 merge, start V27 (resume) for WP1b, WP1c and WP2b. Then the lead's gate with both checkers and the judged bench.
+
+
+## Lead checker round 1 (2026-11-16): FAIL, fixed
+
+Each item was fixed test first; the lead's re-check on f28fd8c1 and 17a80113 was PASS (brute-force attacker over 12,000 random tables: 0 pins; the /compile/log mutant fails).
+
+- B1 non-finite coordinates (f28fd8c1). `cell_index` refused nothing and cast NaN or inf to a real cell. Now `cell_index` refuses NaN or inf with ExportRefused. `index_points` keeps such parcels out of every cell. They are counted in the county's `no_coordinates` ledger row and added to the suppressed and county totals, so the grid total still equals the all-parcel total and cannot be differenced against county Figures. The row withholds the count when it is 1 to k - 1 (`under_k: true`), and the audit treats a withheld count as an unknown part. Tests: NaN, inf and -inf refused in x and y; the lead's probe D gives one cell "500_300" with 5 parcels and 2 in the row, and no "0_" cell; all coordinates missing gives total-only; a withheld row joins the suppressed total.
+- B2 complementary suppression undone by subtraction (f28fd8c1). New `pinned()` audit: the attacker knows k, every published number, and the rule's bounds: a hidden cell holds 0 to k - 1 parcels, or k up to the smallest shown cell, and at least one hidden part is under k. `_complete` hides the next smallest shown cell while any count under k is pinned. On the lead's fixture 1, 5, 5, 20 (k = 5), {1, 5}, {2, 4} and {3, 3} all fit the published numbers, so nothing is pinned and the output is unchanged. Tests: the fixture; a pinnable table (k = 2, hidden {1, 2}, smallest shown 2) is flagged; a table needing a third hidden cell gets it; 60 random tables plus 30 with a withheld row, each checked by a brute-force enumerator independent of `pinned()`.
+- Limit (recorded, not fixed): an attacker who also knows the hidden cell ids and replays the whole algorithm on candidate tables can still pin a count. Example: seed 37 of my first test, k = 2, cells 3, 3, 1, 0, 5. The lead's spec defines the attacker from the published numbers and the bounds only, so the test follows that spec. Residential counts per cell can also be rebuilt from the public parcel roll, so the protected quantity is the model values, not the counts. See FOR THE TEAM LEAD.
+- R3 one plan per lock (f28fd8c1). `plan_suppression` builds a `SuppressionPlan` once from the residential counts. `export_grid(source, counties, plan, crs)` applies it, and `SuppressionPlan.apply` refuses a level whose cells or counts differ from the plan. Tests: a refused level, and one plan giving identical ids over 5 levels.
+- Q1 global ids and split cells (f28fd8c1). Cell ids are the EPSG:5070 index (origin fixed, not per county). A cell split by a county line is hidden in every county once any county hides it, repeated to a fixed point. Each county piece must itself hold >= k parcels, so the merged cell does too. Publishing a piece of 1 parcel because the merged cell reaches k would expose that parcel, so I applied the k check to every piece, which also covers the merged count. No merged cell is published (blocked until counsel). In the audit, jointly hidden cells are unbounded parts. Tests: the global id, joint hiding across two counties, a piece under k hidden though the merged cell reaches k, a county given twice refused.
+- R1 weak argon2id parameters (17a80113). `load_users` reads `argon2.extract_parameters` and refuses memory below 19456 KiB or time cost below 2 (OWASP Password Storage Cheat Sheet minimum, read 2026-11-16). Tests: m=8192/t=1, m=8192/t=3 and m=19456/t=1 refused; m=19456/t=2 accepted.
+- R2 every route 401 (17a80113). The test lists every (method, path) from `app.routes`, flattening FastAPI 0.141 included routers, and expects 401 without login for all but the exact OPEN_PATHS. 44 cases. The mutant that exempts `/compile/log` fails `[GET-/api/projects/x/compile/log]`.
+- Q3 proxy in front of an open loopback server (17a80113, f2ed0809). With a loopback bind and no credential file, a request carrying a proxy header, or a Host that is not 127.0.0.1, localhost or ::1, gets 403 `proxied_without_login`. Headers checked: X-Forwarded-For, Forwarded, X-Real-IP, Via, X-Forwarded-Host, X-Forwarded-Proto, True-Client-IP and X-Original-Forwarded-For, matched case-insensitively. A proxy deployment must use the credential file; this is said in the error text and in the ExposureGuard docstring. Tests: each header, two in other letter case, a trusted non-loopback host, and a proxy header allowed once login is on.
+- Q2 binding note for WP1b: see NOT DONE below.
+
+## Lead checker round 2 (2026-11-16): follow-ups, fixed
+
+- (a) Five more proxy headers (f2ed0809). Test first: 6 of the new cases failed, then all 83 exposure tests passed.
+- (b) Pin-audit cost (10a3a032). The bounded cells' counts form one interval 0..most (primaries and complements meet at k), so the sums of n cells are an n-fold sumset of at most two intervals. `pinned()` now computes it with interval arithmetic and binary powering, O(k log n) per check, instead of a bitset per sum. I did not make the bitset DP incremental: "most" grows each time a shown cell is hidden, which changes every part's range, so a per-cell update would not be exact. Same answers: the first bitset version is kept in the tests as `_pinned_reference`. 4,000 random inputs agree, and 12 random two-county plans (with withheld rows and split cells) are identical under either audit. Mutant `bounded - 1 -> bounded` fails both tests.
+  Builder timings, not judged, plan_suppression median:
+  - Synthetic 4,000 cells, k = 25, geometric counts (115,806 counted): before 2.049 s (load 9.2), after 0.002 s (load 11.1).
+  - Synthetic 3,000 cells, k = 50 (87,544 counted): before 13.725 s, after 0.001 s.
+  - Real Alachua grid (scratch store, co_no 11, 107,934 parcel points, 0 without coordinates, 2,354 cells; project + index 0.193 s). Counted unit is every parcel point, a timing stand-in, not the engine's residential base. k = 10: 1,128 cells under k, 1,226 shown, plan 0.9 ms (old 0.028 s). k = 25: 1,662 under k, 692 shown, plan 1.0 ms (old 0.534 s). Hidden cells identical old and new. With DOR use codes 000-009 as the counted unit (proxy only, 90,707 parcels): k = 10 0.9 ms, k = 25 1.1 ms.
+
+## Merge and final full run (2026-11-16)
+
+- Merged main 27f36336 (V11e, V27a-FIX, V28) at 528a08b2, no conflicts. After the merge: grid and states tests 147 passed, exposure tests 83 passed, `make lint` rc 0.
+- Full `make test lint` under the lock on 528a08b2 (lock taken 10:56 EST, run ended about 12:17 EST; the Claude app closed mid-run but the run and its lock wrapper kept going and released the lock). Load averages 33 to 64 on 8 cores.
+  - pytest: 6342 passed, 18 skipped, 0 failed (1:19:32).
+  - vitest: 903 passed, 20 skipped, 3 failed: findBy or 5 s timeouts in src/pages/public/pages.test.tsx, src/pages/results/why.test.tsx and src/workbench/review-page.test.tsx. No app file is in this branch's diff against main. Each file re-run alone at load 21 to 25: 8/8, 8/8 (1 skipped) and 32/32 passed. A whole-suite re-run at load 18 to 20 failed 3 different tests (review-page 2, run-pages 1), which also pass alone, so the failures follow load, not code.
+  - `make test` stopped before lint, so `make lint` was run alone after: rc 0.
+- Not green as one run. The lead decides whether to accept it or to re-run the full suite at lower load.
+
+- Merged main ed85038b (V29) at c641dfff, no conflicts. `pnpm -C app e2e` alone (12:25 to 12:27 EST, port 4391 and 8000 free, load about 22): 157 passed, 44 skipped, 1 failed. The failure was results.spec.ts D2b (desktop-1440x900): the county table rows were not visible within 5 s. Re-run alone: 1 passed. No 403 and no `proxied_without_login` in the log. The vite proxy (`changeOrigin: false`, no `xfwd`) sends no X-Forwarded headers and keeps Host 127.0.0.1:4391, which the guard reads as loopback. So Q3 does not block the preview flow, and no change was needed.
+
+CARRYOVER: WP1b, WP1c, WP2b -> V27 (resume)

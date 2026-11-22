@@ -31,6 +31,7 @@ from b2p.manifests import (
     TornadoBar,
     YearBand,
 )
+from b2p.outcome_draws import STATE, OutcomeDraws
 from b2p.pipeline import RUN_OPTIONS
 from b2p.runnames import METRICS as METRICS
 from b2p.runnames import Metric as Metric
@@ -109,8 +110,13 @@ def _sides(
         i = where.get(key)
         return zero if i is None else levels[i]
 
+    def today(c: str, s: str) -> Array:
+        """A scenario's own today (V13 fee basis, benchmark 5), else the shared one."""
+        own = (c, s, "today")
+        return level(own if own in where else (c, TODAY, "today"))
+
     return {
-        (c, s): (level((c, s, "bill")), level((c, TODAY, "today")))
+        (c, s): (level((c, s, "bill")), today(c, s))
         for s in scenarios
         for c in counties
     }
@@ -169,11 +175,11 @@ def _counties(flags: Mapping[tuple[str, str], CountyFlags]) -> list[str]:
     return sorted({c for c, _ in flags})
 
 
-def _by_group(h: Histograms, values: Array) -> dict[tuple[str, str], float]:
-    """Return values (one per stratum) summed per (county, scenario or TODAY)."""
-    out: dict[tuple[str, str], float] = {}
+def _by_group(h: Histograms, values: Array) -> dict[tuple[str, str, str], float]:
+    """Return values (one per stratum) summed per (county, scenario or TODAY, side)."""
+    out: dict[tuple[str, str, str], float] = {}
     for t, v in zip(h.strata, np.asarray(values).tolist(), strict=True):
-        key = (t.county_fips, t.scenario)
+        key = (t.county_fips, t.scenario, t.side)
         out[key] = out.get(key, 0.0) + float(v)
     return out
 
@@ -214,7 +220,11 @@ def county_results(
                 b, t = sides[(c, s)]
                 median, p10, p90 = _floats(_bands(b - t))
                 bill, today = _level(b), _level(t)
-            newly = feasible.get((c, s), 0.0) - feasible.get((c, TODAY), 0.0)
+            own = (c, s, "today")
+            today_key = (
+                own if own in feasible or own in affected else (c, TODAY, "today")
+            )
+            newly = feasible.get((c, s, "bill"), 0.0) - feasible.get(today_key, 0.0)
             out.append(
                 CountyResult(
                     scenario=s,
@@ -224,7 +234,7 @@ def county_results(
                     p90=p90,
                     bill=bill,
                     today=today,
-                    parcels_affected=int(round(affected.get((c, s), 0.0))),
+                    parcels_affected=int(round(affected.get((c, s, "bill"), 0.0))),
                     newly_feasible=max(0, int(round(newly))),
                     proxy_zoning=f.proxy_zoning,
                     no_estimate_reason=f.no_estimate_reason,
@@ -246,6 +256,47 @@ def _estimated(
         for (c, s), f in sorted(flags.items())
         if s == scenario and f.no_estimate_reason is None
     ]
+
+
+def outcome_draws(
+    sim: Simulated,
+    flags: Mapping[tuple[str, str], CountyFlags],
+    metric: Metric,
+    frame_hash: str,
+) -> OutcomeDraws:
+    """Return the run's per-draw outcomes (V30 WP1, D-3.1, D-3.16) for
+    b2p.outcome_draws: per scenario and estimated county, bill minus today and today
+    per draw at the horizon end, the state as their per-draw sum over the same
+    counties as state_results, and the shared baseline (scenario "today") over the
+    counties estimated in every scenario."""
+    counties, scenarios = _counties(flags), _scenarios(flags)
+    levels = _yearly(sim, _metric(metric))[:, :, -1]
+    sides = _sides(sim, levels, counties, scenarios)
+    n = levels.shape[1]
+    out = OutcomeDraws(frame_hash=frame_hash)
+    for s in scenarios:
+        bill_sum, today_sum = np.zeros(n), np.zeros(n)
+        for c in _estimated(flags, s):
+            b, t = sides[(c, s)]
+            out.diff[(s, c)] = np.asarray(b - t, dtype=np.float64)
+            out.today[(s, c)] = np.asarray(t, dtype=np.float64)
+            bill_sum, today_sum = bill_sum + b, today_sum + t
+        out.diff[(s, STATE)] = bill_sum - today_sum
+        out.today[(s, STATE)] = today_sum
+    where = {(g.county_fips, g.scenario, g.side): i for i, g in enumerate(sim.groups)}
+    everywhere = [
+        c
+        for c in counties
+        if all(flags[(c, s)].no_estimate_reason is None for s in scenarios)
+    ]
+    base = np.zeros(n)
+    for c in everywhere:
+        i = where.get((c, TODAY, "today"))
+        level = np.zeros(n) if i is None else np.asarray(levels[i], dtype=np.float64)
+        out.today[(TODAY, c)] = level
+        base = base + level
+    out.today[(TODAY, STATE)] = base
+    return out
 
 
 def _state(parts: dict[tuple[str, str], Array], counties: list[str], s: str) -> Array:
@@ -352,11 +403,16 @@ def state_results(
 
 
 def _stack(frames: Sequence[DrawFrame], keys: list[str]) -> DrawFrame:
-    """Return one frame whose draws are the given one-draw frames in order."""
+    """Return one frame whose draws are the given one-draw frames in order; the rent
+    split (V13 D-1.36) is kept when every frame has it with one default cap."""
 
     def join(name: str) -> Array:
         return np.concatenate([getattr(f, name) for f in frames])
 
+    bases = {f.cap_base for f in frames}
+    split = len(bases) == 1 and None not in bases
+    split = split and all(f.premium_mult is not None for f in frames)
+    fin = all(f.finance() is not None for f in frames)
     return DrawFrame(
         cost_mult=join("cost_mult"),
         rent_mult=join("rent_mult"),
@@ -365,6 +421,16 @@ def _stack(frames: Sequence[DrawFrame], keys: list[str]) -> DrawFrame:
         take_up=join("take_up"),
         veto=join("veto"),
         keys=keys,
+        premium_mult=join("premium_mult") if split else None,
+        cap_base=frames[0].cap_base if split else None,
+        # V14b: the finance draws, kept when every frame has them.
+        margin_k=join("margin_k") if fin else None,
+        loan_to_cost=join("loan_to_cost") if fin else None,
+        wind_mult=(
+            join("wind_mult")
+            if fin and all(f.wind_mult is not None for f in frames)
+            else None
+        ),
     )
 
 

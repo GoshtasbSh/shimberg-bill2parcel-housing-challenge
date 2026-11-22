@@ -1,55 +1,65 @@
 // The section 5.0 accessibility checks the pixel gate never overrides, on every built frame's route: 1.4.10 reflow at 320 CSS px
 // (no page-level horizontal scroll), 1.4.12 text spacing (no clipped or overlapping text) and 2.4.11 focus not obscured (Tab walk).
 // Session F1 made it (WP3); WP2 added 1.4.4 (every route at 640 px, the clip and overlap rule) and the 320 px loss-of-function walk
-// (each control the routes.json actions reach at 1280 px must be reachable at 320 px by keyboard).
-import { expect, test } from "@playwright/test";
+// (each control the routes.json actions reach at 1280 px must be reachable at 320 px by keyboard). F3 run 10 (harness fix H1, lead ruling
+// "F3 lead rulings" 2026-11-09): a phone frame (m3, m4) runs its actions at its own phone viewport, where its controls exist; an action
+// control the page does not render fails at once with its key (never a silent pass or a hang); controls match by role and name
+// (lib/checks.ts unreachableControls). Session V31 moved textProblems, SPACING and the 2.4.11 probe to e2e/a11y-checks.ts unchanged.
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadRoutes, loadScope, packPresent, type RouteSpec } from "./lib/pack.ts";
-import { openFrame } from "./lib/render.ts";
-import { parseColours, ringPaintMisses } from "./lib/checks.ts";
+import { keySelector, openFrame } from "./lib/render.ts";
+import { parseColours, parseControl, ringPaintMisses, unreachableControls, type Control } from "./lib/checks.ts";
+import { focusObscured, SPACING, textProblems } from "../a11y-checks.ts";
 
 const routes = packPresent() ? loadRoutes() : new Map<string, RouteSpec>();
 const built = packPresent() ? loadScope().entries.filter((e) => e.state === "check") : [];
 
-/** The section 5.0 clip and overlap rule, run in the page (1.4.12 with the spacing injected, 1.4.4 at 640 px). */
-function textProblems(): string[] {
-  const out: string[] = [];
-  // WP2: a visually hidden (.sr, 1 x 1 clip) element is not visible text, so neither the clip nor the overlap rule applies to it.
-  const srOnly = (el: Element) => { for (let n: Element | null = el; n; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width <= 1 && r.height <= 1 && /hidden|clip/.test(getComputedStyle(n).overflow + getComputedStyle(n).clip)) return true; } return false; };
-  const textEls = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim()) && el.getClientRects().length && !srOnly(el));
-  const name = (el: Element) => (el as HTMLElement).dataset?.figmaKey ?? `${el.tagName.toLowerCase()}.${typeof (el as HTMLElement).className === "string" ? (el as HTMLElement).className : ""}`;
-  for (const el of document.querySelectorAll<HTMLElement>("body *")) {
-    const cs = getComputedStyle(el);
-    const clip = /hidden|clip/.test(cs.overflowX + cs.overflowY);
-    if (clip && !srOnly(el) && (el.textContent ?? "").trim() && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) out.push(`clipped: ${name(el)}`);
-  }
-  // WP2: compare the visible part of each text box: clipped by every ancestor that does not let overflow show (a scroll pane or a
-  // clipping box), so text scrolled out of view in its own pane is not reported as overlapping the content beneath that pane.
-  const visible = (el: Element, r: DOMRect) => {
-    let [l, t, rr, b] = [r.left, r.top, r.right, r.bottom];
-    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
-      const cs = getComputedStyle(n);
-      if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
-      const c = n.getBoundingClientRect();
-      [l, t, rr, b] = [Math.max(l, c.left), Math.max(t, c.top), Math.min(rr, c.right), Math.min(b, c.bottom)];
-    }
-    return { left: l, top: t, right: rr, bottom: b };
-  };
-  const boxes = textEls.map((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return { el, r: visible(el, range.getBoundingClientRect()) };
-  });
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-    const a = boxes[i], b = boxes[j];
-    if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-    const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-    const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-    if (ox > 1 && oy > 1) out.push(`overlap: ${name(a.el)} / ${name(b.el)}`);
-  }
-  return out;
+
+/** H1: the width the actions run at: 1280 px for a desk frame and for every frame without actions (the Tab walk of the desk layout, as
+ *  before), the frame's own viewport for a phone frame with actions (m3, m4: the M2 sheet the actions tap is a phone-layout control that
+ *  the desk layout never renders). */
+function actionViewport(r: RouteSpec): { width: number; height: number; phone: boolean } {
+  const phone = (r.viewport.isMobile || r.viewport.width < 768) && r.actions.length > 0;
+  return phone ? { width: r.viewport.width, height: r.viewport.height, phone } : { width: 1280, height: 800, phone };
 }
 
-const SPACING = "*{line-height:1.5!important;letter-spacing:0.12em!important;word-spacing:0.16em!important}p{margin-bottom:2em!important}";
+/** Role and name of a located control (aria snapshot first line; state such as [pressed] or child text after ":" is not identity),
+ *  with whether a disclosure was expanded. */
+async function controlOf(loc: Locator): Promise<Control> {
+  const line = (await loc.first().ariaSnapshot({ timeout: 10_000 })).split("\n")[0].replace(/^- /, "").trim()
+    .replace(/^'(.*)'(:.*)?$/, (_, x: string) => x.replace(/''/g, "'")); // YAML-quoted when the name holds ": "
+  const expanded = await loc.first().getAttribute("aria-expanded", { timeout: 10_000 });
+  return { ...parseControl(line), ...(expanded === null ? {} : { expanded: expanded === "true" }) };
+}
+
+/** H1: runs the routes.json actions at the action viewport and returns the controls they reach. A click target the page does not render
+ *  throws with its key. On a phone frame the click is performed (the next action's control appears only in the state it opens), a
+ *  pointer-only target (no keyboard focus of its own, such as the M2 sheet surface; the sheet handle and the peek "Why" button are its
+ *  keyboard paths) is reported in `skipped` with that reason, and the controls of the end state are walked too (at 320 px as well), so
+ *  a phone frame always has controls to compare. */
+async function actionControls(page: Page, r: RouteSpec, phone: boolean, walk: (p: Page) => Promise<Control[]>): Promise<{ wanted: Control[]; skipped: string[] }> {
+  const wanted: Control[] = [];
+  const skipped: string[] = [];
+  for (const a of r.actions) {
+    if (a.op === "press" && a.value) {
+      await page.keyboard.press(a.value);
+      const focused = await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body);
+      if (focused) wanted.push(await controlOf(page.locator(":focus")));
+    }
+    const target = a.source_key ?? a.key;
+    if (a.op !== "click" || !target) continue;
+    const loc = page.locator(keySelector(target)).first();
+    await loc.waitFor({ state: "attached", timeout: 10_000 }).catch(() => undefined);
+    if ((await loc.count()) === 0) throw new Error(`1.4.10 walk: action control ${target} is not rendered at ${page.viewportSize()?.width} px`);
+    const focusable = await loc.evaluate((el) => el.matches("a[href],button:not([disabled]),input:not([disabled]),select,textarea,summary,[tabindex]:not([tabindex='-1'])"));
+    if (focusable || !phone) wanted.push(await controlOf(loc));
+    else skipped.push(`${target}: pointer-only target (not focusable); the walk compares the state it opens at both widths`);
+    if (phone) await loc.click();
+  }
+  if (phone) wanted.push(...(await walk(page)));
+  return { wanted, skipped };
+}
+
 
 for (const e of built) {
   const r = () => routes.get(e.slug) as RouteSpec;
@@ -77,31 +87,75 @@ for (const e of built) {
   });
 
   test(`${e.slug} 1.4.10: every control the 1280 px actions reach is reachable at 320 px by keyboard`, async ({ browser }) => {
-    const ident = () => {
-      const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return null;
-      return el.dataset.figmaKey ?? el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 60);
+    const walk = r().actions.length === 0;
+    // Tab-walk mode (team lead 2026-11-08, frames with no routes.json actions): identity is the browser's computed role and
+    // accessible name (aria snapshot of the focused element), counted per name so losing one of two same-named controls fails.
+    // A walk stops when focus reaches the page body or a control it already visited (also ends a focus trap), capped at 400 steps.
+    // Menus count (team lead 2026-11-08, "most same as the Figma design"): at 320 px each menu button (aria-expanded="false" or
+    // aria-haspopup) is opened with Enter in a fresh page and the walk goes on from there; a control counts if any walk reaches it.
+    type Step = Control & { menu: boolean };
+    const id = (c: Control) => `${c.role}${c.name ? ` "${c.name}"` : ""}`;
+    const tabWalk = async (page: Page, open?: { name: string; nth: number }): Promise<Step[]> => {
+      const steps: Step[] = [];
+      const seen = new Set<string>();
+      let opened = !open;
+      let hits = 0;
+      for (let i = 0; i < 400; i++) {
+        await page.keyboard.press("Tab");
+        const info = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          if (!el || el === document.body) return null;
+          if (!el.dataset.walkId) el.dataset.walkId = String(Math.random());
+          const menu = el.getAttribute("aria-expanded") === "false" || (el.hasAttribute("aria-haspopup") && el.getAttribute("aria-haspopup") !== "false");
+          return { tag: el.dataset.walkId, menu };
+        });
+        if (info === null) { if (seen.size) break; else continue; }
+        if (seen.has(info.tag)) break;
+        seen.add(info.tag);
+        const c = await controlOf(page.locator(":focus"));
+        steps.push({ ...c, menu: info.menu });
+        if (!opened && open && id(c) === open.name && ++hits === open.nth) {
+          opened = true;
+          await page.keyboard.press("Enter");
+          seen.clear();
+        }
+      }
+      return steps;
     };
-    // At 1280 px: run the routes.json actions; record the control each step reaches (the focused element after a key, the clicked key).
-    const wide = await openFrame(browser, r(), { theme: "light", gate: false, viewport: { width: 1280, height: 800 }, state: null });
-    const wanted: string[] = [];
-    for (const a of r().actions) {
-      if (a.op === "press" && a.value) { await wide.page.keyboard.press(a.value); const id = await wide.page.evaluate(ident); if (id) wanted.push(id); }
-      if (a.op === "click" && a.source_key) wanted.push(a.source_key);
-    }
+    // The wide render: 1280 px, or a phone frame's own viewport (H1). Record the control each action reaches (the focused element
+    // after a key, the clicked key), or in tab-walk mode every control the Tab walk reaches.
+    const vp = actionViewport(r());
+    const wide = await openFrame(browser, r(), { theme: "light", gate: false, viewport: { width: vp.width, height: vp.height }, state: null });
+    const { wanted, skipped } = await actionControls(wide.page, r(), vp.phone, tabWalk);
+    if (walk && !vp.phone) wanted.push(...(await tabWalk(wide.page)));
     await wide.ctx.close();
-    // At 320 px: a full Tab walk must reach each recorded control (same key, label or text).
+    for (const s of skipped) test.info().annotations.push({ type: "1.4.10 skipped action", description: s });
+    // At 320 px: a Tab walk (opening menu buttons) must reach each recorded control with the same role and name, as often.
     const narrow = await openFrame(browser, r(), { theme: "light", gate: false, viewport: { width: 320, height: 800 }, state: null });
-    const total = await narrow.page.evaluate(() => document.querySelectorAll("a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex='-1'])").length);
-    const reached = new Set<string>();
-    for (let i = 0; i < total + 1; i++) {
-      await narrow.page.keyboard.press("Tab");
-      const id = await narrow.page.evaluate(ident);
-      if (id) reached.add(id);
+    const plain = await tabWalk(narrow.page);
+    const tally = (xs: Control[]) => xs.reduce((m, x) => m.set(JSON.stringify([x.role, x.name]), [...(m.get(JSON.stringify([x.role, x.name])) ?? []), x]), new Map<string, Control[]>());
+    const got = tally(plain);
+    const menus: { name: string; nth: number }[] = [];
+    const nth = new Map<string, number>();
+    for (const x of plain) { nth.set(id(x), (nth.get(id(x)) ?? 0) + 1); if (x.menu) menus.push({ name: id(x), nth: nth.get(id(x))! }); }
+    for (const mb of menus.slice(0, 12)) {
+      const f = await openFrame(browser, r(), { theme: "light", gate: false, viewport: { width: 320, height: 800 }, state: null });
+      const t = tally(await tabWalk(f.page, mb));
+      await f.ctx.close();
+      for (const [n, c] of t) if (c.length > (got.get(n)?.length ?? 0)) got.set(n, c);
     }
+    // H1: a phone frame's actions open a state of the page (m4: the why view); the 320 px walk of that state (same actions, same clicks)
+    // counts too, so its controls are compared with the same state at the frame's own width.
+    if (vp.phone) {
+      const g = await openFrame(browser, r(), { theme: "light", gate: false, viewport: { width: 320, height: 800 }, state: null });
+      const t = tally((await actionControls(g.page, r(), true, tabWalk)).wanted);
+      await g.ctx.close();
+      for (const [n, c] of t) if (c.length > (got.get(n)?.length ?? 0)) got.set(n, c);
+    }
+    const missing = unreachableControls(wanted, [...got.values()].flat());
     await narrow.ctx.close();
-    expect(wanted.length, "routes.json actions reach no control at 1280 px").toBeGreaterThan(0);
-    expect(wanted.filter((w) => !reached.has(w)), "controls reachable at 1280 px but not by keyboard at 320 px").toEqual([]);
+    expect(wanted.length, "routes.json actions or the Tab walk reach no control").toBeGreaterThan(0);
+    expect(missing, "controls (role and name) reachable at the wide width but not by keyboard at 320 px, or renamed there").toEqual([]);
   });
 
   test(`${e.slug} 2.4.11: no focused element is entirely hidden under a sticky layer`, async ({ browser }) => {
@@ -110,25 +164,30 @@ for (const e of built) {
     const hidden: string[] = [];
     for (let i = 0; i < count; i++) {
       await page.keyboard.press("Tab");
-      const res = await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement | null;
-        if (!el || el === document.body || el.closest("[aria-modal='true']")) return null;
-        const r = el.getBoundingClientRect();
-        const pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]];
-        const covered = pts.every(([x, y]) => {
-          const hit = document.elementFromPoint(x, y);
-          if (!hit || el.contains(hit) || hit.contains(el)) return false;
-          for (let n: Element | null = hit; n; n = n.parentElement) if (/sticky|fixed/.test(getComputedStyle(n).position)) return true;
-          return false;
-        });
-        return covered ? (el.dataset.figmaKey ?? el.outerHTML.slice(0, 80)) : null;
-      });
+      const res = await page.evaluate(focusObscured);
       if (res) hidden.push(res);
     }
     await ctx.close();
     expect(hidden).toEqual([]);
   });
 }
+
+// H1 plant (F3 run 10): an action control the page does not render fails the walk with its key, at the phone viewport too (never a hang
+// until the test timeout, never a silent pass).
+test("H1 plant: a 1.4.10 action whose control is not rendered fails with its key", async ({ browser }) => {
+  const m3 = routes.get("m3");
+  test.skip(!m3, "m3 route not in the pack");
+  const planted: RouteSpec = { ...(m3 as RouteSpec), actions: [{ op: "click", key: "m2/No such control (plant)[0]", frame: "m2" }] };
+  const vp = actionViewport(planted);
+  expect(vp).toEqual({ width: 390, height: 844, phone: true });
+  const { ctx, page } = await openFrame(browser, planted, { theme: "light", gate: false, viewport: { width: vp.width, height: vp.height }, state: null });
+  try {
+    await expect(actionControls(page, planted, vp.phone, async () => [])).rejects.toThrow("action control m2/No such control (plant)[0] is not rendered at 390 px");
+  } finally {
+    await ctx.close();
+  }
+  expect(actionViewport(routes.get("d2") as RouteSpec)).toEqual({ width: 1280, height: 800, phone: false });
+});
 
 // F1 resume 4, ruling 3a (team lead 2026-11-06): buttons and stamps draw the ARCH-21 FA4 ring as a ::after box 5 px outside the control
 // (3 px gap kept) with radius control + 3, as the Spec ring frames do (13 for the radius-10 buttons, 9 for the radius-6 stamp): 2 px

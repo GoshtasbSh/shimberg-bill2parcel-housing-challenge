@@ -1,0 +1,67 @@
+/* The "why this result" page (D9 desktop; phones in one column): the frame boxes in flow layout, tokens only.
+   Session F3 made it (WP3). At 1400 px of content the blocks sit as the D9 frame draws them; narrower, every block wraps into one column
+   and the two tables scroll inside their own labelled, focusable region (WCAG 1.4.10 exception). No text box has a fixed height. */
+.wy-page p,.wy-page h1,.wy-page h2{margin:0}
+.wy-page{box-sizing:border-box;padding-bottom:56px}
+.wy-main{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:24px;padding:8px 40px 0}
+.wy-main>*{max-width:100%}
+.wy-pri{color:var(--text-primary)}
+.wy-sec{color:var(--text-secondary)}
+.wy-ter{color:var(--text-tertiary)}
+.wy-acc{color:var(--accent-text)}
+.wy-head{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:900px}
+.wy-h1{color:var(--text-primary)}
+.wy-h1:focus,.wy-h1:focus-visible{outline:none;box-shadow:none}
+.wy-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:24px}
+.wy-card{box-sizing:border-box;border:1px solid var(--line-default);border-radius:16px;background:var(--bg-surface);box-shadow:var(--elevation-1-card)}
+
+/* Clause ledger (DC-4) */
+.wy-ledger{width:916px;max-width:100%;overflow:hidden}
+.wy-lhead{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:18px 22px}
+.wy-lhead>p.t-body-small{width:560px;max-width:100%}
+.wy-page .wy-empty{margin:0 22px 18px;color:var(--text-secondary)}
+.wy-scroll{max-width:100%;overflow-x:auto}
+.wy-scroll:focus-visible{outline:2px solid var(--mark-core);outline-offset:-2px}
+.wy-table{min-width:914px}
+.wy-table.wide{min-width:1358px}
+.wy-tr{box-sizing:border-box;display:flex;align-items:flex-start;gap:10px;padding:10px 22px;border-top:1px solid var(--line-default)}
+.wy-tr>span{flex:none}
+.wy-tr:not(.wy-th)>span.t-mono-small{padding-top:3px}
+.wy-tr .wy-cite{padding-top:2px}
+.wy-cite>span{color:var(--accent-text);text-decoration:underline;text-underline-offset:2px}
+.wy-c1{width:110px}.wy-c2{width:130px}.wy-c3{width:70px}.wy-c4{width:80px}.wy-c5{width:70px}.wy-c6{width:56px}.wy-c7{width:84px}.wy-c8{width:200px}
+.wy-c8{display:flex;align-items:flex-start}
+.wy-chip{box-sizing:border-box;display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;white-space:nowrap}
+.wy-chip.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wy-chip.gray{background:var(--stamp-bg);color:var(--stamp-text)}
+.wy-chip.good{background:var(--status-good-bg);color:var(--status-good-text)}
+.wy-chip.acc{background:var(--accent-soft);color:var(--accent-text)}
+.wy-lfoot{box-sizing:border-box;padding:12px 22px;border-top:1px solid var(--line-default)}
+.wy-lfoot>p{width:780px;max-width:100%}
+.wy-lfoot.j>p{width:auto;white-space:pre-wrap}
+
+/* The aside: what this model cannot tell you, methods (DC-16) */
+.wy-aside{display:flex;flex-direction:column;gap:16px;width:420px;max-width:100%}
+.wy-cannot{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:16px;background:var(--status-warn-bg);color:var(--text-primary)}
+.wy-cannot>h2{color:var(--status-warn-text)}
+.wy-cannot>p{width:380px;max-width:100%;overflow-wrap:anywhere}
+.wy-methods{display:flex;flex-direction:column;gap:6px;padding:18px}
+.wy-methods>p{width:380px;max-width:100%;overflow-wrap:anywhere}
+
+/* Method checks (DC-15), figma mode only */
+.wy-checks{display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.wy-checks-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.wy-checks-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px}
+.wy-check{display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:560px;max-width:100%;padding:20px}
+.wy-check>p{width:520px;max-width:100%}
+
+/* What changes in opened local codes (DC-10), figma mode only */
+.wy-local{width:1360px;max-width:100%;overflow:hidden}
+.wy-local-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 22px}
+.wy-j1{width:180px}.wy-j2{width:120px}.wy-j3{width:180px}.wy-j4{width:240px}.wy-j5{width:220px}.wy-j6{width:180px}
+
+/* One column below the 1400 px content width; phones add the 16 px gutter. */
+@media (max-width:1479px){.wy-head{width:auto;max-width:900px}}
+.wy-page.phone .wy-main{padding:16px 16px 0}
+.wy-page.phone .wy-row,.wy-page.phone .wy-aside,.wy-page.phone .wy-ledger{width:100%}
+.wy-page.phone .wy-cannot>p,.wy-page.phone .wy-methods>p{width:auto}

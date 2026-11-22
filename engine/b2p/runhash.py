@@ -3,8 +3,8 @@ canonical JSON of inputs (content hashes, ids and run settings only), the store'
 sha, the engine version, the engine tree hash and the fully resolved methods map.
 
 Session V04 made it. No absolute path, time or out or data folder enters run_hash, so
-the same inputs give the same run folder name on any machine. resolve_methods is the
-provisional resolver of the two method switches the assumption set has today.
+the same inputs give the same run folder name on any machine. resolve_methods lives in
+b2p.methods since V17 (the closed method registry, A2-M1) and is re-exported here.
 """
 
 import hashlib
@@ -14,44 +14,19 @@ from collections.abc import Mapping
 from typing import Any
 
 from b2p import __version__
-from b2p.assumptions import AssumptionSet
+from b2p.methods import SLOTS, resolve_methods
 from b2p.treehash import package_tree_hash
 
-# Provisional (V04): V17 replaces this resolver with methods.py and keeps these slot
-# and method ids; only the version part changes then.
-METHODS_VERSION = "0.1.0-provisional"
 FIELDS = frozenset({"inputs", "lock_sha", "engine_version", "tree_hash", "methods"})
 _METHOD = re.compile(r"[a-z][a-z0-9_]*@[0-9A-Za-z.+-]+")
-# slot: (assumption key, method id when true, method id when false)
-_SWITCHES: dict[str, tuple[str, str, str]] = {
-    # true: largest surplus (residual minus threshold) at defaults; false: most units
-    # (b2p.histograms.HistogramSettings.max_surplus).
-    "option_rule": ("option_choice_max_surplus", "max_g", "max_units"),
-    # true: the BEBR projection ceiling caps county units (b2p.simulate); false: none.
-    "demand_ceiling": ("demand_ceiling_enabled", "bebr_identity", "none"),
-}
-SLOTS = frozenset(_SWITCHES)
-
-
-def resolve_methods(s: AssumptionSet) -> dict[str, str]:
-    """Return {slot: "id@version"} for every method slot, read from the set's switches.
-
-    Raise ValueError (starting "refused:") when a switch is missing or not true/false:
-    a slot never takes a silent default.
-    """
-    values = {a.key: a.value for a in s.assumptions}
-    methods: dict[str, str] = {}
-    for slot, (key, on, off) in sorted(_SWITCHES.items()):
-        if key not in values:
-            raise ValueError(
-                f"refused: assumption set {s.id} {s.version} lacks {key}, so the "
-                f"{slot} method cannot be resolved"
-            )
-        value = values[key]
-        if not isinstance(value, bool):
-            raise ValueError(f"refused: {key} must be true or false: {value!r}")
-        methods[slot] = f"{on if value else off}@{METHODS_VERSION}"
-    return methods
+__all__ = [
+    "FIELDS",
+    "SLOTS",
+    "methods_ref",
+    "resolve_methods",
+    "run_hash",
+    "run_identity",
+]
 
 
 def _check_methods(methods: object) -> None:

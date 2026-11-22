@@ -1,0 +1,50 @@
+/* The public shell styles: the D1 desktop top bar (64 px) and the M1 phone bars (56 px top, 72 px bottom nav) at the frame geometry,
+   tokens only. Session F2 made it (WP1). Heights are minimums and every row wraps, so 640 px (1.4.4) and 320 px (1.4.10) reflow. */
+.ps-desk{min-height:100vh;background:var(--bg-canvas);color:var(--text-primary)}
+html{scroll-padding-top:72px}
+
+.ps-top{position:sticky;top:0;z-index:30;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:14px;min-height:64px;padding:0 28px;background:var(--bg-surface);border-bottom:1px solid var(--line-default)}
+.ps-brand-link{display:inline-flex;color:inherit;text-decoration:none;border-radius:6px}
+.ps-nav{display:flex;flex-wrap:wrap;gap:4px}
+.ps-nav-item{display:block;padding:8px 12px;border-radius:8px;color:var(--text-secondary);text-decoration:none;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);font-weight:500;white-space:nowrap}
+.ps-nav-item>span{display:block}
+.ps-nav-item[aria-current="page"]{background:var(--accent-soft);color:var(--accent-text)}
+.ps-spacer{flex:0 0 22px}
+.ps-top>.ps-spacer+*{margin-left:auto}
+.ps-ptop>.ps-spacer{flex:1 1 auto;min-width:0}
+.ps-search{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:230px;min-height:38px;padding:0 12px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface-2);color:var(--text-tertiary);font:inherit;text-align:left;cursor:pointer}
+.ps-search svg{flex:none}
+.ps-search-text{display:block;flex:1 1 auto;min-width:0;font-size:var(--type-body-small-size);line-height:var(--type-body-small-line)}
+.ps-kbd{box-sizing:border-box;display:block;flex:none;padding:2px 6px;border:1px solid var(--line-strong);border-radius:5px;font-family:var(--font-mono);font-size:var(--type-mono-small-size);line-height:var(--type-mono-small-line);font-weight:500;color:var(--text-tertiary)}
+.ps-kbd>span{display:flex;align-items:center}
+.ps-kbd svg{flex:none;width:7.8px;height:var(--type-mono-small-line)}
+.ps-picker{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-width:312px;min-height:38px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-surface);color:var(--text-primary)}
+.ps-picker svg{flex:none}
+.ps-picker>svg:first-child{color:var(--text-secondary)}
+.ps-picker-bill{display:block;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);font-weight:500;white-space:nowrap}
+.ps-picker-run{display:block;font-family:var(--font-mono);font-size:var(--type-mono-small-size);line-height:var(--type-mono-small-line);font-weight:500;color:var(--text-tertiary);white-space:nowrap}
+.ps-picker>svg:last-child{color:var(--text-tertiary)}
+.ps-theme{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-surface);color:var(--text-primary);cursor:pointer}
+.ps-theme>svg{color:var(--text-secondary)}
+
+.ps-phone{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--bg-canvas);color:var(--text-primary)}
+.ps-ptop{box-sizing:border-box;flex:none;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 16px;background:var(--bg-surface);border-bottom:1px solid var(--line-default)}
+.ps-ppicker{box-sizing:border-box;display:flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid var(--line-strong);border-radius:16px;background:var(--bg-surface);font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;white-space:nowrap}
+.ps-ppicker svg{flex:none;color:var(--text-tertiary)}
+.ps-psearch{display:flex;width:20px;height:20px;padding:0;border:0;background:none;color:var(--text-secondary);cursor:pointer}
+.ps-pscroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-bottom:16px}
+.ps-bnav{box-sizing:border-box;flex:none;display:flex;align-items:flex-start;justify-content:space-between;min-height:72px;padding:5px 8px calc(6px + env(safe-area-inset-bottom));background:var(--bg-surface);border-top:1px solid var(--line-default)}
+.ps-bnav-item{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:3px;width:88px;min-height:47px;color:var(--text-secondary);text-decoration:none;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line)}
+.ps-bnav-pill{display:flex;align-items:center;justify-content:center;width:52px;height:28px;border-radius:14px}
+.ps-bnav-label{display:block;white-space:nowrap}
+.ps-bnav-item[aria-current="page"]{color:var(--accent-text)}
+.ps-bnav-item[aria-current="page"] .ps-bnav-pill{background:var(--accent-soft)}
+
+/* Session F2r (WP-B): the phone section menu (WCAG 1.4.10 at 320 px). The button is clipped to 1 px until keyboard focus or while
+   open, and the panel renders only while open, so a closed menu draws no pixel in any frame. Both hang from a zero-height layer at
+   the bar's bottom edge, never in its flex row, so the drawn bar keeps its geometry. Items reuse the D1 nav and theme styles. */
+.ps-ptop{position:relative}
+.ps-pmenu-wrap{position:absolute;left:0;right:0;bottom:0;z-index:40}
+.ps-pmenu{position:absolute;left:16px;bottom:12px;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);border:0;border-radius:16px;background:var(--bg-surface);color:inherit;font:inherit;white-space:nowrap}
+.ps-pmenu:focus-visible,.ps-pmenu[aria-expanded=true]{width:auto;height:32px;padding:0 14px;clip-path:none;border:1px solid var(--line-strong)}
+.ps-pmenu-panel{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:flex-start;padding:8px 16px;background:var(--bg-surface);border-bottom:1px solid var(--line-default)}

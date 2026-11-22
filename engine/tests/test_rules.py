@@ -387,6 +387,12 @@ def test_an_unset_county_area_keeps_the_rules_hash() -> None:
     old["scope"].pop("county_area")
     for name in ("authoring", "provider_host", "provider_model"):  # V09 fields
         old["source"].pop(name)
+    old.pop("assumptions")  # V14a field, unset
+    for rule in old["rules"]:  # V19 rule fields, unset
+        for name in ("op", "reference", "jurisdiction_kind", "unincorporated"):
+            rule.pop(name)
+        for name in ("distance_column", "conditions", "reference_vintage"):
+            rule.pop(name)
     assert rules_hash(rf) == content_hash(old)  # the pre-V07 hash
     county = rf.model_copy(
         update={

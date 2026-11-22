@@ -200,10 +200,26 @@ def _rules(jurisdiction: str, field: str) -> dict[str, Any]:
     }
 
 
-def test_the_real_table_has_every_jurisdiction_and_thirteen_fields() -> None:
+def test_the_real_table_has_every_jurisdiction_and_sixteen_fields() -> None:
     assert {j.key for j in REAL.jurisdictions} == set(zr.JURISDICTIONS)
     assert len(REAL.districts) == 124
-    assert all(len(d.fields) == 13 for d in REAL.districts)
+    # Sixteen required fields; V11e WP2b adds the optional sf_detached_by_right
+    # (quoted where read: Gainesville U1 to U9 and DT, Table V-1).
+    assert all(set(zr.FIELDS) <= set(d.fields) for d in REAL.districts)
+    assert all(
+        set(d.fields) - set(zr.FIELDS) <= set(zr.OPTIONAL_FIELDS)
+        for d in REAL.districts
+    )
+    assert len(zr.FIELDS) == 16
+    # V11e b1: the cited use-table option list, Newberry A only (Sec. 4.4.2, 4.4.4).
+    listed = [(d.jurisdiction, d.district) for d in REAL.districts
+              if "permitted_options" in d.fields]  # fmt: skip
+    assert listed == [("0108", "A")]
+    optional = sorted(
+        d.district for d in REAL.districts if "sf_detached_by_right" in d.fields
+    )
+    # V11e WP3: Newberry A (Sec. 4.4.2 "Single-family dwellings.", helper H3c).
+    assert optional == ["A", "DT", "U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8", "U9"]
 
 
 def test_the_real_table_joins_104_of_169_zoning_verified_codes() -> None:
@@ -252,3 +268,155 @@ def test_every_candidate_row_stays_not_found() -> None:
     ]
     assert len(rows) == 18
     assert all(r.rechecked for r in rows)
+
+
+# Session V11c: three keys read from the adopting codes on 2026-11-10; fix round on
+# 2026-11-14 after the checker found values the sources do not give.
+V11C_KEYS = ("max_units_by_right", "lot_coverage_max", "approval_by_right")
+# Numeric per-lot caps the code states. V11d (STATUS V11c team-lead answers 2): one
+# dwelling per lot where the code's definition of the only by-right dwelling use says
+# one dwelling unit (Gainesville Sec. 30-2.1, City of Alachua Sec. 10.2).
+V11C_UNIT_CAPS: dict[tuple[str, str], float] = {
+    ("0103", "SF"): 1.0,
+    ("0101", "RSF-3"): 1.0,
+    ("0100", "R-1a"): 1.0,  # County Sec. 407.01 (V11d WP3 prep)
+}
+# Density-governed rows: cited quote, no number, per_lot_cap none (V11d, answers 1).
+V11C_NO_CAP = {
+    ("0103", "RMF-8"),
+    ("0103", "U9"),
+    ("0103", "OF"),
+    ("0100", "R-2"),
+    ("0101", "RMF-8"),
+    ("0101", "CBD"),
+    ("0101", "CI"),
+}
+# A use permission or a density on the minimum lot is not a dwelling count per lot.
+V11C_UNIT_NOT_FOUND = {
+    ("0103", "RC"),
+    ("0103", "U2"),  # V11d WP4 part 2: units per building (Table V-1), as RC
+    ("0103", "W"),
+    ("0100", "RP"),
+    ("0101", "A"),
+    ("0101", "ILW"),
+}
+V11C_COVERAGE = {  # share of lot, from a row that covers residential buildings
+    ("0103", "AGR"): 0.2,
+    ("0100", "RP"): 0.2,
+    ("0100", "A"): 0.2,
+    ("0101", "RSF-3"): 0.4,
+    ("0101", "RMF-8"): 0.75,
+    ("0101", "CBD"): 1.0,
+    ("0101", "CI"): 1.0,
+    ("0101", "A"): 0.2,
+    ("0101", "ILW"): 1.0,
+}
+V11C_BY_RIGHT = {
+    ("0103", "SF"), ("0103", "RC"), ("0103", "RMF-8"), ("0103", "U9"),
+    ("0103", "OF"), ("0103", "AGR"), ("0103", "W"), ("0100", "R-1a"), ("0100", "R-2"),
+    ("0100", "RP"), ("0100", "A"), ("0101", "RSF-3"), ("0101", "RMF-8"),
+    ("0101", "CBD"), ("0101", "CI"), ("0101", "A"),
+}  # fmt: skip
+
+
+def _by_key() -> dict[tuple[str, str], Any]:
+    return {(d.jurisdiction, d.district): d for d in REAL.districts}
+
+
+def test_v11c_unit_caps_are_cited_only_where_the_code_states_one() -> None:
+    table = _by_key()
+    for key, want in V11C_UNIT_CAPS.items():
+        rule = table[key].fields["max_units_by_right"]
+        assert rule.status == "cited" and rule.number == want, key
+        assert rule.url and rule.section and rule.note, key
+    for key in V11C_NO_CAP:
+        rule = table[key].fields["max_units_by_right"]
+        assert rule.status == "cited" and rule.number is None, key
+        assert rule.per_lot_cap == "none", key
+        assert "density" in (rule.note or "").lower(), key
+    for key in V11C_UNIT_NOT_FOUND:
+        rule = table[key].fields["max_units_by_right"]
+        assert rule.status == "NOT FOUND" and rule.reason, key
+    # V11e WP3 (quotes-helper.md H3a to H3e): agricultural districts quote a density
+    # or a lot area per dwelling and no dwelling count per lot.
+    for key in (("0100", "A"), ("0103", "AGR"), ("0105", "AG"), ("0108", "A"),
+                ("0102", "A")):  # fmt: skip
+        rule = table[key].fields["max_units_by_right"]
+        assert rule.per_lot_cap == "none" and rule.number is None, key
+        assert "density" in (rule.note or "").lower(), key
+
+
+def test_v11c_coverage_is_never_a_nonresidential_row() -> None:
+    table = _by_key()
+    for key, want in V11C_COVERAGE.items():
+        rule = table[key].fields["lot_coverage_max"]
+        assert rule.status == "cited" and rule.number == want, key
+        assert rule.access_date == dt.date(2026, 11, 10), key
+    # Gainesville Table V-8 and V-5 print "Nonresidential building coverage" only, so
+    # it is never read as a residential limit: V-8 rows stay NOT FOUND, and V11e WP3a
+    # encodes the V-5 residential districts as a quoted "coverage: none".
+    for dist in ("OF", "W", "U9"):
+        assert table[("0103", dist)].fields["lot_coverage_max"].status == "NOT FOUND"
+    for dist in ("SF", "RC", "RMF-8"):
+        rule = table[("0103", dist)].fields["lot_coverage_max"]
+        assert rule.coverage == "none" and rule.number is None, dist
+        assert "Nonresidential building coverage" in str(rule.value), dist
+    assert table[("0100", "R-1a")].fields["lot_coverage_max"].coverage == "none"
+    # V11e WP3 (lead helper quote H2): Table 403.09.1 has no coverage row either.
+    assert table[("0100", "R-2")].fields["lot_coverage_max"].coverage == "none"
+
+
+def test_v11c_by_right_answers_and_the_rest_stay_not_found() -> None:
+    table = _by_key()
+    for key in V11C_BY_RIGHT:
+        rule = table[key].fields["approval_by_right"]
+        assert rule.status == "cited" and rule.value == "true", key
+        assert rule.url and rule.section and rule.note, key
+    for key in (("0100", "PD"), ("0103", "PD"), ("0101", "PD-R")):
+        for name in V11C_KEYS:
+            assert table[key].fields[name].status == "NOT FOUND", (key, name)
+    other = table[("0100", "R-1b")].fields
+    rest = [n for n in V11C_KEYS if n != "lot_coverage_max"]  # V11e WP3a: none
+    assert all(other[n].status == "NOT FOUND" and other[n].reason for n in rest)
+    cited = sum(
+        d.fields[n].status == "cited" for d in REAL.districts for n in V11C_KEYS
+    )
+    # 7 density-only unit rows + 3 one-unit rows (V11d) + 9 coverage + 16 by-right,
+    # plus V11d WP4: 9 Gainesville mixed districts with own cap and by-right answer,
+    # and WP4 part 2: RMF-5, RMF-6, RMF-7, U3 (cap and by-right) and U2 (by-right)
+    # V11e WP3a: 28 residential coverage rows, all NOT FOUND before: 20 quoted
+    # "coverage: none" (Gainesville 7, County 6, High Springs 4, Archer 3) and 8
+    # Newberry 40 percent rows (RSF 3, RSF/MH 3, RMF 2)
+    # V11e WP3: County R-2, R-2a, R-3 coverage none (helper quote H2), 3 more.
+    # V11e WP3 agricultural: 5 caps (per_lot_cap none), Newberry A coverage 0.2 and
+    # by-right, Archer A coverage none: 8 more.
+    assert cited == 7 + 3 + 9 + 16 + 9 + 9 + 4 + 5 + 28 + 3 + 8
+
+
+def test_v11c_every_cited_note_quotes_the_code() -> None:
+    for d in REAL.districts:
+        for name in V11C_KEYS:
+            rule = d.fields[name]
+            if rule.status == "cited":
+                note = rule.note or ""
+                if "none" in (rule.per_lot_cap, rule.coverage):  # quote is the value
+                    note = f"{rule.value} {note}"
+                assert '"' in note or "derived" in note, (d.district, name)
+
+
+def test_v11c_agr_sections_are_the_ones_that_hold_the_tables() -> None:
+    agr = _by_key()[("0103", "AGR")].fields
+    assert agr["lot_coverage_max"].section == "Sec. 30-4.24 Table V-10"
+    assert agr["approval_by_right"].section == "Sec. 30-4.23 Table V-9"
+
+
+def test_newberry_a_permits_an_adu_with_the_sec_4_2_4_2_quote() -> None:
+    # V11e-fix item 3 (checker note): removing adu from the Newberry A use list must
+    # fail a test. Sec. 4.2.4.2 lists district A among the ADU districts.
+    (rule,) = [d.fields["permitted_options"] for d in REAL.districts
+               if (d.jurisdiction, d.district) == ("0108", "A")]  # fmt: skip
+    options = {o.strip() for o in str(rule.value).split(",")}
+    assert options == {"single_family_detached", "adu"}
+    assert "In the A, RSF, RSF/MH, RMH, PRRD, MU, PRD, and PD zoning districts" in (
+        rule.note or ""
+    )

@@ -23,8 +23,9 @@ from b2p.histograms import (
     from_points,
 )
 from b2p.numprint import Ties
+from b2p.options import cost_group_index
 from b2p.pipeline import RUN_OPTIONS, read_parcels
-from b2p.proforma import CLIP_FLAGS, ProForma, proforma, residual_at
+from b2p.proforma import CLIP_FLAGS, ProForma, residual_at
 from b2p.simulate import (
     Simulated,
     bin_centers,
@@ -34,6 +35,7 @@ from b2p.simulate import (
     simulate,
 )
 from b2p.store import build_store
+from legacy_cost import proforma
 from synth_parcels import write_new_layers
 from synth_store import CITY_A, CITY_B, write_attributes, write_places, write_polygons
 from test_histograms import numbers, write_run
@@ -387,10 +389,12 @@ def test_p_profit_is_share_of_draws_feasible() -> None:
     bc = np.exp(rng.normal(0.0, 0.3, 200))
     br = np.exp(rng.normal(0.0, 0.01, 200)) / bc
     frame = draw_frame(default_set(), 256, 3)
-    got = p_profit(bc, br, frame)
+    # V13: each row is read at its option's hard-cost group (here all duplex).
+    got = p_profit(bc, br, frame, ["duplex"] * bc.size)
+    g = cost_group_index("duplex")
     want = np.mean(
         [
-            brute_force_feasible(bc, br, float(c), float(r))
+            brute_force_feasible(bc, br, float(c[g]), float(r))
             for c, r in zip(frame.cost_mult, frame.rent_mult, strict=True)
         ],
         axis=0,
@@ -404,6 +408,7 @@ def test_p_profit_of_a_parcel_without_multipliers_is_nan() -> None:
         np.array([np.nan, 2.0]),
         np.array([0.5, np.nan]),
         draw_frame(default_set(), 4, 0),
+        ["adu", "small_apartments"],
     )
     assert np.isnan(got).all()
 

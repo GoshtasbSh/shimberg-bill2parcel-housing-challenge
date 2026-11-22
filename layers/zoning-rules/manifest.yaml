@@ -37,11 +37,12 @@ status: partial
 coverage: 1 of 67 counties (11)
 snapshot:
   date: '2026-11-07'
-  sha256: 4cc21218cdedda25ffa6f848f8db8cfa440a5e2e84d8ee016ff491904cd9ef41
-  rows: 1677
+  sha256: 1a4393a873b744bcbd0f062ce1440d9888e3c3ad6172cf31657b4905657967d4
+  rows: 2076
 known_limits:
+- 'setbacks bound the footprint only where they are known (V11e, County Sec. 407.02(a)): the front, side and rear setbacks of the parcel''s own district (a conditional text gives its smallest stated value; a text measured from the curb gives none) and the lot width and depth (parcel joins, minimum rotated rectangle of the polygon) bound the footprint with lot coverage; elsewhere units are bound by the per-lot cap, density, lot coverage x stories and the option maximum, as in V11d. ADU footprints take no setback.'
 - 'source_url names the hand table layers/zoning-rules/rules.yaml itself (team lead, 2026-11-07), because the layer is read from ten jurisdictions'' codes, not one page. Jurisdictions and their code hosts: 0100 Alachua County (unincorporated), 0101 City of Alachua, 0102 Archer, 0103 Gainesville, 0104 Hawthorne, 0105 High Springs, 0106 La Crosse, 0107 Micanopy, 0108 Newberry, 0109 Waldo; codes on library.municode.com, Micanopy on its CivicPlus site and Waldo on municipalcodeonline.com. Every rules row keeps its own ordinance section, URL and access date.'
-- 'Alachua only (CO_NO 11): the county and its nine cities, 124 districts x 13 fields from the V11a-prep research (2026-11-05, prep_line is the CSV line of docs/reports/v2/V11a-prep/zoning-adu-parking.csv). A request for any other county is refused.'
+- 'Alachua only (CO_NO 11): the county and its nine cities, 124 districts x 16 fields: 13 from the V11a-prep research (2026-11-05, prep_line is the CSV line of docs/reports/v2/V11a-prep/zoning-adu-parking.csv) and 3 from V11c (2026-11-10: max_units_by_right, lot_coverage_max, approval_by_right, read from Municode for 17 picked districts). A request for any other county is refused.'
 - 'Status rules (D-1.40): cited has value, ordinance section, URL and access date; NOT FOUND has no value and a reason. A NOT FOUND value falls back to the FLU_L2-band PROXY, labelled estimate ("today''s zoning NOT FOUND for <jurisdiction>: PROXY"). A NOT FOUND adu_status reads as unknown and runs as the two-arm switch of D-1.40.'
 - ADU status is one of allowed, allowed with limits, not allowed, unknown, and only from a found ordinance. La Crosse has no code online, so its adu_status is NOT FOUND (unknown).
 - 'Parking (D-1.22): Gainesville''s 0 minimum holds for Gainesville only (Sec. 30-7.5 A) and not for transects U5 to U7, which keep 1 per 3 bedrooms (Sec. 30-4.15 A).'

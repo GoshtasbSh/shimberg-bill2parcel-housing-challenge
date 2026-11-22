@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "events": [
+    {
+      "type": "route",
+      "route": "questions",
+      "at": 1794641927515
+    },
+    {
+      "type": "start",
+      "task": "T1",
+      "at": 1794641927991
+    },
+    {
+      "type": "focus",
+      "target": "link",
+      "at": 1794641928035
+    },
+    {
+      "type": "click",
+      "target": "link",
+      "at": 1794641928036
+    },
+    {
+      "type": "route",
+      "route": "state",
+      "at": 1794641928357
+    },
+    {
+      "type": "focus",
+      "target": "heading",
+      "at": 1794641928373
+    },
+    {
+      "type": "answer",
+      "task": "T1",
+      "status": "synthetic",
+      "at": 1794641928378
+    },
+    {
+      "type": "response",
+      "task": "T1",
+      "choice": "proxy",
+      "at": 1794641928930
+    },
+    {
+      "type": "start",
+      "task": "T2",
+      "at": 1794641928963
+    },
+    {
+      "type": "answer",
+      "task": "T2",
+      "status": "backtest_not_passed",
+      "at": 1794641928978
+    },
+    {
+      "type": "response",
+      "task": "T2",
+      "choice": "builder_response_not_backtested",
+      "at": 1794641929062
+    },
+    {
+      "type": "start",
+      "task": "T3",
+      "at": 1794641929096
+    },
+    {
+      "type": "focus",
+      "target": "button",
+      "at": 1794641929130
+    },
+    {
+      "type": "click",
+      "target": "button",
+      "at": 1794641929130
+    },
+    {
+      "type": "response",
+      "task": "T3",
+      "choice": "unknown",
+      "at": 1794641933196
+    },
+    {
+      "type": "start",
+      "task": "T4",
+      "at": 1794641933231
+    },
+    {
+      "type": "route",
+      "route": "questions",
+      "at": 1794641933583
+    },
+    {
+      "type": "answer",
+      "task": "T4",
+      "status": "not_computed",
+      "at": 1794641934129
+    },
+    {
+      "type": "response",
+      "task": "T4",
+      "choice": "unknown",
+      "at": 1794641934506
+    },
+    {
+      "type": "start",
+      "task": "T5",
+      "at": 1794641934554
+    },
+    {
+      "type": "route",
+      "route": "workbench",
+      "at": 1794641934912
+    },
+    {
+      "type": "answer",
+      "task": "T5",
+      "status": "not_computed",
+      "at": 1794641935021
+    },
+    {
+      "type": "response",
+      "task": "T5",
+      "choice": "unknown",
+      "at": 1794641935192
+    }
+  ]
+}

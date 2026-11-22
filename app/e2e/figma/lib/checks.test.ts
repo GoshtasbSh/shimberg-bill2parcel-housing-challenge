@@ -8,8 +8,10 @@ import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 type Rgba4 = [number, number, number, number];
 import { focusAllSelector } from "../../../src/figma/install";
+import { MASK_CAP_PCT, maskCapFor, parseControl, pngSize, specimenViewport, unreachableControls, validateMaskCaps } from "./checks";
+import { MASK_CAP_CEILINGS, maskExemptions } from "./checks";
 import { allowedOverflow, frameStrokeMisses, ringCornerRects, radiusMisses, strokeMisses, type BuildRadius, overflowMisses, rootSizeMisses, PASS, ringPaintMisses, TEXT_MASK_AA_PX, tileDiffMisses, tileDiffWorst, validateTileBaselines, type TextWidthRun } from "./checks";
-import { iconBoxMisses, inkSpan, maskRects, paintMisses, validateComponentPaints, type ComponentPaints, segColours, TEXT_COLOUR_TOL, textColourMisses, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
+import { iconBoxMisses, inkSpan, maskRects, paintMisses, validateComponentPaints, type ComponentPaints, segColours, TEXT_COLOUR_TOL, textColourMisses, textDecorationError, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
 
 function png(w: number, h: number, fill: [number, number, number], paint?: { x: number; y: number; w: number; h: number; c: [number, number, number] }): Buffer {
@@ -512,9 +514,40 @@ describe("text paint effects (checker run 10, BUG 2a and 7b: ::first-letter colo
   it("plant: a ::first-letter colour fails", () => {
     expect(textColourMisses("t", fill, seg(["::first-letter color rgb(0, 92, 83)"])).join()).toMatch(/first-letter/);
   });
-  it("plant: underline, text-shadow, text stroke, filter and blend each fail", () => {
-    for (const fx of ["text-decoration-line underline", "text-shadow rgb(0, 92, 83) 0px 0px 2px", "-webkit-text-stroke-width 0.6px", "filter brightness(1.8)", "mix-blend-mode multiply"])
+  it("plant: text-shadow, text stroke, filter and blend each fail", () => {
+    for (const fx of ["text-shadow rgb(0, 92, 83) 0px 0px 2px", "-webkit-text-stroke-width 0.6px", "filter brightness(1.8)", "mix-blend-mode multiply"])
       expect(textColourMisses("t", fill, seg([fx])).join(), fx).toMatch(/text effect/);
+  });
+  it("plant: an underline where Figma draws none fails", () => {
+    expect(textColourMisses("t", fill, seg(["text-decoration-line underline"])).join()).toMatch(/decoration underline at "p".*Figma none/);
+  });
+  // F5r (project lead ruling A, 2026-11-08): W frames draw Figma textDecoration (strings/ base style and range overrides); each character's
+  // computed text-decoration-line must equal its run's Figma decoration (UNDERLINE underline, STRIKETHROUGH line-through, NONE none).
+  describe("text decoration per character (F5r ruling A)", () => {
+    const g: Rgba4 = [18, 28, 34, 1];
+    const dfill = [{ text: "6 stories", rgba: g, token: null, decoration: "STRIKETHROUGH" as const }, { text: " to 3", rgba: g, token: null }];
+    it("pass: the build strikes exactly the Figma STRIKETHROUGH characters", () => {
+      expect(textColourMisses("t", dfill, [{ text: "6 stories", rgba: g, fx: ["text-decoration-line line-through"] }, { text: " to 3", rgba: g }])).toEqual([]);
+      expect(textColourMisses("t", [{ text: "§ 7", rgba: g, token: null, decoration: "UNDERLINE" }], [{ text: "§ 7", rgba: g, fx: ["text-decoration-line underline"] }])).toEqual([]);
+      expect(textColourMisses("t", [{ text: "a", rgba: g, token: null, decoration: "NONE" }], [{ text: "a", rgba: g }])).toEqual([]);
+    });
+    it("missing: Figma strikes, the build does not", () => {
+      expect(textColourMisses("t", dfill, [{ text: "6 stories to 3", rgba: g }]).join()).toMatch(/decoration none at "6".*Figma line-through/);
+    });
+    it("extra: the build strikes characters Figma leaves plain", () => {
+      expect(textColourMisses("t", dfill, [{ text: "6 stories to 3", rgba: g, fx: ["text-decoration-line line-through"] }]).join()).toMatch(/decoration line-through at "t".*Figma none/);
+    });
+    it("wrong: underline where Figma strikes", () => {
+      expect(textColourMisses("t", dfill, [{ text: "6 stories", rgba: g, fx: ["text-decoration-line underline"] }, { text: " to 3", rgba: g }]).join()).toMatch(/decoration underline at "6".*Figma line-through/);
+    });
+    it("a decoration never hides another effect", () => {
+      expect(textColourMisses("t", dfill, [{ text: "6 stories", rgba: g, fx: ["text-decoration-line line-through", "filter blur(1px)"] }, { text: " to 3", rgba: g }]).join()).toMatch(/text effect filter/);
+    });
+    it("schema: a fill decoration must be UNDERLINE, STRIKETHROUGH or NONE", () => {
+      expect(textDecorationError({ decoration: "OVERLINE" })).toMatch(/decoration/);
+      expect(textDecorationError({ decoration: "UNDERLINE" })).toBeNull();
+      expect(textDecorationError({})).toBeNull();
+    });
   });
   it("segColours keeps the effects of each segment", () => {
     expect(segColours([{ text: "a", fill: "rgb(1, 2, 3)", opacity: 1, fx: ["filter blur(1px)"] }])[0].fx).toEqual(["filter blur(1px)"]);
@@ -606,7 +639,8 @@ describe("component paints (checker run 10, BUG 7d: a close token swap on a bord
   it("schema: the committed list passes and covers every gated non-icon case", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
     expect(validateComponentPaints(file)).toEqual([]);
-    expect(file.component_paints.filter((e: ComponentPaints) => e.target.startsWith("component:")).length).toBe(48);
+    // 48 F1 cases plus map-florida-counties light and dark (F3 run 10, H2: the map specimen is gated whole).
+    expect(file.component_paints.filter((e: ComponentPaints) => e.target.startsWith("component:")).length).toBe(50);
     expect(file.component_paints.filter((e: ComponentPaints) => e.target === "frame:spec-focus-states").length).toBe(2);
     expect(validateComponentPaints({ component_paints: [{ ...entry, src: "" }] }).join()).toMatch(/src/);
     expect(validateComponentPaints({ component_paints: [{ ...entry, paints: [{ rgba: [1, 2], token: null, nodes: [] }] }] }).join()).toMatch(/rgba/);
@@ -705,12 +739,17 @@ describe("gate tightening (F1 run 11)", () => {
     expect(tileDiffMisses(rounded(12), PNG.sync.write(noisy), [])).toEqual([]);
     expect(tileDiffMisses(rounded(12), rounded(14), [[0, 0, 40, 30]])).toEqual([]);
   });
-  it("the committed tile_baselines pass the schema and cover the 48 gated non-icon component cases", () => {
+  it("the committed tile_baselines pass the schema and cover the 50 gated non-icon component cases", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
     expect(validateTileBaselines(file)).toEqual([]);
-    expect(Object.keys(file.tile_baselines).filter((k) => k.startsWith("component:"))).toHaveLength(48);
+    // 48 F1 cases plus map-florida-counties light and dark (F3 run 10, H2).
+    expect(Object.keys(file.tile_baselines).filter((k) => k.startsWith("component:"))).toHaveLength(50);
     // F1 run 13 (bug 2): and the two spec-frame cases (the frame gate runs the tile check too).
-    expect(Object.keys(file.tile_baselines).filter((k) => k.startsWith("frame:")).sort()).toEqual(["frame:spec-focus-states/dark", "frame:spec-focus-states/light"]);
+    // Later F sessions add their own measured frame baselines (team lead 2026-11-08, "F2/F5 text width"); the schema check above
+    // bounds every entry, so here the F1 pair must stay and every frame key names one frame in both themes.
+    const frames = Object.keys(file.tile_baselines).filter((k) => k.startsWith("frame:"));
+    expect(frames).toEqual(expect.arrayContaining(["frame:spec-focus-states/dark", "frame:spec-focus-states/light"]));
+    for (const k of frames) expect(frames, `${k} needs both themes`).toContain(k.replace(/\/(dark|light)$/, (_, t: string) => (t === "dark" ? "/light" : "/dark")));
   });
   it("run 13 (bug 2): frame baselines are keyed frame:<slug>/<theme>, 0 to 6", () => {
     expect(validateTileBaselines({ tile_baselines: { "frame:spec-focus-states/dark": 1.51 } })).toEqual([]);
@@ -880,5 +919,222 @@ describe("frame tile check: ring corners and drawn strokes (F1 run 13, bug 2)", 
     expect(covered(150, 72)).toBe(false);
     expect(covered(37 + 10, 77 + 10)).toBe(false);
     expect(covered(37 + 3, 77 + 3)).toBe(false);
+  });
+});
+
+// F3 run 10, harness fix H1 (lead ruling "F3 lead rulings", 2026-11-09): the 1.4.10 loss-of-function walk compares the controls the wide
+// layout reaches with the 320 px walk by role and name, where the D2 desk link and the M3 phone button that open "Why this number" are one
+// activation control, and an expanded disclosure whose visible label carries its state matches the collapsed control it ends with.
+describe("unreachableControls (H1, 1.4.10 walk)", () => {
+  const c = (role: string, name: string, expanded?: boolean) => ({ role, name, expanded });
+  it("an identical role and name is reachable, counted per occurrence", () => {
+    expect(unreachableControls([c("button", "Copy"), c("button", "Copy")], [c("button", "Copy"), c("button", "Copy")])).toEqual([]);
+    expect(unreachableControls([c("button", "Copy"), c("button", "Copy")], [c("button", "Copy")])).toEqual(['button "Copy" (x1)']);
+  });
+  it("plant: a control missing at 320 px fails", () => {
+    expect(unreachableControls([c("link", "Why this number: clause, rule, engine")], [c("button", "Map"), c("link", "Table")])).toEqual(['link "Why this number: clause, rule, engine" (x1)']);
+  });
+  it("plant: a renamed control fails, also across link and button", () => {
+    expect(unreachableControls([c("button", "Download CSV")], [c("button", "Download data")])).toEqual(['button "Download CSV" (x1)']);
+    expect(unreachableControls([c("link", "Why this number")], [c("button", "Why this figure")])).toEqual(['link "Why this number" (x1)']);
+  });
+  it("a link at the wide width and a button of the same name at 320 px are one activation control (either way)", () => {
+    expect(unreachableControls([c("link", "Why this number: clause, rule, engine")], [c("button", "Why this number: clause, rule, engine")])).toEqual([]);
+    expect(unreachableControls([c("button", "Open")], [c("link", "Open")])).toEqual([]);
+  });
+  it("plant: other roles never stand in for each other", () => {
+    expect(unreachableControls([c("checkbox", "Map")], [c("button", "Map")])).toEqual(['checkbox "Map" (x1)']);
+    expect(unreachableControls([c("link", "Map")], [c("tab", "Map")])).toEqual(['link "Map" (x1)']);
+  });
+  it("an expanded disclosure (Showing: why this number) matches the collapsed one its name ends with, case-insensitive", () => {
+    expect(unreachableControls([c("button", "Showing: why this number", true)], [c("button", "Why this number", false)])).toEqual([]);
+  });
+  it("plant: the suffix rule needs the wide control expanded, a whole-word suffix, and is never used when an exact match is free", () => {
+    expect(unreachableControls([c("button", "Showing: why this number", false)], [c("button", "Why this number")])).toEqual(['button "Showing: why this number" (x1)']);
+    expect(unreachableControls([c("button", "Showing: why this number", undefined)], [c("button", "Why this number")])).toEqual(['button "Showing: why this number" (x1)']);
+    expect(unreachableControls([c("button", "Open filters", true)], [c("button", "ilters")])).toEqual(['button "Open filters" (x1)']);
+    expect(unreachableControls([c("button", "Why this number"), c("button", "Showing: why this number", true)], [c("button", "Why this number")])).toEqual(['button "Showing: why this number" (x1)']);
+  });
+  it("parses the role-and-name line of an aria snapshot", () => {
+    expect(parseControl('link "Why this number: clause, rule, engine"')).toEqual({ role: "link", name: "Why this number: clause, rule, engine" });
+    expect(parseControl("separator")).toEqual({ role: "separator", name: "" });
+  });
+});
+
+// F3 run 10, harness fix H2 (lead ruling "F3 lead rulings", 2026-11-09): the component gate's viewport is sized to the Figma PNG, so a
+// specimen larger than 1280 x 720 (map-florida-counties light 1000 x 979) is captured whole instead of cut at the viewport edge.
+describe("specimenViewport (H2)", () => {
+  it("keeps 1280 x 720 for every specimen that fits", () => {
+    expect(specimenViewport({ width: 24, height: 24 })).toEqual({ width: 1280, height: 720 });
+    expect(specimenViewport({ width: 840, height: 720 })).toEqual({ width: 1280, height: 720 });
+  });
+  it("plant: a 1000 x 979 PNG gets a viewport at least that tall, and a wide one at least that wide", () => {
+    expect(specimenViewport({ width: 1000, height: 979 })).toEqual({ width: 1280, height: 979 });
+    expect(specimenViewport({ width: 1500, height: 300 })).toEqual({ width: 1500, height: 720 });
+  });
+  it("reads the PNG size from the IHDR chunk", () => {
+    expect(pngSize(png(37, 11, [0, 0, 0]))).toEqual({ width: 37, height: 11 });
+  });
+});
+
+// F3 run 10, harness fix H3 (lead ruling "F3 lead rulings", 2026-11-09; BN-3 approved): the D3 "What we could not check" paragraphs take
+// their lines from Figure.cannot_say with a 12 px stack gap, while Figma's are 57 px fixed-height template boxes. Only the runs whose keys a
+// mask exempts with geometry.y (BN-3) may sit off their Figma y: the run record names the mask (y_exempt), the centre-y check skips them, and
+// the text mask adds their build rows. Every other run keeps the y check, and geometry.h joins geometry.x and geometry.y as an exemption.
+describe("BN-3 geometry band (H3)", () => {
+  const mk = (text: string, y: number, extra: Partial<TextWidthRun> = {}): TextWidthRun => ({ text, line: 0, figma: [1011, y, 364, 57], build_w: 364, delta_w: 0, dx: 0, dy: 0, size: 14, weight: 400, method: "box", label: "estimate", fill: [{ text, rgba: [18, 28, 34, 1], token: "text/primary" }], fill_src: "test", ...extra });
+  const entry: TextWidthEntry = {
+    id: "TW-d3-light", kind: "text-width", target: "frame:d3", theme: "light", tol_px: 0.25, label: "estimate",
+    runs: [mk("Time saved is not modelled.", 996, { dy: -12.5, y_exempt: "BN-3-light" }), mk("What we could not check", 900)],
+    strips: [], measured: "m", reason: "r", approved_by: "team lead", approved_date: "2026-11-09",
+  };
+  const build = (bandY: number, otherY: number): TextRun[] => [
+    { text: "Time saved is not modelled.", line: 0, box: [1011, bandY, 364, 32], size: 14, weight: 400, colours: [{ text: "Time saved is not modelled.", rgba: [18, 28, 34, 1] }] },
+    { text: "What we could not check", line: 0, box: [1011, otherY, 364, 57], size: 14, weight: 400, colours: [{ text: "What we could not check", rgba: [18, 28, 34, 1] }] },
+  ];
+  const band = new Set(["Time saved is not modelled."]);
+  it("skipAxes reads geometry.h for a TEXT node only (FU1)", () => {
+    expect([...skipAxes(new Set(["type.string", "geometry.y", "geometry.h"]), true)].sort()).toEqual([1, 3]);
+    expect([...skipAxes(new Set(["type.string", "geometry.y", "geometry.h"]))]).toEqual([1]);
+  });
+  it("schema: dy past 0.75 only on a run that names its exempting mask", () => {
+    expect(validateTextWidths({ text_widths: [entry] })).toEqual([]);
+    expect(validateTextWidths({ text_widths: [{ ...entry, runs: [{ ...entry.runs[0], y_exempt: undefined }, entry.runs[1]] }] }).join()).toMatch(/dy -12.5 is more than 0.75/);
+    expect(validateTextWidths({ text_widths: [{ ...entry, runs: [{ ...entry.runs[0], y_exempt: "" }, entry.runs[1]] }] }).join()).toMatch(/y_exempt/);
+  });
+  it("a BN-3 run anywhere in the band passes the y check; the others keep it", () => {
+    expect(textRunMisses(entry, build(977, 900), band)).toEqual([]);
+    expect(textRunMisses(entry, build(1040, 900), band)).toEqual([]);
+  });
+  it("plant: a shift outside BN-3 still fails", () => {
+    expect(textRunMisses(entry, build(977, 904), band).join()).toMatch(/"What we could not check" line 0: centre y/);
+  });
+  it("plant: a run claiming y_exempt without an exempting mask key fails", () => {
+    expect(textRunMisses(entry, build(977, 900), new Set()).join()).toMatch(/y_exempt BN-3-light but no geometry.y mask key holds this run/);
+  });
+  it("the text mask adds the build rows of BN-3 runs only", () => {
+    const base = textMaskRects(entry, build(977, 904));
+    const withBand = textMaskRects(entry, build(977, 904), band);
+    expect(withBand.length).toBe(base.length + 1);
+    expect(withBand.at(-1)).toEqual([1011, 977, 364, 32]);
+    expect(textMaskRects(entry, build(977, 904), new Set())).toEqual(base);
+  });
+});
+
+// F3 run 10, harness fix H4 (lead ruling STATUS "F3 masks" and "F3 masks round 2", 2026-11-09): a per-frame mask cap override read from
+// allowances.json mask_caps, for one frame and theme only, up to its own cap_pct, refused while PENDING.
+describe("mask cap override (H4)", () => {
+  const big = (frame = "d2b"): MaskEntry => ({ ...ok, frame, rect: [0, 0, 100, 7] }); // 7% of a 100 x 100 frame
+  const caps = [{ frame: "d2b", theme: "light" as const, cap_pct: 7.1, reason: "STATUS F3 masks: BN-1/BN-2", approved_by: "project lead 2026-11-09", approved_date: "2026-11-09" }];
+  it("schema: frame, theme, cap_pct over 0 and at most 10, reason, approved_by not PENDING, date, one row per frame and theme", () => {
+    expect(validateMaskCaps({ mask_caps: caps })).toEqual([]);
+    expect(validateMaskCaps({})).toEqual([]);
+    expect(validateMaskCaps({ mask_caps: [{ ...caps[0], approved_by: "PENDING" }] }).join()).toMatch(/PENDING/);
+    expect(validateMaskCaps({ mask_caps: [{ ...caps[0], approved_date: null }] }).join()).toMatch(/approved_date/);
+    expect(validateMaskCaps({ mask_caps: [{ ...caps[0], reason: "" }] }).join()).toMatch(/reason/);
+    expect(validateMaskCaps({ mask_caps: [{ ...caps[0], cap_pct: 12 }] }).join()).toMatch(/cap_pct/);
+    expect(validateMaskCaps({ mask_caps: [caps[0], caps[0]] }).join()).toMatch(/twice/);
+  });
+  it("an approved frame within its own cap passes", () => {
+    expect(maskGateErrors([big()], 100, 100, undefined, maskCapFor(caps, "d2b", "light"))).toEqual([]);
+  });
+  it("plant: an unapproved frame over 5% still fails", () => {
+    expect(maskCapFor(caps, "d2c", "light")).toBe(MASK_CAP_PCT);
+    expect(maskGateErrors([big("d2c")], 100, 100, undefined, maskCapFor(caps, "d2c", "light")).join()).toMatch(/over the 5% cap/);
+    expect(maskGateErrors([big()], 100, 100, undefined, maskCapFor(caps, "d2b", "dark")).join()).toMatch(/over the 5% cap/);
+  });
+  it("plant: an approved frame over its own cap_pct fails", () => {
+    const m: MaskEntry = { ...ok, frame: "d2b", rect: [0, 0, 100, 8] };
+    expect(maskGateErrors([m], 100, 100, undefined, maskCapFor(caps, "d2b", "light")).join()).toMatch(/over the 7.1% cap/);
+  });
+  it("plant: a PENDING override is refused (the 5% cap stays)", () => {
+    expect(maskCapFor([{ ...caps[0], approved_by: "PENDING" }], "d2b", "light")).toBe(MASK_CAP_PCT);
+  });
+  it("the committed allowances.json mask_caps pass the schema and name only d2, d2-loading and d2b", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
+    expect(validateMaskCaps(file)).toEqual([]);
+    for (const c of file.mask_caps ?? []) expect(["d2", "d2-loading", "d2b"]).toContain(c.frame);
+  });
+});
+
+// Session FU1 (WP1, STATUS "F3 follow-ups" 1-3 and 5, "F2 LOW follow-ups" 2): tightening only; each case below fails on main.
+describe("FU1 (b): per-frame mask cap ceilings (F3 follow-up 2)", () => {
+  const row = (frame: string, cap_pct: number, theme: "light" | "dark" = "light") => ({ frame, theme, cap_pct, reason: "STATUS F3 masks", approved_by: "project lead 2026-11-09", approved_date: "2026-11-09" });
+  it("the ceilings are d2 and d2-loading 5.2, d2b 7.1, each under the outer bound", () => {
+    expect(MASK_CAP_CEILINGS).toEqual({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1 });
+    expect(validateMaskCaps({ mask_caps: [row("d2", 5.2), row("d2", 5.2, "dark"), row("d2-loading", 5.2), row("d2b", 7.1)] })).toEqual([]);
+  });
+  it("plant: a d2 cap of 5.3 fails and is never applied", () => {
+    expect(validateMaskCaps({ mask_caps: [row("d2", 5.3)] }).join()).toMatch(/over the approved ceiling 5.2 for d2/);
+    expect(maskCapFor([row("d2", 5.3)], "d2", "light")).toBe(MASK_CAP_PCT);
+    expect(validateMaskCaps({ mask_caps: [row("d2b", 7.2, "dark")] }).join()).toMatch(/ceiling 7.1/);
+  });
+  it("plant: an override on m3 (no approved ceiling) fails and is never applied", () => {
+    expect(validateMaskCaps({ mask_caps: [row("m3", 5.1)] }).join()).toMatch(/no approved cap ceiling for frame m3/);
+    expect(maskCapFor([row("m3", 5.1)], "m3", "light")).toBe(MASK_CAP_PCT);
+  });
+});
+
+describe("FU1 (c): geometry.h only for TEXT keys of non-PENDING masks (F3 follow-up 3)", () => {
+  const node = (key: string, box: number[], type = "FRAME"): FigmaNode => ({ key, type, visible: true, box, hasVisibleFill: false, hasVisibleStroke: false, isIconRoot: false });
+  const nodes = [node("f", [0, 0, 400, 300]), node("f/Card[0]", [10, 10, 100, 40]), node("f/Para[0]", [10, 100, 200, 57], "TEXT")];
+  const dom = (cardH: number, paraH: number) => [
+    { key: "f", box: [0, 0, 400, 300] as Rect },
+    { key: "f/Card[0]", box: [10, 10, 100, cardH] as Rect },
+    { key: "f/Para[0]", box: [10, 100, 200, paraH] as Rect, textBox: [10, 101, 200, paraH - 2] as Rect, lines: 1 },
+  ];
+  const mask = (keys: string[], approved_by = "project lead 2026-11-09"): MaskEntry => ({ ...ok, id: "BN-x", frame: "f", rect: undefined, keys, exempt: ["type.string", "geometry.y", "geometry.h"], approved_by });
+  it("a TEXT key under an approved geometry.h mask may change height", () => {
+    expect(geometryCheck(nodes, dom(40, 32), [0, 0, 400, 300], maskExemptions([mask(["f/Para[0]"])])).misses).toEqual([]);
+  });
+  it("plant: a geometry.h shift on a non-TEXT key fails even under a geometry.h mask", () => {
+    expect(geometryCheck(nodes, dom(48, 57), [0, 0, 400, 300], maskExemptions([mask(["f/Card[0]"])])).misses.join()).toMatch(/f\/Card\[0\]: want/);
+  });
+  it("plant: a geometry.h shift on a key outside an approved mask (PENDING) fails", () => {
+    expect([...(maskExemptions([mask(["f/Para[0]"], "PENDING")]).get("f/Para[0]") ?? [])]).not.toContain("geometry.h");
+    expect(geometryCheck(nodes, dom(40, 32), [0, 0, 400, 300], maskExemptions([mask(["f/Para[0]"], "PENDING")])).misses.join()).toMatch(/f\/Para\[0\]: want/);
+    expect(geometryCheck(nodes, dom(40, 32), [0, 0, 400, 300], new Map()).misses.join()).toMatch(/f\/Para\[0\]: want/);
+  });
+});
+
+describe("FU1 (d): F3 half-pixel row masks name the project lead's ruling (F3 follow-up 5)", () => {
+  it("the 10 F3-halfrow masks cite F3 lead rulings; rect, reason and exempt unchanged", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "masks.json"), "utf8")) as { masks: MaskEntry[] };
+    const rows = file.masks.filter((m) => m.id?.startsWith("F3-halfrow-"));
+    expect(rows).toHaveLength(10);
+    for (const m of rows) {
+      expect(m.approved_by).toBe("project lead 2026-11-09 (F3 lead rulings: half-pixel row masks)");
+      expect(m.exempt).toBeUndefined();
+      expect(m.rect?.[3]).toBe(1);
+      expect(m.reason).toMatch(/^Fractional Figma frame height/);
+    }
+  });
+});
+
+describe("FU1 (f): geometry-only exempt value for keyed county masks (F2 LOW follow-up 2)", () => {
+  it("\"geometry\" skips all four box axes, nothing else", () => {
+    expect([...skipAxes(new Set(["geometry"]))].sort()).toEqual([0, 1, 2, 3]);
+    const ex = maskExemptions([{ ...ok, keys: ["c"], exempt: ["geometry"] }]).get("c");
+    expect(ex?.has("all")).toBe(false);
+    expect(ex?.has("colour")).toBe(false);
+  });
+  it("plant: a county key under a geometry-only mask is geometry-free but still coverage-required", () => {
+    const node = (key: string, box: number[]): FigmaNode => ({ key, type: "FRAME", visible: true, box, hasVisibleFill: true, hasVisibleStroke: false, isIconRoot: false });
+    const nodes = [node("m", [0, 0, 100, 100]), node("m/c12033[0]", [10, 10, 10, 12])];
+    const ex = maskExemptions([{ ...ok, keys: ["m/c12033[0]"], exempt: ["geometry"] }]);
+    const shifted = [{ key: "m", box: [0, 0, 100, 100] as Rect }, { key: "m/c12033[0]", box: [11, 9, 9, 13] as Rect }];
+    expect(geometryCheck(nodes, shifted, [0, 0, 100, 100], ex).misses).toEqual([]);
+    const r = geometryCheck(nodes, [shifted[0]], [0, 0, 100, 100], ex);
+    expect(r.unmatched).toEqual(["m/c12033[0] (0 elements)"]);
+  });
+  it("the six committed c12033, c12057, c12087 masks are geometry-only (colour checks 5/5b run there)", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "..", "masks.json"), "utf8")) as { masks: (MaskEntry & { detail?: string })[] };
+    const rows = file.masks.filter((m) => /^F2-map-c120(33|57|87)-(light|dark)$/.test(m.id ?? ""));
+    expect(rows).toHaveLength(6);
+    for (const m of rows) {
+      expect(m.exempt).toEqual(["geometry"]);
+      expect(m.detail).toMatch(/exempt from geometry only/);
+      expect(m.detail).toMatch(/colour checks 5 and 5b still run/);
+    }
   });
 });

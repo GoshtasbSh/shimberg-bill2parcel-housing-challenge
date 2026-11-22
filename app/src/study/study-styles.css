@@ -1,0 +1,55 @@
+.study-controls {
+  position: fixed;
+  z-index: 60;
+  inset: auto 12px 76px auto;
+  width: min(21rem, calc(100% - 24px));
+  max-height: min(75dvh, 32rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  font-size: var(--type-body-small-size);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-1-card);
+}
+
+.study-controls p { margin: 0 0 8px; }
+.study-controls button { margin: 0 8px 4px 0; }
+.study-controls form { display: grid; gap: 6px; margin-bottom: 6px; }
+.study-controls form button { justify-self: start; }
+.study-controls select,
+.study-controls textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-default);
+  border-radius: 4px;
+}
+.study-controls textarea { resize: vertical; }
+.study-controls :is(select, textarea):focus-visible { outline: 2px solid var(--accent-text); }
+
+.study-builder {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 16px;
+}
+.study-builder h2 { margin: 0; }
+
+[data-study-active] .rs-body > .rs-canvas .rs-map {
+  max-width: calc(100% - 28px);
+  height: auto;
+}
+
+/* On a phone the panel joins the page flow at the end, so it never covers an action the participant must reach. */
+@media (max-width: 767px) {
+  .study-controls {
+    position: static;
+    width: auto;
+    max-height: none;
+    margin: 12px;
+  }
+}

@@ -1,0 +1,33 @@
+# Layer manifest for the fit-year vintage inputs of the backtest (H.15 prime, NFIP at t-1), Alachua.
+# Session V20 made it (06-DESIGN D-1.38, W1-12); b2p.vintage_build reads it through b2p.vintage, status stays stale until fetched.
+id: fit-vintages
+name: Fit-year vintage inputs of the backtest origins 2020 to 2025 (H.15 bank prime November t-1, NFIP policies in force at December 31 of t-1), Alachua
+source_url: https://www.federalreserve.gov/releases/h15/
+license: 'H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board''s website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency''s OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government
+  Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).'
+fetch_command: b2p data fetch fit-vintages --counties 11
+join_key: co_no + input_id + measure
+fields:
+- co_no
+- input_id
+- file
+- vintage
+- measure
+- value
+- value_text
+consumer_steps: []
+refresh_cadence: none; each vintage is a fixed past input (06-DESIGN D-1.38)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-11-16'
+  sha256: a889b045dfce116923364cc1b61860b50c77e65e5c2873a22a363ab8492ac75b
+  rows: 66
+known_limits:
+- 'Licence text: the Board website policy quote plus the reviewed nfip-policies text word for word; proposed by the V20 builder, the lead confirms it in STATUS Decisions.'
+- 'H.15 (06-DESIGN D-1.38, W1-12): series H15/H15/RIFSPBLP_N.M (Average majority prime rate charged by banks on short-term loans to business, monthly average, percent per year), the Monthly Averages package of the Data Download Program, last 96 months; origin t reads November of t-1 (the last month published before January 1 of t), stored as a ratio (percent / 100). The DDP builds the file on request (Last-Modified = request time) from the current revision, so the as-of is the fetch date and every origin names it as a later input (D-1.8).'
+- 'NFIP (W1-12): the nfip-policies query and window rule (V14b): policies effective in the 365 days up to December 31 of t-1 and terminating after it, censusGeoid 12001, aggregated per occupancy group by b2p.insurance.nfip_stats (rows, cost, units, per_unit = cost / units). OpenFEMA keeps one current dataset (policies can be restated after t-1), so the as-of is the fetch date and every origin names it as a later input (D-1.8). Selection bias as in nfip-policies.'
+- 'Negative NFIP rows (lead decision, STATUS Decisions row "V20 WP2 checks", 2026-11-15): rows with policyCost < 0 (or policyCount < 0) are left out of a fit-vintages window and counted as <group>_negative_rows (single_family_negative_rows, multi_unit_negative_rows); 1 of 2,781 rows in the 2019 window, -225 USD (read 2026-11-15); nfip-policies still refuses them (b2p.insurance.nfip_stats). Builder choice, `estimate`.'
+- 'Required OpenFEMA notice (terms page, read 2026-11-09): "This product uses the Federal Emergency Management Agency''s OpenFEMA API, but is not endorsed by FEMA. The Federal Government or FEMA cannot vouch for the data or analyses derived from these data after the data have been retrieved from the Agency''s website(s)."'
+- 'The sha256 of an entry is of the values as read (H.15: the series id and the month line; NFIP: the policy rows, sorted, canonical JSON), so a re-fetch of the same revision gives the same sha.'
+- Alachua only (CO_NO 11). Each vintage object has its own data.lock row (source fit-vintages-h15-prime-<year> or fit-vintages-nfip-<year>).

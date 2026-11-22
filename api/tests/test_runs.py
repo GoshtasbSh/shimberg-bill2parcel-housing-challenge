@@ -262,7 +262,9 @@ def test_a_run_without_a_rules_version_runs_the_version_that_was_latest_at_submi
     assert done["result"]["rules_version"] == "1.0.0"
     run_id = done["result"]["run_id"]
     detail = client.get(f"/api/projects/{pid}/runs/{run_id}").json()
-    assert detail["manifest"]["rules"]["version"] == "1.0.0"
+    # V30 (drift S01): every rules file of the run; the bill comes first.
+    assert detail["manifest"]["rules"][0]["version"] == "1.0.0"
+    assert len(detail["manifest"]["rules"]) > 1
     listed = client.get(f"/api/projects/{pid}/runs").json()
     assert f"rules {pid} 1.0.0" in listed[0]["footer"]
 
@@ -502,45 +504,179 @@ def test_counties_returns_county_results_and_no_estimate_counties_keep_their_rea
     assert bill["scenario"] == pid and bill["median"] is not None
 
 
-def test_diff_gives_per_scenario_and_per_county_deltas_between_two_runs(
+def test_diff_gives_paired_per_draw_deltas_between_two_runs(
     client: TestClient, settings: Settings, run_project: str
 ) -> None:
+    # V30 (WP1, D-3.1): each delta band is the band of this run minus the other per
+    # draw, read from both runs' per-draw outcomes, never a difference of percentiles.
+    # Checker 2026-11-16 (2): identical sides hid an API-side sort, so run B's per-draw
+    # file is planted with A's draws reversed plus an offset (same frame): the pairs
+    # are not comonotone, so the paired band differs from percentile subtraction.
+    import numpy as np
+    from b2p.outcome_draws import paired_band, read_outcome_draws, write_outcome_draws
+
     pid = run_project
     a = run_done(client, pid)
-    b = run_done(client, pid, seed=4, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    b = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    da = read_outcome_draws(run_folder(settings, pid, a))
+    db = read_outcome_draws(run_folder(settings, pid, b))
+    assert da is not None and db is not None
+    for key in db.diff:
+        db.diff[key] = da.diff[key][::-1] + np.linspace(0.0, 1.0, len(da.diff[key]))
+    write_outcome_draws(run_folder(settings, pid, b), db)
     response = client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": b})
     assert response.status_code == 200, response.text
     diff = response.json()
     assert (diff["run_id"], diff["against"]) == (a, b)
-    # Lines read from the other run's value to this run's, like the deltas.
-    assert "seed: 4 -> 3" in diff["manifest_changes"]
     assert diff["only_in_run"] == ["transit-benchmark"]
-    assert diff["only_in_against"] == []
-
-    def read(run_id: str, name: str) -> Any:
-        return json.loads((run_folder(settings, pid, run_id) / name).read_text())
-
-    state_a = {r["scenario"]: r for r in read(a, "state.json")}
-    state_b = {r["scenario"]: r for r in read(b, "state.json")}
     assert [d["scenario"] for d in diff["scenarios"]] == [pid, *DEFAULT_SCENARIOS[:4]]
+    differs = False
     for d in diff["scenarios"]:
-        for key in ("median", "p10", "p90"):
-            assert d[key] == state_a[d["scenario"]][key] - state_b[d["scenario"]][key]
-    counties_b = {r["scenario"]: r for r in read(b, "counties.json")}
+        key = (d["scenario"], "")
+        got = (d["median"], d["p10"], d["p90"])
+        assert got == paired_band(da.diff[key], db.diff[key])
+        qa = np.percentile(da.diff[key], [50, 10, 90])
+        qb = np.percentile(db.diff[key], [50, 10, 90])
+        differs |= not np.allclose(got, qa - qb)
+    assert differs
+    counties_b = {
+        r["scenario"]: r
+        for r in json.loads(
+            (run_folder(settings, pid, b) / "counties.json").read_text()
+        )
+    }
     for d in diff["counties"]:
-        other = counties_b[d["scenario"]]
-        mine = next(
-            r for r in read(a, "counties.json") if r["scenario"] == d["scenario"]
+        key = (d["scenario"], d["county_fips"])
+        assert (d["median"], d["p10"], d["p90"]) == paired_band(
+            da.diff[key], db.diff[key]
         )
-        assert d["median"] == mine["median"] - other["median"]
-        assert (
-            d["parcels_affected"]
-            == mine["parcels_affected"] - other["parcels_affected"]
-        )
+        assert d["parcels_affected"] is not None and counties_b[d["scenario"]]
         assert d["note"] is None
     same = client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": a})
-    assert all(d["median"] == 0 for d in same.json()["scenarios"])
+    assert all(
+        (d["median"], d["p10"], d["p90"]) == (0, 0, 0) for d in same.json()["scenarios"]
+    )
     assert same.json()["manifest_changes"] == []
+
+
+def test_diff_refuses_runs_of_another_metric_or_horizon(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    # Checker 2026-11-16 (1): the same simulated futures but another outcome or
+    # horizon would pair permits with stock, or five years with ten.
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(client, pid, metric="completions")
+    body = refused(
+        client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}),
+        409,
+        "metric_differs",
+    )
+    assert "metric: completions -> permits_authorized" in body["items"]
+    c = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    path = run_folder(settings, pid, c) / "manifest.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    m["horizon_years"] = 10
+    path.write_text(json.dumps(m), encoding="utf-8")
+    refused(
+        client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": c}),
+        409,
+        "horizon_differs",
+    )
+
+
+def test_diff_refuses_runs_with_different_simulated_futures(
+    client: TestClient, run_project: str
+) -> None:
+    # D-3.1: a cross-run diff needs the same seed and draw frame, else no per-draw pair.
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(client, pid, seed=4)
+    body = refused(
+        client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}),
+        409,
+        "draws_differ",
+    )
+    assert "seed: 4 -> 3" in body["items"]
+
+
+def test_diff_refuses_a_run_without_per_draw_outcomes(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    from b2p.outcome_draws import OUTCOME_DRAWS_FILE
+
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    (run_folder(settings, pid, b) / OUTCOME_DRAWS_FILE).unlink()
+    refused(
+        client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}),
+        409,
+        "no_draws",
+    )
+
+
+def test_a_run_written_before_v30_is_no_draws_not_draws_differ(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    # Checker 2026-11-16 (3): a pre-V30 run has no frame_hash and no per-draw file.
+    from b2p.outcome_draws import OUTCOME_DRAWS_FILE
+
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    folder = run_folder(settings, pid, b)
+    (folder / OUTCOME_DRAWS_FILE).unlink()
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    m.pop("frame_hash")
+    (folder / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    refused(
+        client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}),
+        409,
+        "no_draws",
+    )
+
+
+def test_a_per_draw_file_of_another_frame_is_refused(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    # Checker 2026-11-16 (6): the file's frame_hash must equal its manifest's.
+    from b2p.outcome_draws import read_outcome_draws, write_outcome_draws
+
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    folder = run_folder(settings, pid, b)
+    d = read_outcome_draws(folder)
+    assert d is not None
+    write_outcome_draws(folder, dataclasses.replace(d, frame_hash="0" * 64))
+    refused(
+        client.get(f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}),
+        409,
+        "draws_mismatch",
+    )
+
+
+def test_a_state_delta_notes_a_different_set_of_counties(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    # Checker 2026-11-16 (4): when the two runs leave out different counties, the
+    # state delta says so.
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
+    path = run_folder(settings, pid, b) / "state.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    for row in rows:
+        if row["scenario"] == "adu-benchmark":
+            row["excluded_counties"] = ["12001"]
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    diff = client.get(
+        f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}
+    ).json()
+    notes = {d["scenario"]: d["note"] for d in diff["scenarios"]}
+    assert "12001" in (notes["adu-benchmark"] or "")
+    assert notes[pid] is None
 
 
 def test_diff_with_a_no_estimate_county_gives_null_deltas_not_zero(
@@ -548,7 +684,7 @@ def test_diff_with_a_no_estimate_county_gives_null_deltas_not_zero(
 ) -> None:
     pid = run_project
     a = run_done(client, pid)
-    b = run_done(client, pid, seed=4)
+    b = run_done(client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4]))
     reason = no_estimate(settings, pid, b, "adu-benchmark")
     diff = client.get(
         f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}

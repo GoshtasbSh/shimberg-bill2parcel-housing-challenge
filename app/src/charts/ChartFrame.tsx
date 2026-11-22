@@ -2,7 +2,7 @@
 // The toggle is a button with aria-pressed so it stays keyboard operable and returns focus to itself. Session 09.
 import { useRef, useState } from "react";
 import { Icon } from "../kit/Icons";
-import { vocabLabel } from "../api/vocab";
+import { vocabGloss, vocabLabel } from "../api/vocab";
 import { Panel } from "../kit/Panel";
 import { fmt } from "./chartUtil";
 import "./charts.css";
@@ -10,15 +10,22 @@ import "./charts.css";
 // Session V09 (D-3.12): user copy says "simulated futures" (from the vocabulary), never bare "draws".
 export const INTERVAL_NOTE = `80% simulation interval: the middle 80 percent of simulated outcomes, from the 10th to the 90th percentile of ${vocabLabel("terms", "simulated_futures")}`;
 
+/** V30 (WP2, D-3.17): the interval definition plus what the band holds, from the Figure's band_basis, in vocab words (editable there). */
+export type BandBasis = "count_predictive" | "parameter_uncertainty_only";
+export function intervalNote(basis: BandBasis): string {
+  return `${INTERVAL_NOTE}. Band: ${vocabLabel("band_basis", basis)}; ${vocabGloss("band_basis", basis)}.`;
+}
+
 export type ChartTable = { columns: string[]; rows: (string | number)[][] };
 
 export function NoData(): React.JSX.Element {
   return <p className="chart-empty" style={{ color: "var(--text-2)", margin: 0 }}>No data</p>;
 }
 
-type Props = { title: string; subtitle?: string; intervalNote?: string; table: ChartTable; children: React.ReactNode };
+type Props = { title: string; subtitle?: string; intervalNote?: string; bandBasis?: BandBasis; table: ChartTable; children: React.ReactNode };
 
-export function ChartFrame({ title, subtitle, intervalNote = INTERVAL_NOTE, table, children }: Props): React.JSX.Element {
+export function ChartFrame({ title, subtitle, intervalNote: given, bandBasis, table, children }: Props): React.JSX.Element {
+  const note = given ?? (bandBasis ? intervalNote(bandBasis) : INTERVAL_NOTE);
   const [showTable, setShowTable] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const toggle = () => {
@@ -63,7 +70,7 @@ export function ChartFrame({ title, subtitle, intervalNote = INTERVAL_NOTE, tabl
           <Icon name={showTable ? "chart" : "list"} size={16} />
           {showTable ? "Show as chart" : "Show as table"}
         </button>
-        <p className="chart-note">{intervalNote}</p>
+        <p className="chart-note">{note}</p>
       </div>
     </Panel>
   );

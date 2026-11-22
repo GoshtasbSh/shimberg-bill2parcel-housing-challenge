@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { grepEligible, leakPattern } from "./fixture-grep.mjs";
+import { writeWorkbenchFixtures } from "./workbench-fixtures.mjs";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(APP, "..");
@@ -86,6 +87,8 @@ export function tagFrame(frame, texts) {
     if (cannot.has(t.key)) field = "cannot_say";
     else if (/^[“‘"]/.test(s.trim()) || (segs.some((x) => /^Clause quote\[/.test(x)) && /^Quote\[/.test(segs[segs.length - 1] ?? ""))) field = "clause_text";
     else if (numbered.has(parentOf(t)) && s.trim().length >= 25 && /^[a-z(]/.test(s.trim())) field = "clause_text";
+    // A bare field-name label ("run_hash" alone, the D7/M12 key column) is copy, not a value (F2, team lead ruling 2026-11-08).
+    else if (s.trim() === "run_hash") field = null;
     else if (/run_hash|\b[0-9a-f]{4,}…[0-9a-f]{4,}\b|\b[0-9a-f]{12,}\b/.test(s)) field = "run_hash";
     else if (/\b[Rr]un \d{3,}\b/.test(s)) field = "run_id";
     else if (/\bFIPS \d{5}\b/.test(s)) field = "fips";
@@ -171,9 +174,22 @@ function main() {
     const fields = [];
     for (const n of t.nodes) {
       if (n.tag !== "data") continue;
-      if (known && !known.has(n.field)) {
-        if (!owners[n.field]) missingOwner.add(n.field);
-        later.push({ frame: t.frame, key: n.field, node: n.key, value: n.characters, owner: owners[n.field] });
+      // The note's design-only prose and formatted citation use the later-field reader.
+      let field = n.field;
+      if (known && (t.frame === "d8" || t.frame === "m13")) {
+        if (field === "cannot_say") field = "note_caveat";
+        if (field === "run_hash" && n.characters.startsWith("Cite:")) {
+          field = "note_citation";
+          // The gate reads bill and run aliases from the frame's data fields.
+          for (const [alias, pattern] of [["number", /\bHB \d+\b/], ["run_id", /\brun \d{3,}\b/i]]) {
+            const value = n.characters.match(pattern)?.[0];
+            if (value) fields.push({ key: n.key, field: alias, value });
+          }
+        }
+      }
+      if (known && !known.has(field)) {
+        if (!owners[field]) missingOwner.add(field);
+        later.push({ frame: t.frame, key: field, node: n.key, value: n.characters, owner: owners[field] });
       } else fields.push({ key: n.key, field: n.field, value: n.characters });
     }
     const copies = t.nodes.filter((n) => n.tag === "copy").length;
@@ -184,6 +200,7 @@ function main() {
   }
   if (missingOwner.size) fail(`no owner in ${ownersPath} for: ${[...missingOwner].sort().join(", ")} (owner must be one of ${OWNERS.join(", ")})`);
   writeFileSync(join(outDir, "later-fields.json"), `${JSON.stringify(later, null, 1)}\n`);
+  writeWorkbenchFixtures(outDir, frames, resolve(stringsDir, "..", "..")); // Session F5 (WP1): API response bodies for the workbench frames.
   console.log(`fixtures:design: ${tagged.length} frames, ${dataCount} data fields, ${copyCount} copy nodes, ${later.length} later fields -> ${outDir}`);
 }
 

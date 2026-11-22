@@ -1,0 +1,71 @@
+/* The home page (D1 desktop, M1 phone) at the frame geometry, tokens only. Session F2 made it (WP1). Text boxes have no fixed height
+   (1.4.12); the fixed 1440 px layout reflows to two and one columns below the frame width (1.4.4 at 640 px, 1.4.10 at 320 px). */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.hm-main{display:block;padding-bottom:64px}
+.hm-main p,.hm-main h1,.hm-main h2,.hm-main h3,.hm-pmain p,.hm-pmain h1,.hm-pmain h3{margin:0}
+.hm-over{color:var(--accent-text)}
+.hm-hero{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:flex-start;gap:48px;max-width:1440px;margin:0 auto;padding:56px 56px 40px}
+.hm-hero-text{flex:0 1 800px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:20px}
+.hm-title{max-width:760px;color:var(--text-primary)}
+.hm-title:focus{outline:none}
+.hm-lead{max-width:700px;color:var(--text-secondary)}
+.hm-stamps{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.hm-answer{box-sizing:border-box;flex:0 1 480px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:25.5px 22.5px 25.5px 25.5px;border-radius:18px;background:var(--bg-surface);box-shadow:inset 0 0 0 1.5px var(--accent-hover),var(--elevation-2-floating)}
+.hm-answer-text{max-width:430px;color:var(--text-primary)}
+.hm-open{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);text-decoration:none;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500}
+.hm-open>svg{flex:none}
+.hm-open>span{display:block}
+/* F2r (project lead 2026-11-08, STATUS "F2r pixel items" 2): the D1 Districts label keeps its Figma box width (107 px, nodes d1 "Open the answer"), so its arrow sits at
+   the Figma x. Counties too: its arrow, 1.3 px left with the measured text width, was the other tile over the gate's maximum (6.52, macOS 2026-11-08). The other cards keep the measured text width. */
+.hm-card.q-districts .hm-open>span,.hm-card.q-counties .hm-open>span{min-width:107px}
+a.hm-open:hover>span{text-decoration:underline}
+.hm-questions{box-sizing:border-box;max-width:1440px;margin:0 auto;padding:0 56px}
+.hm-q-head{display:flex;flex-wrap:wrap;align-items:center;min-height:28px;margin-bottom:18px}
+.hm-q-line{flex:1 1 auto}
+.hm-runline{color:var(--text-tertiary)}
+.hm-grid{display:grid;grid-template-columns:repeat(3,426px);gap:20px;align-items:start}
+/* The frames lay a card out with its 1 px stroke outside the auto layout: content at 23 px, 382 px wide in a 426 px card (16 px on phones). */
+.card.hm-card{border-radius:16px;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:22px 20px 22px 22px;min-width:0}
+.card.hm-card.short{gap:10px;padding:18px 16px 18px 18px}
+.hm-card .hm-open::after{content:"";position:absolute;inset:0;border-radius:16px}
+.hm-body{color:var(--text-secondary)}
+.hm-visual{box-sizing:border-box;align-self:stretch;display:flex;border-radius:10px;background:var(--bg-surface-2)}
+.hm-visual.v-statewide{align-items:center;min-height:112px;padding:0 12px}
+.hm-visual.v-counties{align-items:center;justify-content:center;min-height:112px;overflow:hidden}
+.hm-visual.v-rules,.hm-visual.v-benchmarks{min-height:112px;padding:12px}
+.hm-visual.v-who{padding:12px}
+.hm-map{display:block;flex:none;overflow:visible;fill:none}
+.hm-map-county{stroke:var(--map-border);stroke-width:4}
+.hm-map-context{fill:none;stroke:none}
+.hm-bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.hm-bar-row{position:relative;display:flex;align-items:center;gap:8px;min-height:16px}
+.hm-bar-label{flex:none;width:140px;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.hm-bar{flex:none;height:10px;border-radius:3px;background:var(--data-seq-5)}
+.hm-bar.bill{background:var(--accent-default)}
+.hm-range{position:absolute;top:calc(50% - 4px);height:8px;box-sizing:border-box;border:solid var(--text-primary);border-width:0 1.5px;background:linear-gradient(var(--text-primary),var(--text-primary)) center/auto 1.5px no-repeat}
+.hm-range.open{border-right-width:0}
+.hm-quote{margin:0;display:flex;flex-direction:column;gap:4px;max-width:350px}
+.hm-quote blockquote{margin:0;color:var(--text-primary)}
+.hm-quote figcaption{color:var(--text-secondary)}
+.hm-repro{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:22px;border-radius:16px;background:var(--bg-inverse);color:var(--text-inverse);text-decoration:none}
+.hm-repro .hm-over{color:var(--text-inverse)}
+.hm-cmd{box-sizing:border-box;align-self:stretch;padding:12px;border-radius:10px;background:var(--bg-surface);color:var(--text-primary)}
+.hm-cmd code{display:block}
+.hm-who{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:flex-start;gap:24px;max-width:1440px;margin:0 auto;padding:24px 56px 0}
+.hm-aud{box-sizing:border-box;flex:0 1 422px;min-width:0;display:flex;flex-direction:column;gap:6px;padding:20px;border:1px solid var(--line-default);border-radius:14px;background:var(--bg-surface)}
+.hm-aud .t-body-small{color:var(--text-primary)}
+.hm-aud.warn{background:var(--status-warn-bg)}
+.hm-aud.warn .hm-over{color:var(--status-warn-text)}
+.hm-places{position:fixed;top:72px;right:28px;z-index:40;list-style:none;margin:0;max-width:calc(100vw - 32px)}
+.hm-pmain{display:flex;flex-direction:column;gap:16px;padding:20px 16px}
+.hm-ptitle{color:var(--text-primary)}
+.hm-ptitle:focus{outline:none}
+.hm-pstamps{display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:1439px){
+  .hm-grid{grid-template-columns:repeat(auto-fill,minmax(min(320px,calc(100vw - 32px)),1fr))}
+  .hm-answer{flex-grow:1}
+}
+@media (max-width:720px){
+  .hm-hero,.hm-questions,.hm-who{padding-left:16px;padding-right:16px}
+  .hm-hero{padding-top:32px}
+}

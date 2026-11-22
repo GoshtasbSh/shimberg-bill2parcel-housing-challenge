@@ -36,7 +36,8 @@ tmp_path_retention_policy = "none"
 [tool.ruff]
 target-version = "py312"
 # The ARCH-2 design scripts are kept verbatim as bench cases (V02), so lint skips them.
-extend-exclude = ["bench/cases/arch"]
+# The protoc output of the vendored Esri pbf schema (V11b) is generated, never edited.
+extend-exclude = ["bench/cases/arch", "engine/b2p/esri_pbf/FeatureCollection_pb2.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]
@@ -50,4 +51,14 @@ python_version = "3.12"
 explicit_package_bases = true
 mypy_path = ["engine", "api"]
 # Both packages keep a tests/test_smoke.py, which mypy would see as one duplicate module.
-exclude = ["/tests/", "bench/cases/arch/"]
+exclude = ["/tests/", "bench/cases/arch/", "esri_pbf/FeatureCollection_pb2\\.py$"]
+
+# Session V11b: the protoc output builds its classes at import time, so mypy cannot see
+# them, and protobuf ships no type information; both are read as Any.
+[[tool.mypy.overrides]]
+module = ["b2p.esri_pbf.FeatureCollection_pb2"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = ["google.protobuf", "google.protobuf.*"]
+ignore_missing_imports = true

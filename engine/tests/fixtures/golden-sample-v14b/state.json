@@ -1,0 +1,320 @@
+[
+  {
+    "bill": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    },
+    "buildout": [
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 1
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 2
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 3
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 4
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 5
+      }
+    ],
+    "funnel": [
+      {
+        "count": 40,
+        "name": "all parcels"
+      },
+      {
+        "count": 40,
+        "name": "in scope"
+      },
+      {
+        "count": 39,
+        "name": "option base"
+      },
+      {
+        "count": 37,
+        "name": "eligible"
+      },
+      {
+        "count": 34,
+        "name": "fits"
+      },
+      {
+        "count": 34,
+        "name": "feasible"
+      },
+      {
+        "count": 5,
+        "name": "missing inputs"
+      },
+      {
+        "count": 0,
+        "name": "no estimate"
+      },
+      {
+        "count": 1,
+        "name": "permits_authorized_median"
+      }
+    ],
+    "median": 0.0,
+    "p10": 0.0,
+    "p90": 0.0,
+    "scenario": "missing-middle-benchmark",
+    "today": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    },
+    "top_driver": null,
+    "tornado": [
+      {
+        "assumption_key": "builder_margin",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "cap_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_per_sqft",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_scale_1_to_4_units",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_scale_5_plus_units",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "interest_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "loan_to_cost",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "local_veto_probability",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "rent_premium_new_build",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "soft_cost_share",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_adu",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_missing_middle",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_multifamily",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "wind_insurance_multiplier",
+        "high": 0.0,
+        "low": 0.0
+      }
+    ]
+  },
+  {
+    "bill": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    },
+    "buildout": [
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 1
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 2
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 3
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 4
+      },
+      {
+        "median": 0.0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "year": 5
+      }
+    ],
+    "funnel": [
+      {
+        "count": 40,
+        "name": "all parcels"
+      },
+      {
+        "count": 40,
+        "name": "in scope"
+      },
+      {
+        "count": 39,
+        "name": "option base"
+      },
+      {
+        "count": 37,
+        "name": "eligible"
+      },
+      {
+        "count": 34,
+        "name": "fits"
+      },
+      {
+        "count": 34,
+        "name": "feasible"
+      },
+      {
+        "count": 5,
+        "name": "missing inputs"
+      },
+      {
+        "count": 0,
+        "name": "no estimate"
+      },
+      {
+        "count": 1,
+        "name": "permits_authorized_median"
+      }
+    ],
+    "median": 0.0,
+    "p10": 0.0,
+    "p90": 0.0,
+    "scenario": "parking-benchmark",
+    "today": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    },
+    "top_driver": null,
+    "tornado": [
+      {
+        "assumption_key": "builder_margin",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "cap_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_per_sqft",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_scale_1_to_4_units",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_scale_5_plus_units",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "interest_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "loan_to_cost",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "local_veto_probability",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "rent_premium_new_build",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "soft_cost_share",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_adu",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_missing_middle",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "take_up_rate_multifamily",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "wind_insurance_multiplier",
+        "high": 0.0,
+        "low": 0.0
+      }
+    ]
+  }
+]

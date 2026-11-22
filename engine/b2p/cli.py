@@ -12,8 +12,9 @@ NaviGator-only change (2026-10-13) renamed the compile provider openai to naviga
 Session V03 added data verify (data.lock checks) and data adopt (legacy data folders
 into immutable objects), data notice (NOTICE from data.lock), data gc (unpinned data
 generations) and runs sweep (dead .tmp run folders). Session V06 added geo build (the
-ARCH-8 state boundary build from states/<id>.yaml). Session V09 made schemas export
-also write figure.v1.json (b2p.figure).
+ARCH-8 state boundary build from states/<id>.yaml); session F3 (run 9) added geo
+context (the Georgia/Alabama context band of the results maps). Session V09 made
+schemas export also write figure.v1.json (b2p.figure).
 """
 
 import argparse
@@ -38,7 +39,7 @@ from b2p.compiler.assemble import (
     text_hash,
     write_atomic,
 )
-from b2p.compiler.evaluation import ARTIFACT, write_evaluation
+from b2p.compiler.evaluation import ARTIFACT, score_line, write_evaluation
 from b2p.compiler.extract import PROMPT_VERSION
 from b2p.compiler.ingest import MAX_BYTES, IngestError
 from b2p.compiler.ledger import (
@@ -49,15 +50,25 @@ from b2p.compiler.ledger import (
     ledger_paths,
 )
 from b2p.compiler.provider import (
-    NAVIGATOR_SAMPLING,
+    NAVIGATOR_HOST,
     RECORDED_TARGET,
     Ask,
     ProviderError,
     Target,
+    default_sampling,
     fake_provider,
     load_config,
     navigator_provider,
     recording_provider,
+)
+from b2p.compiler.user_provider import (
+    KEY_ENV,
+    NO_MODEL_EXIT,
+    NONE_MESSAGE,
+    USER_PROVIDERS,
+    build_user_ask,
+    flag_problem,
+    label_for,
 )
 from b2p.compiler.verify import (
     SLUG,
@@ -251,15 +262,23 @@ def _ask(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str, Targe
     if args.provider == "fake":
         label = "fake provider replaying recordings"
         return fake_provider(args.recordings), label, RECORDED_TARGET
+    if args.provider in USER_PROVIDERS:
+        # V05d (A1-2): the user's key comes only from B2P_USER_LLM_KEY or a prompt.
+        return build_user_ask(args, modes, f"prompt {PROMPT_VERSION}")
     config = load_config(env_file=Path(".env"))
     key = config.api_key.get_secret_value()
     if key in config.model or key in config.base_url:
         raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
     ask = navigator_provider(config, modes=modes)
     host = urllib.parse.urlsplit(config.base_url).hostname or ""
-    target = Target(host=host, model=config.model, sampling=dict(NAVIGATOR_SAMPLING))
+    # V05c (A1-2): the host's own sampling; for NaviGator still NAVIGATOR_SAMPLING.
+    target = Target(host=host, model=config.model, sampling=default_sampling(host))
     if args.record is not None:
-        label = f"UF NaviGator {config.model} ({host}), prompt {PROMPT_VERSION}"
+        label = (
+            f"UF NaviGator {config.model} ({host}), prompt {PROMPT_VERSION}"
+            if host == NAVIGATOR_HOST
+            else f"{label_for(host, config.model, False)}, prompt {PROMPT_VERSION}"
+        )
         ask = recording_provider(ask, args.record, produced_by=label, modes=modes)
     return ask, config.model, target
 
@@ -277,10 +296,8 @@ def _target_problem(
 ) -> tuple[str, str] | None:
     """Refuse mismatched provider flags and outputs that would overwrite other work;
     an existing file is replaced only with --force."""
-    if args.record is not None and args.provider != "navigator":
-        return "bad_args", "--record needs --provider navigator"
-    if args.recordings is not None and args.provider != "fake":
-        return "bad_args", "--recordings needs --provider fake"
+    if message := flag_problem(args):
+        return "bad_args", message
     if args.recordings is None and args.provider == "fake" and not args.dump_requests:
         return "bad_args", "--recordings DIR is needed with --provider fake"
     inputs = {Path(str(i)).resolve() for i in args.inputs if _is_file(Path(str(i)))}
@@ -356,6 +373,9 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         )
         print(f"wrote {count} request files to {args.dump_requests}")
         return 0
+    if args.provider == "none":  # V05d: no provider, no key, no env file, no call
+        print(NONE_MESSAGE, file=sys.stderr)
+        return NO_MODEL_EXIT
     modes: Counter[str] = Counter()
     ask, model, target = _ask_or_log(args, modes)
     log = compile_bill(
@@ -374,6 +394,7 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         ledger=(ledger[0], ledger[1]),
     )
     print("\n".join(_summary(log) + _cache_note(log, args)))
+    print(score_line(target.host, target.model))
     if log.status == "failed":
         code, _, message = (log.error or "internal: unknown").partition(": ")
         return _fail(code, message, subsection)
@@ -461,11 +482,36 @@ def _compile_parser(sub: SubParsers) -> None:
     compile_.add_argument("inputs", nargs="+")
     compile_.add_argument(
         "--provider",
-        choices=("fake", "navigator"),
+        choices=(
+            "fake",
+            "navigator",
+            "anthropic",
+            "openai-compatible",
+            "local",
+            "none",
+        ),
         required=True,
-        help="navigator calls UF NaviGator (https://api.ai.it.ufl.edu/v1, the only "
-        "model endpoint allowed) with B2P_LLM_* from the environment or from .env in "
-        "the current folder; fake replays --recordings",
+        help="navigator calls the model at B2P_LLM_BASE_URL (UF NaviGator "
+        "https://api.ai.it.ufl.edu/v1 by default; any host must be on "
+        "llm_hosts.yaml) with B2P_LLM_* from the environment or from .env in "
+        "the current folder (the team's own use); anthropic "
+        "(https://api.anthropic.com/v1), openai-compatible (--base-url, default "
+        "https://api.openai.com/v1, allowlisted hosts only) and local (a loopback "
+        "--base-url, needs B2P_LOCAL_MODE=1) need --model "
+        f"and read your key only from the {KEY_ENV} variable or, with --key-prompt, "
+        "from a hidden prompt; the key is never read from a file and never stored or "
+        "printed; none calls no model and exits with "
+        f"exit code {NO_MODEL_EXIT} (no model chosen; write the rules by hand, "
+        "docs/hand-written-rules.md); fake replays --recordings",
+    )
+    compile_.add_argument(
+        "--model", help="model id for anthropic, openai-compatible, local"
+    )
+    compile_.add_argument("--base-url", help="openai-compatible or local base url")
+    compile_.add_argument(
+        "--key-prompt",
+        action="store_true",
+        help=f"read the model key from a hidden prompt instead of {KEY_ENV}",
     )
     for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
         compile_.add_argument(flag, type=Path)
@@ -985,6 +1031,39 @@ def _geo_build(state: str, point_join: str | None = None) -> int:
     return 0
 
 
+def _geo_context(state: str) -> int:
+    """Run b2p geo context (Session F3 run 9): fetch the pack's context state file,
+    write app/src/map/<state>ContextData.ts fitted to the committed county build and
+    append its data.lock row; print the file, size, sha and the other states check."""
+    from b2p.download import safe_child
+    from b2p.geo import (
+        GeoBuildError,
+        build_context,
+        default_context_output,
+        default_outputs,
+        load_pack,
+    )
+
+    try:
+        pack_path = safe_child(states.STATES_DIR, f"{state}.yaml")
+        pack = load_pack(pack_path)
+        topo, _ = default_outputs(pack)
+        ts = default_context_output(pack)
+        rep = build_context(pack_path, topo_path=topo, ts_path=ts)
+    except (GeoBuildError, ValueError, OSError) as exc:
+        print(f"b2p geo context: NOT DONE: {exc}", file=sys.stderr)
+        for line in getattr(exc, "attempts", ()):
+            print(f"  {line}", file=sys.stderr)
+        return 1
+    for line in rep.attempts:
+        print(line)
+    for name, size, sha in rep.files:
+        print(f"file {name}: {size:,} bytes, sha256 {sha}")
+    print(f"context module: {rep.ts_bytes:,} bytes; data.lock sha256 {rep.lock_sha}")
+    print(f"wrote {ts}")
+    return 0
+
+
 def _scenario_list(text: str) -> list[str]:
     names = [part.strip() for part in text.split(",") if part.strip()]
     if not names:
@@ -1006,6 +1085,14 @@ def _run_parser(sub: SubParsers) -> None:
         help="rules file ids in rules/ or paths, comma separated",
     )
     det.add_argument("--out", type=Path, default=Path("workspace/runs"))
+    # V27a WP1b: "current" is the headline; "sensitivity" reads the cited
+    # sensitivity values of the reference tables (labelled, never the headline).
+    det.add_argument(
+        "--reference-arm",
+        choices=("current", "sensitivity"),
+        default="current",
+        help="reference table arm: current (headline) or sensitivity",
+    )
     sim = run_sub.add_parser("simulate", help="draws, ranges and a run manifest")
     sim.add_argument(
         "--counties", type=_county_list, required=True, help="DOR numbers, e.g. 11"
@@ -1135,7 +1222,17 @@ def _run(args: argparse.Namespace) -> int:
     from b2p.pipeline import run_deterministic
 
     try:
-        folder = run_deterministic(args.counties, args.scenarios, args.out)
+        if args.reference_arm == "current":
+            folder = run_deterministic(args.counties, args.scenarios, args.out)
+        else:
+            from b2p.pipeline import RunSettings
+
+            folder = run_deterministic(
+                args.counties,
+                args.scenarios,
+                args.out,
+                settings=RunSettings(reference_arm=args.reference_arm),
+            )
     except ValidationError as err:
         print("b2p run: refused", file=sys.stderr)
         for line in error_lines(err):
@@ -1156,8 +1253,8 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the b2p command line and return the exit code."""
+def build_parser() -> argparse.ArgumentParser:
+    """Return the b2p argument parser (V20-fit split it out of main for tests)."""
     parser = argparse.ArgumentParser(prog="b2p")
     sub = parser.add_subparsers(dest="command", required=True)
     validate = sub.add_parser("validate", help="check one YAML file")
@@ -1226,6 +1323,15 @@ def main(argv: list[str] | None = None) -> int:
         metavar="LAYERS",
         help="only fetch these point join layers (comma separated, e.g. house,senate)",
     )
+    geo_context = geo_sub.add_parser(
+        "context",
+        help="fetch the context state file, write the app context band module (F3)",
+    )
+    geo_context.add_argument(
+        "--state",
+        default=states.active_id(),
+        help="state pack id (states/<id>.yaml; default B2P_STATE, else fl)",
+    )
     _compile_parser(sub)
     _eval_parser(sub)
     _ledger_parser(sub)
@@ -1249,12 +1355,36 @@ def main(argv: list[str] | None = None) -> int:
     cal = sub.add_parser("calibrate", help="write calibration.json next to a run")
     cal.add_argument("--run", dest="folder", type=Path, required=True)
     cal.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
+    # V20-fit (lead GO 2026-11-16): the real fitted-parameter file (b2p.fit_write).
+    fitp = sub.add_parser("fit", help="fitted-parameter commands")
+    fit_sub = fitp.add_subparsers(dest="action", required=True)
+    wf = fit_sub.add_parser(
+        "write-fitted", help="write validation/fitted/<fips>-<sha>.json (real file)"
+    )
+    wf.add_argument(
+        "--pairs", type=Path, required=True,
+        help="json {year: [base run, plus run, fit-year data]}",
+    )  # fmt: skip
+    wf.add_argument("--out", type=Path, default=None,
+                    help="folder (default validation/fitted)")  # fmt: skip
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the b2p command line and return the exit code."""
+    parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "fit":
+        from b2p import fit_write
+
+        return fit_write.cli(args)
     if args.command == "validate":
         return _validate(args.file)
     if args.command == "data":
         return _data(args.action, args)
     if args.command == "geo":
+        if args.action == "context":
+            return _geo_context(args.state)
         return _geo_build(args.state, args.point_join)
     if args.command == "compile":
         return _run_compile(args)

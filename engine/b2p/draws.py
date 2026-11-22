@@ -4,11 +4,17 @@ It maps scrambled Sobol points to the stochastic assumptions in file order, then
 cost and rent multipliers, and applies the take-up ramp, local veto, county demand
 ceiling and completion lags. Session 05 made it. Session 06 gave each option group
 (adu, missing middle, multifamily) its own take-up rate, drawn from lognormal_bounds.
+Session V13 (D-1.36) split the rent side into the pure rent premium ratio and a cap
+factor (cap0 + m) / (cap + m) per millage m = total_millage / 1000 (cap_factor).
+Session V14b (D-1.17, D-1.19) takes the builder margin out of the cost multiplier (it
+now multiplies the whole cost total) and draws it, the interest rate and the
+loan-to-cost as the finance draws the simulation consumes (FinanceDraws), and (WP2,
+D-1.18) the wind insurance multiplier, the fourth finance draw.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from typing import Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -24,16 +30,14 @@ from b2p.assumptions import (
     Uniform,
     stochastic_keys,
 )
+from b2p.options import COST_GROUP_KEYS, COST_GROUPS, REGISTRY
 
 Array = npt.NDArray[Any]
 
 # The completion lag key (in years) of each building option.
+# V13: derived from the registry's lag group (b2p.options).
 LAG_KEYS: dict[str, str] = {
-    "adu": "completion_lag_years_adu",
-    "duplex": "completion_lag_years_missing_middle",
-    "triplex_fourplex": "completion_lag_years_missing_middle",
-    "small_apartments": "completion_lag_years_multifamily",
-    "transit_multifamily": "completion_lag_years_multifamily",
+    o.name: f"completion_lag_years_{o.lag_group}" for o in REGISTRY
 }
 # The option groups with their own take-up rate, in DrawFrame.take_up column order;
 # an option's group is the one its lag key names (the same grouping as LAG_KEYS).
@@ -43,10 +47,14 @@ _LAG_PREFIX = "completion_lag_years_"
 # The assumptions a draw is mapped from; each is drawn when stochastic, else fixed.
 FRAME_KEYS: tuple[str, ...] = (
     "hard_cost_per_sqft",
+    "hard_cost_scale_1_to_4_units",
+    "hard_cost_scale_5_plus_units",
     "soft_cost_share",
     "builder_margin",
     "cap_rate",
     "interest_rate",
+    "loan_to_cost",
+    "wind_insurance_multiplier",
     "rent_premium_new_build",
     *TAKE_UP_KEYS,
     "local_veto_probability",
@@ -62,6 +70,19 @@ _Z90 = float(ndtri(0.9))
 _TINY = float(np.finfo(np.float64).tiny)
 
 
+class FinanceDraws(NamedTuple):
+    """The finance inputs per draw (V14b, D-1.17, D-1.19), each shape (n,): k = 1 +
+    the drawn builder margin (it multiplies the whole cost total), the drawn loan
+    interest rate and the drawn loan-to-cost. Absolute values, not ratios. wind
+    (V14b WP2, D-1.18) is the drawn wind_insurance_multiplier (None: the run's
+    deterministic value at every draw)."""
+
+    k: Array
+    rate: Array
+    ltc: Array
+    wind: Array | None = None
+
+
 def take_up_group(option: str) -> int:
     """Return the TAKE_UP_GROUPS column of option (its lag key's group)."""
     if option not in LAG_KEYS:
@@ -72,13 +93,29 @@ def take_up_group(option: str) -> int:
 @dataclass(frozen=True, eq=False)
 class DrawFrame:
     """One value per draw of everything the simulation reads, each shape (n,) except
-    take_up, shape (n, 3).
+    cost_mult, shape (n, len(COST_GROUPS)), and take_up, shape (n, 3).
 
-    cost_mult scales hard and soft cost, rent_mult scales gross rent (both relative to
-    default assumptions); cap_rate and interest_rate are the drawn values (interest is
-    recorded, not consumed); take_up holds per option group (TAKE_UP_GROUPS order) the
-    annual share of feasible units permitted; veto is the local veto probability. keys
-    are the stochastic keys in file order.
+    cost_mult scales hard and soft cost per hard-cost group (b2p.options.COST_GROUPS,
+    V13 D-1.11: the ADU by hard_cost_per_sqft, classes 1 to 4 by
+    hard_cost_scale_1_to_4_units, the 5+ class by s, hard_cost_scale_5_plus_units),
+    rent_mult scales value at millage 0, premium_mult x cap0 / cap (both
+    relative to default assumptions); cap_rate and interest_rate are the drawn values;
+    take_up holds per option group
+    (TAKE_UP_GROUPS order) the annual share of feasible units permitted; veto is the
+    local veto probability. keys are the stochastic keys in file order.
+
+    V13 (D-1.36): value = net rent / (cap + m), m = total_millage / 1000, so a parcel's
+    value moves with the drawn cap by cap_factor(cap0, cap, m), not cap0 / cap (the
+    old rent_mult, exact only at m = 0). premium_mult is the pure rent premium ratio
+    and cap_base the default cap cap0; rent_at(m) and rent_split() give the exact
+    value multiplier per millage. A frame made without them (premium_mult None, tests
+    and frames written by hand) reads rent_mult at every millage.
+
+    V14b (D-1.17, D-1.19): cost_mult is hard x (1 + soft) over its set value only;
+    margin_k (1 + the drawn builder margin), interest_rate and loan_to_cost are the
+    finance draws (finance()), consumed per draw by financed atoms. A frame without
+    margin_k (tests, frames by hand) has no finance draws: financed atoms then read
+    the run's deterministic terms.
     """
 
     cost_mult: Array
@@ -88,6 +125,75 @@ class DrawFrame:
     take_up: Array
     veto: Array
     keys: list[str]
+    premium_mult: Array | None = None
+    cap_base: float | None = None
+    # V14a (D-1.43): the one comonotone r_dev uniform per draw (benchmark 4); None
+    # reads r_dev at its deterministic quantile.
+    r_dev_u: Array | None = None
+    # V14b: 1 + builder margin and loan-to-cost per draw (None: not drawn here).
+    margin_k: Array | None = None
+    loan_to_cost: Array | None = None
+    # V14b WP2 (D-1.18): the wind insurance multiplier per draw (None: not drawn).
+    wind_mult: Array | None = None
+
+    def finance(self) -> FinanceDraws | None:
+        """Return the finance draws, or None when the frame has none."""
+        if self.margin_k is None or self.loan_to_cost is None:
+            return None
+        return FinanceDraws(
+            np.asarray(self.margin_k, dtype=np.float64),
+            np.asarray(self.interest_rate, dtype=np.float64),
+            np.asarray(self.loan_to_cost, dtype=np.float64),
+            None
+            if self.wind_mult is None
+            else np.asarray(self.wind_mult, dtype=np.float64),
+        )
+
+    def rent_split(self) -> "RentSplit | Array":
+        """Return the RentSplit of this frame, or rent_mult when it has none."""
+        if self.premium_mult is None or self.cap_base is None:
+            return np.asarray(self.rent_mult, dtype=np.float64)
+        return RentSplit(
+            np.asarray(self.premium_mult, dtype=np.float64),
+            np.asarray(self.cap_rate, dtype=np.float64),
+            float(self.cap_base),
+        )
+
+    def rent_at(self, millage: Any) -> Array:
+        """Return the value multiplier per draw for total_millage (mills): shape (n,)
+        for one millage, (n, k) for k of them."""
+        split = self.rent_split()
+        if isinstance(split, RentSplit):
+            return split.at(millage)
+        m = np.asarray(millage, dtype=np.float64)
+        return split if m.ndim == 0 else np.repeat(split[:, None], m.size, axis=1)
+
+
+def cap_factor(cap0: Any, cap: Any, millage: Any) -> Array:
+    """Return (cap0 + m) / (cap + m), m = millage / 1000 (V13 D-1.36): the exact ratio
+    of value at cap to value at cap0 when value = net rent / (cap + millage / 1000)
+    (FL DOR Real Property Appraisal Guidelines s.15.11 p.56: the effective tax rate
+    is loaded onto the overall cap rate). Broadcasts its arguments."""
+    m = np.asarray(millage, dtype=np.float64) / 1000.0
+    return np.asarray((cap0 + m) / (np.asarray(cap, dtype=np.float64) + m))
+
+
+class RentSplit(NamedTuple):
+    """The rent side of n draws split as D-1.36 says: premium (n,) the pure rent
+    premium ratio, cap (n,) the drawn cap rate, cap0 the default cap rate."""
+
+    premium: Array
+    cap: Array
+    cap0: float
+
+    def at(self, millage: Any) -> Array:
+        """Return premium x cap_factor per draw: (n,) for one millage (mills), (n, k)
+        for k of them."""
+        m = np.asarray(millage, dtype=np.float64)
+        if m.ndim == 0:
+            return np.asarray(self.premium * cap_factor(self.cap0, self.cap, m))
+        f = cap_factor(self.cap0, self.cap[:, None], m.reshape(1, -1))
+        return np.asarray(self.premium[:, None] * f)
 
 
 def _whole(value: object, name: str, least: int) -> int:
@@ -230,9 +336,9 @@ def _frame(
 ) -> DrawFrame:
     """Map drawn values (default for a key not in v) to one DrawFrame of n draws."""
     base = {key: _scalar(by_key[key]) for key in FRAME_KEYS}
-    cost_parts = ("hard_cost_per_sqft", "cap_rate")
+    cost_parts = (*COST_GROUP_KEYS.values(), "cap_rate")
     if not all(base[key] > 0.0 for key in cost_parts):
-        raise ValueError("hard_cost_per_sqft and cap_rate defaults must be above 0")
+        raise ValueError(f"{', '.join(cost_parts)} defaults must be above 0")
     if not base["rent_premium_new_build"] > -1.0:
         raise ValueError("rent_premium_new_build default must be above -1")
     x = {
@@ -243,34 +349,66 @@ def _frame(
     if not (x["cap_rate"] > 0.0).all():
         raise ValueError("a drawn or overridden cap_rate must be above 0")
 
-    def build(hard: Any, soft: Any, margin: Any) -> Any:
-        return hard * (1.0 + soft) * (1.0 + margin)
+    def build(hard: Any, soft: Any) -> Any:
+        return hard * (1.0 + soft)
 
-    cost0 = build(
-        base["hard_cost_per_sqft"], base["soft_cost_share"], base["builder_margin"]
+    # Per group: the drawn hard-cost key over its set value (1.0 at the set value).
+    # V14b (D-1.19): the margin is not in it; it multiplies the whole cost total.
+    cost = np.stack(
+        [
+            build(x[k], x["soft_cost_share"]) / build(base[k], base["soft_cost_share"])
+            for k in (COST_GROUP_KEYS[g] for g in COST_GROUPS)
+        ],
+        axis=1,
     )
-    cost = build(x["hard_cost_per_sqft"], x["soft_cost_share"], x["builder_margin"])
+    if not ((x["loan_to_cost"] >= 0.0) & (x["loan_to_cost"] <= 1.0)).all():
+        raise ValueError("a drawn or overridden loan_to_cost must be from 0 to 1")
+    if not (x["wind_insurance_multiplier"] >= 0.0).all():
+        raise ValueError("a drawn or overridden wind_insurance_multiplier must be >= 0")
     premium = (1.0 + x["rent_premium_new_build"]) / (
         1.0 + base["rent_premium_new_build"]
     )
-    rent = premium * (base["cap_rate"] / x["cap_rate"])
+    # rent_mult is the value multiplier at millage 0; D-1.36 reads cap_factor per
+    # atom millage from premium_mult and cap_base (RentSplit).
+    rent = premium * cap_factor(base["cap_rate"], x["cap_rate"], 0.0)
     return DrawFrame(
-        cost_mult=np.asarray(cost / cost0, dtype=np.float64),
+        cost_mult=np.asarray(cost, dtype=np.float64),
         rent_mult=np.asarray(rent, dtype=np.float64),
         cap_rate=x["cap_rate"],
         interest_rate=x["interest_rate"],
         take_up=np.clip(np.stack([x[k] for k in TAKE_UP_KEYS], axis=1), 0.0, 1.0),
         veto=np.clip(x["local_veto_probability"], 0.0, 1.0),
         keys=stochastic_keys(s),
+        premium_mult=np.asarray(premium, dtype=np.float64),
+        cap_base=float(base["cap_rate"]),
+        margin_k=np.asarray(1.0 + x["builder_margin"], dtype=np.float64),
+        loan_to_cost=np.asarray(x["loan_to_cost"], dtype=np.float64),
+        wind_mult=np.asarray(x["wind_insurance_multiplier"], dtype=np.float64),
     )
 
 
-def draw_frame(s: AssumptionSet, n: int, seed: int) -> DrawFrame:
-    """Return n draws of the set's stochastic keys, Sobol seeded by seed, as a frame."""
+def frame_of(s: AssumptionSet, v: Mapping[str, Array], n: int) -> DrawFrame:
+    """Return the DrawFrame of n drawn values v (key -> (n,) values; a key not in v
+    takes its default). Session V20 WP3c made it public for b2p.hazard_draws, which
+    draws the values from the registered dims columns."""
+    return _frame(s, _check_frame_keys(s), v, n)
+
+
+def draw_frame(s: AssumptionSet, n: int, seed: int, r_dev: bool = False) -> DrawFrame:
+    """Return n draws of the set's stochastic keys, Sobol seeded by seed, as a frame.
+
+    r_dev (V14a, D-1.43: a run with benchmark 4's developer parking) adds r_dev_u, the
+    last column of the (keys + 1)-dimensional Sobol points of the same seed; every
+    other key keeps the keys-dimensional draws, so the draws of a run without
+    benchmark 4 are unchanged and so are its other keys' draws with it."""
     by_key = _check_frame_keys(s)
     keys = stochastic_keys(s)
     u = sobol_uniforms(n, len(keys), seed)
-    return _frame(s, by_key, values(s, u), u.shape[0])
+    frame = _frame(s, by_key, values(s, u), u.shape[0])
+    if not r_dev:
+        return frame
+    extra = sobol_uniforms(n, len(keys) + 1, seed)[:, -1]
+    return replace(frame, r_dev_u=np.ascontiguousarray(extra, dtype=np.float64))
 
 
 def frame_at(s: AssumptionSet, overrides: Mapping[str, float]) -> DrawFrame:

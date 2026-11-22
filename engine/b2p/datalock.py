@@ -208,14 +208,16 @@ def _same(a: LockRow | None, b: LockRow) -> bool:
 
 
 def _appended(
-    path: Path, rows: Sequence[LockRow], force: bool = False
+    path: Path, rows: Sequence[LockRow], forced: Sequence[LockRow] = ()
 ) -> tuple[DataLock | None, str]:
     """Return the lock with rows appended (None when every row is unchanged) and the
-    sha256 it will have; nothing is written. force appends every row, changed or not
-    (a re-fetch that needs a new generation, see commit_fetch)."""
+    sha256 it will have; nothing is written. forced rows are appended changed or not
+    (a re-fetch that needs a new generation, see commit_fetch); the other rows only
+    when they changed (V15: a vintage extra row is never forced)."""
     lock = read_lock(path)
     now = current_rows(lock)
-    new = [r for r in rows if force or not _same(now.get((r.source, r.county_fips)), r)]
+    kept = [r for r in rows if not _same(now.get((r.source, r.county_fips)), r)]
+    new = [*forced, *kept]
     for row in new:
         if problems := row_problems(row):
             raise LockError(f"data.lock row {_label(row)}: {'; '.join(problems)}")
@@ -370,6 +372,22 @@ def _swap_current(root: Path, lock_sha: str) -> None:
         raise
 
 
+def publish_generation(
+    root: Path, lock_sha: str, folders: dict[str, tuple[Path, str]]
+) -> None:
+    """Publish each finished layer folder as data/objects/<layer>/<sha>, make
+    data/gen/<lock_sha> naming them and point data/current at it. Session V20 WP3b
+    made it for the derived fit-year data folder (b2p.fit_year), whose data.lock is
+    its own file; the folders are moved, an object already there is kept."""
+    with gen_lock(root):
+        entries = {}
+        for layer_id, (folder, sha) in folders.items():
+            _publish_object(root, layer_id, folder, sha)
+            entries[layer_id] = sha
+        _make_gen(root, lock_sha, entries)
+        _swap_current(root, lock_sha)
+
+
 def _publish_object(root: Path, layer_id: str, folder: Path, sha: str) -> Path:
     """Move folder to data/objects/<layer>/<sha>; an object with that sha already
     holds the same bytes, so folder is then dropped."""
@@ -510,9 +528,14 @@ def commit_fetch(
     manifest: LayerManifest,
     date: dt.date | None,
     data: Path | None = None,
+    extra_rows: Sequence[LockRow] = (),
 ) -> tuple[Path, Snapshot]:
     """Turn a finished fetch in scratch into the layer's new object; return the
     object folder and its snapshot (dated date, else today).
+
+    extra_rows (Session V11b) are the rows of the vintage objects inside the layer
+    (b2p.vintage.lock_rows), each sourced <layer>-<vintage>; they are appended in the
+    same one write as the layer's own rows, so both are there or neither is.
 
     With counties given, the other counties' partitions of the current folder are hard
     linked in, never copied. Then the object is published, the lock rows of the
@@ -527,6 +550,9 @@ def commit_fetch(
         raise LockError(
             f"the {layer_id} manifest has no source_url; a data.lock row needs one"
         )
+    for extra in extra_rows:
+        if not extra.source.startswith(f"{layer_id}-"):
+            raise LockError(f"row {extra.source} is not a vintage of {layer_id}")
     path = lock_path()
     with gen_lock(root):
         pin = pinned(root)
@@ -539,7 +565,8 @@ def commit_fetch(
         snap, prints = _fingerprint(
             scratch, [s for _, s in scopes], date or dt.date.today()
         )
-        rows = _lock_rows(layer_id, manifest, date, scopes, prints)
+        own = _lock_rows(layer_id, manifest, date, scopes, prints)
+        rows = [*own, *extra_rows]
         grown, lock_sha = _appended(path, rows)
         final = root / GEN / lock_sha
         if (
@@ -550,8 +577,10 @@ def commit_fetch(
             # The rows are unchanged but gen/<lock_sha> maps another object for this
             # layer (an adopt of stale legacy data) or none (pinned readers then read
             # the legacy folder). A generation never changes, so record the re-fetch
-            # as new rows: the lock sha and the generation are new (V11a-fix).
-            grown, lock_sha = _appended(path, rows, force=True)
+            # as new rows: the lock sha and the generation are new (V11a-fix). Only
+            # the layer's own rows are forced; unchanged vintage extras keep the
+            # dedupe, so a re-fetch adds no duplicate vintage rows (V15).
+            grown, lock_sha = _appended(path, extra_rows, forced=own)
         entries = gen_entries(pin.gen) | {layer_id: snap.sha256}
         obj = _publish_object(root, layer_id, scratch, snap.sha256)
         _make_gen(root, lock_sha, entries)
@@ -808,6 +837,12 @@ def verify_lock(
             problems += _local_problems(row, root, pin)
         except LockError as exc:
             problems.append(str(exc))
+    from b2p.vintage import verify_rows  # vintage imports this module
+
+    try:
+        problems += verify_rows(lock, root, pin)
+    except (LockError, ValueError, OSError) as exc:
+        problems.append(f"vintage rows: {exc}")
     return problems
 
 

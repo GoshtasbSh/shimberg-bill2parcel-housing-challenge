@@ -1,0 +1,42 @@
+# Layer manifest for the Florida DOR Data Book county tables (just value, millage and taxes, new construction), Alachua rows by year.
+# Session V11b made it (06-DESIGN D-1.38); V15 reads it through b2p.vintage, no engine step reads it yet.
+# The V11b review round made the as-of per sheet (known_limits).
+id: databook-dor
+name: Florida DOR Data Book Alachua rows (just value, millage, new construction), 2014 to 2024
+source_url: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Databook%20Historical%20Data
+license: public record (Florida Department of Revenue property tax roll data portal)
+fetch_command: b2p data fetch databook-dor --counties 11
+join_key: co_no + data_year + measure
+fields:
+- co_no
+- data_year
+- file
+- measure
+- sheet
+- header
+- sheet_note
+- value
+- value_text
+- source_cell
+- as_of
+- as_of_source
+consumer_steps: []
+refresh_cadence: none; each Data Book year folder (for example 2019DataBookFiles) is a fixed past input, and a changed file is refused by its locked sha256
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2025-09-22'
+  sha256: 962d79f8e6d1ee6cf850f0b6e04d95863991a58454e65329ae36eac3f8ce84d0
+  rows: 1298
+known_limits:
+- Three workbooks per year folder are read, matched by name (just value, millage taxes levied, new construction; .xls or .xlsx; the names differ by year, so each data.lock row keeps the exact URL). A year without one is listed as skipped, NOT FOUND; two matches stop the fetch.
+- 'Every sheet with a County header row gives its Alachua row only: one row per header column, measure "<file> | <sheet> | <header>", the number in value (a blank cell stays null, never 0) or the text in value_text, and the source cell. Statewide total rows are not kept: V15 rescales Alachua parcels to the Alachua county level, which needs no statewide row.'
+- 'The as-of date is per sheet (V11b review round, lead rule). A County sheet with its own "Data Extract: <Month> <Year>" line is dated the last day of that month (as_of_source "data extract line"; the 2019 millage sheet spells it Novmeber, read by its first three letters). A sheet with no line, or with a line whose month does not parse (the raw text is recorded), is dated by the modified date the official DOR portal listing gives the workbook (the SharePoint listing''s TimeLastModified, UTC date; the catalogue cites the listing URL and the access date), an upper bound (as_of_source "portal modified date"). With neither the sheet is NOT FOUND: its rows are kept with as_of null and as_of_source "NOT FOUND", and b2p.vintage refuses them for every origin. Every tidy row carries its sheet''s as_of and as_of_source; the catalogue keeps each sheet''s date, source and evidence (Report Index gives no rows and is not dated). The workbook as-of (its data.lock date) is the max over its sheets, NOT
+  FOUND when a sheet is. inputs_for_origin checks every sheet, named <input id>#<sheet> (for example databook-dor-2024-millage-taxes-levied#Taxes Levied), and a catalogue without per-sheet dates is refused. The HTTP Last-Modified header is kept as text only.'
+- data_year is the Data Book year of the folder (the roll year its sheets name). Sheet notes keep row 2 of each sheet, which says when a sheet reports another roll, for example "2019 Report - Collections of 2018 Tax Roll Levies".
+- Old workbooks are .xls (BIFF), read with xlrd; newer ones .xlsx, read with openpyxl after the xlsx element caps. A workbook over 5,000,000 bytes is refused (the largest listed for 2014 to 2024 was 143,360 bytes on 2026-11-08).
+- Alachua only (CO_NO 11). B2P_DATABOOK_YEARS (comma list) narrows the years fetched. Each workbook has its own data.lock row (source databook-dor-<year>-<file>); a re-fetch whose sha256 differs from the locked one stops the fetch and writes no row.
+- 'V11b fetch on 2026-11-08 (b2p data fetch databook-dor --counties 11 into a scratch copy of the data folder): all 33 workbooks of 2014 to 2024 found, 1,298 tidy rows (29 just value, 43 millage and taxes, 36 to 56 new construction cells a year). 2014 to 2020 are .xls, 2021 to 2024 .xlsx. Per workbook URL, bytes, sha256 and as-of date are in docs/data.md and data.lock (sources databook-dor-<year>-<file>).'
+- 'Stated extract months vary: just value and millage in July, November or December of the year, new construction in July (November in 2019), and the 2023 millage workbook says March 2024 on its Millage Rates and Taxes Levied sheets (November 2023 on Tax Roll Reconciliation), so its as-of is 2024-03-31. The 2024 millage workbook''s Taxes Levied sheet has no extract line (its other sheets say November 2024), so it is dated 2025-09-22, the portal modified date, and origin 2025 refuses that sheet only. The 2022 just value workbook''s All Property, Real Property and Personal Property Just Value sheets have no line (Just Value All Property Types and Centrally Assessed say November 2022), so they are dated 2023-08-03, the portal modified date, and origin 2023 refuses them (re-fetch of 2026-11-09, same sha256 for all 33 workbooks). For origin 2024 the team lead chose option b: the 2023 millage workbook (Data Extract: March 2024) is read, labelled pseudo-out-of-sample (sample_label names its sheets);
+  V15 builds that non-raising path, and inputs_for_origin still raises for it.'
+- The millage sheets repeat column names under the County-Wide Levies and Less Than County-Wide Levies headings; a repeated header gets its heading as a prefix ("County-Wide Levies / County Government Operating"), a unique one does not. Growth sheets give percent increases as fractions from 2016 on and as percent numbers in 2014 and 2015 (2.24 for 2.24 percent, read 2026-11-08); values are kept as written.

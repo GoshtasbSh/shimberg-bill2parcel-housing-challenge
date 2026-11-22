@@ -141,35 +141,62 @@ For each option with `u` units on one side, rent `r` = the parcel's monthly rent
 of `bedrooms_adu` (ADU) or `bedrooms_multi` (unit options), `m` = `total_millage`:
 
 ```
-V = u x r x 12 x (1 + rent_premium_new_build) x (1 - vacancy_rate)
-      x (1 - operating_expense_share) / (cap_rate + m / 1000)
+V = (u x r x 12 x (1 + rent_premium_new_build) x (1 - vacancy_rate)
+      x (1 - operating_expense_share) - u x (flood + w x wind)) / (cap_rate + m / 1000)
+      (V14b D-1.18: operating_expense_share excludes insurance; flood = NFIP
+      sum(policyCost) / sum(policyCount) per county and occupancy group, multi-unit
+      codes 15 and 16 only (whole-building 2, 3, 12, 13 not per unit), wind = OIR
+      homeowners average incl. wind, w = wind_insurance_multiplier; for_sale values
+      are not reduced)
 K = u x unit_sqft x hard_cost_per_sqft x (1 + soft_cost_share)
 F = u x fee x fee_multiplier
 P = spaces x cost_per_space
 R = review_cost_discretionary_usd when the path is not by right, else 0
-I = 0  (insurance; source "none" while the property-insurance layer is proposed)
-C = K + F + P + R + I
+I = u x (flood + w x wind) per year (reported; an operating cost, not in C)
+C = K + F + P + R
 residual = V - C x (1 + builder_margin)
 feasible = computed and residual >= T
 ```
 
 - `unit_sqft` is `unit_sqft_adu` or `unit_sqft_multi`.
-- `fee` is the rule value `fee_per_unit_usd` where a rule sets it, else
-  `adu_fee_per_unit_usd` for an ADU and `fee_per_unit_default_usd` for unit options;
-  `fee_multiplier` is the rule value, 1 when no rule sets it.
+- `fee` (Session V13, D-1.20, `b2p.fees`) is the option's impact-fee known_sum per
+  unit on the parcel: the rows of the impact-fees layer that apply where the parcel
+  sits (countywide plus unincorporated outside every place, or the city rows of its
+  place), each at the option's housing type (`options.py` fee_housing_type) on its
+  basis: per_unit `amount`; per_sqft `amount x min(unit_sqft, cap)` (cap as the
+  ordinance states it); per_erc `amount x ERC per unit` (NOT FOUND unless the
+  ordinance defines it); tiered the amount of the unit-size tier holding `unit_sqft`.
+  A not_found row, a missing housing type, an unparsed tier or an unresearched area is
+  a missing part: the option stays computed with `fee_complete` false and the parts in
+  `fee_missing`; nothing is filled (the D-1.20 state median is NOT FOUND with Alachua
+  rows only). Water and sewer rows are utility capital charges, never in `fee`.
+- A rule's `fee_per_unit_usd` is a flat basis over every major fee category (handbook
+  benchmark 5, $50,000 per unit): it replaces known_sum, and `R` is folded into it
+  (0, FI-14). The benchmark-5 scenario prices its own today at the same basis
+  (`<scenario>/today.parquet`). `fee_multiplier` is the rule value, 1 when no rule
+  sets it.
 - `spaces = u x max(p, 0)` with `p` = `parking_min_per_unit` (for an ADU the lower of
   `adu_parking_spaces` and `parking_min_per_unit`), `parking_not_found` when neither
   has a value (only with `not_found_as_missing_input` false, section 3). `cost_per_space` is `parking_cost_structured_per_space` when
   `structured_parking_<option>` is true, else `parking_cost_surface_per_space`.
 - By right: `adu_allowed_by_right` for an ADU, `approval_by_right` for unit options.
-- Threshold `T`: 0 for an ADU (the owner's backyard unit). Unit options:
-  `just_value + demolition_cost_per_sqft x living_area` on a lot with a dwelling
-  (living area above 0, a teardown), `just_value` on a vacant lot.
+- Threshold `T`: 0 for an ADU (the owner's backyard unit). Unit options (Session
+  V13, D-1.16): `A + A x d + demolition_cost_per_sqft x living_area` on a lot with a
+  dwelling (living area above 0, a teardown), `A + A x d` on a vacant lot, where the
+  acquisition `A = just_value x s` and `d` is the deed stamp tax per dollar of
+  consideration from the state pack (`states/fl.yaml` deed_stamp_tax: 70 cents per
+  $100, s.201.02(1)(a) F.S., opened 2026-11-08; a county row marked not_found, today
+  Miami-Dade, leaves the option not computed). `s` is the county x use median
+  qualified-sale / just value ratio of the DOR sales data file (SDF); the SDF is not
+  in the data, so `s` is NOT FOUND and the floor uses just value as is (`s` = 1, run.json
+  `acquisition.sale_just_ratio_note`: "sale/just ratio NOT FOUND, floor uses just
+  value"); the 30-sale minimum and the RPC / state shrink come with the SDF.
   `demolition_cost_per_sqft` is 0 (NOT FOUND for Alachua), so every teardown row has
   `demolition_not_included` true ("demolition cost not included").
 - Not computed (`computed` false, every number 0, `feasible` false, both clip flags
   `not_computed`): units 0, rent or millage NULL or negative, `cap_rate + m/1000` not
-  above 0, and for unit options a NULL just value or unknown living area.
+  above 0, and for unit options a NULL just value, unknown living area or a deed stamp
+  rate NOT FOUND for the county.
 
 Break-even multipliers (closed form; the residual is linear in each):
 
@@ -249,7 +276,7 @@ consume it (section 13).
 | `completion_lag_years_multifamily` | 3 | years | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `local_veto_probability` | 0.1 | probability | take_up | estimate | none | estimate, calibrate in Session 06 |
 | `demand_ceiling_enabled` | true | switch | take_up | estimate | none | estimate, calibrate in Session 06 |
-| `operating_expense_share` | 0.3 | share of effective gross rent | pro_forma | estimate | Terner Center Housing Policy Simulator operating expense parameter, per project research notes | provisional default, user to review (S04); estimate |
+| `operating_expense_share` | 0.3 | share of effective gross rent, excluding insurance | pro_forma | estimate | Terner Center Housing Policy Simulator operating expense parameter, per project research notes | excluding insurance (TL9, V14b); whether Terner's 0.30 includes insurance is NOT FOUND (N7); provisional default, user to review (S04); estimate |
 | `vacancy_rate` | 0.05 | share of gross rent | pro_forma | estimate | Terner Center Housing Policy Simulator vacancy parameter, per project research notes | provisional default, user to review (S04); estimate |
 | `demolition_cost_per_sqft` | 0 | USD per sqft of existing living area | pro_forma | estimate | Session 04 research B: Alachua and Gainesville demolition cost per sqft NOT FOUND (read 2026-10-10) | provisional default, user to review (S04); NOT FOUND for Alachua, so 0 and every teardown row is flagged demolition cost not included; candidates for the UI setting: 10.50 or 4.26665 USD per sqft, Town of Davie ITB RM-22-64 tabulation 2022 (https://www.davie-fl.gov/DocumentCenter/View/18877), Broward 2022 single bid, not Alachua |
 | `parking_cost_surface_per_space` | 6,600 | USD per space | pro_forma | estimate | Terner Center Housing Policy Simulator surface parking cost, per project research notes | provisional default, user to review (S04); estimate; used for adu, duplex and triplex_fourplex |
@@ -259,7 +286,6 @@ consume it (section 13).
 | `unit_sqft_multi` | 1,000 | sqft per unit | pro_forma | estimate | MBTA Communities compliance model unit size convention, per project research notes | provisional default, user to review (S04); estimate |
 | `bedrooms_adu` | 1 | bedrooms per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; picks the 1-bedroom rent |
 | `bedrooms_multi` | 2 | bedrooms per unit | pro_forma | estimate | none | provisional default, user to review (S04); estimate; picks the 2-bedroom rent |
-| `fee_per_unit_default_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); a rules file fee_per_unit_usd overrides it per parcel |
 | `breakeven_multiplier_min` | 0.1 | ratio | pro_forma | estimate | none | provisional default, user to review (S04); estimate; lower clip of the break-even multipliers |
 | `breakeven_multiplier_max` | 10 | ratio | pro_forma | estimate | none | provisional default, user to review (S04); estimate; upper clip of the break-even multipliers |
 | `base_use_codes_adu` | [1] | DOR land use codes | eligibility | estimate | Florida Department of Revenue 2026 NAL Users Guide, DOR land use codes (000 Vacant Residential, 001 Single Family, 002 Mobile Homes, 008 Multi-family fewer than 10 units), as listed in layers/zoning-proxy/lookup.yaml | provisional default, user to review (S04); estimate; an ADU goes beside a single family house (001); codes are written as numbers, 1 is 001 |
@@ -286,7 +312,6 @@ consume it (section 13).
 | `structured_parking_triplex_fourplex` | false | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices triplex_fourplex parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `structured_parking_small_apartments` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices small_apartments parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
 | `structured_parking_transit_multifamily` | true | switch | pro_forma | estimate | none | provisional default, user to review (S04); estimate; true prices transit_multifamily parking at parking_cost_structured_per_space, false at parking_cost_surface_per_space (surface for the small options, structured for 5 units or more) |
-| `adu_fee_per_unit_usd` | 50,000 | USD per unit | pro_forma | citation (verified) | Housing Challenge handbook https://housingchallenge.turnout.rocks/handbook.html (fetched 2026-10-04), Benchmark Policy Scenarios, 5. Development Fee Reduction: Teams should assume development fees total $50,000 per unit across all major fee categories. | provisional default, user to review (S04); the handbook per-unit fee also charged to an ADU; a rules file fee_per_unit_usd overrides it per parcel; with 4,120 (the design example impact fee) 8,359 of 46,300 Alachua ADUs become feasible (S04 Task 4 check), so the user should review this value first |
 | `not_found_as_missing_input` | true | switch | eligibility | estimate | none | lead recommendation approved by user 2026-10-10; set false to use the *_not_found fallbacks; provisional default, user to review (S04) |
 | `histogram_bins` | 200 | bins per axis | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; log-spaced bins per axis of the break-even cost and rent histograms over [breakeven_multiplier_min, breakeven_multiplier_max]; 1.0 is always an exact edge |
 | `option_choice_max_surplus` | true | switch | take_up | estimate | none | provisional default, user to review (S05); change in the UI settings; true counts each parcel once under the option with the largest surplus at defaults, residual minus the pro forma threshold (0 for an ADU, just value plus any demolition otherwise; ties to fewer units), false under the option with the most units |
@@ -308,14 +333,13 @@ The user said "use default for now" (2026-10-10). Each value below is a provisio
 default, user to review; each is a key in `assumptions/fl-2026q3.yaml` with the note
 "provisional default, user to review (S04)" and may be changed there or in the UI
 settings panel, never in engine code. The engine fails loudly when one is missing.
-The first value to review is `adu_fee_per_unit_usd`: with the handbook 50,000 no
-Alachua ADU is feasible; with 4,120 (the design example's impact fee) 8,359 of 46,300
-eligible ADUs that fit become feasible (Session 04 task 4 check, an estimate on
-provisional values).
+Session V13 removed `adu_fee_per_unit_usd` (the handbook $50,000 charged to every
+ADU): an ADU's fee is now its impact-fee known_sum, which no Alachua row gives for the
+adu housing type, so every ADU fee is flagged incomplete (`fee_complete` false).
 
 | key | value | consumer | source kind | status |
 |---|---|---|---|---|
-| `operating_expense_share` | 0.3 | pro_forma | estimate | provisional default, user to review |
+| `operating_expense_share` | 0.3 | pro_forma | estimate | excluding insurance (TL9); provisional default, user to review |
 | `vacancy_rate` | 0.05 | pro_forma | estimate | provisional default, user to review |
 | `demolition_cost_per_sqft` | 0 | pro_forma | estimate | provisional default, user to review |
 | `parking_cost_surface_per_space` | 6,600 | pro_forma | estimate | provisional default, user to review |
@@ -325,7 +349,6 @@ provisional values).
 | `unit_sqft_multi` | 1,000 | pro_forma | estimate | provisional default, user to review |
 | `bedrooms_adu` | 1 | pro_forma | estimate | provisional default, user to review |
 | `bedrooms_multi` | 2 | pro_forma | estimate | provisional default, user to review |
-| `fee_per_unit_default_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
 | `breakeven_multiplier_min` | 0.1 | pro_forma | estimate | provisional default, user to review |
 | `breakeven_multiplier_max` | 10 | pro_forma | estimate | provisional default, user to review |
 | `base_use_codes_adu` | [1] | eligibility | estimate | provisional default, user to review |
@@ -352,7 +375,6 @@ provisional values).
 | `structured_parking_triplex_fourplex` | false | pro_forma | estimate | provisional default, user to review |
 | `structured_parking_small_apartments` | true | pro_forma | estimate | provisional default, user to review |
 | `structured_parking_transit_multifamily` | true | pro_forma | estimate | provisional default, user to review |
-| `adu_fee_per_unit_usd` | 50,000 | pro_forma | citation | provisional default, user to review |
 | `not_found_as_missing_input` | true | eligibility | estimate | provisional default, user to review |
 | `histogram_bins` | 200 | simulation (histograms) | estimate | provisional default, user to review (S05) |
 | `option_choice_max_surplus` | true | simulation (histograms) | estimate | provisional default, user to review (S05) |
@@ -390,7 +412,7 @@ fallback above (coverage, stories, parking).
 | Value uses "insurance when connected" | insurance is 0 with source `none` | the property-insurance layer ships as proposed (no fetch script); the line exists so a later layer fills it |
 | Default set includes interest rate | `interest_rate` is not read | section 4's pro forma has no financing term (cost, value, residual after margin); adding one would be a new method |
 | Cost from hard cost, soft share, fees and parking | adds `R`, the discretionary review cost, where the path is not by right | the bills and benchmarks change by-right approval; without a cost for review, the by-right rules would change nothing in the numbers |
-| Threshold is existing value plus demolition for teardowns | demolition is 0 USD per sqft and every teardown row is flagged `demolition cost not included` | no Alachua or Gainesville demolition cost per sqft was found (NOT FOUND, research B, 2026-10-10); the threshold is the just value until the user sets a value |
+| Threshold is existing value plus demolition for teardowns | V13 D-1.16: acquisition (just value x the SDF sale / just ratio, NOT FOUND, so just value) plus the deed stamp tax (s.201.02(1)(a), 70 cents per $100) plus demolition; demolition is 0 USD per sqft and every teardown row is flagged `demolition cost not included` | no Alachua or Gainesville demolition cost per sqft was found (NOT FOUND, research B, 2026-10-10); the threshold is the just value until the user sets a value |
 | Break-even cost and rent multipliers stored | both clipped to [0.1, 10] with a flag; the cost multiplier scales hard and soft cost only | an unclipped multiplier is inf over a zero denominator; fees, parking and review are policy values a bill changes, not construction cost |
 | Eligibility tests exemptions for critical state concern, historic and flood zones | critical state concern and flood zone apply; `exempt_historic` is a registry field the engine accepts but does not apply | there is no historic district layer; historic parcels are counted as eligible (limitation) |
 | Envelope from lot size, coverage, stories and minimum lot per unit | also the per-lot unit caps, maximum density, transit density bonus near a stop and an option unit range (`min_units_*`, `max_units_*`); an ADU fits by footprint | the registry fields a rules file sets (caps, density) must change the units, and an option such as triplex_fourplex has a unit range by definition |
@@ -479,8 +501,8 @@ afterwards works on those.
   in the order adu, duplex, triplex_fourplex, small_apartments, transit_multifamily.
   This stops one lot from counting under ADU and duplex at once. Surplus is the
   Session 04 `residual` (value minus cost times one plus margin) minus its `threshold`
-  as `proforma.py` defines it: 0 for an ADU, just value for a vacant lot, just value
-  plus demolition for a teardown (lead ruling R10b, final fix). Raw residual would
+  as `proforma.py` defines it: 0 for an ADU, the acquisition floor of section 5 for
+  a unit option (lead ruling R10b, final fix; V13 D-1.16). Raw residual would
   favor a larger building whose residual is larger but stays below its threshold over
   an ADU that is feasible. On the Alachua sample the switch from residual to surplus
   changed no parcel's option (0 of about 46,000 per side, 2026-10-11).
@@ -550,26 +572,32 @@ and completions per year. Every number it uses is a key in `assumptions/fl-2026q
   above 0 and below p90 (the loader refuses otherwise, naming the key).
   The three take-up rates and `local_veto_probability` are clipped to [0, 1].
 - Draw to multipliers (lead ruling 3). Cost multiplier = hard x (1 + soft) x (1 +
-  margin) at the draw over the same at defaults. Rent multiplier = (1 + premium) / (1 +
-  premium at default) x (cap rate at default / cap rate at the draw). The simulation
+  margin) at the draw over the same at defaults. Rent multiplier (Session V13, D-1.36)
+  = (1 + premium) / (1 + premium at default) x (cap0 + m / 1000) / (cap + m / 1000),
+  cap0 the cap rate at default, cap the cap rate at the draw, m the atom's
+  `total_millage` (an exact atom key, so each atom is read at its own factor). Before
+  V13 the factor was cap0 / cap at every parcel; run.json and the simulation manifest
+  log the method (`cap_fix`), and the manifest the old method's median feasible units
+  per group beside the new. The simulation
   reads feasibility by comparing these with the Session 04 break-even multipliers
   (section 5, `proforma.py`: cost multiplier = ((value - threshold) / (1 + margin) -
   other cost) / hard and soft cost; rent multiplier = (threshold + total cost x (1 +
   margin)) / value, where other cost is fees, parking, review and insurance).
   - Exact: hard cost and soft share scale `cost_hard_soft` linearly, so a draw that moves
     only these two is exact. The rent premium scales value linearly, so a draw that
-    moves only the premium is exact. The threshold (just value plus demolition) holds
-    no drawn key, so it is exact at every draw.
+    moves only the premium is exact. The threshold (acquisition floor) holds no drawn
+    key, so it is exact at every draw. The cap rate moves value by exactly (cap0 + m /
+    1000) / (cap + m / 1000) per atom (V13 D-1.36), so a draw that moves only the cap
+    rate is exact too (test: brute pro forma at the cap's p10, median and p90 against
+    the atom path, relative difference at most 1e-12).
   - Approximate (documented): the margin multiplies the whole cost (hard and soft plus
     other cost), but the cost multiplier puts the margin change on hard and soft cost
     only; at a margin above default the true cost is higher by other cost x (margin at
     the draw - margin at default). This is exact when the margin is at default or the
     parcel has no fees, parking or review cost.
-  - Approximate (documented): value divides by cap rate + total millage / 1000, but the
-    rent multiplier uses cap rate at default / cap rate at the draw, keeping the
-    per-parcel millage term at default. It overstates the swing of value by a share
-    that grows with the parcel's millage; exact where millage is 0 or the cap rate is
-    at default.
+  - Fixed in V13 (D-1.36): before, the rent multiplier used cap0 / cap, which
+    overstates the swing of value where millage is above 0 (Alachua millages, 1000
+    draws: max relative error 0.152, median 0.0167; after, at most 2.2e-16).
   - `interest_rate` is drawn and recorded in the frame but not consumed: the pro forma
     has no financing term (section 10).
 - Tornado frames: `frame_at` builds one draw with chosen keys set (for example one key
@@ -966,3 +994,73 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   classes match (58.7%); verified class not other 62,610 of 85,215 (73.5%); 1,000
   verified two_family parcels never match. Timing: `make calibrate` about 1.6 s wall;
   `make reproduce` still matches (14 output hashes).
+
+## 20. Builder response prior (D-1.4 (c))
+
+Session V20 (WP3c FIX3 and FIX4, 2026-11-16) wrote this section; the values are registered
+in `validation/protocol.yaml` (`e_prior`) and read by `b2p.protocol.e_prior`. It answers the
+question a judge will ask: why the prior's study point is 0.3075 and not the 0.12 that the
+authors' own reading suggests.
+
+**The case.** The evidence screen counts fewer than 2 independent qualifying reforms
+(`b2p.evidence.screen_reforms`; one study opened in full, Buchler and Lutz), so D-1.4 case (c)
+applies. The headline beta is an `estimate`: the study elasticity e is swept over a
+pre-registered range that includes 0 (Freemark 2020) and the opened study value, and each draw's
+e maps to beta by the root find on fit-year atoms (D-1.4, D-1.39). A sweep value below the
+measured floor e0 maps to beta = 0 with a label.
+
+**The source.** Buchler and Lutz, The local effects of relaxing land-use regulation on housing
+supply and rents, ERES working paper, revision 14 March 2022
+(https://eres.architexturez.net/system/files/P_20220506172947_8912.pdf, opened 2026-11-16; the
+printed page numbers equal the PDF page numbers). The published version, JUE 143 (2024) 103689,
+was not opened (subscriber only). Its abstract reports living space and units up about 9% five
+to ten years after upzoning, with no capacity size, so it cannot give an elasticity.
+
+- Table 3 column (1), p.31: the lead 5-year log change in square meters of living space,
+  regressed on the change in the zoning index. Coefficient 0.123, SE 0.034 (clustered by
+  municipality), 99,929 raster-period observations.
+- Appendix A.1, p.38: the zoning index counts allowed stories. Code 1 is a one-story
+  single-family zone and 2 a two-story one, from 0.75 (low-density one-story single-family) to
+  7.25 (high-density seven-story and up apartment building).
+- Table 1, p.18: the index has mean 2.50 (SD 0.92, min 0, max 7.25).
+
+**Why 0.123 is not the elasticity.** On p.30 the authors read column (1) as "a 10% increase in
+zoning leads to a 1.2% increase in housing supply", that is, as an elasticity of about 0.12.
+The regressor, however, is a change in the LEVEL of the story index, not its log, while the
+outcome is a log change. So 0.123 is a semi-elasticity: about +12.3% living space per one-story
+step of the index. A 10% change of the index at its mean is 0.25 stories, not one step.
+
+**Our derivation** (this is our derivation, not a value stated by the authors; labelled derived and `estimate`). The elasticity at the
+mean index is d ln(space) / d ln(zoning) = 0.123 x mean zoning:
+
+- point: 0.123 x 2.50 = 0.3075
+- 95% interval at the mean, from the coefficient's interval 0.123 +/- 1.96 x 0.034 (0.06664):
+  - low end: (0.123 - 1.96 x 0.034) x 2.50 = 0.1409
+  - high end: (0.123 + 1.96 x 0.034) x 2.50 = 0.4741
+- The SE at the mean is 0.034 x 2.50 = 0.085. The mean is treated as fixed: the sampling
+  error of the mean index is not in it (with 122,640 cells it is negligible).
+
+The conversion holds near the mean only: the index is ordinal and the response need not be
+linear in it.
+
+**The registered prior.** e ~ uniform(0.0, 0.4741), study point 0.3075 inside:
+
+- The low end 0 is Freemark 2020: about 0 new construction after Chicago's transit-oriented
+  upzoning (Urban Affairs Review 56(3):758-789, doi 10.1177/1078087418824672).
+- The high end is the 95% upper bound at the mean above.
+- Label: "estimate, one study (D-1.4 (c)); range spans 0 (Freemark 2020) to the 95% upper bound
+  at the mean of Buchler & Lutz WP Table 3; study point 0.3075 inside". The study row in
+  `evidence/studies.yaml` (buchler_lutz_2024_zurich, version 1.2.0) carries the same numbers as
+  a check only, never a mixture candidate.
+
+**Numerator match (D-1.4 R1).** The study's outcome is living space in place, a stock (used here
+as a proxy for housing units), over 5 years. The root find therefore uses the D-1.4 primary path:
+the simulated d ln(H0 + 5-year units) / d ln(capacity) under a +10% capacity change on fit-year
+atoms equals e. H0 is the fit-year housing-unit stock (Census PEP, layer housing-units-pep). The
+check path converts e_flow = e_stock x H0 / F5, with F5 the fit-year 5-year BPS units, and the
+ratio, years and sources are logged (`b2p.fit_inputs.check_path`). For Alachua, H0 / F5 is about
+13.3 on gross BPS (WP3 evidence), so feeding the stock value unconverted into the flow equation
+would understate beta by about that factor.
+
+**What this is not.** It is not a study mixture: one reform cannot carry one (D-1.4 (c)). It is
+not a measured Florida elasticity, and every Figure that uses beta says so (D-1.4 labels).

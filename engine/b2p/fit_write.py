@@ -1,0 +1,345 @@
+"""This module writes the real fitted-parameter file of Alachua (lead GO V20-fit,
+2026-11-16; schema agreed with V21): alpha per draw at the registered beta point and
+refitted per draw at every beta of the registered sweep (protocol beta_rule, evenly on
+[0, beta_cap]), the pooled shock sd (D-1.23), the new-plat line (D-1.42), NB k, units
+per building and rho_y (WP3), bound to the registered protocol. Session V20 made it;
+`b2p fit write-fitted` runs it.
+
+Inputs are the fit-year pairs 2016 to 2019 (b2p.fit_year; base and +10% runs) with the
+data folder of each, read from a json {year: [base_run, plus_run, data]}. The draws are
+b2p.hazard_draws at the assumption set's simulation_seed, 16 x 64.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import math
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pyarrow.compute as pc  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+
+from b2p import e0_area as ea
+from b2p import fit, fitted, hazard, protocol, states
+from b2p import fit_inputs as fi
+from b2p import fit_year as fy
+from b2p import hazard_draws as hd
+from b2p.assumptions import load_assumptions
+from b2p.atoms import run_atoms
+from b2p.datalock import current_lock_sha, layer_dir, lock_path
+from b2p.download import REPO, data_dir
+from b2p.draws import simulation_settings
+from b2p.pipeline import ASSUMPTIONS, RUN_OPTIONS
+
+FIPS = "12001"
+YEARS = (2016, 2017, 2018, 2019)
+METHOD_LABEL = (
+    "fit-year zoning NOT FOUND, today's rules used; e0 denominator e0_treated_area; "
+    "beta = 0 with a labelled sweep (beta_rule)"
+)
+
+
+def sweep_betas(rule: protocol.BetaRule, beta_cap: float) -> list[float]:
+    """The registered sweep: sweep_points betas evenly on [0, beta_cap]."""
+    return [float(b) for b in ea.beta_sweep(rule, beta_cap)]
+
+
+def alpha_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
+                  betas: list[float]) -> dict[str, Any]:  # fmt: skip
+    """alpha (n, counties, C) refitted per draw at each beta so the today hazard
+    reproduces the target in every draw (D-1.3); keyed by repr(beta)."""
+    p = fit.picked(atoms, u)
+    out = {}
+    init = None
+    for b in betas:
+        res = fit.fit_alpha(p, np.full(u.n, float(b)), target, sd, init=init)
+        if res.unconverged.any():
+            raise ValueError(f"alpha did not converge at beta {b}")
+        out[repr(float(b))] = res.alpha
+        init = np.where(np.isfinite(res.alpha), res.alpha, 0.0)
+    return out
+
+
+# The pooled 2-4 unit hazard class (protocol option_class_rule): 3-4 unit options join
+# the 2-unit cell, so one alpha per draw serves both classes.
+TWO = hazard.CLASSES.index("2-units")
+THREE_FOUR = hazard.CLASSES.index("3-4 units")
+
+
+def pool_2_4(atoms: hazard.Atoms) -> hazard.Atoms:
+    """The atoms with every 3-4 unit option moved into the 2-unit class cell."""
+    cls = np.asarray(atoms.cls).copy()
+    cls[cls == THREE_FOUR] = TWO
+    return dataclasses.replace(atoms, cls=cls)
+
+
+def pool_target(target: Any) -> Any:
+    """The pooled cell's target: 2-units plus 3-4 units in the 2-unit column, every
+    other column 0 (those cells are not refitted here; a zero target is -inf)."""
+    t = np.asarray(target, dtype=np.float64)
+    out = np.zeros_like(t)
+    out[..., TWO] = t[..., TWO] + t[..., THREE_FOUR]
+    return out
+
+
+def pooled_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
+                   betas: list[float]) -> dict[str, Any]:  # fmt: skip
+    """The pooled 2-4 unit alpha (n, counties) per draw at each beta, fitted on the
+    pooled atoms so their today hazard reproduces the summed target (D-1.3). A cell
+    depends on its own atoms and target only, so the other classes are left at 0
+    target (not refitted, which saves their Newton work)."""
+    by = alpha_by_beta(pool_2_4(atoms), u, pool_target(target), sd, betas)
+    return {k: np.asarray(v)[:, :, TWO] for k, v in by.items()}
+
+
+def _rows(alpha: Any) -> list[list[float]]:
+    rows: list[list[float]] = np.asarray(alpha, dtype=np.float64)[:, 0, :].tolist()
+    return rows
+
+
+def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
+             seed: int, points: int,
+             shock_sd: float, shock_sd_by_class: list[float],
+             target_new_plat: list[float], nb_k: list[float], upb: list[float],
+             rho_y: dict[str, Any], e_prior_high: float, data_lock_sha: str,
+             code_sha: str) -> fitted.Fitted:  # fmt: skip
+    """The real Fitted record (planted False): alpha_draws = the beta 0 rows."""
+    zero = by_beta[repr(0.0)]
+    c = hazard.CLASSES
+    mean0 = np.nanmean(np.where(np.isfinite(zero), zero, np.nan), axis=0)[0]
+    return fitted.Fitted(
+        county_fips=county,
+        alpha={county: {k: float(mean0[i]) for i, k in enumerate(c)}},
+        e_to_beta=[(0.0, 0.0), (float(e_prior_high), 0.0)],
+        shock_sd=float(shock_sd),
+        nb_k=dict(zip(c, [float(x) for x in nb_k], strict=True)),
+        upb=dict(zip(c, [float(x) for x in upb], strict=True)),
+        rho_y={
+            "pooled": float(rho_y["pooled"]),
+            "by_class": dict(
+                zip(c, [float(x) for x in rho_y["by_class"]], strict=True)
+            ),
+        },  # fmt: skip
+        methods={fit.DEFAULT_RULE: METHOD_LABEL},
+        labels=[
+            "real Alachua fit, fit years 2016-2019 (V20-fit)",
+            "e_to_beta is flat: the registered beta rule is point 0",
+        ],  # fmt: skip
+        data_lock_sha=data_lock_sha,
+        code_sha=code_sha,
+        alpha_draws={county: _rows(zero)},
+        draws_seed=int(seed),
+        draws_points=int(points),
+        shock_shares=[0.0, 0.0, 1.0],
+        shock_shares_label=fitted.SHARES_ONE_COUNTY,
+        fit_counties=[county],
+        new_plat_units_per_year=[float(x) for x in target_new_plat],
+        new_plat_label=fitted.NEW_PLAT_LABEL,
+        shock_sd_label="estimate: pooled method of moments over the fit years (D-1.23)",
+        shock_sd_by_class=[float(x) for x in shock_sd_by_class],
+        shock_sd_by_class_label=fitted.SHOCK_BY_CLASS_LABEL,
+        planted=False,
+        alpha_draws_by_beta={k: {county: _rows(v)} for k, v in by_beta.items()},
+        beta_sweep_label=fitted.SWEEP_LABEL,
+        alpha_pooled_2_4_by_beta={
+            k: {county: np.asarray(v, dtype=np.float64)[:, 0].tolist()}
+            for k, v in pooled.items()
+        },  # fmt: skip
+        pooled_2_4_label=fitted.POOLED_LABEL,
+    )
+
+
+def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
+    """NB k, units per building and rho_y as WP3 measured them
+    (tools/v20_fit_inputs)."""
+    years = (2015, *YEARS)
+    se = fi.read_s_exist(cur / "nal-dor/co_no=11/part.parquet",
+                         cur / "parcels-mapdata-dor/co_no=11/part.parquet",
+                         years=years)  # fmt: skip
+    bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", FIPS, years=years)
+    al = bps.all_rows
+    cols = (al["year"], al["county_fips"], al["structure"], al["bldgs"], al["units"])
+    up = fi.units_per_building(*cols, states.active().county_region,
+                               last_year=YEARS[-1])  # fmt: skip
+    i = up.counties.index(FIPS)
+    use = [years.index(y) for y in tg.years]
+    share1 = np.nan_to_num(se.rows[0].share[use])
+    obs = bps.bldgs[use] * share1
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean_b = np.where(up.value[i] > 0, tg.mean / up.value[i], np.nan)
+    nb = fi.nb_dispersion(obs, mean_b)
+    rho = fi.rho_y(tg.per_year - tg.mean[None])
+    return {"nb_k": [0.0 if not np.isfinite(k) else max(float(k), 0.0) for k in nb.k],
+            "upb": [float(x) for x in up.value[i]],
+            "rho_y": {"pooled": rho.pooled,
+                      "by_class": [0.0 if not np.isfinite(x) else float(x)
+                                   for x in rho.by_class]}}  # fmt: skip
+
+
+def _code_sha() -> str:
+    out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True,  # noqa: S607
+                         text=True, check=True)  # fmt: skip
+    return out.stdout.strip()
+
+
+def targets() -> tuple[fi.Target, fi.H0]:
+    cur = data_dir() / "current"
+    ys = (2015, *YEARS)
+    nal = cur / "nal-dor/co_no=11/part.parquet"
+    pins = cur / "parcels-mapdata-dor/co_no=11/part.parquet"
+    se = fi.read_s_exist(nal, pins, years=ys)
+    bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", FIPS, years=ys)
+    r = next(x for x in se.rows if x.lag == 1)
+    tg = fi.fit_target(bps.units, r.share, years=ys, found=r.found)
+    h = fi.read_h0(cur / "housing-units-pep/co_no=11/part.parquet", years=tg.years)
+    return tg, h
+
+
+def year_pair(spec: list[str], rule: ea.CellRule) -> dict[str, Any]:
+    """The year's today pair and its treated-cell area (ea.year_area)."""
+    base_run, plus_run, data = Path(spec[0]), Path(spec[1]), Path(spec[2])
+    whole = fit.capacity_pair(base_run, plus_run, data)
+    aset = run_atoms(base_run, data, group=False)
+    if aset.lot is None:
+        raise ValueError("the pair needs ungrouped atoms")
+    rows = whole.rows or []
+    today = np.array([(r.scenario, r.side) == ("today", "today") for r in rows])
+    keep = today[np.asarray(whole.base.row)]
+    ids = pq.read_table(base_run / "today.parquet", columns=["parcel_id"])
+    n = ids.num_rows // len(RUN_OPTIONS)
+    pid = pc.cast(ids.column("parcel_id"), "string").combine_chunks().slice(0, n)
+    atom_pid = pid.take(np.asarray(aset.lot)[keep]).to_pylist()
+    pair = fy.today_only(whole)
+    tr = ea.treated(pair.base, pair.plus)
+    pts = pq.read_table(layer_dir("parcels-fgio", data) / "co_no=11" / "part.parquet",
+                        columns=["parcel_id", "lon", "lat"])  # fmt: skip
+    cols = ["parcel_id", "no_res_unts", "tot_lvg_area", "dor_uc"]
+    nal = pq.read_table(layer_dir("nal-dor", data) / "co_no=11" / "part.parquet",
+                        columns=cols)  # fmt: skip
+    lon = pts.column("lon").to_numpy(zero_copy_only=False).astype(float)
+    lat = pts.column("lat").to_numpy(zero_copy_only=False).astype(float)
+    area = ea.year_area(
+        atom_parcels=atom_pid, treated=tr,
+        parcel_ids=pts.column("parcel_id").to_pylist(), lon=lon, lat=lat,
+        nal_ids=nal.column("parcel_id").to_pylist(),
+        nal_units=nal.column("no_res_unts").to_pylist(),
+        nal_area=nal.column("tot_lvg_area").to_pylist(),
+        nal_use=nal.column("dor_uc").to_pylist(), rule=rule,
+    )  # fmt: skip
+    return {"pair": pair, "area": area, "treated": int(tr.sum())}
+
+
+def keep_live(pair: fit.CapacityPair) -> tuple[fit.CapacityPair, Any]:
+    live = np.asarray(pair.base.valid).any(axis=1) | np.asarray(pair.plus.valid).any(1)
+    return ea.subset(pair, live), live
+
+
+def draws_subset(u: hazard.Draws, idx: Any) -> hazard.Draws:
+    names = ("cost", "premium", "cap_rate", "k", "rate", "ltc", "wind", "alpha",
+             "shock", "beta", "alpha_adu")  # fmt: skip
+    return dataclasses.replace(u, **{n: np.asarray(getattr(u, n))[idx] for n in names})
+
+
+def pooled_shock(pairs: list[fit.CapacityPair], full: fit.CapacityPair, u: hazard.Draws,
+           tg: fi.Target) -> tuple[float, list[float]]:  # fmt: skip
+    """D-1.23 pooled shock sd at beta 0 and sd 0 (fit_inputs.SHOCK_POOLED_NOTE): each
+    year's alpha on its own atoms against its own target, minus the pooled alpha."""
+    beta0 = np.zeros(u.n)
+    pooled = fit.fit_alpha(fit.picked(full.base, u), beta0, tg.mean, 0.0).alpha
+    offs = []
+    for y, p in enumerate(pairs):
+        a = fit.fit_alpha(fit.picked(p.base, u), beta0, tg.per_year[y], 0.0).alpha
+        with np.errstate(invalid="ignore"):
+            offs.append(
+                np.where(np.isfinite(a) & np.isfinite(pooled), a - pooled, np.nan)
+            )
+    off = np.stack(offs)
+    c = len(hazard.CLASSES)
+    var = np.full((u.n, c), np.nan)
+    for k in range(c):
+        for d in range(u.n):
+            x = off[:, d, :, k]
+            x = x[np.isfinite(x)]
+            if x.size >= 2:
+                var[d, k] = float(np.var(x, ddof=1))
+    w = tg.mean.sum(axis=0)
+    by = [float(np.mean(np.sqrt(var[np.isfinite(var[:, k]), k])))
+          if np.isfinite(var[:, k]).any() else math.nan for k in range(c)]  # fmt: skip
+    per = []
+    for d in range(u.n):
+        ok = np.isfinite(var[d]) & (w > 0)
+        if ok.any():
+            per.append(math.sqrt(float((w[ok] * var[d, ok]).sum() / w[ok].sum())))
+    return float(np.mean(per)), by
+
+
+def _pooled_info(pooled: dict[str, Any]) -> dict[str, Any]:
+    """Mean pooled alpha over the fitted draws and the fitted draw count per beta."""
+    out = {}
+    for k, v in pooled.items():
+        a = np.asarray(v, dtype=np.float64)[:, 0]
+        ok = np.isfinite(a)
+        out[k] = {"mean": float(a[ok].mean()) if ok.any() else math.nan,
+                  "fitted_draws": int(ok.sum()), "draws": int(a.size)}  # fmt: skip
+    return out
+
+
+def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
+    """Measure everything the real file holds from the fit-year pairs: the draws at
+    the registered beta point, the pooled shock sd, beta_cap, alpha per draw at each
+    sweep beta (stacked fit-year atoms 1/Y), the new-plat line and the WP3 inputs."""
+    t0 = time.perf_counter()
+    s = load_assumptions(ASSUMPTIONS)
+    seed = simulation_settings(s)[1]
+    rule = ea.cell_rule()
+    brule = protocol.beta_rule()
+    prior = protocol.e_prior()
+    tg, _ = targets()
+    ys = [year_pair(spec[str(y)], rule) for y in YEARS]
+    full_k, _ = keep_live(fy.stack([y["pair"] for y in ys]))
+    kw: dict[str, Any] = {"counties": [FIPS], "seed": seed,
+                          "e_ppf": protocol.e_ppf(prior), "beta": brule.point,
+                          "shares": (0.0, 0.0, 1.0)}  # fmt: skip
+    u0 = hd.build(s, shock_sd=0.0, **kw).u
+    sd, sd_by = pooled_shock([keep_live(y["pair"])[0] for y in ys], full_k, u0, tg)
+    u = hd.build(s, shock_sd=sd, **kw).u
+    bcap = fit.beta_cap(full_k.base, u)
+    betas = sweep_betas(brule, bcap)
+    t1 = time.perf_counter()
+    by = alpha_by_beta(full_k.base, u, tg.mean, sd, betas)
+    t2 = time.perf_counter()
+    pooled = pooled_by_beta(full_k.base, u, tg.mean, sd, betas)
+    t3 = time.perf_counter()
+    wp3 = _wp3_inputs(data_dir() / "current", tg)
+    f = assemble(county=FIPS, by_beta=by, pooled=pooled, seed=seed,
+                 points=hd.POINTS, shock_sd=sd,
+                 shock_sd_by_class=sd_by, target_new_plat=tg.new_plat[0].tolist(),
+                 nb_k=wp3["nb_k"], upb=wp3["upb"], rho_y=wp3["rho_y"],
+                 e_prior_high=prior.params["high"],
+                 data_lock_sha=current_lock_sha(lock_path()),
+                 code_sha=_code_sha())  # fmt: skip
+    info = {"beta_cap": bcap, "betas": betas, "shock_sd": sd, "draws": int(u.n),
+            "atoms_kept": int(full_k.base.size), "unfit_cells_at_0": int(
+                np.isnan(by[repr(0.0)]).any(axis=0).sum()),
+            "pooled_2_4": _pooled_info(pooled),
+            "seconds": {"prepare": round(t1 - t0, 1),
+                        "alpha_sweep": round(t2 - t1, 1),
+                        "pooled_sweep": round(t3 - t2, 1)}}  # fmt: skip
+    return f, info
+
+
+def cli(args: argparse.Namespace) -> int:
+    t0 = time.perf_counter()
+    spec = json.loads(Path(args.pairs).read_text(encoding="utf-8"))
+    f, info = build(spec)
+    out = fitted.write(f, args.out or fitted.FITTED)
+    info["file"] = str(out)
+    info["wall_s"] = round(time.perf_counter() - t0, 1)
+    print(json.dumps(info, indent=1, default=str))
+    return 0

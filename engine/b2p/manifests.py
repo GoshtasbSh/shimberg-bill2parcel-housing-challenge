@@ -33,6 +33,7 @@ from pydantic import (
 
 from b2p import states
 from b2p.fields import Step
+from b2p.options import ALL_OPTIONS
 from b2p.rules import Hex64, HttpsUrl, Semver, Slug, read_yaml
 from b2p.runhash import methods_ref as _methods_ref
 from b2p.vocab import CoverageTier
@@ -626,12 +627,147 @@ _V12_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
         ("rents-acs",),
     ),
 )
+# Session V22 (B12 walk network): the two new layers the team lead approved on
+# 2026-11-08, STATUS Decisions rows "V22 roads (A3 exception)" (TIGER/Line roads, US
+# government work, public domain, 17 USC 105: permissive) and "V22 NTAD stops" (BTS
+# NTAD ArcGIS Online item 959b4adc3ff94bc6a46f2c1d515d09aa, CC-BY-3.0 US with
+# attribution in NOTICE: attribution).
+_V22_NOTE = (
+    'approved by the team lead, STATUS Decisions rows "V22 roads (A3 exception)" and '
+    '"V22 NTAD stops", 2026-11-08'
+)
+_V22_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "267bad52d08d5329a64dc650b3ab7078d56a74fcb9772fbb812023f9aaeed7c7",
+        "permissive",
+        ("roads-tiger",),
+    ),
+    (
+        "23fd956bab34e77c81c59729cc00053e0ecc530ed26869ca0620ade24d9a3ef9",
+        "attribution",
+        ("transit-ntad",),
+    ),
+)
+# Session V14b (D-1.18): nfip-policies quotes the OpenFEMA terms with the first
+# sentence of their required "not endorsed by FEMA" notice (the second, which holds
+# the restriction word "derived", is in its known_limits) and names the data a U.S.
+# Government Work (17 U.S.C. 105, the permissive class of the U.S. Government Work
+# entry); oir-premiums states that
+# OIR gives no reuse terms, so it is fetch-only (R-3.15: lock only, never shipped).
+# Proposed by the V14b builder; the team lead confirms both in STATUS Decisions.
+_V14B_NOTE = (
+    "proposed by the V14b builder (OpenFEMA terms plus 17 U.S.C. 105; OIR no reuse "
+    "terms, fetch-only R-3.15); team lead to confirm in STATUS Decisions, 2026-11-09"
+)
+_V14B_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "e96d4742f88d69118a3a3d030e54a1e716bb8266c4a7f6b693bb578562823d29",
+        "permissive",
+        ("nfip-policies",),
+    ),
+    (
+        "9a2ef7dc8940402c6fe4a11ade44ecd5652e30795af54be86efe57e02bb0cecf",
+        "fetch-only",
+        ("oir-premiums",),
+    ),
+)
+# impact-fees: the team lead ruled the reviewed text fetch-only (used in runs and pinned
+# in data.lock, never shipped, R-3.15): the Municode/CivicPlus terms restrict
+# republication, other hosts state no reuse terms, and s.119.01 F.S. is quoted only as
+# a fact. Any edit of the text drops it out of this class until reviewed again.
+_V11E_NOTE = (
+    'approved by the team lead in the lead session ("Yes, fetch-only"), STATUS '
+    'Decisions row "impact-fees licence", 2026-11-16'
+)
+_V11E_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "6863c2bd3875343bc7c7e6c71644ab29d5c42457883e72a3fd260515d8c23a4d",
+        "fetch-only",
+        ("impact-fees",),
+    ),
+)
+# Session V11b layers reuse a reviewed text of the same agency word for word, so they
+# join that text's entry: parcels-fgio-rest the parcels-fgio text, parcels-mapdata-dor
+# and databook-dor the nal-dor text.
+_V11B_NOTE = (
+    '; V11b layers added by the lead, STATUS Decisions row "V11b licence tuples", '
+    "2026-11-09"
+)
+_V11B_SHARED: dict[str, tuple[str, ...]] = {
+    "9a2bff6f3283900996f9967d370c27b004d9f0152802e130d1666529d16cc495": (
+        "parcels-fgio-rest",
+    ),
+    "e0585804783e6b5b864c0b7c0a623b12ddef2f16fb5fe9781686d98e9fd4aaa4": (
+        "parcels-mapdata-dor",
+        "databook-dor",
+    ),
+}
+# Session V15: census-vintages (ACS and BPS backtest vintages) quotes the rents-acs
+# text word for word, so it joins that entry; proposed by the V15 builder, the team
+# lead confirms it in STATUS Decisions (session-V15.md FOR THE TEAM LEAD). nal-prior-dor
+# (prior-year NAL 2023F, team lead OK 2026-11-09) quotes the nal-dor text word for word.
+_V15_NOTE = (
+    "; census-vintages proposed by the V15 builder (rents-acs text word for word) "
+    "and nal-prior-dor (nal-dor text word for word, team lead OK 2026-11-09), "
+    "team lead to confirm in STATUS Decisions, 2026-11-09"
+)
+_V15_SHARED: dict[str, tuple[str, ...]] = {
+    "e0585804783e6b5b864c0b7c0a623b12ddef2f16fb5fe9781686d98e9fd4aaa4": (
+        "nal-prior-dor",
+    ),
+    "7a1a49be6ab87c4ad6cbd7ff61b31e9936024f37fcae545fd0c98389fb70833c": (
+        "census-vintages",
+    ),
+}
+# Session V20 (W1-12): fit-vintages quotes the Federal Reserve Board website policy
+# (public domain unless marked, cite the Board) and the reviewed nfip-policies text
+# word for word; census-seq-vintages quotes the three Census quotes of the rents-acs
+# text word for word plus its keyless sequence-file sentence. Proposed by the V20
+# builder, confirmed by the lead in STATUS Decisions rows "V20 W1-12 licences" and
+# "V20 ACS 2018-2020 (A2)" (2026-11-15).
+_V20_NOTE = (
+    "proposed by the V20 builder (fit-vintages: Board website policy public domain "
+    "quote plus the nfip-policies text word for word; census-seq-vintages: the Census "
+    "quotes word for word plus the keyless sequence-file sentence); confirmed by the "
+    'lead, STATUS Decisions rows "V20 W1-12 licences" and "V20 ACS 2018-2020 (A2)", '
+    "2026-11-15; housing-units-pep: the Census quotes word for word plus the keyless "
+    'popest-tables sentence, lead row "V20 WP3 decisions" Q-W3-3, 2026-11-15'
+)
+_V20_ROWS: tuple[tuple[str, LicenceClass, tuple[str, ...]], ...] = (
+    (
+        "f494e00e99e70f99fc321e2e8b61af18467345ed5c1747f3ede8461495bcd45e",
+        "permissive",
+        ("fit-vintages",),
+    ),
+    (
+        "064bbb039bea9d21d6f95fda9bc1da211091258c1cee3ba646e9fce9ecf7aea0",
+        "permissive",
+        ("census-seq-vintages",),
+    ),
+    # WP3: housing-units-pep, the Census quotes word for word plus its keyless
+    # popest-tables sentence (STATUS "V20 WP3 decisions" Q-W3-3, 2026-11-15)
+    (
+        "01bb7be00acec37766b369f279f2dd73238e448839898ebbdeb851477c018b3c",
+        "permissive",
+        ("housing-units-pep",),
+    ),
+)
 REVIEWED_LICENCES: dict[str, ReviewedLicence] = {
-    sha: ReviewedLicence(licence_class=cls, layers=layers, note=note)
+    sha: ReviewedLicence(
+        licence_class=cls,
+        layers=layers + _V11B_SHARED.get(sha, ()) + _V15_SHARED.get(sha, ()),
+        note=note
+        + (_V11B_NOTE if sha in _V11B_SHARED else "")
+        + (_V15_NOTE if sha in _V15_SHARED else ""),
+    )
     for rows, note in (
         (_REVIEWED_ROWS, _REVIEW_NOTE),
         (_V11A_ROWS, _V11A_NOTE),
         (_V12_ROWS, _V12_NOTE),
+        (_V22_ROWS, _V22_NOTE),
+        (_V14B_ROWS, _V14B_NOTE),
+        (_V20_ROWS, _V20_NOTE),
+        (_V11E_ROWS, _V11E_NOTE),
     )
     for sha, cls, layers in rows
 }
@@ -945,6 +1081,7 @@ InputRole = Literal[
     "parcels",
     "ceilings",
     "layer_snapshot",
+    "state_pack",
 ]
 
 
@@ -979,6 +1116,9 @@ class ScenarioRules(BaseModel):
 
     approved: list[str]
     not_simulated: list[RecordedRule]
+    # V30 (A2 block): an approved rule sets approval_by_right true (by-right or
+    # administrative approval); the Figures then say approval time is not modelled.
+    by_right: bool = False
 
     @model_validator(mode="after")
     def _subset(self) -> "ScenarioRules":
@@ -991,10 +1131,14 @@ class ScenarioRules(BaseModel):
 class RunManifest(BaseModel):
     model_config = _STRICT
 
+    # V30 (WP1, drift S01): manifest_version 2 holds every rules file of the run in
+    # rules; a version 1 manifest held only the first as one ref and still reads, as a
+    # one-item list (lead decision 2026-11-16, Q4). Another version is refused.
+    manifest_version: Literal[1, 2] = 2
     run_id: RunId
     engine_version: str
     git_commit: GitCommit | None
-    rules: InputRef
+    rules: list[InputRef] = Field(min_length=1)
     assumptions: InputRef
     layer_snapshots: list[LayerSnapshotRef]
     data_snapshot_date: dt.date
@@ -1034,6 +1178,33 @@ class RunManifest(BaseModel):
     # only in manifests written before V09.
     methods_ref: Hex64 | None = None
     rules_simulated: dict[str, ScenarioRules] | None = None
+    # Session V13 (D-1.11): the BPS hard cost year and, per class, the share of the
+    # run's counties and histogram atoms at each fallback level. None before V13.
+    hard_cost: dict[str, Any] | None = None
+    # Session V13 (D-1.36): the cap-rate draw method and, per group, the median
+    # feasible units by the new per-atom millage factor and the old cap0 / cap (every
+    # Alachua number changes once; both are logged). None before V13 WP3.
+    cap_fix: dict[str, Any] | None = None
+
+    # V30 (WP1): where this run's per-draw outcomes may pair with another run's draw
+    # by draw (b2p.outcome_draws.frame_hash); None before V30.
+    frame_hash: Hex64 | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_rule_ref_is_version_one(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        rules = data.get("rules")
+        if isinstance(rules, dict):
+            if data.get("manifest_version", 1) != 1:
+                raise ValueError("manifest_version 2 holds rules as a list")
+            return {**data, "manifest_version": 1, "rules": [rules]}
+        if isinstance(rules, list):
+            if data.get("manifest_version", 2) != 2:
+                raise ValueError("a rules list needs manifest_version 2")
+            return {**data, "manifest_version": 2}
+        return data
 
     @model_validator(mode="after")
     def _methods_ref_matches(self) -> "RunManifest":
@@ -1051,9 +1222,10 @@ def load_run_manifest(path: Path) -> RunManifest:
 
 def footer_line(m: RunManifest) -> str:
     """Return the one-line provenance footer printed under every published result."""
-    r, a = m.rules, m.assumptions
+    a = m.assumptions
+    rules = " + ".join(f"{r.id} {r.version} ({r.hash[:7]})" for r in m.rules)
     return (
-        f"engine {m.engine_version} · rules {r.id} {r.version} ({r.hash[:7]}) · "
+        f"engine {m.engine_version} · rules {rules} · "
         f"assumptions {a.id} {a.version} ({a.hash[:7]}) · "
         f"data {m.data_snapshot_date.isoformat()} · seed {m.seed} · "
         f"{m.draws:,} draws · run {m.run_id}"
@@ -1092,9 +1264,10 @@ class CountyResult(BaseModel):
     no_estimate_reason: str | None
     # Session V09 gate fields (ARCH-17, read by ARCH-20 (e)); required keys, so a row
     # without them is refused. residential_parcels: the county's parcels whose use
-    # code is a base of a housing option (the assumption set's base_use_codes_*), the
-    # parcel count D-3.14 and D-3.18 shares use. backtest_pass: None until a backtest
-    # with a pass rule exists (V26); never a pass the engine did not test.
+    # code is in the assumption set's residential_use_codes (the FDOR Residential
+    # heading, V29 AR9), the parcel count D-3.14 and D-3.18 shares use.
+    # backtest_pass: None until a backtest with a pass rule exists (V26); never a
+    # pass the engine did not test.
     residential_parcels: int = Field(ge=0)
     backtest_pass: bool | None
     coverage_tier: CoverageTier
@@ -1181,14 +1354,8 @@ class ParcelResult(BaseModel):
     model_config = _STRICT
 
     parcel_id: str
-    option: Literal[
-        "keep",
-        "adu",
-        "duplex",
-        "triplex_fourplex",
-        "small_apartments",
-        "transit_multifamily",
-    ]
+    # V13: one of b2p.options.ALL_OPTIONS (keep plus the registry), never a second list.
+    option: str = Field(json_schema_extra={"enum": list(ALL_OPTIONS)})
     allowed_today: bool
     allowed_under_bill: bool
     feasible_today: bool
@@ -1197,3 +1364,15 @@ class ParcelResult(BaseModel):
     breakeven_rent_multiplier: float = Field(gt=0)
     breakeven_cost_multiplier: float = Field(gt=0)
     causing_rules: list[str]
+    # V14b WP2 (D-1.18): the option's annual insurance under the bill (USD per year,
+    # an operating cost off the NOI; None when the run has no insurance column) and
+    # whether it uses a PROXY input (wind, or NFIP for apartments).
+    insurance_annual_usd: float | None = Field(default=None, ge=0)
+    insurance_proxy: bool = False
+
+    @pydantic.field_validator("option")
+    @classmethod
+    def _known_option(cls, value: str) -> str:
+        if value not in ALL_OPTIONS:
+            raise ValueError(f"option must be one of {', '.join(ALL_OPTIONS)}")
+        return value

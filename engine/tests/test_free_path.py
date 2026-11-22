@@ -188,7 +188,8 @@ def test_free_path_end_to_end_with_zero_provider_calls(
     assert "runnable: yes" in capsys.readouterr().out
     folder = run()
     figures = [f.root for f in answers_from_run(folder).figures]
-    assert {f.scenario for f in figures} == {"synthetic-hand-written-adu"}
+    # V30 (WP1, D-3.9): the shared state baseline Figure ("today") opens the answers.
+    assert {f.scenario for f in figures} == {"today", "synthetic-hand-written-adu"}
     assert {f.level for f in figures} == {"state", "county"}
     (det,) = (folder / "deterministic").iterdir()
     (info,) = json.loads((det / "run.json").read_text(encoding="utf-8"))["scenarios"]

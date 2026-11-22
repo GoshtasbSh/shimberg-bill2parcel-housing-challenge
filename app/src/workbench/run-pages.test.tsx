@@ -1,0 +1,351 @@
+// Behaviour tests for W5 check and run (/workbench/projects/:id/check) and the W6 static results (/workbench/projects/:id/runs/:run)
+// over a fake transport: readiness rows from GET /rules, /layers and /layers/removed, the parent run and its slow input check, the run
+// start with its refusals shown verbatim, job polling to W6, the W6 band from the engine's own percentiles (never a difference of two),
+// the gate fields, no /diff call, and the W1 Check and run / Results links. Session F5 made them (WP3).
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { describe, expect, it } from "vitest";
+import type { Transport, WbRequest } from "../api/workbench";
+import { workbenchRoutes } from "../routes/workbench";
+import { ApiProvider } from "./client";
+import { NEW_COPY } from "./copy";
+import { LOADED_FIND_MS, useLoadedMachineTimeouts } from "../test-timeouts";
+
+// Session V28 (flake branch): whole-page renders need more than the 1 s findBy default on a loaded Mac.
+useLoadedMachineTimeouts();
+
+type Reply = { status: number; body: unknown } | ((req: WbRequest) => { status: number; body: unknown } | Promise<{ status: number; body: unknown }>);
+function fake(map: Record<string, Reply>): Transport & { calls: WbRequest[] } {
+  const calls: WbRequest[] = [];
+  return {
+    calls,
+    now: () => Date.parse("2000-01-01T10:05:00Z"),
+    timeZone: "UTC",
+    async send(req) {
+      calls.push(req);
+      const r = map[`${req.method} ${req.template}`];
+      if (!r) return { status: 404, body: { code: "not_found", reason: "There is nothing at this address.", items: [] } };
+      return typeof r === "function" ? r(req) : r;
+    },
+  };
+}
+const ok = (body: unknown) => ({ status: 200, body });
+const P = "/api/projects/{project_id}";
+const R = `${P}/runs/{run_id}`;
+const H = "1".repeat(64);
+const H2 = "abcdef1".padEnd(64, "2");
+const RUN = "3".repeat(64);
+const project = (extra: Record<string, unknown> = {}) => ({ id: "p1", title: "Synthetic p1", created_at: "2000-01-01T00:00:00Z", label: "synthetic", archived_run_ids: [], bill: null, draft: null, published_run_id: null, rules_versions: [], settings: { summary_enabled: true }, ...extra });
+const version = (v: string, hash = H) => ({ version: v, hash, file: `${v}.yaml`, note: "n", committed_at: "2000-01-04T00:00:00Z", reviewer: "r" });
+const layer = (id: string) => ({ id, name: `synthetic ${id}`, status: "ready", coverage: null, snapshot: null, has_data: true, steps: [], problem: null, known_limits: [] });
+const runRow = (run_id: string, status = "unpublished") => ({ run_id, started_at: "2000-01-05T00:00:00Z", duration_s: 1, scenarios: ["s"], counties: [11], status, stale: false, stale_reasons: [], footer: "synthetic" });
+const job = (state: string, extra: Record<string, unknown> = {}) => ({ id: "j9", kind: "run", project_id: "p1", state, submitted_at: "2000-01-01T10:04:00Z", started_at: "2000-01-01T10:04:00Z", steps: [], ...extra });
+
+function Where(): React.JSX.Element {
+  const l = useLocation();
+  return <output data-testid="where">{l.pathname}</output>;
+}
+function mount(t: Transport, path: string) {
+  return render(
+    <ApiProvider transport={t}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          {workbenchRoutes.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    </ApiProvider>,
+  );
+}
+const where = () => screen.getByTestId("where").textContent;
+const writes = (t: { calls: WbRequest[] }) => t.calls.filter((c) => c.method !== "GET");
+
+function w5(extra: Record<string, Reply> = {}): Record<string, Reply> {
+  return {
+    [`GET ${P}`]: ok(project({ rules_versions: [version("0.1.0"), version("0.2.0", H2)] })),
+    [`GET ${P}/rules`]: ok([version("0.1.0"), version("0.2.0", H2)]),
+    [`GET ${P}/runs`]: ok([]),
+    "GET /api/jobs": ok([]),
+    "GET /api/layers": ok([layer("a"), layer("b"), layer("c")]),
+    "GET /api/layers/removed": ok([]),
+    ...extra,
+  };
+}
+
+describe("W5 check and run", () => {
+  it("shows the committed version and its hash, the layers in use and the removed layers not yet accepted", async () => {
+    mount(fake(w5({ "GET /api/layers/removed": ok([{ layer_id: "old-zoning", steps: ["zoning"], assumption_keys: [], removed_at: "2000-01-02T00:00:00Z" }]) })), "/workbench/projects/p1/check");
+    expect(await screen.findByRole("heading", { level: 1, name: "Check your run before you start" })).toBeInTheDocument();
+    const rules = screen.getByRole("row", { name: /Rules/ });
+    expect(within(rules).getByText("v0.2.0 committed · hash abcdef1")).toBeInTheDocument();
+    const layers = screen.getByRole("row", { name: /Data layers/ });
+    expect(within(layers).getByText("3 layers in use · 1 removed layer not yet accepted: old-zoning")).toBeInTheDocument();
+  });
+
+  it("first run: no parent, the What differs panel is hidden and no input check is asked", async () => {
+    const t = fake(w5());
+    mount(t, "/workbench/projects/p1/check");
+    const row = await screen.findByRole("row", { name: /Compared with/ });
+    expect(within(row).getByText("None: this is the first run")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /What differs/ })).toBeNull();
+    expect(t.calls.some((c) => c.template === `${R}/check`)).toBe(false);
+  });
+
+  it("with a parent: the slow input check shows a loading state and never blocks Start run; then its reasons verbatim", async () => {
+    let release: (v: { status: number; body: unknown }) => void = () => undefined;
+    const slow = new Promise<{ status: number; body: unknown }>((r) => (release = r));
+    const t = fake(w5({ [`GET ${P}/runs`]: ok([runRow("r-old", "archived"), runRow("r-parent", "published")]), [`GET ${R}/check`]: () => slow }));
+    mount(t, "/workbench/projects/p1/check");
+    const panel = await screen.findByRole("region", { name: "What differs from run r-parent" });
+    expect(within(screen.getByRole("row", { name: /Compared with/ })).getByText("run r-parent (published)")).toBeInTheDocument();
+    expect(within(panel).getByText("Checking every input of run r-parent again…").closest("[aria-busy='true']")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Start run" })).toBeEnabled();
+    expect(t.calls.find((c) => c.template === `${R}/check`)?.path).toBe("/api/projects/p1/runs/r-parent/check");
+    release(ok({ stale: true, reasons: ["rules: the file changed", "layer zoning: a new snapshot"] }));
+    expect(await within(panel).findByText("rules: the file changed")).toBeInTheDocument();
+    expect(within(panel).getByText("layer zoning: a new snapshot")).toBeInTheDocument();
+  });
+
+  it("an unchanged parent says so", async () => {
+    mount(fake(w5({ [`GET ${P}/runs`]: ok([runRow("r1")]), [`GET ${R}/check`]: ok({ stale: false, reasons: [] }) })), "/workbench/projects/p1/check");
+    expect(await screen.findByText("No input changed since run r1.")).toBeInTheDocument();
+  });
+
+  it("a 409 run_blocked shows every item verbatim, each led by its code", async () => {
+    const items = ["no_version: This project has no committed rules; commit one first.", "no_assumptions: The assumptions file is missing.", "layer_blocked: zoning has no snapshot", "no_parcels: county 11 has no parcels in the store", "rules_pending: rule R-1 is pending review"];
+    const t = fake(w5({ [`POST ${P}/runs`]: { status: 409, body: { code: "run_blocked", reason: "The run cannot start yet.", items } } }));
+    mount(t, "/workbench/projects/p1/check");
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("The run cannot start yet.")).toBeInTheDocument();
+    expect(within(alert).getAllByRole("listitem").map((li) => li.textContent)).toEqual(items);
+    expect(writes(t)).toHaveLength(1);
+    expect(writes(t)[0]).toMatchObject({ method: "POST", path: "/api/projects/p1/runs", body: {} });
+  });
+
+  it.each([
+    ["county_not_allowed", "Only these counties may run.", ["11"]],
+    ["too_many_draws", "A run may ask for at most 4,096 draws.", []],
+  ])("a 400 %s shows the API reason as written", async (code, reason, items) => {
+    mount(fake(w5({ [`POST ${P}/runs`]: { status: 400, body: { code, reason, items } } })), "/workbench/projects/p1/check");
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(reason)).toBeInTheDocument();
+    for (const i of items) expect(within(alert).getByText(i)).toBeInTheDocument();
+  });
+
+  it("on 202 polls GET /jobs/{job_id}; a start-time run_blocked failure lists its reasons in the same list", async () => {
+    const failed = job("failed", { error: { code: "run_blocked", reason: "The run cannot start yet.", items: ["no_parcels: county 11 has no parcels in the store"] } });
+    const t = fake(w5({ [`POST ${P}/runs`]: { status: 202, body: job("queued") }, "GET /api/jobs/{job_id}": ok(failed) }));
+    mount(t, "/workbench/projects/p1/check");
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    const alert = await screen.findByRole("alert");
+    expect(await within(alert).findByText("no_parcels: county 11 has no parcels in the store")).toBeInTheDocument();
+    expect(t.calls.find((c) => c.template === "/api/jobs/{job_id}")?.path).toBe("/api/jobs/j9");
+  });
+
+  it("a run_failed job shows its reason; nothing offers Cancel (no frame draws it)", async () => {
+    const t = fake(w5({ [`POST ${P}/runs`]: { status: 202, body: job("running") }, "GET /api/jobs/{job_id}": ok(job("failed", { error: { code: "run_failed", reason: "The engine stopped: out of memory.", items: [] } })) }));
+    mount(t, "/workbench/projects/p1/check");
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    expect(await screen.findByText("The engine stopped: out of memory.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /cancel/i })).toBeNull();
+  });
+
+  it("a done job goes to W6 with the job's run_id", async () => {
+    let polls = 0;
+    const t = fake(w5({ [`POST ${P}/runs`]: { status: 202, body: job("queued") }, "GET /api/jobs/{job_id}": () => ok(++polls < 2 ? job("running", { steps: [{ name: "simulate", count: null, detail: "county 11", elapsed_s: 3, state: "running" }] }) : job("done", { result: { run_id: RUN, rules_version: "0.2.0", rules_hash: H2 } })) }));
+    mount(t, "/workbench/projects/p1/check");
+    fireEvent.click(await screen.findByRole("button", { name: "Start run" }));
+    await waitFor(() => expect(where()).toBe(`/workbench/projects/p1/runs/${RUN}`), { timeout: LOADED_FIND_MS });
+  });
+
+  it("an active run job at load is shown and polled; Start run is disabled while it runs", async () => {
+    const t = fake(w5({ "GET /api/jobs": ok([job("running")]), "GET /api/jobs/{job_id}": ok(job("running")) }));
+    mount(t, "/workbench/projects/p1/check");
+    expect(await screen.findByText("Run running")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start run" })).toBeDisabled();
+  });
+
+  it("states: pending is aria-busy; a 500 shows the API detail in the error state", async () => {
+    const never = new Promise<{ status: number; body: unknown }>(() => undefined);
+    const { unmount } = mount(fake(w5({ [`GET ${P}`]: () => never })), "/workbench/projects/p1/check");
+    expect((await screen.findByText("Loading from the API…")).closest("[aria-busy='true']")).not.toBeNull();
+    unmount();
+    mount(fake(w5({ [`GET ${P}/rules`]: { status: 500, body: { code: "internal", reason: "The API failed.", items: [] } } })), "/workbench/projects/p1/check");
+    expect(await screen.findByText("The API failed.")).toBeInTheDocument();
+  });
+});
+
+const state = (scenario: string, median: number, p10: number, p90: number, extra: Record<string, unknown> = {}) => ({ scenario, median, p10, p90, funnel: [], buildout: [], tornado: [], top_driver: null, pooled_gate_passed: false, excluded_counties: [], excluded_parcel_share: null, ...extra });
+const manifest = (scenarios: string[]) => ({
+  run_id: RUN, engine_version: "0.0.0", git_commit: null, rules: { id: "syn", version: "0.2.0", hash: H }, assumptions: { id: "syn", version: "0.0.1", hash: H }, layer_snapshots: [], data_snapshot_date: "2000-01-01",
+  scenarios, geography: "county_fips", horizon_years: 5, draws: 16, seed: 7, outcome_metric: "permits_authorized", started_at: "2000-01-05T00:00:00Z", duration_s: 1, status: "unpublished", counties: [11], outputs: {}, inputs: [],
+});
+const county = (scenario: string, fips: string, extra: Record<string, unknown> = {}) => ({ scenario, county_fips: fips, median: 12, p10: 2, p90: 30, parcels_affected: 40, newly_feasible: 3, proxy_zoning: false, no_estimate_reason: null, residential_parcels: 50, backtest_pass: null, coverage_tier: "tier_2", ...extra });
+function w6(extra: Record<string, Reply> = {}): Record<string, Reply> {
+  return {
+    [`GET ${P}`]: ok(project({ rules_versions: [version("0.2.0")] })),
+    [`GET ${P}/rules`]: ok([version("0.2.0")]),
+    [`GET ${P}/runs`]: ok([runRow(RUN)]),
+    "GET /api/jobs": ok([]),
+    "GET /api/layers": ok([layer("a")]),
+    // bill and today levels whose medians differ by 999: a page that subtracted percentiles would print 999.
+    [`GET ${R}`]: ok({ label: "synthetic", manifest: manifest(["syn-bill", "parking-benchmark"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 1234, -56, 7890, { bill: { median: 2000, p10: 1, p90: 3 }, today: { median: 1001, p10: 1, p90: 3 } }), state("parking-benchmark", 5, 1, 9)] }),
+    [`GET ${R}/counties`]: (req) => ok([county(req.query?.scenario ?? "", "12001")]),
+    [`GET ${R}/funnel`]: ok([{ name: "all parcels", count: 40 }, { name: "eligible", count: 7 }]),
+    ...extra,
+  };
+}
+
+describe("W6 static results", () => {
+  it("reads GET /runs/{id}, then counties and funnel by ?scenario= with the first manifest scenario", async () => {
+    const t = fake(w6());
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    const q = (tpl: string) => t.calls.filter((c) => c.template === tpl).map((c) => `${c.path}?${new URLSearchParams(c.query).toString()}`);
+    // The county and funnel requests may start after the headline renders on a loaded machine (V28 flake branch): wait for them.
+    await waitFor(() => expect(q(`${R}/counties`)).toEqual([`/api/projects/p1/runs/${RUN}/counties?scenario=syn-bill`]));
+    await waitFor(() => expect(q(`${R}/funnel`)).toEqual([`/api/projects/p1/runs/${RUN}/funnel?scenario=syn-bill`]));
+    expect(t.calls.some((c) => /diff/.test(c.template))).toBe(false);
+  });
+
+  it("the band is the engine's median, p10 and p90 from state[]; the page never shows a difference of two percentiles", async () => {
+    mount(fake(w6()), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("About 1,234 more homes; in 8 of 10 futures between -56 and 7,890.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\b999\b/);
+    const strip = screen.getByRole("img", { name: /8 in 10 futures/ });
+    expect(within(strip).getByText("-56")).toBeInTheDocument();
+    expect(within(strip).getByText("1,234")).toBeInTheDocument();
+    expect(within(strip).getByText("7,890")).toBeInTheDocument();
+  });
+
+  it("every number on W6 is a value the API sent (each text node checked alone); no number is derived from two others", async () => {
+    // Session lead (F5 END) guard: county, funnel and overline values are distinct, so a derived number (p90 - p10, bill - today,
+    // count + 1, a hard-coded horizon) cannot pass as one the API sent.
+    const t = fake(w6({
+      [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { median: 17, p10: 3, p90: 41, parcels_affected: 63 })]),
+      [`GET ${R}/funnel`]: ok([{ name: "all parcels", count: 71 }, { name: "eligible", count: 19 }]),
+    }));
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    await screen.findByText("19");
+    const sent = new Set(["1,234", "-56", "56", "7,890", "17", "3", "41", "63", "71", "19", "12001", "5", "0", "8", "10",
+      "2", "6"]); // "Tier 2" and "(6 origins)" are vocab label text, not run values
+    const main = document.querySelector("main");
+    if (!main) throw new Error("no main");
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    const bad: string[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      for (const m of (n.textContent ?? "").matchAll(/-?\d[\d,]*(?:\.\d+)?/g)) {
+        if (m[0].replace(/[-,]/g, "").length >= 12) continue; // run hash and other ids, not numbers
+        if (!sent.has(m[0])) bad.push(`${m[0]} in "${n.textContent}"`);
+      }
+    }
+    expect(bad).toEqual([]);
+    const row = screen.getByRole("row", { name: /12001/ });
+    const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells.slice(0, 2)).toEqual(["17", "3 to 41"]);
+    expect(cells[cells.length - 1]).toBe("63");
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual(expect.arrayContaining(["all parcels71", "eligible19"]));
+    expect(screen.getByText(NEW_COPY.overline(5))).toBeInTheDocument();
+  });
+
+  it("the strip ticks follow the run's own values (a planted fixture change moves them)", async () => {
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    const strip = await screen.findByRole("img", { name: /8 in 10 futures/ });
+    expect(within(strip).getAllByText(/^-?[\d,]+$/).map((n) => n.textContent)).toEqual(["0", "10", "40", "70"]);
+  });
+
+  it("shows the gate fields as they are: no backtest has run, so the baseline reads not run yet, never not passed and never a pass", async () => {
+    mount(fake(w6()), `/workbench/projects/p1/runs/${RUN}`);
+    // V30 (LEAD DECISION 2026-11-16): pooled gate false and every county backtest_pass null is "not run", not "not passed".
+    expect(await screen.findByText("Baseline: backtest not run yet")).toBeInTheDocument();
+    expect(screen.queryByText(/backtest not passed/i)).toBeNull();
+    expect(screen.getByText("Builder response from studies, not backtested")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: /Counties/ });
+    const row = within(table).getByRole("row", { name: /12001/ });
+    expect(within(row).getByText("not backtested")).toBeInTheDocument();
+    expect(within(row).getByText("Tier 2 · partly local")).toBeInTheDocument();
+    expect(screen.queryByText(/backtest passed \(/)).toBeNull();
+  });
+
+  it("switching the scenario asks counties and funnel for that name; a 400 no_scenario and a 422 show verbatim", async () => {
+    const t = fake(w6({ [`GET ${R}/funnel`]: (req) => (req.query?.scenario === "parking-benchmark" ? { status: 400, body: { code: "no_scenario", reason: "This run has no such scenario.", items: ["syn-bill"] } } : ok([])), [`GET ${R}/counties`]: (req) => (req.query?.scenario === "parking-benchmark" ? { status: 422, body: { code: "bad_request", reason: "The request is not valid.", items: ["query.scenario: Field required"] } } : ok([])) }));
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    fireEvent.change(await screen.findByLabelText("Scenario"), { target: { value: "parking-benchmark" } });
+    expect(await screen.findByText("This run has no such scenario.")).toBeInTheDocument();
+    expect(screen.getByText("query.scenario: Field required")).toBeInTheDocument();
+    expect(await screen.findByText("About 5 more homes; in 8 of 10 futures between 1 and 9.")).toBeInTheDocument();
+  });
+
+  it("the map colours each county by its own coverage_tier row (per-county class test for the map mask)", async () => {
+    mount(fake(w6({ [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { coverage_tier: "tier_1" }), county("syn-bill", "12003", { coverage_tier: "tier_3" }), county("syn-bill", "12005", { coverage_tier: "excluded" })]) })), `/workbench/projects/p1/runs/${RUN}`);
+    const map = await screen.findByRole("img", { name: "Florida counties by coverage tier" });
+    await waitFor(() => expect(map.querySelector('[data-fips="12001"]')).toHaveAttribute("data-tier", "tier_1"));
+    expect(map.querySelector('[data-fips="12001"]')).toHaveAttribute("fill", "var(--tier-1)");
+    expect(map.querySelector('[data-fips="12003"]')).toHaveAttribute("fill", "var(--tier-3)");
+    expect(map.querySelector('[data-fips="12005"]')).toHaveAttribute("fill", "var(--tier-excluded)");
+    expect(map.querySelector('[data-fips="12007"]')).toHaveAttribute("data-tier", "none");
+    expect(map.querySelectorAll("[data-fips]")).toHaveLength(67);
+  });
+
+  it("publish stays locked: no publish control and no POST", async () => {
+    const t = fake(w6());
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    expect(screen.queryByRole("button", { name: /publish/i })).toBeNull();
+    expect(writes(t)).toEqual([]);
+  });
+
+  it("states: pending aria-busy, 500 with the API detail, empty when the run has no results", async () => {
+    const never = new Promise<{ status: number; body: unknown }>(() => undefined);
+    const a = mount(fake(w6({ [`GET ${R}`]: () => never })), `/workbench/projects/p1/runs/${RUN}`);
+    expect((await screen.findByText("Loading from the API…")).closest("[aria-busy='true']")).not.toBeNull();
+    a.unmount();
+    const b = mount(fake(w6({ [`GET ${R}`]: { status: 500, body: { code: "internal", reason: "The run cannot be read.", items: [] } } })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("The run cannot be read.")).toBeInTheDocument();
+    b.unmount();
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("This run has no results for this scenario.")).toBeInTheDocument();
+  });
+
+  it("app/src makes no /diff call (source grep; tests and the generated OpenAPI types excluded)", () => {
+    const src = join(__dirname, "..");
+    const hits: string[] = [];
+    const walk = (d: string): void => {
+      for (const name of readdirSync(d)) {
+        const p = join(d, name);
+        if (statSync(p).isDirectory()) {
+          if (!["node_modules", "fixtures"].includes(name)) walk(p);
+        } else if (/\.(tsx?|mjs|js)$/.test(name) && !/\.test\./.test(name) && p !== join(src, "api", "types.ts") && /\/diff\b/.test(readFileSync(p, "utf8"))) hits.push(p);
+      }
+    };
+    walk(src);
+    expect(hits).toEqual([]);
+  });
+});
+
+describe("W1 links now that /check and /runs/:run exist", () => {
+  it("Check and run links to /check when runnable; recent runs and the Results nav link to the run", async () => {
+    mount(fake(w6()), "/workbench/projects/p1");
+    await screen.findByRole("heading", { level: 1, name: "Synthetic p1" });
+    const check = within(screen.getByRole("main")).getByRole("link", { name: "Check and run" });
+    expect(check).toHaveAttribute("href", "/workbench/projects/p1/check");
+    const nav = screen.getByRole("navigation", { name: "Project sections" });
+    expect(within(nav).getByRole("link", { name: /Check and run/ })).toHaveAttribute("href", "/workbench/projects/p1/check");
+    expect(within(nav).getByRole("link", { name: /Results/ })).toHaveAttribute("href", `/workbench/projects/p1/runs/${RUN}`);
+    expect(screen.getByRole("link", { name: `run ${RUN}` })).toHaveAttribute("href", `/workbench/projects/p1/runs/${RUN}`);
+  });
+
+  it("no runs: the Results nav is not rendered (no dead link); Check and run is locked without a committed version", async () => {
+    mount(fake(w5({ [`GET ${P}`]: ok(project()), [`GET ${P}/rules`]: ok([]) })), "/workbench/projects/p1");
+    await screen.findByRole("heading", { level: 1 });
+    const nav = screen.getByRole("navigation", { name: "Project sections" });
+    expect(within(nav).queryByRole("link", { name: /Results/ })).toBeNull();
+    expect(within(screen.getByRole("main")).queryByRole("link", { name: "Check and run" })).toBeNull();
+  });
+});

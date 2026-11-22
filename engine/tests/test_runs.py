@@ -345,3 +345,34 @@ def test_symlinked_out_folder_is_refused(
     with pytest.raises(ValueError, match="symbolic link"):
         simulate_run(link, data, assumptions)
     assert list(real.iterdir()) == []
+
+
+def _pack_dir(tmp_path: Path, name: str, rate: str | None = None) -> Path:
+    """Copy states/fl.yaml into tmp_path/name, with the mortgage stamp rate edited."""
+    folder = tmp_path / name
+    folder.mkdir()
+    text = (runs.states.STATES_DIR / "fl.yaml").read_text(encoding="utf-8")
+    if rate is not None:
+        old = "mortgage_stamp_rate_per_100_usd: 0.35"
+        assert old in text
+        text = text.replace(old, f"mortgage_stamp_rate_per_100_usd: {rate}")
+    (folder / "fl.yaml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_a_state_pack_edit_makes_a_new_run_and_the_same_bytes_reuse_it(
+    data: Path, assumptions: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Gate round 1 (lead ruling, 2026-11-09): the active state pack's bytes are a run
+    # input, so a loan-tax or deed-stamp edit never reuses a stale run.
+    monkeypatch.delenv(runs.states.STATE_ENV, raising=False)
+    out = tmp_path / "runs"
+    monkeypatch.setattr(runs.states, "STATES_DIR", _pack_dir(tmp_path, "a"))
+    first = simulate_run(out, data, assumptions)
+    monkeypatch.setattr(runs.states, "STATES_DIR", _pack_dir(tmp_path, "b"))
+    assert simulate_run(out, data, assumptions) == first  # same bytes: same run
+    monkeypatch.setattr(runs.states, "STATES_DIR", _pack_dir(tmp_path, "c", "0.40"))
+    edited = simulate_run(out, data, assumptions)
+    assert edited.name != first.name
+    roles = {i.role for i in load_run_manifest(edited / "manifest.json").inputs}
+    assert "state_pack" in roles

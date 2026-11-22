@@ -56,3 +56,22 @@ def test_license_keeps_the_public_records_law_only_as_a_quoted_fact() -> None:
     quote = '"It is the policy of this state that all state, county, and municipal'
     assert quote in text
     assert "not checked" not in text
+
+
+def test_the_reviewed_text_is_fetch_only_and_never_ships() -> None:
+    # Team lead ruling 2026-11-16 ("Yes, fetch-only"): the fee facts are used in runs
+    # and pinned in data.lock, but no impact-fees document or table ships (D-4.9).
+    from b2p.manifests import REVIEWED_LICENCES, classify_licence, ships
+
+    text = license_text()
+    assert classify_licence(text) == "fetch-only"
+    assert not ships("fetch-only")
+    entry = next(e for e in REVIEWED_LICENCES.values() if "impact-fees" in e.layers)
+    assert "2026-11-16" in entry.note
+
+
+def test_one_changed_letter_drops_the_text_out_of_the_reviewed_class() -> None:
+    from b2p.manifests import classify_licence
+
+    text = license_text().replace("public records", "public recordz", 1)
+    assert classify_licence(text) != "fetch-only"

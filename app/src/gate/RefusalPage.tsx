@@ -4,8 +4,9 @@
 import { useEffect, useRef } from "react";
 import { Card } from "../kit/Card";
 import { Callout } from "../kit/Panel";
+import { REFUSAL_TITLE } from "./refusalTitle";
 
-export const REFUSAL_TITLE = "This run's data does not match this app version";
+export { REFUSAL_TITLE };
 
 const page: React.CSSProperties = { padding: "24px 16px", maxWidth: 720, margin: "0 auto", color: "var(--text-primary)" };
 const wrap: React.CSSProperties = { overflowWrap: "anywhere", wordBreak: "break-all" };

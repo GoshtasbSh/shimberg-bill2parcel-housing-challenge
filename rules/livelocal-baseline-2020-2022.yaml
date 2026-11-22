@@ -1,0 +1,124 @@
+# Dated Live Local rules file (livelocal-baseline-2020-2022), in force 2020-01-01 to 2023-06-30 (subsection (6) from 2020-07-01, its 10 percent sentence from 2022-06-08). Session V19 (WP2)
+# wrote it by hand with tools/v19_dated_rules.py from the 2022 Florida Statutes
+# edition and the session laws; every rule is pending until the team lead approves it.
+id: livelocal-baseline-2020-2022
+title: Pre-Live-Local baseline, ss. 125.01055(6) and 166.04151(6), F.S. 2022
+version: 0.2.0
+changelog:
+- version: 0.1.0
+  date: '2026-11-15'
+  note: 'Session V19 WP2: written by hand with tools/v19_dated_rules.py from the 2022 Florida Statutes
+    edition of ss. 166.04151 and 125.01055 and the session laws of rules/livelocal-session-laws.yaml;
+    in force 2020-01-01 to 2023-06-30 (subsection (6) from 2020-07-01, its 10 percent sentence from 2022-06-08).
+    Every rule pending until the team lead approves it (D-4.11). No Live Local rule exists in these years:
+    every rule is discretionary and none is consumed, so the engine runs today''s zoning.'
+- version: 0.2.0
+  date: '2026-11-15'
+  note: Every rule approved as STATUS.md row 'V19 dated rule files (D-4.11)' says (LEAD DECISION, delegated
+    by the team lead 2026-11-15, team lead may override; main 1922e60, 2026-11-15T09:04:10-05:00), after
+    the independent recheck PASS of f2041ec (worktrees/V19-scratch/check-WP2.md).
+source:
+  kind: bill
+  authoring: hand_written
+  bill_number: CS/HB 1339 (2020) and CS/CS/SB 962 (2022)
+  session_year: 2022
+  status: enacted
+  effective_date: null
+  sunset_date: null
+  text_hash: 798564a9004bb015ea36dbe6b3afe70ac681b0e55f50e92d9867931840721f69
+scope:
+  applies_to: state
+  jurisdictions:
+  - '12'
+scenario_type: bill
+baseline: local_zoning
+translation_table: null
+rules:
+- id: d001
+  kind: scope
+  field: discretionary_affordable_approval
+  value: true
+  unit: none
+  citation:
+    clause: 166.04151(6)
+    line_start: 92
+    line_end: 92
+  evidence_quote: may approve the development of housing that is affordable, as defined in s. 420.0004
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  note: 'Subsection (6) (ch. 2020-27, from 2020-07-01): discretionary, no by-right use. Not consumed by
+    the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2022/166.04151
+    (2022 edition), opened 2026-11-15, line 92 of engine/tests/fixtures/v19/statutes/166.04151-2022.txt.
+    Session law: Laws of Fla. ch. 2020-27, s. 6 (s. 166.04151), p. 7-8 (https://laws.flrules.org/2020/27),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision baseline-2022.approval_2020).'
+- id: d002
+  kind: scope
+  field: discretionary_affordable_approval
+  value: true
+  unit: none
+  citation:
+    clause: 125.01055(6)
+    line_start: 92
+    line_end: 92
+  evidence_quote: may approve the development of housing that is affordable, as defined in s. 420.0004
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  note: 'Subsection (6) (ch. 2020-27, from 2020-07-01): discretionary, no by-right use. Not consumed by
+    the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2022/125.01055
+    (2022 edition), opened 2026-11-15, line 92 of engine/tests/fixtures/v19/statutes/125.01055-2022.txt.
+    Session law: Laws of Fla. ch. 2020-27, s. 1 (s. 125.01055), p. 4-5 (https://laws.flrules.org/2020/27),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision baseline-2022.approval_2020).'
+- id: d003
+  kind: parameter
+  field: discretionary_approval_min_affordable_share
+  value: 0.1
+  unit: ratio
+  citation:
+    clause: 166.04151(6)
+    line_start: 92
+    line_end: 92
+  evidence_quote: so long as at least 10 percent of the units included in the project are for housing
+    that is affordable
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  note: 'Ch. 2022-176 sentence (from 2022-06-08), a condition of a discretionary approval on commercial
+    or industrial land, not a set-aside entitlement; the same sentence also requires that the developer
+    "agrees not to apply for or receive funding under s. 420.5087" (the SAIL program), not modelled. Not
+    consumed by the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2022/166.04151
+    (2022 edition), opened 2026-11-15, line 92 of engine/tests/fixtures/v19/statutes/166.04151-2022.txt.
+    Session law: Laws of Fla. ch. 2022-176, s. 2 (s. 166.04151), p. 1 (https://laws.flrules.org/2022/176),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision baseline-2022.approval_2022).'
+- id: d004
+  kind: parameter
+  field: discretionary_approval_min_affordable_share
+  value: 0.1
+  unit: ratio
+  citation:
+    clause: 125.01055(6)
+    line_start: 92
+    line_end: 92
+  evidence_quote: so long as at least 10 percent of the units included in the project are for housing
+    that is affordable
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  note: 'Ch. 2022-176 sentence (from 2022-06-08), a condition of a discretionary approval on commercial
+    or industrial land, not a set-aside entitlement; the same sentence also requires that the developer
+    "agrees not to apply for or receive funding under s. 420.5087" (the SAIL program), not modelled. Not
+    consumed by the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2022/125.01055
+    (2022 edition), opened 2026-11-15, line 92 of engine/tests/fixtures/v19/statutes/125.01055-2022.txt.
+    Session law: Laws of Fla. ch. 2022-176, s. 1 (s. 125.01055), p. 1 (https://laws.flrules.org/2022/176),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision baseline-2022.approval_2022).'

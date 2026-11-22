@@ -2,7 +2,8 @@
 as plain properties and WKB geometry ordered by object id. It refuses error bodies,
 short, long or repeated pages and anything past its byte, token, shape and time caps,
 and repairs invalid shapes in a child process under a time and memory cap. Session 03
-made it for the flood, zoning and ACSC layers.
+made it for the flood, zoning and ACSC layers; Session V22 added the spatial filters
+of the NTAD stops envelope query.
 """
 
 import datetime as dt
@@ -167,6 +168,20 @@ def layer_info(
     }
 
 
+# Session V22: the spatial filter keys a query may add; any other key is refused, so a
+# filter cannot replace where, paging, outSR or the answer format.
+_FILTER_KEYS = frozenset({"geometry", "geometryType", "inSR", "spatialRel"})
+
+
+def _filters(filters: dict[str, str] | None) -> dict[str, str]:
+    """Return filters checked against _FILTER_KEYS (plain strings only)."""
+    found = dict(filters or {})
+    bad = sorted(set(found) - _FILTER_KEYS)
+    if bad or not all(isinstance(v, str) for v in found.values()):
+        raise ValueError(f"refusing query filters {bad or found!r}: spatial keys only")
+    return found
+
+
 def count(
     layer_url: str,
     where: str,
@@ -174,10 +189,13 @@ def count(
     root: Path,
     allow_local_http: bool = False,
     deadline: float | None = None,
+    filters: dict[str, str] | None = None,
 ) -> int:
-    """Return how many features match where, from a returnCountOnly query."""
+    """Return how many features match where (and filters, the spatial filter
+    parameters query_features takes), from a returnCountOnly query."""
     layer_url = _check_layer_url(layer_url, allow_local_http)
-    params = {"where": where, "returnCountOnly": "true", "f": "json"}
+    params = {**_filters(filters), "where": where}
+    params |= {"returnCountOnly": "true", "f": "json"}
     url = layer_url + "/query"
     body = _get_json(url, params, root, allow_local_http, deadline=deadline)[0]
     value = body.get("count")
@@ -200,6 +218,7 @@ def query_features(
     max_total_bytes: int = MAX_TOTAL_BYTES,
     repair_method: str = "linework",
     geometry: bool = True,
+    filters: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return every feature matching where as dicts of properties and WKB geometry
     (None for none), ordered by object id, in pages of page_size (default the layer
@@ -212,6 +231,8 @@ def query_features(
     past max_seconds or max_total_bytes, after ceil(count / page size) + 2 pages, on a
     page too long or short (without exceededTransferLimit), and past the shape caps.
     Invalid shapes come back repaired by make_valid with repair_method (_repair).
+    filters adds spatial filter parameters (geometry, geometryType, inSR, spatialRel;
+    Session V22, the NTAD stops envelope) to the count and every page.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -229,7 +250,12 @@ def query_features(
         if info["supportsPagination"] is False:
             raise ValueError(f"{layer_url} does not support paging with resultOffset")
         total = count(
-            layer_url, where, root=root, allow_local_http=local, deadline=deadline
+            layer_url,
+            where,
+            root=root,
+            allow_local_http=local,
+            deadline=deadline,
+            filters=filters,
         )
         if total > max_features:
             raise ValueError(
@@ -241,6 +267,7 @@ def query_features(
         body: dict[str, Any] = {}
         while len(features) < total:
             params = {
+                **_filters(filters),
                 "where": where,
                 "outFields": ",".join(keep),
                 "orderByFields": f"{oid} ASC",

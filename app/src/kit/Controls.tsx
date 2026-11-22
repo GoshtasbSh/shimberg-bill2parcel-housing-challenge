@@ -38,9 +38,10 @@ export function SelectorPill({ icon, label, value, type = "button", ...rest }: S
 
 type Option = { value: string; label: string };
 
-export function Segmented({ options, value, onChange }: { options: Option[]; value: string; onChange: (v: string) => void }): React.JSX.Element {
+// V31 WP1: the group carries an accessible name (WCAG 1.3.1, 4.1.2); callers pass what the choice is about.
+export function Segmented({ label, options, value, onChange }: { label: string; options: Option[]; value: string; onChange: (v: string) => void }): React.JSX.Element {
   return (
-    <div className="seg" role="group">
+    <div className="seg" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" className={o.value === value ? "active" : undefined} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
           {o.label}

@@ -1,0 +1,41 @@
+# Live Local set-aside rent cap by county, derived from the HUD FY2026 Income Limits (a U.S. government
+# work, 17 U.S.C. 105) as TL8 and the V19 WP1 lead decision W1-1 (STATUS.md, 2026-11-15) direct. Session
+# V19 made it from the HUD pages opened on 2026-11-15; b2p.setaside reads and checks it. Alachua only
+# (CO_NO 11); every other county is NOT FOUND until statewide rows are approved (A3).
+id: livelocal-rent-cap
+title: Live Local set-aside rent cap (120 percent of the greater of state or MSA median, s. 420.0004(3), (12))
+source: 'U.S. Department of Housing and Urban Development, HUD User, "FY 2026 Income Limits Summary",
+  Gainesville, FL HUD Metro FMR Area (Alachua County, FL; Gilchrist County, FL): Median Family Income
+  $99,100; Very Low (50%) Income Limits 1 to 8 persons; and "FY 2026 State Income Limits, Florida": Median
+  Family Income $98,700 with its Very Low-Income Limits'
+url: https://www.huduser.gov/datasets/il/il2026/summary?year=2026&reporttype=hmfa&hmfa=METRO23540M23540
+state_url: https://www.huduser.gov/datasets/il/il2026/summary?year=2026&reporttype=state&states=12
+accessed: '2026-11-15'
+effective: '2026-05-01'
+derivation: 'income_120 = 2.4 x the greater of the area and the state Very Low (50%) limit per family size
+  (120/50; s. 420.0004(12) "whichever is greater"; s. 420.0004(1) sizes by the HUD formula, which the 50%
+  limits carry). rent_120 = floor(0.30 x income_120 at 1.5 persons per bedroom / 12), a half person read as
+  the mean of the two whole sizes (s. 420.0004(3) 30 percent). b2p.setaside checks both on load.'
+persons_per_bedroom: 1.5
+persons_per_bedroom_label: 'PROXY: 1.5 persons per bedroom is the FHFC convention (26 U.S.C. 42(g)(2)(C) for
+  LIHTC), not in s. 420.0004'
+utility_allowance_label: 'NOT FOUND: no Alachua utility allowance schedule was found (search 2026-11-15);
+  b2p.setaside uses 0 USD per month, labelled estimate, so the cap rent is the gross limit itself (upper
+  bound). Setting and sweep CARRYOVER V27a (lead decision W1-3). Counsel question O3 (gross rent) is
+  OTHER-TEAM.'
+cross_check: 'FHFC, "SHIP and HHRP - 2026 Combined Income and Rent Limits (Eff. 5-1-2026)", page 1, Alachua
+  County 120% row (https://www.floridahousing.org/docs/default-source/developers-and-property-managers/compliance/limits/ship-and-hhrp---2026-combined-income-and-rent-limits-(eff-5-1-2026).pdf?sfvrsn=2b4d6fac_1,
+  opened 2026-11-15, PDF sha256 167b16157fbbc4c894bf332b873f2e22e31d372d6ba762f9182b1ad654e2dc5a): the same
+  incomes and rents. Cross-check only; FHFC terms are counsel item O3 (lead decision W1-1).'
+state_median_income: 98700
+state_vlil_50: [34550, 39500, 44450, 49350, 53300, 57250, 61200, 65150]
+coverage: 1 of 67 counties (Alachua only, A3 local rule); statewide rows await the team lead's approval
+rows:
+- county_fips: '12001'
+  name: Alachua County (Gainesville, FL HUD Metro FMR Area)
+  median_income: 99100
+  vlil_50: [34700, 39650, 44600, 49550, 53550, 57500, 61450, 65450]
+  income_120: [83280, 95160, 107040, 118920, 128520, 138000, 147480, 157080]
+  rent_120: [2082, 2230, 2676, 3093, 3450, 3807]
+  page: HUD FY 2026 Income Limits Summary, Gainesville, FL HUD Metro FMR Area, Very Low (50%) Income Limits
+    row; income_120 and rent_120 derived (see derivation)

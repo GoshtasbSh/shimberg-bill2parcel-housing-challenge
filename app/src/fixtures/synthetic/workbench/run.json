@@ -1,0 +1,243 @@
+{
+ "_about": "Synthetic workbench run sample (Session F5 WP3): W5 check and run and W6 static results; hand-written, no Figma text, every number synthetic. CI validates it against app/src/api/openapi.json.",
+ "synthetic": true,
+ "responses": {
+  "GET /api/projects/{project_id} 200": {
+   "id": "syn-p1",
+   "title": "Synthetic project",
+   "created_at": "2000-01-01T00:00:00Z",
+   "label": "synthetic",
+   "archived_run_ids": [],
+   "bill": null,
+   "draft": null,
+   "published_run_id": null,
+   "rules_versions": [
+    {
+     "version": "0.1.0",
+     "hash": "5555555555555555555555555555555555555555555555555555555555555555",
+     "file": "rules/0.1.0.yaml",
+     "note": "synthetic",
+     "committed_at": "2000-01-02T00:00:00Z",
+     "reviewer": "synthetic reviewer"
+    }
+   ],
+   "settings": {
+    "summary_enabled": true
+   }
+  },
+  "GET /api/projects/{project_id}/rules 200": [
+   {
+    "version": "0.1.0",
+    "hash": "5555555555555555555555555555555555555555555555555555555555555555",
+    "file": "rules/0.1.0.yaml",
+    "note": "synthetic",
+    "committed_at": "2000-01-02T00:00:00Z",
+    "reviewer": "synthetic reviewer"
+   }
+  ],
+  "GET /api/layers 200": [
+   {
+    "id": "syn-layer",
+    "name": "synthetic layer",
+    "status": "ready",
+    "coverage": null,
+    "snapshot": null,
+    "has_data": true,
+    "steps": [],
+    "problem": null,
+    "known_limits": []
+   }
+  ],
+  "GET /api/layers/removed 200": [
+   {
+    "layer_id": "syn-removed",
+    "steps": [
+     "synthetic step"
+    ],
+    "assumption_keys": [],
+    "removed_at": "2000-01-02T00:00:00Z"
+   }
+  ],
+  "GET /api/projects/{project_id}/runs 200": [
+   {
+    "run_id": "6666666666666666666666666666666666666666666666666666666666666666",
+    "started_at": "2000-01-03T00:00:00Z",
+    "duration_s": 1,
+    "scenarios": [
+     "syn-rules",
+     "syn-benchmark"
+    ],
+    "counties": [
+     11
+    ],
+    "status": "unpublished",
+    "stale": false,
+    "stale_reasons": [],
+    "footer": "synthetic"
+   }
+  ],
+  "GET /api/projects/{project_id}/runs/{run_id}/check 200": {
+   "stale": true,
+   "reasons": [
+    "synthetic input changed"
+   ]
+  },
+  "POST /api/projects/{project_id}/runs 202": {
+   "id": "syn-job",
+   "kind": "run",
+   "project_id": "syn-p1",
+   "state": "queued",
+   "submitted_at": "2000-01-03T00:00:00Z",
+   "started_at": "2000-01-03T00:00:00Z",
+   "steps": []
+  },
+  "POST /api/projects/{project_id}/runs 409": {
+   "code": "run_blocked",
+   "reason": "Synthetic: the run cannot start yet.",
+   "items": [
+    "no_version: synthetic reason",
+    "layer_blocked: synthetic reason"
+   ]
+  },
+  "POST /api/projects/{project_id}/runs 400": {
+   "code": "too_many_draws",
+   "reason": "Synthetic: too many draws.",
+   "items": []
+  },
+  "GET /api/jobs/{job_id} 200": {
+   "id": "syn-job",
+   "kind": "run",
+   "project_id": "syn-p1",
+   "state": "done",
+   "submitted_at": "2000-01-03T00:00:00Z",
+   "started_at": "2000-01-03T00:00:00Z",
+   "steps": [],
+   "finished_at": "2000-01-03T00:01:00Z",
+   "result": {
+    "run_id": "6666666666666666666666666666666666666666666666666666666666666666",
+    "rules_version": "0.1.0",
+    "rules_hash": "5555555555555555555555555555555555555555555555555555555555555555"
+   }
+  },
+  "GET /api/projects/{project_id}/runs/{run_id} 200": {
+   "label": "synthetic",
+   "manifest": {
+    "run_id": "6666666666666666666666666666666666666666666666666666666666666666",
+    "engine_version": "0.0.0",
+    "git_commit": null,
+    "manifest_version": 2,
+    "rules": [
+     {
+      "id": "syn-rules",
+      "version": "0.1.0",
+      "hash": "5555555555555555555555555555555555555555555555555555555555555555"
+     }
+    ],
+    "assumptions": {
+     "id": "syn-assumptions",
+     "version": "0.0.1",
+     "hash": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    "layer_snapshots": [],
+    "data_snapshot_date": "2000-01-01",
+    "scenarios": [
+     "syn-rules",
+     "syn-benchmark"
+    ],
+    "geography": "county_fips",
+    "horizon_years": 5,
+    "draws": 16,
+    "seed": 7,
+    "outcome_metric": "permits_authorized",
+    "started_at": "2000-01-03T00:00:00Z",
+    "duration_s": 1,
+    "status": "unpublished",
+    "counties": [
+     11
+    ],
+    "outputs": {},
+    "inputs": []
+   },
+   "status": "unpublished",
+   "stale": false,
+   "stale_reasons": [],
+   "state": [
+    {
+     "scenario": "syn-rules",
+     "median": 12,
+     "p10": 2,
+     "p90": 30,
+     "funnel": [
+      {
+       "name": "synthetic stage",
+       "count": 3
+      }
+     ],
+     "buildout": [],
+     "tornado": [],
+     "top_driver": null,
+     "pooled_gate_passed": false,
+     "excluded_counties": [],
+     "excluded_parcel_share": null,
+     "bill": {
+      "median": 40,
+      "p10": 30,
+      "p90": 50
+     },
+     "today": {
+      "median": 28,
+      "p10": 20,
+      "p90": 35
+     }
+    },
+    {
+     "scenario": "syn-benchmark",
+     "median": 5,
+     "p10": 1,
+     "p90": 9,
+     "funnel": [
+      {
+       "name": "synthetic stage",
+       "count": 3
+      }
+     ],
+     "buildout": [],
+     "tornado": [],
+     "top_driver": null,
+     "pooled_gate_passed": false,
+     "excluded_counties": [],
+     "excluded_parcel_share": null
+    }
+   ]
+  },
+  "GET /api/projects/{project_id}/runs/{run_id}/counties 200": [
+   {
+    "scenario": "syn-rules",
+    "county_fips": "12001",
+    "median": 12,
+    "p10": 2,
+    "p90": 30,
+    "parcels_affected": 40,
+    "newly_feasible": 3,
+    "proxy_zoning": false,
+    "no_estimate_reason": null,
+    "residential_parcels": 50,
+    "backtest_pass": null,
+    "coverage_tier": "tier_2"
+   }
+  ],
+  "GET /api/projects/{project_id}/runs/{run_id}/funnel 200": [
+   {
+    "name": "synthetic stage",
+    "count": 3
+   }
+  ],
+  "GET /api/projects/{project_id}/runs/{run_id}/funnel 400": {
+   "code": "no_scenario",
+   "reason": "Synthetic: this run has no such scenario.",
+   "items": [
+    "syn-rules"
+   ]
+  }
+ }
+}

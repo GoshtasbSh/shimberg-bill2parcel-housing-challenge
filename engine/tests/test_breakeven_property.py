@@ -1,13 +1,15 @@
 # These property tests check the break-even multipliers of the pro forma step: at the
 # stored cost or rent multiplier the residual equals the threshold within rounding, and
-# a clipped multiplier lies on the side its flag names. Session 04 made them.
+# a clipped multiplier lies on the side its flag names. Session 04 made them; V14b
+# draws the construction financing too (piecewise loan).
 from typing import Any
 
 import numpy as np
 import pyarrow as pa
-from b2p.proforma import CLIP_FLAGS, PRO_FORMA_OPTIONS, ProForma, proforma, residual_at
+from b2p.proforma import CLIP_FLAGS, PRO_FORMA_OPTIONS, ProForma, residual_at
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from legacy_cost import proforma
 
 RENT_BEDROOMS = 2
 
@@ -22,8 +24,13 @@ def cases(draw: st.DrawFn) -> tuple[str, ProForma]:
     lo = draw(st.floats(min_value=0.01, max_value=1.0))
     params = {
         "hard_cost_per_sqft": draw(st.floats(min_value=0.0, max_value=800.0)),
+        "hard_cost_scale_1_to_4_units": draw(st.floats(min_value=0.0, max_value=2.0)),
+        "hard_cost_scale_5_plus_units": draw(st.floats(min_value=0.0, max_value=2.0)),
         "soft_cost_share": draw(share),
         "builder_margin": draw(st.floats(min_value=0.0, max_value=0.5)),
+        # V11e WP2d: the for-sale stack (options valued for sale take these).
+        "soft_cost_share_for_sale": draw(share),
+        "builder_margin_for_sale": draw(st.floats(min_value=0.0, max_value=0.5)),
         "cap_rate": draw(st.floats(min_value=0.01, max_value=0.15)),
         "rent_premium_new_build": draw(st.floats(min_value=-0.5, max_value=1.0)),
         "operating_expense_share": draw(share),
@@ -36,10 +43,17 @@ def cases(draw: st.DrawFn) -> tuple[str, ProForma]:
         "unit_sqft_multi": draw(st.floats(min_value=400.0, max_value=2000.0)),
         "bedrooms_adu": float(RENT_BEDROOMS),
         "bedrooms_multi": float(RENT_BEDROOMS),
-        "fee_per_unit_default_usd": draw(st.floats(0.0, 1e5)),
         "breakeven_multiplier_min": lo,
         "breakeven_multiplier_max": lo
         * draw(st.floats(min_value=1.5, max_value=100.0)),
+        # V14b: construction financing, both loan regimes reachable.
+        "interest_rate": draw(st.floats(min_value=0.0, max_value=0.2)),
+        "loan_to_cost": draw(st.floats(min_value=0.0, max_value=1.0)),
+        "loan_to_value_cap_1_to_4_units": draw(st.floats(0.0, 1.0)),
+        "loan_to_value_cap_5_plus_units": draw(st.floats(0.0, 1.0)),
+        "construction_months_1_unit": draw(st.floats(0.0, 36.0)),
+        "construction_months_2_to_4_units": draw(st.floats(0.0, 36.0)),
+        "construction_months_5_plus_units": draw(st.floats(0.0, 36.0)),
     }
     living = draw(st.one_of(st.none(), st.integers(min_value=1, max_value=6000)))
     parcels = pa.table(

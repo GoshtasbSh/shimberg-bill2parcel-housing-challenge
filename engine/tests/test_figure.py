@@ -51,7 +51,7 @@ def state(**over: Any) -> dict[str, Any]:
 
 
 def test_schema_version_is_semver_major_one() -> None:
-    assert figure.SCHEMA_VERSION == "1.0.0"
+    assert figure.SCHEMA_VERSION == "1.1.0"  # V30 added two optional fields (minor)
     figure.FIGURE.validate_python(county(schema_version="1.4.2"))
     with pytest.raises(pydantic.ValidationError):
         figure.FIGURE.validate_python(county(schema_version="2.0.0"))

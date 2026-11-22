@@ -58,6 +58,14 @@ describe("fixtures:design", () => {
     expect(d9.data.map((f) => f.value)).toEqual(["Tier 1 has 12 counties"]);
     expect(d9.copy_count).toBe(1);
   });
+  it("tags a bare field-name label (the D7/M12 text \"run_hash\") as copy, so app code naming the field is no leak (F2, lead ruling 2026-11-08)", () => {
+    const dir = pack({ d9: [["Body[0]/Label[0]", "run_hash"], ["Body[0]/Hash[0]", "run_hash 0a0a…b1b1"]] });
+    const r = run(dir, "--schema", "none");
+    expect(r.code, r.out).toBe(0);
+    const d9 = read<Fixture>(join(dir, "out", "d9.json"));
+    expect(d9.data.map((f) => f.value)).toEqual(["run_hash 0a0a…b1b1"]);
+    expect(d9.copy_count).toBe(1);
+  });
   it("tags copy and data, writes public and workbench fixtures, and skips the split without figure.v1.json", () => {
     const dir = pack(SAMPLE);
     const r = run(dir, "--schema", "none");
@@ -96,6 +104,28 @@ describe("fixtures:design", () => {
     expect(later.map((l) => l.key)).not.toContain("run_id");
     const d9 = read<Fixture>(join(dir, "out", "d9.json"));
     expect(d9.data.map((f) => f.field).sort()).toEqual(["county", "range", "run_id"]);
+  });
+
+  it("sends note specimen caveats and citation to the later-field reader without moving other frame values", () => {
+    const caveat = "Example limitation for the test";
+    const citation = "Cite: Example HB 1234, run 5678. run_hash 0a0a…b1b1";
+    const texts: Array<[string, string]> = [
+      ["Note[0]/Limits[0]/Heading[0]", "What this cannot tell you"],
+      ["Note[0]/Limits[0]/Item[0]", caveat],
+      ["Note[0]/Citation[0]/Text[0]", citation],
+    ];
+    const dir = pack({ d8: texts, m13: texts, d9: texts });
+    const r = run(dir);
+    expect(r.code, r.out).toBe(0);
+    const entries = read<Array<{ frame: string; key: string; value: string }>>(join(dir, "out", "later-fields.json"));
+    for (const frame of ["d8", "m13"]) {
+      expect(entries.filter((entry) => entry.frame === frame)).toEqual([
+        expect.objectContaining({ key: "note_caveat", value: caveat }),
+        expect.objectContaining({ key: "note_citation", value: citation }),
+      ]);
+      expect(read<Fixture>(join(dir, "out", `${frame}.json`)).data.map((field) => field.value)).toEqual(["HB 1234", "run 5678"]);
+    }
+    expect(read<Fixture>(join(dir, "out", "d9.json")).data.map((field) => field.value)).toEqual([caveat, citation]);
   });
 
   it("fails when a later field has no owner", () => {

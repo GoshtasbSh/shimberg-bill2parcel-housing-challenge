@@ -1,13 +1,14 @@
 // Dot and whisker chart: one row per item, a dot at the median and a line from the 10th to the 90th percentile.
-// Rows with a missing number keep their label and say No estimate instead of drawing marks. Session 09.
-import { ChartFrame, NoData } from "./ChartFrame";
+// Rows with a missing number keep their label and show the vocab "no value" label instead of drawing marks. Session 09.
+import { ChartFrame, NoData, type BandBasis } from "./ChartFrame";
+import { vocabLabel } from "../api/vocab";
 import { compact, fmt, ok, scale, ticks, trunc } from "./chartUtil";
 
 export type DotRow = { label: string; median: number; p10: number; p90: number };
 
 const good = (r: DotRow) => ok(r.median) && ok(r.p10) && ok(r.p90);
 
-export function DotWhisker({ rows }: { rows: DotRow[] }): React.JSX.Element {
+export function DotWhisker({ rows, bandBasis }: { rows: DotRow[]; bandBasis?: BandBasis }): React.JSX.Element {
   const table = {
     columns: ["Item", "Median", "10th percentile", "90th percentile"],
     rows: rows.map((r) => [r.label, r.median, r.p10, r.p90]),
@@ -20,7 +21,7 @@ export function DotWhisker({ rows }: { rows: DotRow[] }): React.JSX.Element {
   const tk = ticks(lo, Math.max(0, ...drawn.map((r) => r.p90)));
   const x = scale(tk[0], tk[tk.length - 1], left, right);
   return (
-    <ChartFrame title="Median with 80% interval" table={table}>
+    <ChartFrame title="Median with 80% interval" table={table} bandBasis={bandBasis}>
       {rows.length === 0 ? (
         <NoData />
       ) : (
@@ -38,7 +39,7 @@ export function DotWhisker({ rows }: { rows: DotRow[] }): React.JSX.Element {
                 </text>
               );
               if (!good(r)) {
-                return <g key={i}>{label}<text className="val" x={left + 8} y={y + 4}>No estimate</text></g>;
+                return <g key={i}>{label}<text className="val" x={left + 8} y={y + 4}>{vocabLabel("empty_value", "no_value")}</text></g>;
               }
               return (
                 <g key={i}>

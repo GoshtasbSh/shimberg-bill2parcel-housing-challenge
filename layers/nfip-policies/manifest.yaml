@@ -1,0 +1,32 @@
+# Layer manifest for NFIP flood insurance policies from the OpenFEMA API, the flood part of insurance.
+# Session V14b made it (D-1.18); the fetch pages the NfipPolicies v3 entity per county.
+id: nfip-policies
+name: OpenFEMA FIMA NFIP Redacted Policies v3, policy cost rows per county
+source_url: https://www.fema.gov/api/open/v3/NfipPolicies
+license: 'OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency''s OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).'
+fetch_command: b2p data fetch nfip-policies
+join_key: census_geoid
+fields:
+- census_geoid
+- occupancy_type
+- policy_cost
+- policy_count
+- policy_effective_date
+- policy_termination_date
+- as_of
+consumer_steps:
+- pro_forma
+refresh_cadence: OpenFEMA refreshes the dataset monthly (data page "Last Data Refresh" 09-09-2026 when read on 2026-11-09); the fetch keeps the policies effective in the 365 days up to its as-of date (default 2026-09-01, B2P_NFIP_AS_OF overrides)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-09-01'
+  sha256: 00705321512aaa826c0fa8f3988863bbfe029eede50de7b818b71e6ac372cfb5
+  rows: 2358
+known_limits:
+- 'Required OpenFEMA notice (terms page, read 2026-11-09): "This product uses the Federal Emergency Management Agency''s OpenFEMA API, but is not endorsed by FEMA. The Federal Government or FEMA cannot vouch for the data or analyses derived from these data after the data have been retrieved from the Agency''s website(s)."'
+- Fields from the data dictionary of the NFIP Redacted Policies v3 data page (https://www.fema.gov/openfema-data-page/nfip-redacted-policies-v3, page last updated October 15, 2026, read 2026-11-09). policyCost is "Calculated in dollars by adding together calculated premium, reserve fund assessment, federal policy fee, and HFIAA surcharge"; policyCount is "Insured units in an active status"; censusGeoid is the 12-character block group code (state FIPS, county FIPS, tract, block group). There is no county field, so the fetch filters censusGeoid ge '<county FIPS>' and lt '<county FIPS + 1>'.
+- Window rule (V14b) as fetched, policyEffectiveDate gt as_of minus 365 days and le as_of, and as read, policyTerminationDate gt as_of (policies in force on the as-of date among those that took effect in the year before it). A filter on policyTerminationDate in the API query timed out (HTML error page) on 2026-11-09, so that part runs in the engine.
+- occupancyType codes (data dictionary) used by the engine (b2p.insurance), single-family group 1 and 11; multi-unit group 15 (RCBAP, policyCount = insured units) and 16 (one unit in a multi-unit building), a PROXY for apartments. Whole-building codes 2, 3, 12 and 13 carry policyCount 1 per building (data dictionary field policyCount, https://www.fema.gov/api/open/v1/OpenFemaDataSetFields, NfipPolicies v3, read 2026-11-09), so they are not used per unit (team lead, gate round 1, 2026-11-09); 4, 6, 14, 17, 18, 19 are not used.
+- Selection bias, NFIP covers only insured buildings, so the average is an estimate of a new building's flood premium, never a measured one.
+- Paging, $top 10000 (the OpenFEMA API page maximum, https://www.fema.gov/about/openfema/api, page last updated October 3, 2025, read 2026-11-09) with $skip, ordered by id.

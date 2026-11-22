@@ -29,8 +29,10 @@ import shapely
 from b2p.assumptions import load_assumptions
 from b2p.compiler.provider import ChatRequest
 from b2p.draws import draw_frame
+from b2p.hazard import inspect_lot
+from b2p.histograms import FinanceTerms
+from b2p.options import BUILD_OPTIONS
 from b2p.runnames import DEFAULT_SCENARIOS
-from b2p.simulate import p_profit
 from b2p.store import build_store
 from b2p_api import parcels, store
 from b2p_api.app import (
@@ -47,13 +49,7 @@ from synth_store import write_illustrative_assumptions, write_polygon_part
 Waiter = Callable[..., dict[str, Any]]
 RUN = {"benchmarks": list(DEFAULT_SCENARIOS), "draws": 16, "seed": 3}
 SCENARIO = "adu-benchmark"
-OPTIONS = {
-    "adu",
-    "duplex",
-    "triplex_fourplex",
-    "small_apartments",
-    "transit_multifamily",
-}
+OPTIONS = set(BUILD_OPTIONS)  # the registry (V13, b2p.options)
 CLEAN, DIRTY = "SYN-11010", "SYN-11012"
 NAVIGATOR_URL = "https://api.ai.it.ufl.edu/v1"
 NO_MODEL = "summary not available: no model configured"
@@ -287,22 +283,78 @@ def test_the_inspector_returns_one_result_per_option_with_causing_rules(
         )
 
 
+def run_terms(s: Settings, pid: str, run_id: str) -> FinanceTerms:
+    """The loan terms of the run's deterministic run.json (V14b financing block)."""
+    folder = store.project_dir(s, pid) / "runs" / run_id / "deterministic"
+    (path,) = folder.glob("*/run.json")
+    return FinanceTerms.from_report(json.loads(path.read_bytes())["financing"])
+
+
 def test_the_inspector_p_profit_is_between_0_and_1_and_comes_from_the_run_draws(
     client: TestClient, run: tuple[str, str], settings: Settings
 ) -> None:
+    """V17 WP3 (ARCH-11): each option's share of the run's own draws with margin
+    g >= 0, read by the hazard inspector (b2p.hazard.inspect_lot) from the row's
+    own financed numbers; the break-even p_profit of b2p.simulate is retired."""
     body = ok(inspect(client, run, summary="false"))
     assert body["results"], "the sample parcel has computed options"
     frame = draw_frame(
         load_assumptions(settings.assumptions), RUN["draws"], RUN["seed"]
     )
+    terms = run_terms(settings, *run)
+    rows = {
+        r["option"]: r
+        for r in options_rows(settings, *run, SCENARIO)
+        if r["parcel_id"] == CLEAN
+    }
     for result in body["results"]:
         assert 0 <= result["p_profit"] <= 1
-        expected = p_profit(
-            [result["breakeven_cost_multiplier"]],
-            [result["breakeven_rent_multiplier"]],
-            frame,
-        )[0]
-        assert result["p_profit"] == pytest.approx(expected)
+        r = rows[result["option"]]
+        millage = r.get("effective_millage", r["total_millage"])
+        assert r["total_millage"] > 0
+        flood = r.get("insurance_value_flood") or 0.0
+        wind = r.get("insurance_value_wind") or 0.0
+        fin = [
+            [
+                r["value"] + (flood + terms.w0 * wind),
+                r["cost_hard_soft"],
+                max(r["cost_total"] - r["cost_hard_soft"], 0.0),
+                r["threshold"],
+                flood,
+                wind,
+            ]
+        ]
+        sale = [r.get("valuation") == "for_sale"]
+        want = inspect_lot(frame, terms, [result["option"]], fin, [millage], sale)
+        assert result["p_profit"] == want[0]
+
+
+def test_a_run_written_before_financed_margins_lists_its_options_as_not_computed(
+    client: TestClient, run: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run.json with no financing block (before V14b) has no margin to read: every
+    computed option is listed with the reason, never a share from another rule."""
+    monkeypatch.setattr(parcels, "_run_report", lambda _path: {})
+    body = ok(inspect(client, run, summary="false"))
+    assert body["results"] == []
+    reasons = {m["reason"] for m in body["not_computed"]}
+    assert parcels.NO_MARGIN in reasons
+
+
+def test_the_api_reads_no_retired_take_up_veto_or_break_even_draws() -> None:
+    """ARCH-11, D-4.10 (V17 WP3 checker item): no module of the API calls the
+    break-even p_profit or reads a take-up or veto draw; the inspector goes through
+    the hazard path only."""
+    src = Path(__file__).resolve().parents[1] / "b2p_api"
+    bad = re.compile(r"take_up|\bveto\b|p_profit\(|b2p\.simulate|feasible_rule")
+    hits = [
+        f"{f.name}:{i}"
+        for f in sorted(src.rglob("*.py"))
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+        if bad.search(line)
+    ]
+    assert hits == []
+    assert "inspect_lot" in (src / "parcels.py").read_text(encoding="utf-8")
 
 
 def parse_svg(svg: str) -> ET.Element:
@@ -787,6 +839,30 @@ def test_an_option_that_was_not_computed_is_listed_in_not_computed_with_its_reas
     assert row["option"] not in [r["option"] for r in body["results"]]
     reason = row["reason"] or "not computed"
     assert {"option": row["option"], "reason": reason} in body["not_computed"]
+
+
+def test_a_computed_row_with_no_margin_is_listed_with_the_margin_reason() -> None:
+    """V17 WP3 check: a computed row the inspector cannot read (NaN share, e.g. a
+    duplex with acquisition 0: g = RLV / acquisition - 1 has no value, AMENDMENT-A1
+    A1-5a row 2) gets its own reason, never "engine values out of range"."""
+    row = {
+        "parcel_id": "P1",
+        "option": "duplex",
+        "computed": True,
+        "reason": "",
+        "allowed_today": True,
+        "allowed_under_bill": True,
+        "feasible_today": False,
+        "feasible_under_bill": True,
+        "breakeven_cost_multiplier": 1.1,
+        "breakeven_rent_multiplier": 1.2,
+        "causing_rules": "r1",
+    }
+    results, missing = parcels.split_rows([row], [float("nan")])
+    assert results == []
+    assert [m.model_dump() for m in missing] == [
+        {"option": "duplex", "reason": parcels.NO_ROW_MARGIN}
+    ]
 
 
 def test_a_computed_row_with_out_of_range_values_is_listed_as_engine_values_out_of_range() -> (  # noqa: E501

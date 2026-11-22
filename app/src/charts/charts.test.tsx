@@ -27,7 +27,7 @@ const charts: [string, () => React.JSX.Element, string[]][] = [
   ["dot", () => <DotWhisker rows={dw} />, ["1,200", "800", "2,500"]],
   ["curve", () => <BuildOutCurve {...curve} />, ["2030", "40", "70"]],
   ["funnel", () => <Funnel stages={stages} />, ["1,000", "400", "0"]],
-  ["tornado", () => <Tornado bars={bars} />, ["40", "190", "100"]],
+  ["tornado", () => <Tornado source="group_sobol" bars={bars} />, ["40", "190", "100"]],
 ];
 
 describe("charts", () => {
@@ -82,9 +82,56 @@ describe("charts", () => {
   });
 
   it("tornado sorts bars by swing size", () => {
-    const { container } = render(<Tornado bars={bars} />);
+    const { container } = render(<Tornado source="group_sobol" bars={bars} />);
     const order = Array.from(container.querySelectorAll("[data-mark='swing']")).map((e) => e.getAttribute("data-label"));
     expect(order).toEqual(["Large", "Mid", "Small"]);
+  });
+
+  it("tornado labels each bar's direction in text, not by colour alone (ARCH-21, WCAG 1.4.1; V30 B3)", () => {
+    const flipped = [...bars, { label: "Fee", low: 160, high: 60, base: 100 }];
+    const { container } = render(<Tornado source="group_sobol" bars={flipped} />);
+    for (const g of Array.from(container.querySelectorAll("[data-mark='swing']"))) {
+      const label = g.getAttribute("data-label");
+      const b = flipped.find((x) => x.label === label)!;
+      const texts = Array.from(g.querySelectorAll("text.val")).map((t) => t.textContent ?? "");
+      expect(texts.some((t) => t.includes("low input") && t.includes(String(b.low)))).toBe(true);
+      expect(texts.some((t) => t.includes("high input") && t.includes(String(b.high)))).toBe(true);
+      expect(g.querySelector("title")?.textContent).toMatch(/low input .* high input/);
+    }
+    expect(container.textContent).toContain("Base 100");
+  });
+
+  it("tornado puts each direction word on the bar end its value sits on, also for a flipped bar (V30 B3)", () => {
+    const flipped = [{ label: "Up", low: 60, high: 160, base: 100 }, { label: "Fee", low: 160, high: 60, base: 100 }];
+    const { container } = render(<Tornado source="group_sobol" bars={flipped} />);
+    for (const b of flipped) {
+      const g = container.querySelector(`[data-mark='swing'][data-label='${b.label}']`)!;
+      const vals = Array.from(g.querySelectorAll("text.val"));
+      const at = (word: string) => Number(vals.find((t) => (t.textContent ?? "").startsWith(word))!.getAttribute("x"));
+      // The low-input value sits beside the end drawn at x(low), so it is on the left only when low < high.
+      if (b.low < b.high) expect(at("low input")).toBeLessThan(at("high input"));
+      else expect(at("low input")).toBeGreaterThan(at("high input"));
+    }
+  });
+
+  it("tornado with the V26 job still pending shows the pending state and no placeholder numbers (V30 B3)", () => {
+    const { container: frame } = render(<Tornado source="pending_v26" bars={bars} />);
+    expect(screen.getByText(/Status: not computed/)).toBeInTheDocument();
+    expect(screen.getByText(/sensitivity bars will come from the group Sobol job \(V26\)/)).toBeInTheDocument();
+    expect(document.querySelector("[data-mark='swing']")).toBeNull();
+    for (const n of ["40", "190", "110", "130"]) expect(frame.textContent).not.toContain(n);
+    fireEvent.click(screen.getByRole("button", { name: "Show as table" }));
+    expect(within(screen.getByRole("table")).queryAllByRole("row")).toHaveLength(1);
+  });
+
+  it("tornado fed by the group Sobol job or a labelled fixture draws its bars without the pending note (V30 B3)", () => {
+    for (const source of ["group_sobol", "fixture"] as const) {
+      const { container, unmount } = render(<Tornado source={source} bars={bars} />);
+      expect(container.querySelectorAll("[data-mark='swing']")).toHaveLength(3);
+      expect(container.textContent).not.toContain("Status: not computed");
+      if (source === "fixture") expect(container.textContent).toContain("illustrative fixture bars");
+      unmount();
+    }
   });
 
   it("build-out curve draws the band between p10 and p90 and handles one year of data", () => {
@@ -100,7 +147,7 @@ describe("charts", () => {
       <DotWhisker rows={[]} />,
       <BuildOutCurve years={[]} median={[]} p10={[]} p90={[]} />,
       <Funnel stages={[]} />,
-      <Tornado bars={[]} />,
+      <Tornado source="group_sobol" bars={[]} />,
     ]) {
       const { unmount } = render(el);
       expect(screen.getByText("No data")).toBeInTheDocument();
@@ -123,7 +170,7 @@ describe("charts with hostile input", () => {
     const { container } = render(<DotWhisker rows={[{ label: "Bad", median: NaN, p10: 1, p90: 5 }, ...dw]} />);
     expect(container.innerHTML).not.toContain("NaN");
     expect(container.textContent).toContain("Bad");
-    expect(container.textContent).toContain("No estimate");
+    expect(container.textContent).toContain("No value");
     expect(container.querySelectorAll("[data-mark='median']")).toHaveLength(2);
   });
 
@@ -137,11 +184,11 @@ describe("charts with hostile input", () => {
     const { container } = render(<Funnel stages={[{ label: "A", value: 100 }, { label: "B", value: NaN }, { label: "C", value: -4 }]} />);
     expect(container.innerHTML).not.toContain("NaN");
     expect(container.querySelectorAll("[data-mark='stage']")).toHaveLength(1);
-    expect(container.textContent).toContain("No estimate");
+    expect(container.textContent).toContain("No value");
   });
 
   it("tornado with a NaN low draws no NaN and sorts it last", () => {
-    const { container } = render(<Tornado bars={[{ label: "Bad", low: NaN, high: 5, base: 3 }, ...bars]} />);
+    const { container } = render(<Tornado source="group_sobol" bars={[{ label: "Bad", low: NaN, high: 5, base: 3 }, ...bars]} />);
     expect(container.innerHTML).not.toContain("NaN");
     const order = Array.from(container.querySelectorAll("[data-mark='swing']")).map((e) => e.getAttribute("data-label"));
     expect(order).toEqual(["Large", "Mid", "Small"]);
@@ -152,7 +199,7 @@ describe("charts with hostile input", () => {
     const err = spyErrors();
     const d = render(<DotWhisker rows={[dw[0], dw[0]]} />);
     expect(d.container.querySelectorAll("[data-mark='median']")).toHaveLength(2);
-    const t = render(<Tornado bars={[bars[0], bars[0]]} />);
+    const t = render(<Tornado source="group_sobol" bars={[bars[0], bars[0]]} />);
     expect(t.container.querySelectorAll("[data-mark='swing']")).toHaveLength(2);
     const f = render(<Funnel stages={[stages[0], stages[0]]} />);
     expect(f.container.querySelectorAll("[data-mark='stage']")).toHaveLength(2);
@@ -173,7 +220,7 @@ describe("charts with hostile input", () => {
 
   it("long labels are shortened with the full text in a title", () => {
     const long = "A very long input name that would otherwise run into the plot area";
-    const { container } = render(<Tornado bars={[{ label: long, low: 1, high: 3, base: 2 }]} />);
+    const { container } = render(<Tornado source="group_sobol" bars={[{ label: long, low: 1, high: 3, base: 2 }]} />);
     const lab = container.querySelector("text.lab");
     expect((lab?.firstChild?.textContent ?? "").length).toBeLessThan(long.length);
     expect(lab?.querySelector("title")?.textContent).toBe(long);
@@ -198,22 +245,33 @@ describe("charts follow the accepted prototype", () => {
     expect(dot?.getAttribute("r")).toBe("6");
   });
 
-  it("funnel uses ramp-5 bars, an accent-dark last stage, inside values and a log scale", () => {
-    const { container } = render(<Funnel stages={[{ label: "A", value: 1000000 }, { label: "B", value: 1000 }, { label: "C", value: 10 }]} />);
+  it("funnel uses ramp-5 bars, an accent-dark last stage, inside values and a linear scale (ARCH-21; V30 B4)", () => {
+    const { container } = render(<Funnel stages={[{ label: "A", value: 1000 }, { label: "B", value: 500 }, { label: "C", value: 100 }]} />);
     const bars = Array.from(container.querySelectorAll("[data-mark='stage']"));
     expect(bars[0].getAttribute("fill")).toBe("var(--ramp-5)");
     expect(bars[2].getAttribute("fill")).toBe("var(--accent-dark)");
     const w = bars.map((b) => Number(b.getAttribute("width")));
-    expect(w[1] / w[0]).toBeCloseTo(0.5, 1);
+    expect(w[1] / w[0]).toBeCloseTo(0.5, 2);
+    expect(w[2] / w[0]).toBeCloseTo(0.1, 2);
     expect(container.querySelector("text.val")?.getAttribute("style")).toContain("--accent-on");
-    expect(container.textContent).toContain("log scale");
+    expect(container.textContent).toContain("linear scale");
+    expect(container.textContent).not.toContain("log scale");
   });
 
-  it("tornado draws two halves in ramp-3 and ramp-5 around a dashed accent-dark base line", () => {
-    const { container } = render(<Tornado bars={bars} />);
+  it("funnel: a tiny positive stage stays visible, a zero stage draws no width, and no text reads 0 homes (ARCH-21; V30 B4)", () => {
+    const { container } = render(<Funnel stages={[{ label: "All parcels", value: 1000000 }, { label: "Eligible", value: 3 }, { label: "Feasible", value: 0 }]} />);
+    const w = Array.from(container.querySelectorAll("[data-mark='stage']")).map((r) => Number(r.getAttribute("width")));
+    expect(w[1]).toBeGreaterThanOrEqual(2);
+    expect(w[2]).toBe(0);
+    expect(container.textContent).not.toMatch(/\b0 homes?\b/);
+    expect(container.innerHTML).not.toContain("NaN");
+  });
+
+  it("tornado draws two halves in ramp-5 and ramp-6 (both >= 3:1 data ink, V30 WP3) around a dashed accent-dark base line", () => {
+    const { container } = render(<Tornado source="group_sobol" bars={bars} />);
     const g = container.querySelector("[data-mark='swing']");
     const fills = Array.from(g?.querySelectorAll("rect") ?? []).map((r) => r.getAttribute("fill"));
-    expect(fills).toEqual(["var(--ramp-3)", "var(--ramp-5)"]);
+    expect(fills).toEqual(["var(--ramp-5)", "var(--ramp-6)"]);
     const base = container.querySelector("line[stroke-dasharray]");
     expect(base?.getAttribute("stroke")).toBe("var(--accent-dark)");
     expect(base?.getAttribute("stroke-width")).toBe("1.5");

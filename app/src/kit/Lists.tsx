@@ -1,6 +1,6 @@
 // Tappable list rows with a color dot and the map legend with its hatched proxy swatch.
-// Session 09; values go through the shared formatter so 0 and "No estimate" always read correctly.
-import { vocabLabel } from "../api/vocab";
+// Session 09; values go through the shared formatter so 0 and the vocab "no value" label always read correctly.
+import { vocabGloss, vocabLabel } from "../api/vocab";
 import { Icon } from "./Icons";
 import { formatSigned } from "./Panel";
 
@@ -52,9 +52,9 @@ export function Legend({ title, classes, proxyCount, noEstimate = false }: Legen
         </div>
       ))}
       {noEstimate && (
-        <div className="lr">
+        <div className="lr" title={vocabGloss("empty_value", "no_value")}>
           <span className="sw2 none" aria-hidden="true" />
-          No estimate
+          {vocabLabel("empty_value", "no_value")}
         </div>
       )}
       {proxyCount !== undefined && proxyCount > 0 && (

@@ -125,6 +125,7 @@ def _row(
     rf_rules: Mapping[str, tuple[str, str]],
     verifier: dict[str, str],
     dropped: list[str],
+    gaps: Mapping[str, list[str]] | None = None,
 ) -> dict[str, str]:
     """One row; counts come from rule statuses in the rules file only."""
     pending: list[str] = []
@@ -148,7 +149,15 @@ def _row(
                 unused.append(f"{field} ({rid})")
     proposed = len(ids) + len(dropped)
     if modelled:
-        status_text = "modelled by " + ", ".join(modelled)
+        gaps = gaps or {}
+        full = [rid for rid in modelled if not gaps.get(rid)]
+        parts = ["modelled by " + ", ".join(full)] if full else []
+        parts += [
+            f"modelled by {rid}, data NOT FOUND: " + "; ".join(gaps[rid])
+            for rid in modelled
+            if gaps.get(rid)
+        ]
+        status_text = "; ".join(parts)
     elif proposed == 0:
         status_text = NO_RULE
     else:
@@ -183,6 +192,11 @@ def _mismatch(clauses: list[LoggedClause], rf: RulesFile) -> str | None:
     filed = {r.id: r.citation.clause for r in rf.rules}
     if logged == filed:
         return None
+    # V19 WP3: rules a reviewer added on clauses the log has still join by clause.
+    if logged.items() <= filed.items() and set(filed.values()) <= {
+        c.id for c in clauses
+    }:
+        return None
     only_log, only_file = logged.keys() - filed, filed.keys() - logged
     moved = sum(1 for k in logged.keys() & filed if logged[k] != filed[k])
     return (
@@ -206,15 +220,27 @@ def build_ledger(
     If the ids do not match, rows come from the rules file (and the review sheet's
     clause total) only, and the header says so."""
     rf_rules = {r.id: (r.status, r.field) for r in rf.rules}
+    # V19: what input data each approved rule lacks (b2p.scenario.rule_data_gaps).
+    from b2p.scenario import rule_data_gaps
+
+    gaps = {
+        r.id: rule_data_gaps(r) for r in rf.rules if r.status in ("approved", "edited")
+    }
     clauses = log_clauses(log)
     reason = _mismatch(clauses, rf)
     rows: list[dict[str, str]] = []
     verifier_total = 0
     dropped_total = 0
     if reason is None:
+        logged = {rid for c in clauses for rid in c.rules}
+        added: dict[str, list[str]] = {}
+        for r in rf.rules:
+            if r.id not in logged:
+                added.setdefault(r.citation.clause, []).append(r.id)
         for c in clauses:
             cite = _citation(c.id, c.line_start, c.line_end)
-            rows.append(_row(c.id, cite, c.rules, rf_rules, c.rejected, c.dropped))
+            ids = [*c.rules, *added.get(c.id, [])]
+            rows.append(_row(c.id, cite, ids, rf_rules, c.rejected, c.dropped, gaps))
             dropped_total += len(c.dropped)
         total: int | None = len(clauses)
         replay = log.provider == "fake"
@@ -224,6 +250,12 @@ def build_ledger(
             else f"compile log (provider {log.provider}, model {log.model})"
         )
         source = f"{what} joined to {rules_name} statuses by rule id"
+        n_added = sum(len(v) for v in added.values())
+        if n_added:
+            source += (
+                f", plus {n_added} rules added in review, joined by the clause they "
+                "cite"
+            )
     else:
         grouped: dict[str, list[str]] = {}
         lines: dict[str, tuple[int | None, int | None]] = {}
@@ -237,7 +269,9 @@ def build_ledger(
                 verifier[r.id] = note.removeprefix(_VERIFIER_NOTE)
         for clause in sorted(grouped, key=lambda k: _section_key(k, lines[k][0])):
             cite = _citation(clause, *lines[clause])
-            rows.append(_row(clause, cite, grouped[clause], rf_rules, verifier, []))
+            rows.append(
+                _row(clause, cite, grouped[clause], rf_rules, verifier, [], gaps)
+            )
         total = None
         review_name = review.name if review else "no review sheet"
         if review is not None and review.is_file():
@@ -281,6 +315,11 @@ def ledger_md(ledger: Ledger) -> str:
     """The ledger as Markdown: what it is, the totals and their sources, the rows."""
     rows = ledger.rows
     modelled = sum(1 for r in rows if r["status"].startswith("modelled by"))
+    with_gap = sum(
+        1
+        for r in rows
+        if r["status"].startswith("modelled by") and "data NOT FOUND" in r["status"]
+    )
     no_rule = sum(1 for r in rows if r["status"] == NO_RULE)
     total = ledger.clause_total
     n = str(total) if total is not None else "an unknown number of"
@@ -307,7 +346,9 @@ def ledger_md(ledger: Ledger) -> str:
         "",
         "## Totals",
         "",
-        f"- {modelled} of {n} clauses modelled; {len(rows) - modelled - no_rule} not "
+        f"- {modelled} of {n} clauses modelled ({with_gap} of them with data NOT "
+        "FOUND for at least one rule: the rule is wired, its input does not exist "
+        f"yet); {len(rows) - modelled - no_rule} not "
         f"modelled with rules; {no_rule} with no rule proposed (human check)."
         + unlisted,
         f"- Clauses: {n} (source: "

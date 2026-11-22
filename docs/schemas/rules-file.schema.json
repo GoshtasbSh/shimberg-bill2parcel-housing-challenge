@@ -66,6 +66,77 @@
       "title": "Citation",
       "type": "object"
     },
+    "DeveloperParking": {
+      "additionalProperties": false,
+      "description": "Session V14a (D-1.43): spaces per unit builders provide without a mandate,\nr_dev per class over b2p.options.R_DEV_CLASSES. No agency source gives it, so the\nblock is labelled estimate with source NOT FOUND. One uniform u moves every class\n(comonotone): r = low + u x (high - low); the deterministic run takes u =\ndeterministic_quantile. It applies on both sides of the scenario.",
+      "properties": {
+        "citation": {
+          "minLength": 1,
+          "title": "Citation",
+          "type": "string"
+        },
+        "classes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ParkingRange"
+          },
+          "title": "Classes",
+          "type": "object"
+        },
+        "deterministic_quantile": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Deterministic Quantile",
+          "type": "number"
+        },
+        "draw": {
+          "const": "comonotone_uniform",
+          "title": "Draw",
+          "type": "string"
+        },
+        "figure_text": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Figure Text",
+          "type": "array"
+        },
+        "label": {
+          "const": "estimate",
+          "title": "Label",
+          "type": "string"
+        },
+        "sides": {
+          "const": "both",
+          "title": "Sides",
+          "type": "string"
+        },
+        "source": {
+          "const": "NOT FOUND",
+          "title": "Source",
+          "type": "string"
+        },
+        "unit": {
+          "const": "spaces per unit",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "source",
+        "citation",
+        "unit",
+        "sides",
+        "draw",
+        "deterministic_quantile",
+        "classes",
+        "figure_text"
+      ],
+      "title": "DeveloperParking",
+      "type": "object"
+    },
     "Narrowing": {
       "additionalProperties": false,
       "properties": {
@@ -87,6 +158,28 @@
       "title": "Narrowing",
       "type": "object"
     },
+    "ParkingRange": {
+      "additionalProperties": false,
+      "description": "One r_dev class's swept range, spaces per unit (D-1.43).",
+      "properties": {
+        "high": {
+          "minimum": 0.0,
+          "title": "High",
+          "type": "number"
+        },
+        "low": {
+          "minimum": 0.0,
+          "title": "Low",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "ParkingRange",
+      "type": "object"
+    },
     "Rule": {
       "additionalProperties": false,
       "properties": {
@@ -102,11 +195,38 @@
         "citation": {
           "$ref": "#/$defs/Citation"
         },
+        "conditions": {
+          "default": "any",
+          "enum": [
+            "any",
+            "all"
+          ],
+          "title": "Conditions",
+          "type": "string"
+        },
         "confidence": {
           "maximum": 1.0,
           "minimum": 0.0,
           "title": "Confidence",
           "type": "number"
+        },
+        "distance_column": {
+          "anyOf": [
+            {
+              "enum": [
+                "walk_dist_m",
+                "hub_dist_m",
+                "hub_listed_dist_m",
+                "tod_major_dist_m"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance Column"
         },
         "evidence_quote": {
           "anyOf": [
@@ -128,6 +248,22 @@
           "title": "Id",
           "type": "string"
         },
+        "jurisdiction_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "municipality",
+                "county"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jurisdiction Kind"
+        },
         "kind": {
           "enum": [
             "parameter",
@@ -142,6 +278,7 @@
         "lookup_table": {
           "anyOf": [
             {
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
               "type": "string"
             },
             {
@@ -173,6 +310,40 @@
           ],
           "default": null,
           "title": "Note"
+        },
+        "op": {
+          "default": "set",
+          "enum": [
+            "set",
+            "at_least",
+            "at_most",
+            "reference",
+            "scale_of_reference"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "reference_vintage": {
+          "default": "higher_of_both",
+          "enum": [
+            "higher_of_both",
+            "as_of_2023_07_01"
+          ],
+          "title": "Reference Vintage",
+          "type": "string"
         },
         "reviewed_at": {
           "anyOf": [
@@ -208,6 +379,11 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "unincorporated": {
+          "default": false,
+          "title": "Unincorporated",
+          "type": "boolean"
         },
         "unit": {
           "title": "Unit",
@@ -247,6 +423,20 @@
       "title": "Rule",
       "type": "object"
     },
+    "ScenarioAssumptions": {
+      "additionalProperties": false,
+      "description": "A scenario's own labelled assumptions (Session V14a: benchmark 4 only).",
+      "properties": {
+        "developer_parking": {
+          "$ref": "#/$defs/DeveloperParking"
+        }
+      },
+      "required": [
+        "developer_parking"
+      ],
+      "title": "ScenarioAssumptions",
+      "type": "object"
+    },
     "Scope": {
       "additionalProperties": false,
       "properties": {
@@ -282,6 +472,43 @@
           "minItems": 1,
           "title": "Jurisdictions",
           "type": "array"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "adu",
+                  "duplex",
+                  "triplex_fourplex",
+                  "small_apartments",
+                  "transit_multifamily",
+                  "townhouse",
+                  "single_family_detached"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Options"
+        },
+        "options_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Options Note"
         },
         "thresholds": {
           "additionalProperties": {
@@ -473,6 +700,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "assumptions": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScenarioAssumptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "baseline": {
       "const": "local_zoning",
       "default": "local_zoning",

@@ -1,0 +1,35 @@
+# Layer manifest for qualified sales from the Florida Department of Revenue sales data files (SDF).
+# Session V14a made it (D-1.16 sale/just ratio, D-1.44 for-sale value of recent builds); the fetch lists the DOR portal SDF folder.
+id: sdf-dor
+name: Florida DOR sales data file (SDF) sale rows
+source_url: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Tax%20Roll%20Data%20Files/SDF
+license: public record (Florida Department of Revenue property tax roll data portal)
+fetch_command: b2p data fetch sdf-dor
+join_key: co_no + parcel_id
+fields:
+- co_no
+- parcel_id
+- asmnt_yr
+- dor_uc
+- vi_cd
+- sale_id_cd
+- qual_cd
+- sale_yr
+- sale_mo
+- sale_prc
+- multi_par_sal
+- roll
+consumer_steps:
+- pro_forma
+refresh_cadence: yearly roll; the Final folder (for example 2026F) is preferred, else the Preliminary folder (2026P)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-10-16'
+  sha256: 35f81902f8aad85cd0d142e99772f5e182e71d696bf0ddf6639c68b5ba37b0b0
+  rows: 20987
+known_limits:
+- Fields and qualification codes from the Florida DOR 2026 NAL, SDF, NAP Users Guide (https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf, opened 2026-11-09), Section 2 fields 1 to 23 and the Sale Qualification Codes table (Section 1 field 55 QUAL_CD1, printed pages 17-18). Codes 01 and 02 are "Real property transfers qualified and included in sales ratio analysis"; the engine uses only those two.
+- The SDF holds only parcels that transferred during the year before the January 1 assessment date and sales after it up to the submission date (users guide Section 2 note). It exists on the portal for 2026 only (D-1.38), so backtest origins using it are pseudo-out-of-sample.
+- Book, page and clerk numbers (OR_BOOK, OR_PAGE, CLERK_NO) are never written.
+- On 2026-11-09 the 2026F folder listed Alachua 11 Final SDF 2026.zip, 407,513 bytes, TimeLastModified 2026-10-16T18:25:14Z.

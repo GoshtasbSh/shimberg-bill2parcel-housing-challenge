@@ -5,6 +5,7 @@
 import datetime as dt
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,12 @@ def test_committed_data_lock_rows_are_geo_build_rows_and_canonical() -> None:
         )
         for spec in group.values()
     }
+    # Session F3 (run 9): the context state file of each pack (geo.display.context).
+    geo_sources |= {
+        ctx.source
+        for pack in sorted((REPO / "states").glob("*.yaml"))
+        if (ctx := load_pack(pack).geo.display.context) is not None
+    }
     # The V06 geo build wrote the first committed rows. Session V11a WP1 adds the real
     # Alachua layer fetch rows (D-2.3 ships data.lock) and the lock-only GTFS sources
     # of layers/transit-gtfs/licences.yaml; any other source is refused here.
@@ -69,7 +76,20 @@ def test_committed_data_lock_rows_are_geo_build_rows_and_canonical() -> None:
     layer_ids = {p.parent.name for p in (REPO / "layers").glob("*/manifest.yaml")}
     lock_only = {a.lock.source for a in load_register().agencies if a.lock}
     allowed = geo_sources | layer_ids | lock_only
-    assert {r.source for r in lock.entries} <= allowed
+    # Session V11b: one row per vintage object of the D-1.38 vintage layers.
+    # Session V15: census-vintages ACS and BPS objects and the nal-prior-dor roll.
+    from b2p.vintage import CENSUS, DATABOOK, PARCELS, PRIOR_NAL
+
+    # Session V20: the fit-only layers (census-seq-vintages ACS5 seq objects 2018-2020,
+    # housing-units-pep county estimate files, fit-vintages H.15 and NFIP years).
+    vintages = re.compile(
+        rf"({PARCELS}-20\d\dF|{DATABOOK}-20\d\d-[a-z-]+|{CENSUS}-[a-z0-9-]+-20\d\d"
+        rf"|{PRIOR_NAL}-20\d\dF"
+        r"|census-seq-vintages-[a-z0-9-]+-20\d\d|housing-units-pep-co-est20\d\d-[a-z]+-\d\d"
+        r"|fit-vintages-[a-z0-9-]+-20\d\d)".lower()
+    )
+    sources = {r.source for r in lock.entries if not vintages.fullmatch(r.source)}
+    assert sources <= allowed
     assert all(r.county_fips in (None, "12001") for r in lock.entries)  # Alachua only
     assert all(row_problems(r) == [] for r in lock.entries)
     assert canonical_bytes(lock) == path.read_bytes()

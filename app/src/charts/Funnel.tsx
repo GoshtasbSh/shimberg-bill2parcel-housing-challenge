@@ -1,7 +1,8 @@
-// Funnel chart: one horizontal bar per stage on a log scale, with the value printed inside the bar.
-// A missing or negative value draws no bar and reads No estimate; the last stage is the dark accent. Session 09.
+// Funnel chart: one horizontal bar per stage on a linear scale (ARCH-21; V30 B4 replaced the log scale), with the value printed inside the bar.
+// A missing or negative value draws no bar and reads the vocab "no value" label; the last stage is the dark accent. Session 09; V30 (B4).
 import { ChartFrame, INTERVAL_NOTE, NoData } from "./ChartFrame";
-import { compact, fmt, ok, trunc } from "./chartUtil";
+import { vocabLabel } from "../api/vocab";
+import { compact, fmt, ok, ticks, trunc } from "./chartUtil";
 
 export type Stage = { label: string; value: number };
 
@@ -10,19 +11,17 @@ const good = (s: Stage) => ok(s.value) && s.value >= 0;
 export function Funnel({ stages }: { stages: Stage[] }): React.JSX.Element {
   const table = { columns: ["Stage", "Value"], rows: stages.map((s) => [s.label, good(s) ? s.value : NaN]) };
   const left = 190, right = 600, rowH = 34, top = 30;
-  const pos = stages.filter((s) => good(s) && s.value > 0).map((s) => s.value);
-  const loExp = pos.length ? Math.ceil(Math.log10(Math.min(...pos))) - 1 : 0;
-  const hiExp = pos.length ? Math.max(loExp + 1, Math.ceil(Math.log10(Math.max(...pos)))) : 1;
-  const px = (v: number) => (v > 0 ? Math.max(0, ((Math.log10(v) - loExp) / (hiExp - loExp)) * (right - left)) : 0);
-  const decades = Array.from({ length: hiExp - loExp + 1 }, (_, i) => loExp + i);
-  const step = decades.length > 6 ? 2 : 1;
-  const shown = decades.filter((_, i) => i % step === 0);
+  const max = Math.max(0, ...stages.filter(good).map((s) => s.value));
+  // Linear: bar length is proportional to the count. A positive stage keeps at least 2 px so it never reads as empty; zero draws no bar.
+  const span = right - left;
+  const px = (v: number) => (v > 0 && max > 0 ? Math.max(2, (v / max) * span) : 0);
+  const shown = max > 0 ? ticks(0, max, 4).filter((t) => t >= 0 && t <= max) : [];
   const H = top + stages.length * rowH + 28;
   const last = stages.length - 1;
   return (
     <ChartFrame
       title="Funnel by stage"
-      subtitle="value at each stage, log scale"
+      subtitle="value at each stage, linear scale"
       table={table}
       intervalNote={`Counts are simulation medians. ${INTERVAL_NOTE}`}
     >
@@ -30,8 +29,8 @@ export function Funnel({ stages }: { stages: Stage[] }): React.JSX.Element {
         <NoData />
       ) : (
         <svg className="chart" viewBox={`0 0 640 ${H}`} role="img" aria-label="Funnel by stage">
-          <g className="grid">{shown.map((d) => <line key={d} x1={left + px(10 ** d)} y1={20} x2={left + px(10 ** d)} y2={H - 28} />)}</g>
-          {shown.map((d) => <text key={d} x={left + px(10 ** d)} y={H - 10} textAnchor="middle">{compact(10 ** d)}</text>)}
+          <g className="grid">{shown.map((t) => <line key={t} x1={left + (t / max) * span} y1={20} x2={left + (t / max) * span} y2={H - 28} />)}</g>
+          {shown.map((t) => <text key={t} x={left + (t / max) * span} y={H - 10} textAnchor="middle">{compact(t)}</text>)}
           {stages.map((s, i) => {
             const y = top + i * rowH;
             const w = good(s) ? px(s.value) : 0;
@@ -48,7 +47,7 @@ export function Funnel({ stages }: { stages: Stage[] }): React.JSX.Element {
                   </rect>
                 ) : null}
                 <text className="val" x={inside ? left + 6 : left + w + 6} y={y + 16} style={inside ? { fill: "var(--accent-on)" } : undefined}>
-                  {good(s) ? fmt(s.value) : "No estimate"}
+                  {good(s) ? fmt(s.value) : vocabLabel("empty_value", "no_value")}
                 </text>
               </g>
             );

@@ -1,0 +1,213 @@
+{
+  "label": "simulated",
+  "n": 6,
+  "chanceByTask": [
+    {
+      "task": "T1",
+      "m": 13,
+      "chanceRate": 0.07692307692307693
+    },
+    {
+      "task": "T2",
+      "m": 4,
+      "chanceRate": 0.25
+    },
+    {
+      "task": "T3",
+      "m": 13,
+      "chanceRate": 0.07692307692307693
+    },
+    {
+      "task": "T4",
+      "m": 13,
+      "chanceRate": 0.07692307692307693
+    },
+    {
+      "task": "T5",
+      "m": 13,
+      "chanceRate": 0.07692307692307693
+    }
+  ],
+  "tasks": [
+    {
+      "session": 1,
+      "task": "T1",
+      "outcome": "dont_know",
+      "durationMs": 1094
+    },
+    {
+      "session": 1,
+      "task": "T2",
+      "outcome": "dont_know",
+      "durationMs": 401
+    },
+    {
+      "session": 1,
+      "task": "T3",
+      "outcome": "dont_know",
+      "durationMs": 1032
+    },
+    {
+      "session": 1,
+      "task": "T4",
+      "outcome": "dont_know",
+      "durationMs": 1073
+    },
+    {
+      "session": 1,
+      "task": "T5",
+      "outcome": "dont_know",
+      "durationMs": 1023
+    },
+    {
+      "session": 2,
+      "task": "T1",
+      "outcome": "dont_know",
+      "durationMs": 552
+    },
+    {
+      "session": 2,
+      "task": "T2",
+      "outcome": "dont_know",
+      "durationMs": 116
+    },
+    {
+      "session": 2,
+      "task": "T3",
+      "outcome": "dont_know",
+      "durationMs": 994
+    },
+    {
+      "session": 2,
+      "task": "T4",
+      "outcome": "dont_know",
+      "durationMs": 995
+    },
+    {
+      "session": 2,
+      "task": "T5",
+      "outcome": "dont_know",
+      "durationMs": 1086
+    },
+    {
+      "session": 3,
+      "task": "T1",
+      "outcome": "misread",
+      "durationMs": 939
+    },
+    {
+      "session": 3,
+      "task": "T2",
+      "outcome": "misread",
+      "durationMs": 99
+    },
+    {
+      "session": 3,
+      "task": "T3",
+      "outcome": "dont_know",
+      "durationMs": 4100
+    },
+    {
+      "session": 3,
+      "task": "T4",
+      "outcome": "dont_know",
+      "durationMs": 1275
+    },
+    {
+      "session": 3,
+      "task": "T5",
+      "outcome": "dont_know",
+      "durationMs": 638
+    },
+    {
+      "session": 4,
+      "task": "T1",
+      "outcome": "misread",
+      "durationMs": 981
+    },
+    {
+      "session": 4,
+      "task": "T2",
+      "outcome": "misread",
+      "durationMs": 100
+    },
+    {
+      "session": 4,
+      "task": "T3",
+      "outcome": "dont_know",
+      "durationMs": 4103
+    },
+    {
+      "session": 4,
+      "task": "T4",
+      "outcome": "dont_know",
+      "durationMs": 1048
+    },
+    {
+      "session": 4,
+      "task": "T5",
+      "outcome": "dont_know",
+      "durationMs": 1033
+    },
+    {
+      "session": 5,
+      "task": "T1",
+      "outcome": "dont_know",
+      "durationMs": 939
+    },
+    {
+      "session": 5,
+      "task": "T2",
+      "outcome": "dont_know",
+      "durationMs": 100
+    },
+    {
+      "session": 5,
+      "task": "T3",
+      "outcome": "dont_know",
+      "durationMs": 1080
+    },
+    {
+      "session": 5,
+      "task": "T4",
+      "outcome": "dont_know",
+      "durationMs": 647
+    },
+    {
+      "session": 5,
+      "task": "T5",
+      "outcome": "dont_know",
+      "durationMs": 720
+    },
+    {
+      "session": 6,
+      "task": "T1",
+      "outcome": "misread",
+      "durationMs": 1175
+    },
+    {
+      "session": 6,
+      "task": "T2",
+      "outcome": "misread",
+      "durationMs": 130
+    },
+    {
+      "session": 6,
+      "task": "T3",
+      "outcome": "dont_know",
+      "durationMs": 4214
+    },
+    {
+      "session": 6,
+      "task": "T4",
+      "outcome": "dont_know",
+      "durationMs": 1053
+    },
+    {
+      "session": 6,
+      "task": "T5",
+      "outcome": "dont_know",
+      "durationMs": 1069
+    }
+  ]
+}

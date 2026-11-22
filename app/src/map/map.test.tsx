@@ -33,21 +33,21 @@ describe("Florida map", () => {
     }
   });
 
-  it("null values use the no estimate fill and title says no estimate", () => {
+  it("null values use the no value fill and title says no value", () => {
     const { container } = render(<FloridaMap values={{ "12001": null, "12003": 300 }} proxy={new Set()} />);
     const p = pathFor(container, "12001");
     expect(p.getAttribute("fill")).toBe(NONE);
-    expect(p.querySelector("title")?.textContent).toBe("Alachua: no estimate");
+    expect(p.querySelector("title")?.textContent).toBe("Alachua: No value");
     expect(pathFor(container, "12003").getAttribute("fill")).not.toBe(NONE);
   });
 
-  it("a zero value reads as 0 and a missing key reads as no estimate", () => {
+  it("a zero value reads as 0 and a missing key reads as no value", () => {
     const { container } = render(<FloridaMap values={{ "12001": 0 }} proxy={new Set()} />);
     expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: 0");
-    expect(pathFor(container, "12003").querySelector("title")?.textContent).toBe("Baker: no estimate");
+    expect(pathFor(container, "12003").querySelector("title")?.textContent).toBe("Baker: No value");
   });
 
-  it("null county inside the proxy set shows both hatch and no estimate fill", () => {
+  it("null county inside the proxy set shows both hatch and no value fill", () => {
     const { container } = render(<FloridaMap values={allNull} proxy={new Set(["12087"])} />);
     expect(pathFor(container, "12087").getAttribute("fill")).toBe(NONE);
     expect(container.querySelector('path[data-hatch="12087"]')).not.toBeNull();
@@ -154,7 +154,7 @@ describe("Florida map", () => {
     expect(w).toBeLessThanOrEqual(300);
     expect(container.innerHTML).not.toContain("undefined");
     expect(container.innerHTML).not.toContain("\u221e");
-    expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: no estimate");
+    expect(pathFor(container, "12001").querySelector("title")?.textContent).toBe("Alachua: No value");
     expect(pathFor(container, "12005").querySelector("title")?.textContent).not.toMatch(/\d{12}/);
     expect(container.querySelector("g[data-callout-pill]")?.textContent).not.toMatch(/\d{12}/);
   });

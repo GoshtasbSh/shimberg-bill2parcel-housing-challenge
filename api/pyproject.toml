@@ -9,6 +9,11 @@ dependencies = [
     "fastapi==0.141.1",
     "uvicorn==0.54.0",
     "python-multipart==0.0.32",
+    # Session V27 WP2a (ARCH-24, TL12 lead decision 2026-11-16): argon2id password
+    # hashes for the workbench login. Licence MIT (PyPI page read 2026-11-16); it pulls
+    # argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1 (MIT-0), pycparser 3.12
+    # (BSD-3-Clause), licences read from the installed package metadata.
+    "argon2-cffi==25.1.0",
 ]
 
 [build-system]

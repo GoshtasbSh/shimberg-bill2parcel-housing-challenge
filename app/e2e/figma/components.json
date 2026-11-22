@@ -328,7 +328,7 @@
   {
    "name": "map-florida-counties",
    "png": "components/map-florida-counties-{theme}.png",
-   "selector": "",
+   "selector": "[data-spec=\"map-florida-counties\"][data-spec-theme=\"{theme}\"]",
    "route": "/gallery"
   },
   {

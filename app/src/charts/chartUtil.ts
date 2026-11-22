@@ -1,10 +1,11 @@
 // Small number, scale, tick and label helpers shared by the four charts and their frame.
 // Nothing here draws; it only keeps every chart from emitting NaN or overlong text. Session 09.
+import { NO_VALUE } from "../api/emptyValue";
 
 export const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
 export function fmt(n: number): string {
-  return ok(n) ? n.toLocaleString("en-US") : "No estimate";
+  return ok(n) ? n.toLocaleString("en-US") : NO_VALUE;
 }
 
 /** Short axis form: 12000 becomes 12k and 3500000 becomes 3.5M. */

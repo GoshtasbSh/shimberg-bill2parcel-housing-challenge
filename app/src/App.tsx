@@ -1,43 +1,40 @@
-// Root component of the Bill2Parcel workbench: the home placeholder at / and the kit gallery at /gallery.
+// Root component of the Bill2Parcel app: the route registries (the public home page "/" is in app/src/routes/public/static.tsx) and
+// the kit gallery at /gallery.
 // Session 09; the router itself is provided by main.tsx so tests can use a memory router.
 // Session F1 added the public and workbench route registries (app/src/routes/), so later sessions add routes without editing this file.
 // Session F1 (WP2, ARCH-18 perf): /gallery and the figma Spec state load lazily, so the first route ("/") ships only what it renders.
+// Session F2 (WP1) removed the placeholder Home: "/" is the D1/M1 home page from the static route group.
+// Session V28 (BN-3): the registered routes come from routes/app.ts, which drops the workbench in the static judged build.
+// Session V28 (BN-1, ARCH-18): RouteTitle sets document.title "Question · County · Bill" on every route change.
 import { lazy, Suspense } from "react";
-import { Link, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 import { figmaState } from "./figma/state";
-import { publicRoutes } from "./routes/public";
-import { workbenchRoutes } from "./routes/workbench";
+import { appRoutes } from "./routes/app";
 
 const Gallery = lazy(() => import("./gallery/Gallery"));
+// Session V28 (BN-1): its own chunk, so the first route stays inside the ARCH-18 byte cap; the title lands once the chunk loads.
+const RouteTitle = lazy(() => import("./data/routeTitle"));
 const SpecFocusStates = lazy(() => import("./figma/SpecFocusStates"));
 
 function Loading(): React.JSX.Element {
   return <main aria-busy="true" style={{ padding: 24 }} />;
 }
 
-function Home(): React.JSX.Element {
-  return (
-    <main style={{ padding: 24 }}>
-      <h1>Bill2Parcel</h1>
-      <p>Workbench under construction</p>
-      <p>
-        <Link to="/gallery">Open the component gallery</Link>
-      </p>
-    </main>
-  );
-}
-
 export default function App(): React.JSX.Element {
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route
-        path="/gallery"
-        element={<Suspense fallback={<Loading />}>{import.meta.env.MODE === "figma" && figmaState() === "focus-all" ? <SpecFocusStates /> : <Gallery />}</Suspense>}
-      />
-      {[...publicRoutes, ...workbenchRoutes].map((r) => (
-        <Route key={r.path} path={r.path} element={r.element} />
-      ))}
-    </Routes>
+    <>
+      <Suspense fallback={null}>
+        <RouteTitle />
+      </Suspense>
+      <Routes>
+        <Route
+          path="/gallery"
+          element={<Suspense fallback={<Loading />}>{import.meta.env.MODE === "figma" && figmaState() === "focus-all" ? <SpecFocusStates /> : <Gallery />}</Suspense>}
+        />
+        {appRoutes.map((r) => (
+          <Route key={r.path} path={r.path} element={r.element} />
+        ))}
+      </Routes>
+    </>
   );
 }

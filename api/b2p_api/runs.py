@@ -25,6 +25,7 @@ from typing import Annotated, Any, Literal
 import duckdb
 from b2p.public import (
     DEFAULT_SCENARIOS,
+    OUTCOME_DRAWS_FILE,
     RESULT_FILES,
     STORE,
     CountyResult,
@@ -41,6 +42,8 @@ from b2p.public import (
     load_assumptions,
     load_layer,
     load_rules,
+    paired_band,
+    read_outcome_draws,
     rules_hash,
     runnable_problems,
 )
@@ -194,6 +197,9 @@ class ScenarioDelta(BaseModel):
     median: float | None
     p10: float | None
     p90: float | None
+    # V30 (checker 2026-11-16): set when the two runs leave out different counties,
+    # so the state totals sum other counties.
+    note: str | None = None
 
 
 class CountyDelta(BaseModel):
@@ -516,8 +522,9 @@ def simulate(ctx: JobContext, s: Settings, args: dict[str, Any]) -> str:
         if not isinstance(event, dict):
             return
         if "step" in event:
-            ctx.add_step(str(event["step"]), round(float(event["elapsed_s"]), 6))
+            # Scratch first: a client that sees the step must find the scratch named.
             ctx.note_scratch()
+            ctx.add_step(str(event["step"]), round(float(event["elapsed_s"]), 6))
         elif "result" in event:
             result = str(event["result"])
         elif "error" in event:
@@ -732,22 +739,19 @@ def check_run(project_id: str, run_id: str, s: SettingsDep) -> InputCheck:
     return InputCheck(stale=bool(reasons), reasons=reasons)
 
 
-def _minus(a: float | None, b: float | None) -> float | None:
-    return None if a is None or b is None else a - b
-
-
 def manifest_changes(m: RunManifest, o: RunManifest) -> list[str]:
     """One line per manifest setting that differs (this run's value last)."""
     lines: list[str] = []
-    for name, a, b in (
-        ("rules", m.rules, o.rules),
-        ("assumptions", m.assumptions, o.assumptions),
-    ):
-        if a.hash != b.hash:
-            lines.append(
-                f"{name}: {b.id} {b.version} ({b.hash[:7]}) -> "
-                f"{a.id} {a.version} ({a.hash[:7]})"
-            )
+
+    def refs(rs: Sequence[Any]) -> str:
+        return " + ".join(f"{r.id} {r.version} ({r.hash[:7]})" for r in rs)
+
+    # V30 (drift S01): a run holds every rules file it read, in order.
+    if [r.hash for r in m.rules] != [r.hash for r in o.rules]:
+        lines.append(f"rules: {refs(o.rules)} -> {refs(m.rules)}")
+    a, b = m.assumptions, o.assumptions
+    if a.hash != b.hash:
+        lines.append(f"assumptions: {refs([b])} -> {refs([a])}")
     mine = {r.id: (r.date, r.sha256) for r in m.layer_snapshots}
     theirs = {r.id: (r.date, r.sha256) for r in o.layer_snapshots}
     for layer_id in sorted(set(mine) | set(theirs)):
@@ -767,13 +771,17 @@ def manifest_changes(m: RunManifest, o: RunManifest) -> list[str]:
 
 
 def _county_delta(
-    key: tuple[str, str], a: CountyResult | None, b: CountyResult | None
+    key: tuple[str, str],
+    a: CountyResult | None,
+    b: CountyResult | None,
+    band: tuple[float, float, float] | None,
 ) -> CountyDelta:
-    """This minus the other; None deltas with a note when a side is missing or has a
-    no-estimate reason (a missing estimate is never a zero change)."""
+    """This minus the other; the band is of the per-draw difference (D-3.1). None
+    deltas with a note when a side is missing or has a no-estimate reason (a missing
+    estimate is never a zero change)."""
     if a is None or b is None:
         note: str | None = "only in this run" if b is None else "only in the other run"
-    elif a.no_estimate_reason or b.no_estimate_reason:
+    elif a.no_estimate_reason or b.no_estimate_reason or band is None:
         sides = (("this run", a), ("other run", b))
         note = "no estimate; " + "; ".join(
             f"{side}: {r.no_estimate_reason}"
@@ -781,12 +789,13 @@ def _county_delta(
             if r.no_estimate_reason
         )
     else:
+        median, p10, p90 = band
         return CountyDelta(
             scenario=key[0],
             county_fips=key[1],
-            median=_minus(a.median, b.median),
-            p10=_minus(a.p10, b.p10),
-            p90=_minus(a.p90, b.p90),
+            median=median,
+            p10=p10,
+            p90=p90,
             parcels_affected=a.parcels_affected - b.parcels_affected,
             newly_feasible=a.newly_feasible - b.newly_feasible,
             note=None,
@@ -803,27 +812,100 @@ def _county_delta(
     )
 
 
+def _paired(m: RunManifest, o: RunManifest, folder: Path, other: Path) -> Any:
+    """Both runs' per-draw outcomes (V30, D-3.1). Refused, in this order: a run
+    written before per-draw outcomes (no_draws), another outcome or horizon (the
+    draws would pair permits with stock or five years with ten), other simulated
+    futures (draws_differ), and a per-draw file whose frame hash is not its run's
+    (draws_mismatch)."""
+    mine, theirs = read_outcome_draws(folder), read_outcome_draws(other)
+    if m.frame_hash is None or o.frame_hash is None or mine is None or theirs is None:
+        raise Refusal(
+            409,
+            "no_draws",
+            "One of these runs was written before per-draw outcomes were kept, so "
+            "it cannot be compared draw by draw. Re-run it.",
+            [OUTCOME_DRAWS_FILE],
+        )
+    changes = manifest_changes(m, o)
+    if m.outcome_metric != o.outcome_metric:
+        raise Refusal(
+            409,
+            "metric_differs",
+            "These runs count different outcomes, so their draws do not pair.",
+            changes,
+        )
+    if m.horizon_years != o.horizon_years:
+        raise Refusal(
+            409,
+            "horizon_differs",
+            "These runs use different horizons, so their draws do not pair.",
+            [*changes, f"horizon: {o.horizon_years} -> {m.horizon_years} years"],
+        )
+    if m.seed != o.seed or m.draws != o.draws or m.frame_hash != o.frame_hash:
+        raise Refusal(
+            409,
+            "draws_differ",
+            "These runs used different simulated futures (seed, draw count or draw "
+            "frame), so they cannot be compared draw by draw. Re-run one with the "
+            "other's seed and draws.",
+            changes,
+        )
+    if mine.frame_hash != m.frame_hash or theirs.frame_hash != o.frame_hash:
+        raise Refusal(
+            409,
+            "draws_mismatch",
+            "A per-draw outcome file does not belong to its run (its frame hash "
+            "differs from the run manifest's).",
+            [OUTCOME_DRAWS_FILE],
+        )
+    return mine, theirs
+
+
 @router.get("/projects/{project_id}/runs/{run_id}/diff")
 def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> RunDiff:
     """Compare this run with another run of the same project (this minus against)."""
     project, folder, m = project_run(s, project_id, run_id)
     other_folder = run_dir(s, project, against)
     o = read_manifest(other_folder)
+    da, db = _paired(m, o, folder, other_folder)
+
+    def band(key: tuple[str, str]) -> tuple[float, float, float] | None:
+        if key not in da.diff or key not in db.diff:
+            return None
+        return paired_band(da.diff[key], db.diff[key])
+
     both = [sc for sc in m.scenarios if sc in o.scenarios]
-    mine = {r.scenario: r for r in _results(folder, "state.json", _STATE)}
-    theirs = {r.scenario: r for r in _results(other_folder, "state.json", _STATE)}
-    none = ScenarioDelta(scenario="", median=None, p10=None, p90=None)
-    scenarios = [
-        ScenarioDelta(
-            scenario=sc,
-            median=_minus(mine[sc].median, theirs[sc].median),
-            p10=_minus(mine[sc].p10, theirs[sc].p10),
-            p90=_minus(mine[sc].p90, theirs[sc].p90),
+    left_a = {
+        r.scenario: set(r.excluded_counties)
+        for r in _results(folder, "state.json", _STATE)
+    }
+    left_b = {
+        r.scenario: set(r.excluded_counties)
+        for r in _results(other_folder, "state.json", _STATE)
+    }
+
+    def note(sc: str) -> str | None:
+        a, b = left_a.get(sc, set()), left_b.get(sc, set())
+        if a == b:
+            return None
+        return (
+            "the runs leave out different counties, so the state totals sum other "
+            f"counties: only this run leaves out {', '.join(sorted(a - b)) or 'none'}; "
+            f"only the other run leaves out {', '.join(sorted(b - a)) or 'none'}"
         )
-        if sc in mine and sc in theirs
-        else none.model_copy(update={"scenario": sc})
-        for sc in both
-    ]
+
+    none = ScenarioDelta(scenario="", median=None, p10=None, p90=None)
+    scenarios: list[ScenarioDelta] = []
+    for sc in both:
+        q = band((sc, ""))
+        scenarios.append(
+            none.model_copy(update={"scenario": sc, "note": note(sc)})
+            if q is None
+            else ScenarioDelta(
+                scenario=sc, median=q[0], p10=q[1], p90=q[2], note=note(sc)
+            )
+        )
     wanted = set(both)
     a_rows = {
         (r.scenario, r.county_fips): r
@@ -842,7 +924,9 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
         against=against,
         manifest_changes=manifest_changes(m, o),
         scenarios=scenarios,
-        counties=[_county_delta(k, a_rows.get(k), b_rows.get(k)) for k in keys],
+        counties=[
+            _county_delta(k, a_rows.get(k), b_rows.get(k), band(k)) for k in keys
+        ],
         only_in_run=[sc for sc in m.scenarios if sc not in o.scenarios],
         only_in_against=[sc for sc in o.scenarios if sc not in m.scenarios],
     )

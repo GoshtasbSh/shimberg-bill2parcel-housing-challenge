@@ -1,0 +1,462 @@
+/* Workbench pages (W1, W2, W2b, M8 and the no-frame entry, switcher, create form and states): the fixed 1440 x 960 shell with a 256 px
+   sidebar and an inner scrolling pane, and the 390 px phone layout. Session F5 made it (WP1). Sizes are the Figma node boxes of
+   docs/design/figma-v2/nodes/; colours only through the tokens of tokens.gen.css; text boxes use flow layout, no fixed height on text. */
+
+.wb{display:flex;height:100vh;height:100dvh;overflow:hidden;background:var(--bg-canvas);color:var(--text-primary)}
+.wb-side{width:256px;flex:none;display:flex;flex-direction:column;gap:4px;padding:14px;border-right:1px solid var(--line-default);background:var(--bg-surface-2);overflow-y:auto}
+.wb-brandrow{display:flex;align-items:center;gap:8px;height:36px;flex:none;align-self:flex-start}
+.wb-tag{display:inline-block;padding:2px 6px;border-radius:6px;background:var(--bg-inverse);color:var(--text-inverse);font-size:12px;line-height:16px;font-weight:400;white-space:nowrap}
+.wb-projwrap{position:relative;flex:none}
+.wb-proj{display:flex;align-items:center;gap:8px;width:100%;min-height:54px;padding:8px 10px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface);color:var(--text-primary);text-align:left;--ctl-r:10px}
+.wb-proj-text{display:flex;flex-direction:column;align-items:flex-start;flex:0 1 auto;min-width:0}
+.wb-proj-gap{flex:1 1 1px;min-width:1px;height:1px}
+.wb-proj-over{font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wb-proj-title{font-size:14px;line-height:20px;font-weight:500;max-width:100%;overflow-wrap:anywhere}
+.wb-proj svg{flex:none;color:var(--text-tertiary)}
+.wb-gap8{height:8px;flex:none}
+.wb-nav{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.wb-navi{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;border-radius:8px;color:var(--text-secondary);font-size:14px;line-height:20px;font-weight:500;text-decoration:none}
+.wb-navi>svg{flex:none}
+.wb-navi .wb-navl{flex:1;min-width:0}
+/* Figma (W1 to W6): every section label is text/secondary, the current one marked by its box only; the project home "Project tasks" is text/primary. */
+.wb-navi[aria-current="page"]{min-height:38px;border:1px solid var(--line-default);background:var(--bg-surface)}
+.wb-navi.home{color:var(--text-primary)}
+a.wb-navi:not([aria-current="page"]):hover{background:var(--bg-inset)}
+.wb-navi .wb-ok{color:var(--status-good-text)}
+.wb-badge{flex:none;padding:1px 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:400;background:var(--bg-inset);color:var(--text-secondary)}
+.wb-badge.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wb-fill{flex:1 1 0;min-width:0;min-height:0}
+.wb-ai{display:flex;align-items:center;gap:8px;flex:none;min-height:52px;padding:8px 10px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface)}
+.wb-ai>svg{flex:none;color:var(--accent-text)}
+.wb-ai-text{display:flex;flex-direction:column;flex:none;min-width:0}
+.wb-ai-name{display:block;font-size:13px;line-height:18px;font-weight:500}
+.wb-ai-sub{display:block;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+
+/* Switcher (no frame: F1 tokens only, keyboard and axe gated). */
+.wb-menu{position:absolute;left:0;right:0;z-index:20;margin:4px 0 0;padding:6px;list-style:none;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface);box-shadow:var(--elevation-2-floating);max-height:60vh;overflow-y:auto}
+.wb-menu li{margin:0}
+.wb-menu a,.wb-menu button{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:8px;background:none;color:var(--text-primary);text-align:left;text-decoration:none;font-size:14px;line-height:20px;font-weight:500}
+.wb-menu a:hover,.wb-menu button:hover,.wb-menu a[aria-current="page"]{background:var(--bg-surface-2)}
+.wb-menu small{font-size:12px;line-height:16px;font-weight:400;color:var(--text-tertiary)}
+.wb-menu .wb-new{color:var(--accent-text);justify-content:center}
+.wb-menu form{padding:6px 4px 4px}
+
+.wb-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wb-top{display:flex;align-items:center;gap:12px;flex:none;min-height:56px;padding:0 28px;border-bottom:1px solid var(--line-default)}
+.wb-top-title{font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary);margin:0}
+.wb-search,.wb-preview{display:inline-flex;align-items:center;gap:8px;flex:none;height:32px;padding:0 10px;border:1px solid var(--line-default);border-radius:8px;background:none;font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;--ctl-r:8px}
+.wb-search{color:var(--text-tertiary)}
+.wb-preview{color:var(--text-secondary)}
+.wb-kbd{display:inline-block;white-space:nowrap;padding:1px 5px;border-radius:4px;background:var(--bg-inset);color:var(--text-secondary);font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500}
+.wb-tray{display:inline-flex;align-items:center;gap:8px;flex:none;height:30px;padding:0 10px;border-radius:8px;background:var(--accent-soft);color:var(--accent-text);font-size:13px;line-height:18px;font-weight:500;white-space:nowrap}
+.wb-tray svg{color:var(--accent-text)}
+.wb-tray.bad{background:var(--status-bad-bg);color:var(--status-bad-text)}
+.wb-scroll{flex:1;min-height:0;overflow-y:auto;padding-bottom:40px}
+.wb-content{display:flex;align-items:flex-start;gap:28px;padding:32px 40px 0}
+.wb-col{flex:1;min-width:0}
+.wb-aside{flex:none;width:360px}
+.wb-aside.wide{width:380px}
+
+.wb-h1{margin:0;font-size:var(--type-display-l-size);line-height:var(--type-display-l-line);font-weight:600;letter-spacing:var(--type-display-l-tracking);color:var(--text-primary);overflow-wrap:anywhere}
+.wb-lead{margin-top:18px;max-width:640px;font-size:16px;line-height:24px;color:var(--text-secondary)}
+.wb-groups{display:flex;flex-direction:column;gap:18px;margin-top:18px}
+.wb-ghead{display:flex;align-items:center;gap:10px;min-height:40px;width:fit-content}
+.wb-num{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--bg-inverse);color:var(--text-inverse);font-size:13px;line-height:18px;font-weight:500}
+.wb-h2{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking);color:var(--text-primary)}
+.wb-list{margin:0;padding:0;list-style:none;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface);overflow:hidden}
+.wb-row{display:flex;align-items:center;gap:12px;box-sizing:content-box;min-height:70px;padding:0 18px}
+.wb-row+.wb-row{border-top:1px solid var(--line-default)}
+.wb-row>svg{flex:none}
+.wb-rowtext{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wb-rowtitle{font-size:16px;line-height:24px;font-weight:500;color:var(--text-primary);text-decoration:none}
+a.wb-rowtitle,.wb-rowtitle.go{color:var(--accent-text)}
+a.wb-rowtitle:hover{text-decoration:underline}
+.wb-rowsub{font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wb-row[data-locked="true"] .wb-rowtitle{color:var(--text-tertiary)}
+.wb-row .ic-ok{color:var(--status-good-text)}
+.wb-row .ic-warn{color:var(--status-warn-text)}
+.wb-row .ic-muted{color:var(--text-tertiary)}
+.wb-row .ic-accent{color:var(--accent-text)}
+.wb-row .ic-bad{color:var(--status-bad-text)}
+.wb-pill{flex:none;padding:3px 8px;border-radius:6px;font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;background:var(--bg-inset);color:var(--text-tertiary)}
+.wb-pill.ok{background:var(--status-good-bg);color:var(--status-good-text)}
+.wb-pill.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wb-pill.bad{background:var(--status-bad-bg);color:var(--status-bad-text)}
+
+/* W1 next-step card and W2/W2b log: corner radius 14 measured on the Figma PNG corner arcs (the build had 12). */
+.wb-next{display:flex;flex-direction:column;align-items:flex-start;padding:20px;border-radius:14px;background:var(--bg-inverse);color:var(--text-inverse)}
+.wb-over{display:block;font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:600;letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase}
+.wb-next h2{margin:10px 0 0;font-size:var(--type-heading-h2-size);line-height:var(--type-heading-h2-line);font-weight:600;letter-spacing:var(--type-heading-h2-tracking)}
+.wb-next p{margin-top:10px;max-width:320px;font-size:14px;line-height:20px}
+.wb-next .btn{margin-top:10px}
+.wb-card{border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface)}
+.wb-runs{margin-top:18px}
+.wb-runhead{width:fit-content}
+.wb-runs h2{margin:0;padding:12px 18px;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking)}
+.wb-runrow{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--line-default)}
+/* W1: Figma draws the run id with no underline (a row link, not a link inside prose); hover and keyboard focus underline it. */
+.wb-runid{font-family:var(--font-mono);font-size:13px;line-height:20px;font-weight:400;color:var(--text-primary);white-space:nowrap;text-decoration:none}
+a.wb-runid:hover,a.wb-runid:focus-visible{text-decoration:underline}
+.wb-runfoot{flex:1;min-width:0;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wb-runst{font-size:13px;line-height:18px;font-weight:500;color:var(--text-secondary)}
+.wb-runst.ok{color:var(--status-good-text)}
+
+/* W2 / W2b */
+.wb-dhead{display:flex;align-items:center;gap:12px}
+.wb-dtitle{flex:0 1 auto;min-width:0}
+.wb-dhead.half .wb-dtitle{flex:1 1 0}
+.wb-meta{margin-top:6px;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary)}
+.wb-stop{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:42px;padding:0 14px;border:1px solid var(--status-bad-text);border-radius:10px;background:none;color:var(--status-bad-text);font-size:14px;line-height:20px;font-weight:500;--ctl-r:10px;position:relative}
+.wb-info{display:flex;align-items:flex-start;gap:8px;margin-top:18px;padding:10px 14px;border-radius:10px;background:var(--bg-surface-2);color:var(--text-secondary);font-size:14px;line-height:20px}
+.wb-info>svg{flex:none;margin-top:12px}
+.wb-steps{margin-top:18px}
+.wb-step.run,.wb-step.fail{background:var(--accent-soft)}
+.wb-step .wb-rowtitle{color:var(--text-primary)}
+.wb-step.wait .wb-rowtitle{color:var(--text-tertiary)}
+.wb-step.fail .wb-rowtitle{color:var(--status-bad-text)}
+.wb-time{flex:none;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary);white-space:nowrap}
+.wb-track{flex:none;width:160px;height:6px;border-radius:3px;background:var(--bg-inset);overflow:hidden}
+.wb-track .wb-bar{display:block;height:6px;border-radius:3px;background:var(--accent-default)}
+.wb-log{margin-top:18px;padding:18px;border-radius:14px;background:var(--bg-inverse);color:var(--text-inverse)}
+.wb-loghead{display:flex;align-items:center;gap:8px}
+.wb-loghead .wb-fill{height:1px}
+.wb-logsub{font-size:12px;line-height:16px}
+.wb-logline{display:flex;width:fit-content;gap:12px;margin-top:4px;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;white-space:pre}
+.wb-logline:first-of-type{margin-top:4px}
+.wb-logno{color:var(--data-gain-1)}
+.wb-err{margin-top:18px;padding:18px;border:1px solid var(--status-bad-text);border-radius:12px;background:var(--status-bad-bg);color:var(--text-primary)}
+.wb-err .wb-err-head{margin:0;font-size:16px;line-height:24px;font-weight:500;color:var(--status-bad-text)}
+.wb-err p{margin-top:10px;font-size:14px;line-height:20px}
+.wb-err ul{margin:10px 0 0;padding-left:20px;font-size:14px;line-height:20px}
+.wb-err-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;width:fit-content;max-width:100%}
+.wb-drafted{padding:18px}
+.wb-drafted h2{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking)}
+.wb-drafted>p{margin-top:10px;margin-right:-2px;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wb-drafted ul{display:flex;flex-direction:column;gap:10px;margin:10px 0 0;padding:0;list-style:none}
+.wb-drow{display:flex;align-items:center;gap:8px;min-height:26px}
+.wb-rid{flex:none;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
+.wb-rlabel{flex:1;min-width:0;font-size:13px;line-height:18px;font-weight:500}
+.wb-drow svg{flex:none}
+.wb-drafted .btn{margin-top:10px}
+
+/* States without a frame (pending copied from W6-rerunning, error from W2b, empty as an F1 Card). */
+.wb-state{max-width:716px}
+.wb-pending{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:13px;line-height:18px;font-weight:500}
+.wb-form{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.wb-form label{font-size:13px;line-height:18px;font-weight:500}
+.wb-form input,.wb-form textarea{min-height:44px;padding:10px 12px;border:1px solid var(--line-control);border-radius:10px;background:var(--bg-surface);color:var(--text-primary);font-size:14px;line-height:20px}
+.wb-form .btn{align-self:flex-start}
+.wb-empty{margin-top:18px}
+.wb-empty p{font-size:14px;line-height:20px;color:var(--text-secondary)}
+
+/* M8 phone */
+.wbp{background:var(--bg-canvas);color:var(--text-primary)}
+/* M8: the 56 px Figma bar includes its bottom stroke, so its row centres on 55 px (Workbench tag at y 17.5). */
+.wbp-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:56px;box-sizing:border-box;padding:0 16px;border-bottom:1px solid var(--line-default);background:var(--bg-surface)}
+.wbp-sel{display:inline-flex;align-items:center;gap:6px;flex:none;height:32px;padding:0 10px;border:1px solid var(--line-default);border-radius:16px;background:none;color:var(--text-primary);font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;--ctl-r:8px}
+.wbp-sel svg{color:var(--text-tertiary)}
+/* F5r WP-C (WCAG 1.4.10): the bill chip is a button (same box as the drawn chip) that discloses the workbench sidebar on its own row. */
+button.wbp-sel{margin:0;font-family:inherit;text-align:left}
+.wbp-menu{flex-grow:1;flex-basis:100%;display:flex;flex-direction:column;gap:4px;min-width:0;padding:0 0 12px}
+.wbp-body{position:relative;min-height:calc(100vh - 128px);min-height:calc(100dvh - 128px);padding:16px 16px 88px}
+.wbp-gap{padding-top:14px}
+.wbp-body .clause-head,.wbp-body .clause-foot{width:fit-content;max-width:100%}
+.wbp-head{display:flex;align-items:center;gap:8px}
+.wbp-head h1{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-0.054px}
+.wbp-count{font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary)}
+/* M8: the card stroke on the Figma PNG is the accent/text colour in both themes (equal to accent/hover; the pack has no binding). */
+.wbp-rule{margin-top:14px;padding:17.5px 14.5px 17.5px 17.5px;border:0;box-shadow:inset 0 0 0 1.5px var(--accent-text);border-radius:12px;background:var(--bg-surface)}
+.wbp-rid{font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
+.wbp-rule h2{margin:8px 0 0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-0.054px}
+.wbp-rating{display:flex;align-items:flex-start;gap:6px;margin-top:8px;padding:10px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:13px;line-height:18px;font-weight:500}
+.wbp-rating svg{flex:none} /* B4 (WP2): the Figma icon box is top-aligned with the first text line (no 2 px drop). */
+.wbp-value{margin-top:8px;font-size:13px;line-height:18px;font-weight:500;color:var(--text-secondary)}
+.wbp-check{display:flex;width:fit-content;align-items:center;gap:8px;margin-top:8px;font-size:13px;line-height:18px;font-weight:500}
+.wbp-box{flex:none;width:18px;height:18px;border:1px solid var(--line-control);border-radius:4px;background:var(--bg-surface)}
+.wbp-bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;padding:12px 16px 15px;border-top:1px solid var(--line-default);background:var(--bg-surface)}
+.wbp-bar .btn:last-child{flex:1}
+/* M8: Figma draws the waiting Approve at 45 % opacity (Decision bar/Button[2], node opacity 0.45), not the kit 50 %. */
+.wbp-bar .btn[disabled]{opacity:.45}
+.wbp-nav{display:flex;align-items:flex-start;justify-content:space-between;height:72px;padding:6px 8px 0;border-top:1px solid var(--line-default);background:var(--bg-surface)}
+.wbp-navi{display:flex;flex-direction:column;align-items:center;gap:3px;width:88px;color:var(--text-secondary);font-size:12px;line-height:16px;text-decoration:none}
+.wbp-navi .wbp-ico{display:flex;align-items:center;justify-content:center;width:52px;height:28px;border-radius:14px}
+.wbp-navi[aria-current="page"]{color:var(--accent-text)}
+.wbp-navi[aria-current="page"] .wbp-ico{background:var(--accent-soft)}
+
+/* Below the 1440 shell: the sidebar stacks above the pane (no page-level horizontal scroll at 320 px, WCAG 1.4.10). */
+@media (max-width:900px){
+  .wb{flex-direction:column;height:auto;overflow:visible}
+  .wb-side{width:auto;border-right:0;border-bottom:1px solid var(--line-default);overflow:visible}
+  .wb-content{flex-direction:column;overflow:visible;padding:24px 16px}
+  .wb-aside,.wb-aside.wide{width:100%}
+  .wb-top{flex-wrap:wrap;padding:8px 16px}
+  .wb-dhead{flex-wrap:wrap}
+  .wb-row{flex-wrap:wrap;padding:0 14px}
+  .wb-track{width:100%}
+  .wb-logline{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+
+/* The entry and its empty state: one column on the canvas, no shell (there is no project to show yet). */
+.wb-solo{min-height:100vh;padding:40px;background:var(--bg-canvas);color:var(--text-primary)}
+@media (max-width:600px){.wb-solo{padding:24px 16px}}
+
+/* The kbd hint: the U+2318 glyph (no shipped font draws it, decision D5) is the command icon at the JetBrains Mono advance (0.6 em). */
+.wb-kbd svg[data-glyph]{width:.6em!important;vertical-align:top!important;height:16px!important}
+/* The U+2192 arrow in a rule value is the arrow icon (decision D5). B5 (WP2): aligned to the text top at 1em, so its client rect
+   starts where the text rects start and the line count (distinct rect tops) stays the drawn 3 lines. */
+.wbp-value svg[data-glyph],.wb-fdl dd svg[data-glyph],.wb-qlabel svg[data-glyph],.wb-chip svg[data-glyph]{vertical-align:text-top!important;height:1em!important}
+
+/* W3 review rules (Session F5 WP2): review bar, clause text and the rule queue; boxes from docs/design/figma-v2/nodes/{light,dark}/w3.json. */
+.wb-content.wb-review{flex-direction:column;align-items:stretch;gap:16px;padding:20px 28px 0}
+.wb-rbar{position:relative;display:flex;align-items:center;gap:12px;min-height:102px;padding:0 18px;border:1px solid var(--line-default);border-radius:14px;background:var(--bg-surface);box-shadow:var(--elevation-1-card)}
+.wb-prog{display:flex;flex-direction:column;gap:6px;flex:none;width:220px}
+.wb-prog p{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary);white-space:nowrap}
+.wb-progbar{display:block;height:6px;border-radius:3px;background:var(--bg-inset);overflow:hidden}
+.wb-progbar>span{display:block;height:6px;background:var(--accent-default)}
+/* W3 review bar: the chips sit on the row top (Figma: the 28 px inverse chip and the 30 px outlined ones all at y 112). */
+.wb-chips{display:flex;align-items:flex-start;gap:6px;flex:none}
+.wb-chip{display:inline-flex;align-items:center;flex:none;white-space:nowrap;border-radius:6px;font-size:12px;line-height:16px;font-weight:400;padding:2px 6px;background:var(--bg-inset);color:var(--text-secondary)}
+.wb-chip.m{font-size:13px;line-height:18px;font-weight:500;padding:3px 8px}
+.wb-chip.p{padding:3px 8px}
+.wb-pre{white-space:pre}
+.wb-progbar{position:relative}
+.wb-progrect{position:absolute;left:0;top:0;width:285.4px;height:6px}
+/* W3 review bar chips: Figma draws pills (radius half the height: 14 and 15 px on the PNG) and the outlined ones in line/strong. */
+.wb-chip.inv{background:var(--bg-inverse);color:var(--text-inverse);padding:5px 10px;border-radius:999px}
+.wb-chip.line{background:none;border:1px solid var(--line-strong);color:var(--text-secondary);padding:5px 10px;border-radius:999px}
+.wb-chip.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wb-chip.ok{background:var(--status-good-bg);color:var(--status-good-text)}
+.wb-chip.bad{background:var(--status-bad-bg);color:var(--status-bad-text)}
+.wb-chip.stamp{background:var(--stamp-bg);color:var(--stamp-text)}
+.wb-short{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px;line-height:16px;color:var(--text-secondary);white-space:nowrap}
+.wb-toggle{display:inline-flex;align-items:center;justify-content:flex-end;width:30px;height:18px;padding:0 2px;border-radius:9px;background:var(--accent-default)}
+.wb-toggle>span{display:block;width:14px;height:14px;border-radius:50%;background:var(--bg-surface)}
+.wb-commit{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.wb-commit p{margin:0;font-size:12px;line-height:16px;color:var(--text-tertiary);text-align:right;white-space:nowrap}
+.wb-commit p.warn{color:var(--status-warn-text)}
+.wb-commit p.ok{color:var(--status-good-text)}
+.btn.wb-dim{opacity:.5}
+.wb-rev{display:flex;flex-direction:column;gap:4px;flex:none;min-width:0}
+.wb-rev label{font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
+.wb-rev input{width:200px;max-width:100%;min-height:32px;padding:5px 10px;border:1px solid var(--line-control);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font-size:13px;line-height:20px}
+/* Figma mode at the frame width: in the review bar's free space above the progress line, so no drawn box moves (masked, lead
+   decision 2026-11-08). Below 901 px the bar wraps and the field is in flow, so it never overlaps text (1.4.4 at 640 px). */
+@media (min-width:901px){
+  .wb-rev.abs{position:absolute;left:18px;top:6px;flex-direction:row;align-items:center;gap:8px}
+  .wb-rev.abs input{min-height:26px;padding:2px 8px;width:180px}
+}
+.wb-why{margin:0;font-size:12px;line-height:16px;color:var(--text-tertiary);max-width:320px}
+.wb-why.bad{color:var(--status-bad-text)}
+.wb-notice{margin:0}
+.wb-notice.ok{padding:8px 12px;border-radius:8px;background:var(--status-good-bg);color:var(--status-good-text);font-size:13px;line-height:18px;font-weight:500}
+.wb-notice .wb-err{margin-top:0}
+.wb-plinks{margin:8px 0 0;font-size:13px;line-height:18px}
+.wb-plinks a{color:var(--accent-text)}
+
+.wb-rmain{display:flex;align-items:flex-start;gap:16px;min-width:0}
+.wb-clause{flex:none;width:572px;padding:22px 22px 22px;border:1px solid var(--line-default);border-radius:14px;background:var(--bg-surface);box-shadow:var(--elevation-1-card);box-sizing:border-box}
+.wb-clhead{margin:0;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.66px;text-transform:uppercase;color:var(--text-tertiary)}
+.wb-cllines{margin:4px 0 0;padding:0;list-style:none}
+.wb-clline{display:flex;align-items:center;gap:10px;padding:3px 6px;border-radius:6px}
+.wb-clline.focus{background:var(--accent-soft)}
+.wb-clbar{flex:none;width:3px;height:20px;border-radius:2px;background:transparent}
+.wb-clline.open .wb-clbar{background:var(--status-warn-text)}
+.wb-clline.focus .wb-clbar{background:var(--accent-default)}
+.wb-clno{flex:none;width:22px;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary)}
+.wb-cltext{flex:1;min-width:0;font-size:14px;line-height:20px;color:var(--text-secondary)}
+.wb-clline.covered .wb-cltext{color:var(--text-primary);text-decoration:underline;text-decoration-color:var(--text-primary);text-underline-offset:3px}
+.wb-clnote{flex:none;font-size:12px;line-height:16px;color:var(--status-warn-text);white-space:nowrap}
+.wb-clchip{flex:none;padding:2px 6px;border-radius:4px;background:var(--bg-surface-2);font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
+.wb-clchip.focus{background:var(--accent-default);color:var(--accent-on)}
+.wb-clause .clause{margin:0}
+.wb-clause.drawn{min-height:766px}
+
+.wb-queue{display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}
+.wb-qlist{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.wb-focus{display:flex;flex-direction:column;gap:12px;padding:21.5px;border:0;box-shadow:inset 0 0 0 1.5px var(--accent-default),var(--elevation-1-card);border-radius:14px;background:var(--bg-surface)}
+/* Row height follows its tallest child: the 24 px pending pill (W3) or the 22 px id chip and decided pill (W3c). */
+.wb-fhead{display:flex;align-items:center;gap:8px}
+.wb-fid{flex:none;padding:3px 8px;border-radius:6px;background:var(--bg-inverse);color:var(--text-inverse);font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500}
+.wb-ffield{flex:none;font-family:var(--font-mono);font-size:13px;line-height:20px;color:var(--text-secondary)}
+.wb-ftitle{margin:0;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-0.054px;color:var(--text-primary)}
+.wb-fdl{display:flex;flex-direction:column;gap:6px;margin:0;padding:12px;border-radius:10px;background:var(--bg-surface-2)}
+.wb-fdl>div{display:flex;gap:10px;width:fit-content;max-width:100%}
+.wb-fdl dt{flex:none;width:120px;font-size:13px;line-height:18px;font-weight:500;color:var(--text-tertiary)}
+.wb-fdl dd{margin:0;min-width:0;font-size:13px;line-height:18px;font-weight:500;color:var(--text-primary);overflow-wrap:anywhere}
+.wb-fquote{display:flex;align-items:center;gap:6px;width:fit-content;margin:0;font-size:13px;line-height:18px;font-weight:500;color:var(--status-good-text)}
+.wb-fquote.no{color:var(--status-bad-text)}
+.wb-fquote svg{flex:none}
+.wb-frating{display:flex;align-items:center;gap:8px;margin:0;padding:10px 21px 10px 12px;border-radius:10px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:13px;line-height:18px;font-weight:500}
+.wb-frating svg{flex:none}
+.wb-read{display:flex;align-items:center;gap:8px;width:fit-content;font-size:13px;line-height:18px;font-weight:500;color:var(--text-primary);cursor:pointer}
+.wb-readnote{font-size:12px;line-height:16px;font-weight:400;color:var(--text-tertiary)}
+.wb-cbwrap{position:relative;display:inline-flex;flex:none}
+.wb-cb{appearance:none;-webkit-appearance:none;width:16px;height:16px;margin:0;border:1px solid var(--line-control);border-radius:4px;background:var(--bg-surface);cursor:pointer}
+.wb-cb:checked{border-color:var(--accent-default);background:var(--accent-default)}
+.wb-cbwrap svg{position:absolute;left:2px;top:2px;color:var(--accent-on);pointer-events:none}
+.wbp-check .wb-cb,.wbp-rule .wb-cb{width:18px;height:18px}
+.wb-facts{display:flex;align-items:center;gap:8px}
+.wb-qrow{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:12px 16px;border:1px solid var(--line-default);border-radius:14px;background:var(--bg-surface);box-shadow:var(--elevation-1-card);color:var(--text-primary);text-align:left;font:inherit;cursor:pointer;--ctl-r:14px}
+.wb-qbox{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;border:1px solid var(--line-control);border-radius:4px;box-sizing:border-box}
+.wb-qbox.on{border:0;background:var(--accent-default);color:var(--accent-on)}
+.wb-qid{flex:none;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
+.wb-qlabel{flex:1;min-width:0;font-size:13px;line-height:18px;font-weight:500}
+.wb-qinfo{display:flex;align-items:center;gap:10px;margin:0;padding:12px 16px;border-radius:12px;background:var(--bg-surface-2);font-size:12px;line-height:16px;color:var(--text-secondary)}
+.wb-qinfo svg{flex:none}
+
+/* Dialogs (W3c, W3d, W3e): a 560 px box, 28 px padding plus the 1 px line, 16 px stack gap. */
+.wb-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.wb-scrim{position:absolute;inset:0;background:var(--bg-inverse);opacity:.42}
+/* W3c draws a black scrim (no token: TEAM NOTE, unbound-paints.json "no token"), 50 % light and 60 % dark. */
+.wb-scrim.black{background:rgb(0 0 0);opacity:.5}
+:root[data-theme="dark"] .wb-scrim.black{opacity:.6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .wb-scrim.black{opacity:.6}}
+.wb-dialog{position:relative;display:flex;flex-direction:column;gap:16px;width:560px;max-width:100%;max-height:calc(100vh - 32px);overflow:auto;padding:28px;border:1px solid var(--line-default);border-radius:16px;background:var(--bg-surface);box-shadow:var(--elevation-3-sheet);color:var(--text-primary);box-sizing:border-box;--focus-gap:var(--bg-surface)}
+.wb-dialog:focus{outline:none}
+.wb-dlg-title{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-0.132px}
+.wb-totals{display:flex;width:fit-content;max-width:100%;flex-wrap:wrap;margin:0;padding:0;list-style:none;border:1px solid var(--line-default);border-radius:12px}
+.wb-totals li{display:flex;flex-direction:column;gap:2px;padding:12px 16px}
+.wb-totals strong{font-size:24px;line-height:28px;font-weight:600;letter-spacing:-0.24px}
+.wb-totals span{font-size:12px;line-height:16px;color:var(--text-secondary)}
+.wb-dlglabel{display:block;font-size:13px;line-height:18px;font-weight:500;color:var(--text-secondary)}
+.wb-ta{display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line-control);border-radius:10px;background:var(--bg-surface);color:var(--text-primary);font:inherit;font-size:14px;line-height:20px;resize:vertical}
+/* W3c, W3e: Figma draws the dialog fields 504 px wide, 2 px past the 502 px content box (Frame[1], Frame[2]; measured on keys/). */
+.wb-dialog .wb-ta{width:calc(100% + 2px);max-width:none}
+.wb-ta.note{min-height:86px}
+.wb-ta.mono{font-family:var(--font-mono);font-size:13px;line-height:20px}
+.wb-ta.why{border:2px solid var(--accent-default);padding:12px}
+input.wb-ta[readonly]{background:var(--bg-surface-2)}
+.wb-ta:focus{outline:none;border:2px solid var(--accent-default);padding:11px}
+.wb-dlgsmall{margin:0;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wb-dlgsmall.warn{color:var(--status-warn-text)}
+.wb-dlgsub{margin:0;font-size:14px;line-height:20px;color:var(--status-bad-text)}
+.wb-radios{display:flex;flex-direction:column;gap:16px;margin:0;padding:0;border:0;min-width:0}
+.wb-radios legend{padding:0;margin-bottom:16px}
+.wb-radio{display:flex;align-items:center;gap:10px;width:fit-content;font-size:14px;line-height:20px;cursor:pointer}
+.wb-radio input{appearance:none;-webkit-appearance:none;flex:none;width:18px;height:18px;margin:0;border:1px solid var(--line-control);border-radius:50%;background:var(--bg-surface);cursor:pointer}
+.wb-radio input:checked{border:5px solid var(--accent-default)}
+.wb-diff{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:10px;background:var(--bg-surface-2)}
+.wb-diffg{display:flex;flex-direction:column;gap:4px;width:fit-content;max-width:100%}
+@media (min-height:700px){.wb-dialog.edit{margin-top:48px}}
+.wb-diffl{margin:0;font-family:var(--font-mono);font-size:13px;line-height:20px;overflow-wrap:anywhere}
+.wb-diffl.del{color:var(--status-bad-text);text-decoration:line-through}
+.wb-diffl.add{color:var(--status-good-text)}
+.wb-dlgrow{display:flex;gap:12px}
+.wb-dlgrow>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.wb-dlgerr .wb-err{margin-top:0}
+.wb-dlgacts{display:flex;align-items:center;gap:10px}
+/* The frames draw the full-width dialog boxes 504 px wide in a 502 px column (2 px past the right padding). */
+.wb-dialog>.wb-ta,.wb-dialog>.wb-diff,.wb-dialog>.wb-dlgsmall,.wb-dialog>.wb-dlgsub{margin-right:-2px}
+.wbp-rule .wb-read{margin-top:8px}
+.wbp-rev{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.wbp-rev .wb-rev input{width:100%}
+
+@media (max-width:900px){
+  .wb-rbar{flex-wrap:wrap;padding:14px}
+  .wb-rmain{flex-direction:column}
+  .wb-clause{width:100%;min-height:0}
+  .wb-queue{width:100%}
+  .wb-qrow{flex-wrap:wrap}
+  .wb-facts{flex-wrap:wrap}
+  .wb-dlgrow{flex-direction:column}
+}
+.wbp-commit{margin-top:14px;width:100%}
+/* F5r WP-C run 3 (1.4.10): the M8 heading is the review disclosure button; it draws exactly the heading text (no box), and the panel
+   holds the W3 review controls in flow under the heading. */
+.wbp-disc{margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer;--ctl-r:4px}
+.wbp-panel{display:flex;flex-direction:column;gap:12px;padding-top:14px}
+.wbp-panel .wbp-rev,.wbp-panel .wbp-commit{margin-top:0}
+.wbp-panel .wb-fhead{flex-wrap:wrap}
+
+/* W5 check and run (Session F5 WP3): readiness table, info note, buttons and the What differs panel; boxes from
+   docs/design/figma-v2/nodes/{light,dark}/w5.json (column 760 px, panel 316 px, rows 48 px plus a 1 px divider). */
+.wb-check{display:flex;flex-direction:column;gap:16px}
+.wb-ctable{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface);border-spacing:0;overflow:hidden}
+.wb-ctable tbody{display:block}
+.wb-crow{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 18px}
+.wb-crow+.wb-crow{min-height:49px;border-top:1px solid var(--line-default)}
+.wb-crow th{flex:none;width:170px;padding:0;text-align:left;font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary)}
+.wb-crow td{padding:0}
+.wb-crow td:nth-child(2){flex:1;min-width:0;font-size:14px;line-height:20px;font-weight:400;color:var(--text-secondary);overflow-wrap:anywhere}
+.wb-crow td.wb-chg{flex:none;padding:2px 8px;border-radius:6px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:12px;line-height:16px;font-weight:400}
+.wb-crow td.wb-change{flex:none;font-size:13px;line-height:18px;font-weight:500;color:var(--accent-text)}
+.wb-cinfo{margin:0;align-items:center;padding:12px 14px;gap:8px}
+.wb-cinfo>svg{margin-top:0}
+.wb-cinfo>span{max-width:640px}
+.wb-cbtns{display:flex;align-items:center;gap:10px;width:fit-content}
+.wb-runstate{margin:0;font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary)}
+.wb-check .wb-err{margin-top:0}
+.wb-aside.wb-caside{width:316px}
+.wb-differs{display:flex;flex-direction:column;gap:12px;padding:20px;overflow-wrap:anywhere}
+.wb-differs h2{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking);color:var(--text-primary)}
+.wb-ditem{display:flex;flex-direction:column;gap:2px;margin:0;padding:10px;border-radius:8px;background:var(--bg-surface-2);font-size:13px;line-height:18px;color:var(--text-primary)}
+.wb-dname{margin:0;font-size:13px;line-height:18px;font-weight:500;color:var(--text-primary)}
+.wb-dvals{display:flex;align-items:center;gap:6px;width:fit-content;font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-primary)}
+.wb-dvals s{color:var(--text-tertiary)}
+.wb-dvals svg{flex:none;color:var(--text-tertiary)}
+.wb-dlist{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:18px;overflow-wrap:anywhere}
+.wb-dnote{margin:0;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+
+/* W6 static results (Session F5 WP3): the figure card, the run's own strip, the tier map card and the live county table and funnel;
+   boxes from docs/design/figma-v2/nodes/{light,dark}/w6.json (column 716 px, aside 360 px). */
+.wb-results{display:flex;flex-direction:column;gap:18px}
+.wb-rlead{margin:0;max-width:640px}
+.wb-figure{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:22px}
+.wb-stamps{display:flex;flex-wrap:wrap;gap:8px}
+.wb-fover{display:flex;align-items:center;min-height:22px;width:100%}
+.wb-fover .wb-over{color:var(--text-tertiary)}
+.wb-rhead{margin:0;max-width:670px;font-size:var(--type-heading-h2-size);line-height:var(--type-heading-h2-line);font-weight:600;letter-spacing:var(--type-heading-h2-tracking);color:var(--text-primary)}
+.wb-freset{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;line-height:18px;font-weight:500;color:var(--text-tertiary)}
+.wb-fnote{margin:0;font-size:12px;line-height:16px;color:var(--status-warn-text)}
+.wb-strip{display:block;flex:none;max-width:100%;height:auto;overflow:visible}
+.wb-strip-lab,.wb-strip-val{font-size:12px;fill:var(--text-secondary)}
+.wb-strip-val{fill:var(--text-tertiary)}
+.wb-strip-br,.wb-strip-tick{fill:var(--text-secondary)}
+.wb-strip-axis{fill:var(--line-default)}
+.wb-strip-band{fill:var(--accent-soft)}
+.wb-strip-med{fill:var(--data-gain-3)}
+.wb-scen{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;line-height:20px;font-weight:500}
+.wb-scen select{min-height:36px;padding:0 8px;border:1px solid var(--line-control);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font:inherit;max-width:100%}
+.wb-aside.wb-raside{display:flex;flex-direction:column;gap:14px}
+.wb-mapcard{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--line-default);border-radius:12px;background:var(--map-water)}
+.wb-mapcard p{margin:0;font-size:12px;line-height:16px;color:var(--text-secondary)}
+.wb-tiermap{display:block;width:100%;max-width:320px;height:auto;aspect-ratio:1000/979}
+.wb-mapcard p{max-width:320px}
+/* Figma mode only: the space of the F6 lever panel (masked "built in F6"), so the drawn column keeps its height. */
+.wb-f6slot{flex:none;height:247.7px}
+.wb-between{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:18px}
+.wb-between h2{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking)}
+.wb-between p{margin:0;max-width:320px;font-size:14px;line-height:20px;color:var(--text-secondary)}
+.wb-tablewrap{overflow-x:auto}
+.wb-rtable{width:100%;border-collapse:collapse;font-size:13px;line-height:18px}
+.wb-rtable caption{padding:12px 18px;text-align:left;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600}
+.wb-rtable th,.wb-rtable td{padding:8px 12px;border-top:1px solid var(--line-default);text-align:left;white-space:nowrap}
+.wb-rtable thead th{color:var(--text-tertiary);font-weight:500}
+.wb-funnel{padding:12px 18px}
+.wb-funnel h2{margin:0 0 8px;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600}
+.wb-funnel ul{margin:0;padding:0;list-style:none}
+.wb-funnel li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line-default);font-size:13px;line-height:18px}
+@media (max-width:900px){
+  .wb-check,.wb-results{align-self:stretch;width:100%}
+  .wb-top-title{min-width:0;overflow-wrap:anywhere}
+  .wb-aside.wb-caside{width:100%}
+  .wb-crow{flex-wrap:wrap;padding:10px 14px}
+  .wb-crow th{width:auto}
+  .wb-cbtns{flex-wrap:wrap}
+}
+/* Session V28 (BN-4, WD-1): the bills dashboard at /workbench; tokens only, one column, reflows to 320 px with no page scroll. */
+.wb-dash{max-width:960px;margin:0 auto}
+.wb-dash-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.wb-dash-lead{margin:8px 0 0;color:var(--text-secondary);font-size:14px;line-height:20px}
+.wb-dash-new{margin-top:16px;padding:16px}
+.wb-bills{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.wb-bill{padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.wb-bill-last{border-color:var(--accent-default)}
+.wb-bill-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wb-bill-title{margin:0;font-size:16px;line-height:22px;font-weight:600;overflow-wrap:anywhere}
+.wb-bill-badge{font-size:12px;line-height:16px;font-weight:500;color:var(--accent-text)}
+.wb-bill-meta{margin:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wb-bill-id{overflow-wrap:anywhere}
+.wb-bill-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;line-height:18px}
+.wb-bill-step.blocked{color:var(--text-secondary)}
+.wb-bill-actions{display:flex;flex-wrap:wrap;gap:8px}

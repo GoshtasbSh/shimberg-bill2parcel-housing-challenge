@@ -35,6 +35,11 @@ function designValues(): string[] {
   return vals;
 }
 
+/** The design values the dist grep looks for, minus bare 4-digit years 1900-2099 (dates; V34 WP2 FIX2). */
+export function leakValues(values: string[]): string[] {
+  return values.filter((v) => !/^(19|20)\d\d$/.test(v));
+}
+
 let prod: ReturnType<typeof build>;
 let figma: ReturnType<typeof build>;
 beforeAll(() => {
@@ -57,7 +62,7 @@ describe("production dist", () => {
     expect(figma.all).toContain("[data-figma-gate] .fixture-banner{display:none}");
   });
   it("contains no design-fixture data value", (ctx) => {
-    const values = designValues();
+    const values = leakValues(designValues());
     if (values.length === 0) {
       console.warn("dist fixture-grep: app/src/fixtures/design-v2/ absent (run pnpm fixtures:design with the design pack); skipped");
       ctx.skip();
@@ -127,5 +132,31 @@ describe("fixture grep haystack: CSS layout declarations (F1 resume, approved by
     const planted = 'const k={multiplier:1.25,label:"1.25",share:`100%`};const w={width:w0,note:"100%"};const v={width:1.25,y:2};';
     expect(findLeaks(stripLayoutValues(planted, "js"), ["1.25", "100%"])).toEqual(["1.25", "100%"]);
     expect(findLeaks(stripLayoutValues(".x::after{content:\"1.25\"}", "css"), ["1.25"])).toEqual(["1.25"]);
+  });
+});
+
+// Session V34 WP2 FIX2 (lead decision, delegated 2026-11-15): a bare 4-digit year (1900-2099) is a date, not fixture data, and a real
+// cited source repeats it (model-sources.ts cites "Casey et al. 2022", "BEBR ... 2025"), so the leak values drop it. Every other value,
+// a year inside a longer value ("2025-10-01", "FY 2026") included, stays a leak value; no file is excluded from the haystack.
+describe("fixture grep leak values: bare years are dates (V34 WP2 FIX2)", () => {
+  it("drops only bare 4-digit years from 1900 to 2099", () => {
+    expect(leakValues(["2025", "1900", "2099", "1899", "2100", "2025-10-01", "FY 2026", "4242", "12001", "0.0058"])).toEqual([
+      "1899",
+      "2100",
+      "2025-10-01",
+      "FY 2026",
+      "4242",
+      "12001",
+      "0.0058",
+    ]);
+  });
+  it("still fails on a planted non-year fixture number next to a cited year", () => {
+    const bundle = 'citation:`BEBR Estimates of Population 2025 p.6`;const planted=4242;';
+    expect(findLeaks(bundle, leakValues(["2025", "4242"]))).toEqual(["4242"]);
+  });
+  it("passes a real cited year that equals a fixture value", () => {
+    const bundle = 'source:`Terner Center, Casey et al. 2022, p.12 (team lead, 2026-11-11)`;';
+    expect(findLeaks(bundle, ["2022", "2026"])).toEqual(["2022", "2026"]);
+    expect(findLeaks(bundle, leakValues(["2022", "2026"]))).toEqual([]);
   });
 });

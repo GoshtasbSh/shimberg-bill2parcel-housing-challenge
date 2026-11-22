@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef } from "react";
 import { fk, type FigmaKeyed } from "./figmaKey";
 
-export function Card({ children, figmaKey, as: Tag = "div", className }: FigmaKeyed & { children: React.ReactNode; as?: "div" | "section" | "article"; className?: string }): React.JSX.Element {
-  return <Tag className={className ? `card ${className}` : "card"} {...fk(figmaKey)}>{children}</Tag>;
+// tabIndex, role and ariaLabel are optional add-ons (Session F2): a scrolling card is a named, focusable region (WCAG 2.1.1).
+export function Card({ children, figmaKey, as: Tag = "div", className, tabIndex, role, ariaLabel }: FigmaKeyed & { children: React.ReactNode; as?: "div" | "section" | "article"; className?: string; tabIndex?: number; role?: string; ariaLabel?: string }): React.JSX.Element {
+  return <Tag className={className ? `card ${className}` : "card"} tabIndex={tabIndex} role={role} aria-label={ariaLabel} {...fk(figmaKey)}>{children}</Tag>;
 }
 
 type DialogProps = FigmaKeyed & { title: string; open: boolean; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode };

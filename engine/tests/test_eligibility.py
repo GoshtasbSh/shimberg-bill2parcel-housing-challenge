@@ -189,6 +189,8 @@ def test_no_estimate_is_never_reported_as_zero_units() -> None:
     table = parcels({"in_acsc": True, "acsc_name": "Green Swamp"})
     resolved = resolve(rf, baseline(), table)
     for option in OPTIONS[1:]:
+        if option == "single_family_detached":  # V11e WP2b: vacant land (000) only
+            continue
         result = eligibility(resolved, table, "bill")[option]
         assert result.status[0] == "no_estimate"
         assert result.base[0] and not result.eligible[0]
@@ -352,6 +354,8 @@ def test_class_with_no_per_lot_cap_allows_every_unit_option() -> None:
     table = parcels({"zoning_class": "multifamily"})
     result = eligibility(resolve(None, baseline(), table), table, "today")
     for option in OPTIONS:
+        if option == "single_family_detached":  # V11e WP2b: vacant land (000) only
+            continue
         assert result[option].status[0] == "eligible", option
 
 

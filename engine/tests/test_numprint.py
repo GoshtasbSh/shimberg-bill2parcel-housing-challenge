@@ -273,8 +273,9 @@ def test_deterministic_run_json_holds_fingerprint_and_near_ties(
     run = read_json(det / "run.json")
     fp = run["fingerprint"]
     assert sorted(fp["outputs"]) == sorted(
-        ["today.parquet", f"{SCENARIO}/options.parquet", f"{SCENARIO}/funnel.json"]
-    )
+        ["today.parquet", f"{SCENARIO}/options.parquet", f"{SCENARIO}/funnel.json",
+         f"{SCENARIO}/today.parquet"]  # V13: benchmark 5's own today (fee basis)
+    )  # fmt: skip
     assert fp["sha256"] == numprint.digest(fp["outputs"])
     assert isinstance(run["near_ties"], list)
     assert run["near_ties_window_rel"] == 1e-9
@@ -288,6 +289,7 @@ def test_simulation_manifest_holds_fingerprint_and_near_ties(sim: Path) -> None:
     assert sorted(m["fingerprint"]["outputs"]) == [
         "counties.json",
         "funnel.json",
+        "outcome_draws.parquet",  # V30 WP1: the per-draw outcomes
         "state.json",
     ]
     assert isinstance(m["near_ties"], list)

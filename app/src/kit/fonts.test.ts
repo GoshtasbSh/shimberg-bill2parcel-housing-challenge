@@ -1,6 +1,7 @@
 // Tests for the font setup (decision D4 "Inter everywhere"): app/e2e/figma/fonts.ts maps each Figma family to the @font-face family the installed package really declares, and tokens.css loads those packages.
 // The font audit checks that every code point in the design strings is covered by a shipped Inter or JetBrains Mono file; it skips with a notice when docs/design/figma-v2 is absent.
 // Session F1 made it (WP1); the F1 resume run applied decisions D1 (wght-only Inter) and D5 (the four uncovered glyphs drawn as icons).
+// Session F3 (run 10, lead ruling "F3 lead rulings") added the U+2192 Inter file that tokens.css declares itself (src/kit/fonts/).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -38,6 +39,18 @@ function importedFaces(): Face[] {
     }
   }
   return faces;
+}
+
+/** F3 run 10: the @font-face rules tokens.css declares itself (the additive U+2192 Inter file in src/kit/fonts/). */
+function ownFaces(): Face[] {
+  return [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((f) => {
+    const body = f[1];
+    const range = (/unicode-range:\s*([^;]+)/.exec(body)?.[1] ?? "U+0-10FFFF").split(",").map((r) => {
+      const [a, b] = r.trim().replace(/^U\+/i, "").split("-");
+      return [parseInt(a, 16), parseInt(b ?? a, 16)] as [number, number];
+    });
+    return { family: /font-family:\s*'([^']+)'/.exec(body)?.[1] ?? "", display: /font-display:\s*([a-z]+)/.exec(body)?.[1] ?? "", file: join(APP, "src/kit", /url\(([^)]+\.woff2)\)/.exec(body)?.[1] ?? ""), range };
+  });
 }
 
 function jsonFiles(dir: string): string[] {
@@ -108,6 +121,29 @@ describe("fonts (D4 Inter everywhere)", () => {
     expect(importedFaces().some((x) => /-opsz-/.test(x.file))).toBe(false);
   });
 
+  it("F3 run 10: U+2192 ships in its own Inter Variable file (unicode-range U+2192 only), named like the latin file, OFL and source recorded", () => {
+    const own = ownFaces();
+    expect(own).toHaveLength(1);
+    const [arrow] = own;
+    expect(arrow.family).toBe(FIGMA_FONTS.Inter.cssFamily);
+    expect(arrow.display).toBe("swap");
+    expect(arrow.range).toEqual([[0x2192, 0x2192]]);
+    const font = fontkit.openSync(arrow.file) as unknown as { familyName: string; postscriptName: string; hasGlyphForCodePoint: (c: number) => boolean; variationAxes: Record<string, unknown>; characterSet: number[] };
+    const latin = importedFaces().find((x) => x.family === FIGMA_FONTS.Inter.cssFamily && x.file.includes("-latin-wght-normal"))!;
+    const ref = fontkit.openSync(latin.file) as unknown as { familyName: string; postscriptName: string; hasGlyphForCodePoint: (c: number) => boolean };
+    expect(ref.hasGlyphForCodePoint(0x2192)).toBe(false);
+    expect(font.hasGlyphForCodePoint(0x2192)).toBe(true);
+    // fontkit lists U+FFFF, the cmap format 4 end segment, which maps no glyph.
+    expect(font.characterSet.filter((c) => c !== 0xffff)).toEqual([0x2192]);
+    expect([font.familyName, font.postscriptName]).toEqual([ref.familyName, ref.postscriptName]);
+    expect(Object.keys(font.variationAxes)).toEqual(["wght"]);
+    expect(statSync(arrow.file).size).toBeLessThan(4096);
+    const src = JSON.parse(readFileSync(join(APP, "src/kit/fonts/SOURCE.json"), "utf8")) as { licence: string; url: string; sha256: string };
+    expect(src.licence).toBe("OFL-1.1");
+    expect(src.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(readFileSync(join(APP, "src/kit/fonts/OFL.txt"), "utf8")).toContain("SIL Open Font License, Version 1.1");
+  });
+
   it("D5: every glyph mapped in glyphIcons.ts has a generated icon component, and the gaps list is empty", () => {
     expect(Object.keys(GLYPH_ICONS).map(Number).sort()).toEqual([0x2192, 0x2197, 0x2318, 0x25b8]);
     for (const [cp, name] of Object.entries(GLYPH_ICONS)) expect(FIGMA_ICONS[name], `U+${Number(cp).toString(16)} -> ${name}`).toBeTypeOf("function");
@@ -115,7 +151,7 @@ describe("fonts (D4 Inter everywhere)", () => {
   });
 
   it.skipIf(!HAS_STRINGS)("every code point in the design strings is covered by a shipped file of its family or by a glyphIcons.ts icon", () => {
-    const faces = importedFaces();
+    const faces = [...importedFaces(), ...ownFaces()];
     const fonts = new Map<string, { hasGlyphForCodePoint: (c: number) => boolean }>();
     const covered = (family: string, cp: number): boolean => {
       const css = FIGMA_FONTS[family as keyof typeof FIGMA_FONTS]?.cssFamily;

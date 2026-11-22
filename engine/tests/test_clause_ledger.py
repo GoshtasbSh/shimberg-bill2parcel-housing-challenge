@@ -22,7 +22,7 @@ from b2p.compiler.ledger import (
     log_clauses,
 )
 from b2p.compiler.verify import GoldRule, GoldSet, evaluate, format_eval_table
-from b2p.rules import RulesFile, read_yaml
+from b2p.rules import RulesFile, load_rules, read_yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "compiler"
@@ -119,7 +119,7 @@ def test_every_clause_in_the_log_appears_exactly_once(replay: Path) -> None:
     assert len({r["clause_id"] for r in rows}) == 76
 
 
-def test_totals_reconcile_95_rules_91_pending_4_rejected_by_the_verifier(
+def test_totals_reconcile_128_rules_113_approved_15_rejected_by_the_reviewer(
     replay: Path, tmp_path: Path
 ) -> None:
     prefix = tmp_path / "livelocal-clause-ledger"
@@ -146,25 +146,31 @@ def test_totals_reconcile_95_rules_91_pending_4_rejected_by_the_verifier(
             "rejected_by_reviewer",
         )
     }
+    # V19 WP3 + L0b: 95 compiled + 33 added in review (L0a X5, Q9; L0b dates and
+    # radii); the 4 verifier rejections were revived (D-1.27, L0a); 15 rejected by
+    # the reviewer (L0a 12, D-1.27 duplicates r047, r081, r049); the rest approved.
     assert sums == {
-        "rules_proposed": 95,
-        "pending": 91,
-        "rejected_by_verifier": 4,
-        "approved": 0,
+        "rules_proposed": 128,
+        "pending": 0,
+        "rejected_by_verifier": 0,
+        "approved": 113,
         "edited": 0,
-        "rejected_by_reviewer": 0,
+        "rejected_by_reviewer": 15,
     }
     md = prefix.with_suffix(".md").read_text(encoding="utf-8")
-    assert "0 of 76 clauses modelled" in md
-    assert "95 rules (42 parameter, 9 principle, 19 exemption, 20 scope, 5 date)" in md
-    assert "91 pending" in md and "4 rejected by the verifier" in md
+    assert "28 of 76 clauses modelled" in md
+    assert (
+        "128 rules (48 parameter, 10 principle, 14 exemption, 48 scope, 8 date)" in md
+    )
+    assert "113 approved" in md and "15 rejected by the reviewer" in md
     assert (
         "replayed compile log (recordings, zero live calls) joined to "
-        f"{LIVELOCAL} statuses by rule id" in md
+        f"{LIVELOCAL} statuses by rule id, plus 33 rules added in review" in md
     )
     for sha in _log(replay).input_sha256:
         assert sha in md
-    assert not any(r["status"].startswith("modelled") for r in rows)
+    modelled = [r for r in rows if r["status"].startswith("modelled")]
+    assert len(modelled) == 28
 
 
 def test_a_clause_with_no_rule_reads_no_rule_proposed_human_check(
@@ -357,3 +363,50 @@ def test_compile_eval_reports_gold_rules_in_clauses_with_no_proposal(
     table = format_eval_table(result)
     assert "gold rules in clauses with no proposal: 1" in table
     assert f"planted_field at {empty.id}" in table
+
+
+def test_d127_rules_no_longer_read_not_consumed_by_the_engine(replay: Path) -> None:
+    # A2 gate: the clauses of r008, r009 and r011 give no not_consumed reason
+    led = build_ledger(_log(replay), load_rules(LIVELOCAL), rules_name="x")
+    for row in led.rows:
+        ids = row["rule_ids"].split()
+        if {"r008", "r009", "r011"} & set(ids):
+            assert "not consumed" not in row["status"], row
+    assert len(led.rows) == 76
+
+
+def test_a_review_added_rule_on_an_unlogged_clause_falls_back(replay: Path) -> None:
+    rf = load_rules(LIVELOCAL)
+    extra = rf.rules[0].model_copy(
+        update={
+            "id": "r999",
+            "citation": rf.rules[0].citation.model_copy(
+                update={"clause": "166.04151(9)"}
+            ),
+        }  # fmt: skip
+    )
+    rf = rf.model_copy(update={"rules": [*rf.rules, extra]})
+    led = build_ledger(_log(replay), rf, rules_name="x", review=REVIEW)
+    assert led.fallback is not None and "only in the rules file" in led.fallback
+
+
+def _row_of(rows: list[dict[str, str]], clause: str) -> str:
+    return next(r["status"] for r in rows if r["clause_id"] == clause)
+
+
+def test_a_wired_rule_whose_data_does_not_exist_says_so(replay: Path) -> None:
+    # V19 (lead LOW, L0b check): "modelled" only where the input data exists
+    led = build_ledger(_log(replay), load_rules(LIVELOCAL), rules_name="x")
+    rows = led.rows
+    d1 = _row_of(rows, "166.04151(7)(d)1.")
+    assert "modelled by r036" in d1
+    assert "modelled by r035, data NOT FOUND: table livelocal-max-height" in d1
+    assert "data NOT FOUND: column available_parking_dist_m" in _row_of(
+        rows, "166.04151(7)(f)1.c."
+    )
+    assert "data NOT FOUND: column in_tod_area" in _row_of(rows, "166.04151(7)(f)2.")
+    a1 = _row_of(rows, "166.04151(7)(a)1.")
+    assert "data NOT FOUND: utility allowance" in a1
+    assert "data NOT FOUND" not in _row_of(rows, "166.04151(7)(f)1.a.")
+    md = ledger_md(led)
+    assert "of them with data NOT FOUND for at least one rule" in md

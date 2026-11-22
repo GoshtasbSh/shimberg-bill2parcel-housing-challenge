@@ -4,7 +4,8 @@ deadline passes. check_url and vet_peer refuse a URL or a connected socket that 
 public https before any byte is sent, and a caller's host policy runs on the first URL
 and every redirect target before any connect. Session 03 made it from download.py;
 session V05a added the host policy and moved the bill fetch of ingest.py onto it;
-session V05b added request bodies and follow_redirects=False for the NaviGator call.
+session V05b added request bodies and follow_redirects=False for the NaviGator call;
+session V05d made a local endpoint (allow_local) mean a loopback peer only.
 """
 
 import functools
@@ -62,7 +63,7 @@ def check_url(url: str, allow_local_http: bool) -> None:
     """Allow https, and http to 127.0.0.1 or localhost only with allow_local_http.
 
     A user name, a port other than 443 (unless allow_local_http) and an IP host that is
-    not public (loopback only with allow_local_http) are refused; other spellings are
+    not public (not loopback, with allow_local_http) are refused; other spellings are
     left to vet_peer, which checks the address each socket really reached.
     """
     parts = urlsplit(url)
@@ -79,8 +80,11 @@ def check_url(url: str, allow_local_http: bool) -> None:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return
-    if not (_public(ip) or (allow_local_http and ip.is_loopback)):
-        raise ValueError(f"refusing {url!r}: {host} is not a public address")
+    # V05d gate note: with allow_local_http an IP host must be loopback (a local
+    # endpoint means the loopback machine); without it, a public address.
+    if not (ip.is_loopback if allow_local_http else _public(ip)):
+        want = "a loopback address" if allow_local_http else "a public address"
+        raise ValueError(f"refusing {url!r}: {host} is not {want}")
 
 
 def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -97,21 +101,24 @@ def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 
 
 def vet_peer(sock: Any, url: str, allow_local: bool) -> None:
-    """Close sock and raise ValueError unless it connected to a public address
-    (loopback only with allow_local). It runs on the plain socket before TLS, so a
-    name that resolves inside (DNS rebinding) gets no request; the opener has no proxy
-    handler, so every connection passes here. Name lookup is not under the deadline.
+    """Close sock and raise ValueError unless it connected to a public address, or,
+    with allow_local, to a loopback address (Session V05d: then a public peer is
+    refused too, so a "localhost" that resolves outside gets no request). It runs on
+    the plain socket before TLS, so a name that resolves inside (DNS rebinding) gets
+    no request; the opener has no proxy handler, so every connection passes here.
+    Name lookup is not under the deadline.
     """
     peer = str(sock.getpeername()[0])
     try:
         ip = ipaddress.ip_address(peer)
-        ok = _public(ip) or (allow_local and ip.is_loopback)
+        ok = ip.is_loopback if allow_local else _public(ip)
     except ValueError:
         ok = False
     if not ok:
         sock.close()
+        want = "a loopback address" if allow_local else "a public address"
         raise ValueError(
-            f"refusing {url!r}: it connected to {peer}, which is not a public address"
+            f"refusing {url!r}: it connected to {peer}, which is not {want}"
         )
 
 

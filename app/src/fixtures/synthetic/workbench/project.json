@@ -1,0 +1,345 @@
+{
+ "_about": "Hand-written synthetic workbench API responses (Session F5 WP1): no Figma text, every number synthetic. The schema test validates them in CI.",
+ "synthetic": true,
+ "responses": {
+  "GET /api/projects 200": [
+   {
+    "id": "synthetic-project",
+    "title": "Synthetic project (synthetic numbers)",
+    "created_at": "2000-01-01T00:00:00Z",
+    "label": "synthetic",
+    "has_bill": true,
+    "latest_rules_version": "0.0.1",
+    "published_run_id": null,
+    "run_count": 1
+   }
+  ],
+  "POST /api/projects 201": {
+   "id": "synthetic-project",
+   "title": "Synthetic project (synthetic numbers)",
+   "created_at": "2000-01-01T00:00:00Z",
+   "label": "synthetic",
+   "archived_run_ids": [],
+   "bill": null,
+   "draft": null,
+   "published_run_id": null,
+   "rules_versions": [],
+   "settings": {
+    "summary_enabled": true
+   }
+  },
+  "POST /api/projects 422": {
+   "code": "bad_request",
+   "reason": "The request is not valid.",
+   "items": [
+    "body.title: synthetic validation message"
+   ]
+  },
+  "GET /api/projects/{project_id} 200": {
+   "id": "synthetic-project",
+   "title": "Synthetic project (synthetic numbers)",
+   "created_at": "2000-01-01T00:00:00Z",
+   "label": "synthetic",
+   "archived_run_ids": [],
+   "bill": {
+    "stored_name": "bill.txt",
+    "original_name": "pasted text",
+    "kind": "text",
+    "url": null,
+    "bytes": 7,
+    "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "uploaded_at": "2000-01-02T00:00:00Z",
+    "metadata": {
+     "bill_number": "SB 0",
+     "status": "filed",
+     "amended_sections": [],
+     "created_sections": []
+    },
+    "warnings": []
+   },
+   "draft": {
+    "rules_id": "synthetic-project",
+    "file": "drafts/synthetic-project.yaml",
+    "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "compiled_at": "2000-01-03T00:00:00Z",
+    "log_file": "drafts/synthetic-project.log.json"
+   },
+   "published_run_id": null,
+   "rules_versions": [
+    {
+     "version": "0.0.1",
+     "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+     "file": "rules/0.0.1.yaml",
+     "note": "synthetic",
+     "committed_at": "2000-01-04T00:00:00Z",
+     "reviewer": "synthetic reviewer"
+    }
+   ],
+   "settings": {
+    "summary_enabled": true
+   }
+  },
+  "GET /api/projects/{project_id}/draft 200": {
+   "rules_file": {
+    "id": "synthetic-project",
+    "title": "synthetic",
+    "version": "0.0.2",
+    "changelog": [],
+    "source": {
+     "kind": "synthetic",
+     "status": "synthetic"
+    },
+    "scope": {
+     "applies_to": "state",
+     "jurisdictions": [
+      "synthetic"
+     ]
+    },
+    "scenario_type": "bill",
+    "rules": [
+     {
+      "id": "S-1",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 1,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 1,
+       "line_end": 2
+      },
+      "confidence": 0.5,
+      "status": "approved",
+      "note": "synthetic rule",
+      "evidence_quote": "synthetic quote"
+     },
+     {
+      "id": "S-2",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 1,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 1,
+       "line_end": 2
+      },
+      "confidence": 0.5,
+      "status": "pending",
+      "note": "synthetic rule",
+      "evidence_quote": null
+     }
+    ]
+   },
+   "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+   "runnable": false,
+   "problems": [
+    "S-2 is a synthetic pending rule."
+   ],
+   "not_consumed": [],
+   "counts": {
+    "pending": 1,
+    "approved": 1,
+    "edited": 0,
+    "rejected": 0
+   }
+  },
+  "GET /api/projects/{project_id}/rules 200": [
+   {
+    "version": "0.0.1",
+    "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "file": "rules/0.0.1.yaml",
+    "note": "synthetic",
+    "committed_at": "2000-01-04T00:00:00Z",
+    "reviewer": "synthetic reviewer"
+   }
+  ],
+  "GET /api/projects/{project_id}/runs 200": [
+   {
+    "run_id": "synthetic-run",
+    "started_at": "2000-01-06T00:00:00Z",
+    "duration_s": 1,
+    "scenarios": [
+     "synthetic"
+    ],
+    "counties": [
+     1
+    ],
+    "status": "unpublished",
+    "stale": false,
+    "stale_reasons": [],
+    "footer": "synthetic footer"
+   }
+  ],
+  "GET /api/jobs 200": [
+   {
+    "id": "synthetic-job",
+    "kind": "compile",
+    "project_id": "synthetic-project",
+    "state": "running",
+    "submitted_at": "2000-01-05T00:00:00Z",
+    "started_at": "2000-01-05T00:00:01Z",
+    "steps": [
+     {
+      "name": "split",
+      "count": 3,
+      "detail": "3 synthetic",
+      "elapsed_s": 1,
+      "state": "done"
+     },
+     {
+      "name": "extract",
+      "count": 2,
+      "detail": "2 synthetic",
+      "elapsed_s": 1,
+      "state": "running"
+     }
+    ]
+   }
+  ],
+  "GET /api/jobs/{job_id} 200": {
+   "id": "synthetic-job",
+   "kind": "compile",
+   "project_id": "synthetic-project",
+   "state": "failed",
+   "submitted_at": "2000-01-05T00:00:00Z",
+   "started_at": "2000-01-05T00:00:01Z",
+   "steps": [
+    {
+     "name": "split",
+     "count": 3,
+     "detail": "3 synthetic",
+     "elapsed_s": 1,
+     "state": "done"
+    },
+    {
+     "name": "extract",
+     "count": 2,
+     "detail": "2 synthetic",
+     "elapsed_s": 1,
+     "state": "failed"
+    }
+   ],
+   "finished_at": "2000-01-05T00:00:09Z",
+   "error": {
+    "code": "provider_error",
+    "reason": "synthetic provider refusal",
+    "items": []
+   }
+  },
+  "POST /api/jobs/{job_id}/cancel 200": {
+   "id": "synthetic-job",
+   "kind": "compile",
+   "project_id": "synthetic-project",
+   "state": "cancelled",
+   "submitted_at": "2000-01-05T00:00:00Z",
+   "started_at": "2000-01-05T00:00:01Z",
+   "steps": [
+    {
+     "name": "split",
+     "count": 3,
+     "detail": "3 synthetic",
+     "elapsed_s": 1,
+     "state": "done"
+    },
+    {
+     "name": "extract",
+     "count": 2,
+     "detail": "2 synthetic",
+     "elapsed_s": 1,
+     "state": "done"
+    }
+   ],
+   "finished_at": "2000-01-05T00:00:09Z"
+  },
+  "GET /api/layers 200": [
+   {
+    "id": "synthetic-layer",
+    "name": "synthetic layer",
+    "status": "ready",
+    "coverage": null,
+    "snapshot": null,
+    "has_data": true,
+    "steps": [],
+    "problem": null,
+    "known_limits": [
+     "PROXY"
+    ]
+   }
+  ],
+  "GET /api/projects/{project_id}/compile/log 200": {
+   "provider": "fake",
+   "model": "synthetic-model",
+   "status": "ok",
+   "steps": [
+    {
+     "step": "split",
+     "count": 3,
+     "detail": "synthetic",
+     "seconds": 1
+    }
+   ]
+  },
+  "POST /api/projects/{project_id}/bill/text 201": {
+   "stored_name": "bill.txt",
+   "original_name": "pasted text",
+   "kind": "text",
+   "url": null,
+   "bytes": 7,
+   "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+   "uploaded_at": "2000-01-02T00:00:00Z",
+   "metadata": {
+    "bill_number": "SB 0",
+    "status": "filed",
+    "amended_sections": [],
+    "created_sections": []
+   },
+   "warnings": []
+  },
+  "POST /api/projects/{project_id}/bill/url 201": {
+   "stored_name": "bill.txt",
+   "original_name": "pasted text",
+   "kind": "url",
+   "url": "https://example.invalid/synthetic",
+   "bytes": 7,
+   "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+   "uploaded_at": "2000-01-02T00:00:00Z",
+   "metadata": {
+    "bill_number": "SB 0",
+    "status": "filed",
+    "amended_sections": [],
+    "created_sections": []
+   },
+   "warnings": []
+  },
+  "POST /api/projects/{project_id}/compile 202": {
+   "id": "synthetic-job",
+   "kind": "compile",
+   "project_id": "synthetic-project",
+   "state": "queued",
+   "submitted_at": "2000-01-05T00:00:00Z",
+   "started_at": "2000-01-05T00:00:01Z",
+   "steps": [
+    {
+     "name": "split",
+     "count": 3,
+     "detail": "3 synthetic",
+     "elapsed_s": 1,
+     "state": "done"
+    },
+    {
+     "name": "extract",
+     "count": 2,
+     "detail": "2 synthetic",
+     "elapsed_s": 1,
+     "state": "done"
+    }
+   ]
+  },
+  "POST /api/projects/{project_id}/compile 409": {
+   "code": "no_model",
+   "reason": "synthetic no-model reason",
+   "items": []
+  }
+ }
+}

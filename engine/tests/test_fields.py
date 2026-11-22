@@ -31,8 +31,18 @@ MASTER_PLAN_FIELDS = [
 ]
 
 
+# Session V19 (D-1.27): the Live Local parking-cut fields, after the plan's list.
+V19_FIELDS = [
+    "parking_reduction_share",
+    "parking_cut_transit_m",
+    "parking_reduction_available_parking_distance_ft",
+    "parking_eliminated_tod_mixed_use",
+    "tod_requires_mixed_use",
+]
+
+
 def test_registry_holds_every_field_named_in_master_plan_section_4() -> None:
-    assert list(REGISTRY) == MASTER_PLAN_FIELDS
+    assert list(REGISTRY) == MASTER_PLAN_FIELDS + V19_FIELDS
 
 
 def test_every_field_has_type_unit_and_consumer_step() -> None:

@@ -1,0 +1,33 @@
+# Layer manifest for the Census vintage inputs of the backtest (ACS 5-year county lines, BPS 11-month and annual county files), Alachua.
+# Session V15 made it (06-DESIGN D-1.38); b2p.vintage_build reads it through b2p.vintage, status stays stale until fetched.
+id: census-vintages
+name: Census vintage inputs of the backtest origins 2020 to 2025 (ACS 5-year B25031 and B25111 Alachua lines ending t-2, BPS county file t-1, 11-month or annual for origins 2020 to 2022)
+source_url: https://www2.census.gov/programs-surveys/acs/summary_file
+license: 'U.S. Census Bureau Data Stewardship Policy DS027 ''Research Transparency and Public Access'' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps
+  (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: ''This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.''" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence
+  text.'
+fetch_command: b2p data fetch census-vintages --counties 11
+join_key: co_no + input_id + measure
+fields:
+- co_no
+- input_id
+- file
+- vintage
+- measure
+- value
+- value_text
+consumer_steps: []
+refresh_cadence: none; each vintage is a fixed past input (06-DESIGN D-1.38)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2024-12-23'
+  sha256: 06bbf20c134c8e0d59bae03610ffd7722e051205c7825cfbc35858453c60bce7
+  rows: 204
+known_limits:
+- 'Licence text: the reviewed rents-acs text word for word (same agency, same Census quotes plus the Census Data API notice); proposed by the V15 builder, team lead to confirm (session-V15.md FOR THE TEAM LEAD).'
+- 'ACS (06-DESIGN D-1.38, rent = ACS 5-year ending t-2): the Alachua line (GEO_ID 0500000US12001) of acsdt5y<year>-b25031.dat and -b25111.dat in https://www2.census.gov/programs-surveys/acs/summary_file/<year>/table-based-SF/data/5YRData/, read by HTTP Range only (b2p.acs_summary), years 2018 to 2023. Table availability is checked at fetch: on 2026-11-09 the table-based files of 2018, 2019 and 2020 answered HTTP 404, so those vintages are skipped (NOT FOUND) and origins 2020 to 2022 have no ACS rent; the older sequence-based summary files are not read (NOT DONE in V15). Jam values are NULL with their reason (value_text). The sha256 of an ACS object is of the header row and the Alachua line as read, since the file is never read whole.'
+- 'BPS (D-1.38 as amended by the team lead 2026-11-09, STATUS Decisions "V15 BPS file": hard cost = BPS value per unit of t-1 from the county file year to date through November, labelled 11-month): https://www2.census.gov/econ/bps/County/co<yy>11y.txt for 2019 to 2024 (names checked on the folder listing, read 2026-11-09), survey date <year>11 on every line, parsed with the construction-cost-bps parser, Alachua rows only: bldgs, units, value_usd and value_per_unit per structure type. co1911y.txt, co2011y.txt and co2111y.txt list 26 of the 67 Florida counties and no Alachua line (read 2026-11-09), so those vintages are skipped NOT FOUND; co2211y.txt to co2411y.txt list all 67. Round 3 (team lead 2026-11-09, STATUS "V15 BPS 2020-2022"): origins 2020 to 2022 read the annual file co<yyyy>a.txt of t-1 (co2019a.txt to co2021a.txt, all 67 counties, kind bps-annual, labelled annual), named as a later input in their pseudo-out-of-sample label; origins 2023 to 2025 keep the 11-month file. The raw
+  file is deleted after parsing; its sha256 is in data.lock (skipped files: in the skip reason).'
+- 'As-of: the HTTP Last-Modified date of each file, also kept in the catalogue field http_last_modified. It is the date the server copy was last written: it can fall before or after the Census first-release date (a re-post moves it later), and the release date is not read. A file re-posted after the origin labels that origin pseudo-out-of-sample (b2p.vintage.sample_label). The 11-month files of 2019 to 2024 were last modified 2019-12-23, 2020-12-23, 2021-12-21, 2022-12-21, 2023-12-21 and 2024-12-23 (folder listing, read 2026-11-09), each before January 1 of its origin. The annual files co2019a.txt, co2020a.txt and co2021a.txt were last modified 2020-05-01, 2021-05-03 and 2022-04-27 (fetch 2026-11-09), each after January 1 of its origin.'
+- Alachua only (CO_NO 11). Each vintage object has its own data.lock row (source census-vintages-<file>-<year>, file acs5-b25031, acs5-b25111, bps-11month or bps-annual).

@@ -502,13 +502,14 @@ def test_a_refusal_from_provider_for_names_no_model_for_an_unknown_bill(
 def test_an_invalid_model_base_url_is_refused_with_its_reason_and_no_key(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("B2P_LLM_BASE_URL", "https://api.openai.com/v1")
+    # V05c (A1-2): api.openai.com is allowlisted now; a host off llm_hosts.yaml is not.
+    monkeypatch.setenv("B2P_LLM_BASE_URL", "https://api.example.com/v1")
     monkeypatch.setenv("B2P_LLM_API_KEY", SENTINEL)
     monkeypatch.setenv("B2P_LLM_MODEL", "m")
     with pytest.raises(Refusal) as info:
         projects.provider_for(settings, "f" * 64)
     assert info.value.error.code == "model_config"
-    assert "NaviGator" in info.value.error.reason
+    assert "llm_hosts.yaml" in info.value.error.reason
     assert SENTINEL not in info.value.error.model_dump_json()
 
 

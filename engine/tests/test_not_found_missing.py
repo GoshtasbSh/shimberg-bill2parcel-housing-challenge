@@ -75,8 +75,12 @@ def snapshot_table() -> pa.Table:
     return parcels(*rows)
 
 
-def snapshot(make: Callable[[RulesFile | None], EligibilitySettings]) -> str:
-    """Status, reason and missing list of every option and side, as canonical JSON."""
+def snapshot(
+    make: Callable[[RulesFile | None], EligibilitySettings],
+    options: tuple[str, ...] | None = None,
+) -> str:
+    """Status, reason and missing list of every option (or these) and side, as
+    canonical JSON."""
     table = snapshot_table()
     base = baseline()
     out: dict[str, Any] = {}
@@ -98,7 +102,7 @@ def snapshot(make: Callable[[RulesFile | None], EligibilitySettings]) -> str:
                 "missing": [list(m) for m in result[o].missing],
                 "bits": [int(b) for b in result[o].missing_bits],
             }
-            for o in OPTIONS
+            for o in (OPTIONS if options is None else options)
         }
     return json.dumps(out, sort_keys=True, separators=(",", ":")) + "\n"
 
@@ -110,6 +114,8 @@ def test_not_found_baseline_value_makes_the_option_a_missing_input() -> None:
         resolve(None, baseline(), table), table, "today", switched(True)
     )
     for option in OPTIONS[1:]:
+        if option == "single_family_detached":  # V11e WP2b: vacant land (000) only
+            continue
         assert result[option].status[0] == "missing_inputs", option
         assert not result[option].eligible[0], option
     assert result["keep"].status[0] == "eligible"
@@ -173,7 +179,10 @@ def test_missing_input_entry_names_the_not_found_key_and_class() -> None:
 
 def test_switch_off_restores_the_permissive_fallbacks_byte_for_byte() -> None:
     # The fixture was written by the engine before the switch (S04 HEAD d8c6f32).
-    made = snapshot(lambda rf: switched(False, rf))
+    # The fixture holds the S04 options; options added later (V13: townhouse) are
+    # checked by their own tests.
+    s04 = tuple(json.loads(SNAPSHOT.read_text(encoding="utf-8"))["today"])
+    made = snapshot(lambda rf: switched(False, rf), s04)
     assert (
         hashlib.sha256(made.encode()).hexdigest()
         == hashlib.sha256(v12_snapshot().encode()).hexdigest()

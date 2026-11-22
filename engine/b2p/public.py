@@ -40,7 +40,12 @@ _NAMES: dict[str, tuple[str, ...]] = {
     ),
     "b2p.cli": ("PASTE_CODES",),
     "b2p.compiler.assemble": ("CompileLog", "compile_bill", "serialize_draft"),
-    "b2p.compiler.evaluation": ("ARTIFACT", "EVAL_INPUTS", "FIXTURES"),
+    "b2p.compiler.evaluation": (
+        "ARTIFACT",
+        "EVAL_INPUTS",
+        "FIXTURES",
+        "compiler_score",
+    ),
     "b2p.compiler.ingest": (
         "HTML_START",
         "BillMetadata",
@@ -51,6 +56,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "ingest_bytes",
     ),
     "b2p.compiler.provider": (
+        "MIN_KEY_CHARS",  # V05d: the shortest model key any path accepts
         "NAVIGATOR_HOST",
         "NAVIGATOR_SAMPLING",
         "RECORDED_TARGET",
@@ -59,6 +65,10 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "ChatRequest",
         "ProviderError",
         "Target",
+        "ProviderConfig",  # V05c: the per-request provider choice (A1-2)
+        "chat_provider",
+        "check_base_url",
+        "default_sampling",
         "fake_provider",
         "load_config",
         "navigator_provider",
@@ -72,7 +82,12 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "b2p.fields": ("field_spec",),
     # V09 (ARCH-17): the Figure schema the API registers as its Figure component.
     "b2p.figure": ("Figure", "figure_schema"),
+    # V14b (D-1.17): the run's loan terms, so the inspector reads financed rows.
+    "b2p.hazard": ("inspect_lot",),
+    "b2p.histograms": ("FinanceTerms",),
     "b2p.io": ("atomic_path", "atomic_write", "move_dir", "move_file", "write_once"),
+    # V30 (WP1, D-3.1): the per-draw outcomes the run diff pairs draw by draw.
+    "b2p.outcome_draws": ("OUTCOME_DRAWS_FILE", "paired_band", "read_outcome_draws"),
     "b2p.manifests": (
         "CountyResult",
         "FunnelStage",
@@ -116,7 +131,6 @@ _NAMES: dict[str, tuple[str, ...]] = {
     ),
     "b2p.runnames": ("DEFAULT_SCENARIOS", "Metric"),
     "b2p.runs": ("DETERMINISTIC", "RESULT_FILES", "check_inputs", "run_simulation"),
-    "b2p.simulate": ("p_profit",),
     "b2p.store": ("COUNTY_FIPS", "STORE", "build_store"),
 }
 # Whole modules the API uses as a namespace (tests patch attributes on them), and
@@ -164,7 +178,12 @@ if TYPE_CHECKING:
     from b2p.compiler import ingest as ingest
     from b2p.compiler import pdf as pdf
     from b2p.compiler.assemble import CompileLog, compile_bill, serialize_draft
-    from b2p.compiler.evaluation import ARTIFACT, EVAL_INPUTS, FIXTURES
+    from b2p.compiler.evaluation import (
+        ARTIFACT,
+        EVAL_INPUTS,
+        FIXTURES,
+        compiler_score,
+    )
     from b2p.compiler.ingest import (
         HTML_START,
         BillMetadata,
@@ -175,14 +194,19 @@ if TYPE_CHECKING:
         ingest_bytes,
     )
     from b2p.compiler.provider import (
+        MIN_KEY_CHARS,
         NAVIGATOR_HOST,
         NAVIGATOR_SAMPLING,
         RECORDED_TARGET,
         AnswerError,
         Ask,
         ChatRequest,
+        ProviderConfig,
         ProviderError,
         Target,
+        chat_provider,
+        check_base_url,
+        default_sampling,
         fake_provider,
         load_config,
         navigator_provider,
@@ -194,6 +218,8 @@ if TYPE_CHECKING:
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
     from b2p.fields import field_spec
     from b2p.figure import Figure, figure_schema
+    from b2p.hazard import inspect_lot
+    from b2p.histograms import FinanceTerms
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
     from b2p.manifests import (
         CountyResult,
@@ -213,6 +239,7 @@ if TYPE_CHECKING:
     )
     from b2p.neighbours import BoxIndex
     from b2p.numprint import Comparison, compare_runs, load_rule
+    from b2p.outcome_draws import OUTCOME_DRAWS_FILE, paired_band, read_outcome_draws
     from b2p.pipeline import RUN_OPTIONS
     from b2p.retention import (
         DraftError,
@@ -236,7 +263,6 @@ if TYPE_CHECKING:
     )
     from b2p.runnames import DEFAULT_SCENARIOS, Metric
     from b2p.runs import DETERMINISTIC, RESULT_FILES, check_inputs, run_simulation
-    from b2p.simulate import p_profit
     from b2p.store import COUNTY_FIPS, STORE, build_store
     from b2p.store import connect as connect_store
 else:
@@ -308,13 +334,16 @@ __all__ = [
     "DrawFrame",
     "EvidenceLibrary",
     "Figure",
+    "FinanceTerms",
     "FunnelStage",
     "IngestError",
     "LayerForm",
     "LayerManifest",
+    "MIN_KEY_CHARS",
     "ManualStepsNeeded",
     "Metric",
     "ParcelResult",
+    "ProviderConfig",
     "ProviderError",
     "Rule",
     "RulesFile",
@@ -329,12 +358,16 @@ __all__ = [
     "atomic_write",
     "build_store",
     "calibrate",
+    "chat_provider",
+    "check_base_url",
     "check_inputs",
     "check_url",
     "classify_licence",
     "compare_runs",
     "compile_bill",
+    "compiler_score",
     "connect_store",
+    "default_sampling",
     "download",
     "draw_frame",
     "draws_max",
@@ -345,6 +378,7 @@ __all__ = [
     "footer_line",
     "ingest",
     "ingest_bytes",
+    "inspect_lot",
     "is_active",
     "keys_citing",
     "layer_dir",
@@ -358,7 +392,6 @@ __all__ = [
     "move_dir",
     "move_file",
     "navigator_provider",
-    "p_profit",
     "pdf",
     "priors_payload",
     "read_compiler_accuracy",
@@ -375,4 +408,7 @@ __all__ = [
     "value_problems",
     "verify_lock",
     "write_once",
+    "OUTCOME_DRAWS_FILE",  # V30 WP1: the per-draw outcomes (b2p.outcome_draws)
+    "paired_band",
+    "read_outcome_draws",
 ]

@@ -184,7 +184,7 @@ def test_the_real_library_has_no_qualifying_reform_so_case_c() -> None:
     assert not any(r.qualifies for r in screen.rows)
     zurich = rows["buchler_lutz_2024_zurich"]
     assert zurich.reasons[0] == CHECK_ONLY
-    assert "no capacity denominator" in zurich.reasons
+    assert "derived" in zurich.reasons  # 0.3075 is our own arithmetic (WP3c FIX3)
     assert any("journal version not opened" in w for w in zurich.warnings)
     assert "derived" in rows["auckland_implied_rate"].reasons
     jue = rows["auckland_aup_jue_2023"].reasons
@@ -198,21 +198,25 @@ def test_the_real_library_has_no_qualifying_reform_so_case_c() -> None:
 
 def test_the_zurich_row_keeps_its_coefficient_as_a_semi_elasticity() -> None:
     """Buchler and Lutz regress a log change of living space on the change in the
-    LEVEL of an ordinal zoning code in stories (WP p. 26 eq. 20, Table 1 p. 17), so
-    0.123 is a semi-elasticity per one-step code change, not % per %; Table 3 col 1
-    is changes on changes with no fixed effects, not the staggered DiD (D-1.4)."""
+    LEVEL of an ordinal zoning code in stories (WP Table 3 col (1), printed p.31; Table
+    1 p.18; Appendix A.1 p.38), so 0.123 (SE 0.034) is a semi-elasticity per one-step
+    code change. The elasticity at the mean index 2.50 is 0.123 x 2.50 = 0.3075, our
+    own arithmetic: the study row is derived, an estimate, a check only (WP3c FIX3;
+    STATUS "e_prior registered")."""
     s = {x.id: x for x in load_evidence().studies}["buchler_lutz_2024_zurich"]
+    assert s.derived is True and s.tag == "estimate" and s.confidence == "low"
     row = s.beta_row
     assert row is not None
     assert row.mixture_candidate is False
-    assert row.elasticity == NOT_FOUND
-    assert row.denominator == NOT_FOUND
+    assert row.elasticity == 0.3075
+    assert row.numerator_type == "stock"
+    assert "story" in row.denominator and "2.50" in row.denominator
     assert row.design_tier == NOT_FOUND
     assert row.note is not None
     note = " ".join(row.note.split())
     assert "semi-elasticity per one-step zoning-code change" in note
-    assert "0.123" in note and "0.034" in note
-    assert "p. 31" in note and "p. 26" in note
+    assert "0.123" in note and "0.034" in note and "0.3075" in note
+    assert "PDF p.31" in note and "PDF p.18" in note and "PDF p.38" in note
     assert "no fixed effects" in note
 
 

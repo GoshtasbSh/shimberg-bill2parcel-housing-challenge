@@ -10,11 +10,10 @@ from typing import Any
 
 import pytest
 import yaml
-from b2p import __version__
+from b2p import __version__, methods
 from b2p.assumptions import load_assumptions
 from b2p.pipeline import run_deterministic
 from b2p.runhash import (
-    METHODS_VERSION,
     resolve_methods,
     run_hash,
 )
@@ -23,6 +22,14 @@ from b2p.treehash import package_tree_hash, tree_hash
 from synth_store import build_sample, write_illustrative_assumptions
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+def _ref(method_id: str) -> str:
+    """Return id@version of a registered method (b2p.methods, V17)."""
+    slot = "option_rule" if method_id.startswith("max_") else "demand_ceiling"
+    return methods.ref(slot, method_id)
+
+
 HEX64 = re.compile(r"[0-9a-f]{64}")
 SCENARIOS = ["fees-benchmark"]
 DRAWS = 64
@@ -35,8 +42,8 @@ def identity(**changes: Any) -> dict[str, Any]:
         "engine_version": "0.0.0",
         "tree_hash": "3" * 64,
         "methods": {
-            "option_rule": f"max_g@{METHODS_VERSION}",
-            "demand_ceiling": f"bebr_identity@{METHODS_VERSION}",
+            "option_rule": _ref("max_g"),
+            "demand_ceiling": _ref("bebr_identity"),
         },
     }
     base.update(changes)
@@ -52,7 +59,7 @@ def test_run_hash_is_64_hex_and_the_same_for_the_same_inputs() -> None:
 
 def test_one_methods_slot_changed_gives_another_run_hash() -> None:
     methods = dict(identity()["methods"])
-    methods["demand_ceiling"] = f"none@{METHODS_VERSION}"
+    methods["demand_ceiling"] = _ref("none")
     assert run_hash(identity(methods=methods)) != run_hash(identity())
 
 
@@ -99,8 +106,8 @@ def test_editing_an_engine_file_changes_tree_hash_and_run_hash(tmp_path: Path) -
 def test_default_assumptions_resolve_every_slot() -> None:
     s = load_assumptions(REPO / "assumptions" / "fl-2026q3.yaml")
     assert resolve_methods(s) == {
-        "option_rule": f"max_g@{METHODS_VERSION}",
-        "demand_ceiling": f"bebr_identity@{METHODS_VERSION}",
+        "option_rule": _ref("max_g"),
+        "demand_ceiling": _ref("bebr_identity"),
     }
 
 
@@ -122,8 +129,8 @@ def test_false_switches_resolve_to_their_own_ids(tmp_path: Path) -> None:
         {"option_choice_max_surplus": False, "demand_ceiling_enabled": False},
     )
     assert resolve_methods(load_assumptions(path)) == {
-        "option_rule": f"max_units@{METHODS_VERSION}",
-        "demand_ceiling": f"none@{METHODS_VERSION}",
+        "option_rule": _ref("max_units"),
+        "demand_ceiling": _ref("none"),
     }
 
 
@@ -182,8 +189,8 @@ def test_simulation_folder_is_the_run_hash(sim: Path) -> None:
     assert m["tree_hash"] == package_tree_hash()
     assert m["engine_version"] == __version__
     assert m["methods"] == {
-        "option_rule": f"max_g@{METHODS_VERSION}",
-        "demand_ceiling": f"bebr_identity@{METHODS_VERSION}",
+        "option_rule": _ref("max_g"),
+        "demand_ceiling": _ref("bebr_identity"),
     }
 
 
@@ -209,7 +216,7 @@ def test_a_method_switch_changes_the_simulation_run_hash(
     other = simulate(tmp_path / "runs", data, path)
     assert other.name != sim.name
     m = json.loads((other / "manifest.json").read_text(encoding="utf-8"))
-    assert m["methods"]["demand_ceiling"] == f"none@{METHODS_VERSION}"
+    assert m["methods"]["demand_ceiling"] == _ref("none")
 
 
 def test_reproduce_gives_the_same_run_hash(sim: Path, data: Path) -> None:

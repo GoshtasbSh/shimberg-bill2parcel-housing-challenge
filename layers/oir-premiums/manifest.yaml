@@ -1,0 +1,32 @@
+# Layer manifest for the OIR average homeowners premium per county (incl. wind), fetch-only.
+# Session V14b made it (D-1.18, R-3.15); the fetch reads the OIR Property Insurance Stability Report PDF table.
+id: oir-premiums
+name: Florida OIR Property Insurance Stability Report, average premiums charged per county
+source_url: https://floir.gov/docs-sf/default-source/property-and-casualty/stability-unit-reports/july-2026-isu-report.pdf
+license: 'no reuse terms stated by the publisher, the Florida Office of Insurance Regulation (OIR), for the Property Insurance Stability Report (s.627.7154 F.S.) when checked on 2026-11-09; fetch-only (R-3.15): each user fetches the report from the OIR URL, and the county table read from it is never shipped in the repository.'
+fetch_command: b2p data fetch oir-premiums
+join_key: co_no
+fields:
+- co_no
+- county
+- ho_avg_incl_wind
+- ho_avg_ex_wind
+- condo_avg_incl_wind
+- condo_avg_ex_wind
+- printed_page
+- mir_as_of
+- report
+consumer_steps:
+- pro_forma
+refresh_cadence: twice a year (s.627.7154 F.S. reports due January 1 and July 1); the July 2026 PDF had Last-Modified 2026-07-17 when checked on 2026-11-09 (B2P_OIR_PDF_URL overrides the URL)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-03-31'
+  sha256: c4a3ae1643b1421e382f1a0ab45a042f76b36502761049516ce94bf5c7813093
+  rows: 1
+known_limits:
+- Table "Average Premiums Charged for Homeowners and Condominium Unit Owners", Property Insurance Stability Report, July 1, 2026, printed pages 19 to 21 (the design cites p.20; the Alachua row is on printed page 19). OIR text there, the average premium including wind is the total premium with wind coverage divided by the policies in force with wind coverage per county, Market Intelligence Report data as of March 31, 2026; "N/A" means no policies in force.
+- The engine reads ho_avg_incl_wind (homeowners, traditional policies including wind) per dwelling as the wind and property part of annual insurance; it is a PROXY for every option (an average of the existing insured stock, and a homeowners policy for apartment units), swept by wind_insurance_multiplier (estimate).
+- Fetch-only (R-3.15), the PDF and the derived table stay in the data folder; no OIR number is written to any repository file.
+- The parser needs all 67 county rows of the state pack in the table, else the fetch fails (wind stays NOT FOUND).

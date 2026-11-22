@@ -39,10 +39,22 @@ The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 onl
 
 ## Disclosure of AI and external services
 
-- Model endpoint: every language model call goes to UF NaviGator (`https://api.ai.it.ufl.edu/v1`, OpenAI-compatible chat), by project decision (2026-10-13); the compiler refuses any other base URL, and no Anthropic or other model endpoint is used. The model is `gemma-4-31b-it`, which the UF NaviGator models page (https://docs.ai.it.ufl.edu/docs/navigator_models/) lists as a LOCAL model deployed on HiPerGator, UF's supercomputer. Three environment variables set the call, `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL`; real values live in `.env`, which is never committed; `.env.example` lists the names only.
+- Provider choice (Amendment A1-2): the person running a compile chooses where the model call goes: UF NaviGator (the team's own default), Anthropic Claude, an OpenAI-compatible host on the allowlist (`engine/b2p/compiler/llm_hosts.yaml`, only the team lead adds a host), a local loopback model (only with `B2P_LOCAL_MODE=1`), or none. The compiler refuses any other base URL. With none, no model is called and no key is read; write the rules by hand (`docs/hand-written-rules.md`).
+- Key handling: the CLI (`b2p compile --provider anthropic|openai-compatible|local`) reads your key only from the `B2P_USER_LLM_KEY` environment variable or, with `--key-prompt`, from a hidden prompt; it never reads a key from `.env` or any file for these providers, and never stores, prints or logs it. The API takes the key per request in the `X-B2P-LLM-Key` header and holds it in memory only for that job. The NaviGator path keeps the team's own `B2P_LLM_BASE_URL`, `B2P_LLM_API_KEY` and `B2P_LLM_MODEL` (real values in `.env`, never committed; `.env.example` lists the names only).
+- Model hosts a call may reach (terms pages opened by the session lead on 2026-11-14):
+
+| Host | Label | Request shape | Terms | Opened |
+| --- | --- | --- | --- | --- |
+| `api.ai.it.ufl.edu` | UF NaviGator (default) | openai_chat | UF Policy 12-002 Acceptable Use https://policy.ufl.edu/policy/acceptable-use-policy/ and UF Policy 1-006 Responsible Use of AI https://policy.ufl.edu/?p=11289; standalone NaviGator API terms: NOT FOUND | 2026-11-14 |
+| `api.anthropic.com` | Anthropic Claude | anthropic_messages | Commercial Terms of Service https://www.anthropic.com/legal/commercial-terms (effective 2025-06-17) | 2026-11-14 |
+| `api.openai.com` | OpenAI | openai_chat | OpenAI Services Agreement https://openai.com/policies/services-agreement/ (updated 2025-12-01, effective 2026-01-01) | 2026-11-14 |
+| local loopback model (local mode only) | local model | openai_chat | none; runs on your own machine | 2026-11-14 |
+| provider none | no model | none | no external call | 2026-11-14 |
+
+- The recorded model: the committed recordings and `evidence/compiler-accuracy.json` come from `gemma-4-31b-it` on UF NaviGator, which the UF NaviGator models page (https://docs.ai.it.ufl.edu/docs/navigator_models/) lists as a LOCAL model deployed on HiPerGator, UF's supercomputer. A compiler test score is shown only for that host and model; any other model prints "not measured for this model".
 - Role of the model: it only proposes rules together with verbatim quotes from the bill, and a human approves each rule. The model never computes a number or a result.
 - Tests: tests use a fake provider replaying recorded UF NaviGator answers (plus 4 hand-planted test answers), so they need no key and make no network calls to a model.
-- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the UF NaviGator endpoint (the only model endpoint), and public data sources that scripts will fetch in later sessions.
+- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the model hosts in the table above (only the one you choose is called), and public data sources that scripts will fetch in later sessions.
 - Fonts: Albert Sans and JetBrains Mono are bundled with the app through the @fontsource packages, so no Google Fonts call or other font request is made at runtime.
 - AI coding assistants: Claude Code was used to write code in this repository, under human review.
 

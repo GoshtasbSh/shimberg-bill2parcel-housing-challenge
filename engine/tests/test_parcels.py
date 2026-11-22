@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from b2p.fees import fee_context, read_fee_rows, resolve
+from b2p.pipeline import read_parcels
 from b2p.store import build_store, connect
 from synth_parcels import (
     COUNTY_A_RENTS,
@@ -139,13 +141,13 @@ def test_parcel_without_a_point_gets_null_zone_with_reason(sample: Path) -> None
 
 
 def test_parcel_without_a_point_keeps_its_row_with_reasons(sample: Path) -> None:
-    columns = "flood_zone, flood_reason, transit_within_1mi, in_acsc, impact_fee_reason"
+    columns = "flood_zone, flood_reason, transit_within_1mi, in_acsc, place_geoid"
     assert one(sample, 13, NO_POINT[1], columns) == (
         None,
         "no parcel point",
         None,
         None,
-        "no place code, so city or unincorporated is unknown",
+        None,
     )
 
 
@@ -250,17 +252,49 @@ def test_millage_takes_the_tax_authority_row_else_the_county_total(
     assert one(sample, 12, "SYN-12001", columns) == ("0100", 18.0, "county")
 
 
+def _sf_fee(data: Path, co_no: int, pid: str) -> tuple[float, bool, str]:
+    """V13: the resolver's sf fee of pid (sf standing in for an option, tests only)."""
+    con = connect(data)
+    try:
+        fee_rows = read_fee_rows(con, ["12001", "12003"])
+    finally:
+        con.close()
+    parcels = read_parcels(data, [co_no])
+    i = parcels.column("parcel_id").to_pylist().index(pid)
+    got = resolve(
+        fee_context(parcels, fee_rows, fee_types={"duplex": "sf"}), "duplex", 1500.0
+    )
+    return (
+        float(got.per_unit[i]),
+        bool(got.complete[i]),
+        got.missing_texts[got.missing[i]],
+    )
+
+
+def test_the_parcels_view_has_no_sf_only_impact_fee_total(sample: Path) -> None:
+    # ARCH-9: the parcels_view.sql `housing_type = 'sf'` join is gone.
+    con = connect(sample)
+    try:
+        names = {r[0] for r in con.sql("DESCRIBE parcels").fetchall()}
+    finally:
+        con.close()
+    assert not {"impact_fee_total_sf", "impact_fee_reason"} & names
+
+
 def test_impact_fee_total_adds_per_unit_rows_that_apply(sample: Path) -> None:
-    columns = "impact_fee_total_sf, impact_fee_reason"
-    assert one(sample, 11, "SYN-11004", columns) == (1000.0, None)  # city A: 0 + school
-    assert one(sample, 11, "SYN-11036", columns) == (1500.0, None)  # unincorporated
+    assert _sf_fee(sample, 11, "SYN-11004") == (1000.0, True, "")  # city A: 0 + school
+    assert _sf_fee(sample, 11, "SYN-11036") == (1500.0, True, "")  # unincorporated
 
 
-def test_impact_fee_total_is_null_when_a_component_is_missing(sample: Path) -> None:
-    total, why = one(sample, 11, "SYN-11020", "impact_fee_total_sf, impact_fee_reason")
-    assert total is None and "mobility" in why and "not_found" in why
-    total, why = one(sample, 12, "SYN-12001", "impact_fee_total_sf, impact_fee_reason")
-    assert (total, why) == (None, "no impact fee row for this county or place")
+def test_impact_fee_total_is_flagged_when_a_component_is_missing(sample: Path) -> None:
+    total, complete, why = _sf_fee(sample, 11, "SYN-11020")
+    assert total == 1000.0 and not complete and "mobility: not_found" in why
+    total, complete, why = _sf_fee(sample, 12, "SYN-12001")
+    assert (total, complete, why) == (
+        0.0,
+        False,
+        "no impact fee row for this county or place",
+    )
 
 
 def test_county_limits_and_ceiling_join_by_county(sample: Path) -> None:

@@ -1,0 +1,44 @@
+[
+  {
+    "bill": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    },
+    "county_fips": "12001",
+    "median": 0.0,
+    "newly_feasible": 0,
+    "no_estimate_reason": null,
+    "p10": 0.0,
+    "p90": 0.0,
+    "parcels_affected": 34,
+    "proxy_zoning": true,
+    "scenario": "missing-middle-benchmark",
+    "today": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    }
+  },
+  {
+    "bill": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    },
+    "county_fips": "12001",
+    "median": 0.0,
+    "newly_feasible": 0,
+    "no_estimate_reason": null,
+    "p10": 0.0,
+    "p90": 0.0,
+    "parcels_affected": 34,
+    "proxy_zoning": true,
+    "scenario": "parking-benchmark",
+    "today": {
+      "median": 0.608859539564,
+      "p10": 0.495522970132,
+      "p90": 0.754867467166
+    }
+  }
+]

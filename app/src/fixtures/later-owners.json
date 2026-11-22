@@ -4,6 +4,8 @@
  "county": "V28",
  "date": "V28",
  "fips": "F2",
+ "note_caveat": "V30",
+ "note_citation": "V28",
  "number": "F2",
  "range": "F2",
  "run_id": "F2"

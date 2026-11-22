@@ -1,0 +1,528 @@
+# Bill2Parcel pre-registration protocol (ARCH-12, ARCH-12b, FI-3; AMENDMENT-A2 A2-M3, A2-M4).
+# Session V17 (WP2) created it with three sections: the registry box axes (every drawn input
+# the hazard evaluator b2p.hazard reads, each with its range and the expected sign of its
+# effect), the append-only Sobol column map `dims`, and `methods_default`. V18 generates its
+# settle axes and monotonicity tests from `axes`; V20 adds thresholds and e0 and registers
+# the sha of this file (it seals `dims` and `methods_default`); V26 adds pass_rule.
+# Expected signs are assertions only (ARCH-12b): the settle corner of an atom comes from the
+# sign of its own partial derivative (ARCH-12), never from this file.
+schema_version: 1
+
+# The axes section lists every axis the evaluator reads and nothing else (engine/b2p/hazard.py
+# G_AXES and Z_AXES; test_protocol.py). For an assumption-set key, range is the key's value
+# and distribution in assumptions/fl-2026q3.yaml 1.13.1 (the realised draws span the box);
+# source is that entry's source (every one is labelled estimate there). sign is the sign of
+# the partial derivative of g = RLV / acquisition - 1 (or of z for beta and shock).
+axes:
+  - name: hard_cost_per_sqft
+    enters: g
+    range: {value: 200.0, distribution: {kind: normal_abs, spread: 30.0}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate)"
+    sign: "-"
+    scope: "ADU cost group only (b2p.options COST_GROUPS adu); 0 for other options"
+  - name: hard_cost_scale_1_to_4_units
+    enters: g
+    range: {value: 1.0, distribution: {kind: normal_abs, spread: 0.15}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate; STATUS Decisions V13 cost ranges)"
+    sign: "-"
+    scope: "cost group classes_1_4 only; 0 for other options"
+  - name: hard_cost_scale_5_plus_units
+    enters: g
+    range: {value: 1.0, distribution: {kind: uniform, low: 1.0, high: 1.4}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate; STATUS Decisions V13 cost ranges)"
+    sign: "-"
+    scope: "cost group class_5plus only; 0 for other options"
+  - name: soft_cost_share
+    enters: g
+    range: {value: 0.25, distribution: {kind: uniform, low: 0.2, high: 0.3}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate)"
+    sign: "-"
+    scope: "every option (cost multiplier hard x (1 + soft))"
+  - name: builder_margin
+    enters: g
+    range: {value: 0.15, distribution: {kind: uniform, low: 0.1, high: 0.2}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate)"
+    sign: "-"
+    scope: "every option (k = 1 + margin on the whole cost total, D-1.19)"
+  - name: cap_rate
+    enters: g
+    range: {value: 0.055, distribution: {kind: normal_abs, spread: 0.005}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate)"
+    sign: "-"
+    scope: "rent-capitalised options (value x cap_factor, D-1.36); 0 for for-sale options; can be + where insurance exceeds the gross value, so ARCH-12 uses each atom's own sign"
+  - name: interest_rate
+    enters: g
+    range: {value: 0.08, distribution: {kind: normal_abs, spread: 0.01}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate; H.15 prime plus spread)"
+    sign: "-"
+    scope: "every option (carry and the loan cap line, D-1.17)"
+  - name: loan_to_cost
+    enters: g
+    range: {value: 0.7, distribution: {kind: uniform, low: 0.6, high: 0.8}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate; D-1.17 sweep)"
+    sign: "-"
+    scope: "every option; 0 where the loan-to-value cap binds"
+  - name: rent_premium_new_build
+    enters: g
+    range: {value: 0.3547, distribution: {kind: uniform, low: 0.2329, high: 0.4766}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate; Alachua sample, ACS B25111)"
+    sign: "+"
+    scope: "rent-capitalised options; 0 for for-sale options"
+  - name: wind_insurance_multiplier
+    enters: g
+    range: {value: 1.0, distribution: {kind: uniform, low: 0.5, high: 1.5}}
+    source: "assumptions/fl-2026q3.yaml 1.13.1 (estimate; D-1.18 PROXY)"
+    sign: "-"
+    scope: "options with a wind insurance term; 0 otherwise"
+  - name: beta
+    enters: z
+    range: "[0, beta_cap]; beta_cap = 10 / sd(g), design choice, no published source (A1-5a); the value is set in V20 (D-1.39); planted until then"
+    source: "06-DESIGN D-1.4, D-1.39"
+    sign: "sign of g (per atom and draw)"
+    scope: "every option"
+  - name: shock
+    enters: z
+    range: "NOT FOUND until V20 fits the county, region and state shocks (D-1.23); planted until then"
+    source: "06-DESIGN D-1.1 (FI-8), D-1.23"
+    sign: "+"
+    scope: "every option of the county"
+
+# Append-only map: key -> permanent Sobol column (A2-M3). A column is never reused or moved;
+# a new key takes the next free column. Columns 0-13 are the stochastic keys of
+# fl-2026q3.yaml 1.12.1 in file order (today's draws.py order), 14 is the r_dev uniform of
+# benchmark 4 (draws.py: the last of keys + 1 columns). The take-up and veto keys keep their
+# columns after V21 retires them (D-4.10), so no later column moves. d_max and the reserved
+# block are a design choice (no published source); V21 implements the map (draws.py).
+dims:
+  d_max: 64
+  columns:
+    hard_cost_per_sqft: 0
+    hard_cost_scale_1_to_4_units: 1
+    hard_cost_scale_5_plus_units: 2
+    soft_cost_share: 3
+    builder_margin: 4
+    cap_rate: 5
+    interest_rate: 6
+    loan_to_cost: 7
+    rent_premium_new_build: 8
+    take_up_rate_adu: 9
+    take_up_rate_missing_middle: 10
+    take_up_rate_multifamily: 11
+    local_veto_probability: 12
+    wind_insurance_multiplier: 13
+    r_dev_u: 14
+  reserved_for_method_parameters: [48, 63]
+
+# The pre-registered default methods (A2-M4 a): b2p.methods.default_methods(). The headline,
+# stamp, probability, ramp, Scenario Comparison and the V26 sealed backtest use only these.
+methods_default:
+  demand_ceiling: bebr_identity@1.0.0
+  option_rule: max_g@1.0.0
+
+# The design thresholds (06-DESIGN D.2 item 13, TL13; STATUS Decisions row "TL13", LEAD
+# DECISION delegated 2026-11-15, team lead may override): approved as written, each a
+# design choice with no published source, labelled estimate, registered here by V20 before
+# any sealed read and never changed afterwards. b2p.fit reads none of them at run time;
+# test_preregistration.py checks that its constants equal these values.
+thresholds:
+  meaningful_effect:
+    value: {share_of_today_5yr_total_per_draw: 0.01, min_homes_county_or_district: 10}
+    label: estimate
+    source: "06-DESIGN D-3.16; D.2 item 13 (TL13)"
+  beta_max_factor:
+    value: 2.0
+    label: estimate
+    source: "06-DESIGN D-1.39 (b): beta_max = first grid beta whose e reaches 2 x the top of the beta sweep; D.2 item 13 (TL13)"
+  beta_cap:
+    value: {logodds_per_sd_g: 10.0, formula: "beta_cap = 10 / sd(g), parcel-weighted sd of the picked g over fit-year vintage atoms with a valid option, draws pooled"}
+    label: estimate
+    source: "06-DESIGN D-1.39 (b), G256; D.2 item 13 (TL13)"
+  beta_grid:
+    value: {points: 33, search_interval: "[0, beta_cap]", monotonicity_interval: "[0, beta_max]"}
+    label: estimate
+    source: "06-DESIGN D-1.39 (c); FI-25 (B05); D.2 item 13 (TL13)"
+  capacity_change:
+    value: 0.10
+    label: estimate
+    source: "06-DESIGN D-1.4 (uniform +10% capacity change on fit-year atoms)"
+  floor_share_phi:
+    value: 0.5
+    label: estimate
+    source: "06-DESIGN D-1.39 (d), G258; D.2 item 13 (TL13)"
+  coverage_tier_cuts:
+    value: [0.80, 0.20]
+    label: estimate
+    source: "06-DESIGN D-3.18; D.2 item 13 (TL13)"
+  r_dev_spaces_per_unit:
+    value: {per_class: [0.5, 1.0], adu: [0.0, 1.0]}
+    label: estimate
+    source: "06-DESIGN D-1.43; D.2 item 13 (TL13)"
+  static_grid_cap_mb_per_run:
+    value: 25
+    label: estimate
+    source: "06-DESIGN D-4.12; D.2 item 13 (TL13)"
+  recent_build_window_years:
+    value: 2
+    label: estimate
+    source: "06-DESIGN D-1.44 (for-sale values); D.2 item 13 (TL13)"
+  s_exist_lag:
+    value: {default: 1, sensitivity: [2, 3]}
+    label: estimate
+    source: "06-DESIGN D-1.42; D.2 item 13 (TL13)"
+  adu_under_redevelopment:
+    value: "(1 - P_r)^5"
+    label: estimate
+    source: "06-DESIGN D-1.41; D.2 item 13 (TL13)"
+  dm4_n7:
+    value: {min_sales_per_cell: 30, partial_stamp_share: 0.05, store_cap_mb: 256, api_p95_vs_idle: 1.25, loan_to_cost: [0.60, 0.80], rate_cap_correlation: [0.0, 0.5, 0.8]}
+    label: estimate
+    source: "06-DESIGN team note N7 (DM4); D.2 item 13 (TL13)"
+  band_oa_1:
+    value: "keep FI-7: the 5-year band states years assumed independent with the lag-1 year correlation rho_y beside it; a widened band appears in the drill only"
+    label: estimate
+    source: "06-DESIGN FI-7, OA-1; STATUS TL13 (OA-1, 2026-11-15)"
+
+# AMENDMENT-A2 A2-M1: beta_source is a label over the D-1.4 cases (c) and (d) only, no new
+# math. Today the evidence screen counts fewer than 2 independent qualifying reforms (V07),
+# so the case is (c): the headline beta is an estimate swept over a registered range.
+beta_source:
+  case: "c: estimate sweep"
+  cases: ["c: estimate sweep", "d: mixture"]
+  source: "06-DESIGN D-1.4 (c), (d); b2p.evidence.screen_reforms; session-V07.md"
+
+# The study-elasticity prior e (06-DESIGN D-1.4 (c), case "c: estimate sweep"; STATUS "e_prior
+# registered", LEAD DECISION delegated 2026-11-15, team lead may override; written by V20 WP3c
+# FIX3). The hazard draws read e at dims column 15 through this prior's quantile function
+# (b2p.protocol.e_ppf, b2p.hazard_draws); beta per draw is the e -> beta map, 0 below the floor e0.
+# Stock-type: the root find uses the D-1.4 primary path d ln(H0 + 5-year units), with the H0 / F5
+# check path logged. Values re-derived in engine/tests/test_e_prior.py.
+e_prior:
+  kind: uniform
+  low: 0.0
+  high: 0.4741
+  point: 0.3075
+  numerator_type: stock
+  horizon_years: 5
+  quantity: "living space (proxy for housing units)"
+  derived: "point = 0.123 x 2.50 = 0.3075 (semi-elasticity per story-index step x mean index); high = (0.123 + 1.96 x 0.034) x 2.50 = 0.18964 x 2.50 = 0.4741 (95% upper bound at the mean); low = 0.0 (Freemark 2020, about 0 new construction). Our own arithmetic: derived, estimate."
+  source: "Buchler and Lutz, The local effects of relaxing land-use regulation on housing supply and rents, ERES working paper, revision 14 March 2022, https://eres.architexturez.net/system/files/P_20220506172947_8912.pdf (opened 2026-11-16): Table 3 column (1), printed p.31 (PDF p.31), Delta Zoning 0.123 (SE 0.034, clustered by municipality, 99,929 observations), dependent variable the lead 5-year log change in square meters of living space; Table 1, printed p.18 (PDF p.18), Zoning mean 2.50 (SD 0.92, min 0, max 7.25); Appendix A.1, printed p.38 (PDF p.38), the zoning code counts stories (0.75 low-density one-story single-family to 7.25 high-density seven-story + apartment building). The published JUE 143 (2024) 103689 full text was not opened (paywall); its abstract reports about +9% living space and units 5 to 10 years after upzoning, with no capacity size. Freemark, Upzoning Chicago, Urban Affairs Review 56(3):758-789 (2020), doi 10.1177/1078087418824672: about 0 new construction after the TOD upzoning (D-1.4 (c))."
+  label: "estimate, one study (D-1.4 (c)); range spans 0 (Freemark 2020) to the 95% upper bound at the mean of Buchler & Lutz WP Table 3; study point 0.3075 inside"
+
+# The annual ADU rate (06-DESIGN D-1.41; STATUS "ADU rate" and "ADU rate registered", LEAD DECISION
+# delegated 2026-11-16, team lead may override; written by V20 WP3c FIX5). Per draw, alpha_ADU is
+# solved so the mean annual ADU hazard on eligible lots equals the drawn per-lot rate; ADUs never
+# enter the BPS reproduce sum or fit. n_lots and per_lot stay NOT FOUND until the e0 registration
+# on main with V11e merged; b2p.protocol.adu_rate_per_lot refuses until then. Values re-derived in
+# engine/tests/test_adu_rate.py. u_column is adu_rate_u, the dims column of this uniform's draw
+# (V21 code constant; b2p.hazard_draws.ADU_RATE_COLUMN): after the state (16) and RPC (17 to 26)
+# shocks, before the reserved 48 to 63.
+adu_rate:
+  kind: uniform
+  u_column: 27
+  per_year: {low: 9.333, point: 10.154, high: 19.154}
+  unit: "ADUs per year in Gainesville"
+  n_lots: 20924
+  n_lots_run: b9159afb9e3cd8af6502383fecb85a746e7d3da6b3215c86cb0450b85ca43dc4
+  per_lot: {low: 0.00044604282164022174, point: 0.00048528006117377177, high: 0.0009154081437583635}
+  denominator: "model ADU-eligible lots (option adu eligible today, keeping the house) inside Gainesville city limits (place GEOID 1225175), from the today side of a store run, computed at the e0 registration on main with V11e merged and cited by its run_hash; NOT FOUND until then. Before V11e the store run 125c8224d8b4a044f7498927d1a4895650778ff1f06b06515e5f4330ee2eb6af gave 778 eligible with 20,209 Gainesville lots missing_inputs, so it is not used."
+  derived: "Differences of cumulative counts, months counted as whole calendar months (the reports give month, not day). low (CO rate Jul 2023 to Oct 2025): (44 - 23) = 21 COs; 21 / (27 / 12) = 9.333 per year. point (CO rate Jun 2021 to Oct 2025): 44 / (52 / 12) = 10.154 per year. high (application rate Jun 2021 to Oct 2025, the upper bound if every application were built): 83 / (52 / 12) = 19.154 per year. per_lot = per_year / n_lots once n_lots is set. Our own arithmetic: derived, estimate."
+  source: "City of Gainesville Affordable Housing Advisory Committee (AHAC) Incentives and Recommendations Reports (IRR), accessed 2026-11-16 (research helper worktrees/V21-scratch/adu-helper.md): IRR 2025 (adopted 2025-10-29) p.9, June 2021 to October 2025: 83 ADU applications, 44 built with a Certificate of Occupancy, https://www.gainesvillefl.gov/files/assets/public/v/1/housing-amp-community-development/irr-2025-oct29-2025-ahac.pdf ; IRR 2023 (adopted 2023-11-14) p.9, June 2021 to July 2023: 42 applications, 23 with a Certificate of Occupancy, https://www.gainesvillefl.gov/files/assets/public/v/1/housing-amp-community-development/documents/irr-2023-final.pdf . Per-year counts, unincorporated Alachua County and the other cities: NOT FOUND."
+  label: "estimate; Gainesville AHAC cumulative counts, CO-based; applied countywide as PROXY (other jurisdictions NOT FOUND); not backtested (D-1.41)"
+
+# The e0 denominator (STATUS "e0 denominator and beta", team lead 2026-11-16; amends D-1.4's H0):
+# the study's quantity, living space on the treated land over that land's own living space
+# (Buchler and Lutz WP Table 3 p.31, Table 1 p.18). Read by b2p.e0_area.cell_rule.
+e0_treated_area:
+  # side of a grid cell in metres (the study's unit of observation is a 100 m raster cell)
+  cell_m: 100
+  # metric CRS of the grid: NAD83(HARN) Florida GDL Albers
+  crs: "EPSG:3087"
+  # cells are [cell_m i, cell_m (i + 1)) x [cell_m j, cell_m (j + 1)) aligned to the CRS origin (0, 0)
+  origin: "aligned to the CRS origin (0, 0)"
+  # a parcel belongs to the cell holding its point (parcels-fgio lon, lat: centroid, else point on surface)
+  point: "parcels-fgio lon, lat"
+  # a treated cell holds a parcel whose atom's units change at +10% capacity (b2p.e0_area.treated)
+  treated: "units change between the base and the +10% run in a valid slot"
+  # H0 counts NAL TOT_LVG_AREA of residential parcels only: DOR use codes in this range ...
+  # (includes 003, multi-family 10+ units: all dwellings, the study's living space; the assumption
+  # key residential_use_codes, the per-1,000 map denominator, follows the FDOR Residential heading
+  # and leaves 003 out; lead decision 2026-11-16, both lists on purpose)
+  residential_use_codes: ["000", "009"]
+  # ... with at least this many NAL NO_RES_UNTS (excludes e.g. a state parcel of 268.6 M sq ft, no units)
+  min_units: 1
+  # new floor area = five-year units x this assumption key (assumptions/fl-2026q3.yaml, estimate)
+  unit_sqft_key: unit_sqft_multi
+
+# The beta rule (STATUS "e0 denominator and beta", team lead 2026-11-16): beta is not identified by
+# the study elasticity (e(beta) is nearly flat and falling on [0, beta_cap]), so the registered
+# point is 0 and a labelled sensitivity sweep over [0, beta_cap] is reported beside every headline;
+# the D-1.39 floor/ceiling two-point mapping is not used for beta draws. Read by protocol.beta_rule.
+beta_rule:
+  # the registered point beta
+  point: 0.0
+  # the sensitivity grid: this many betas evenly on [0, beta_cap] (editable before the sealed read)
+  sweep_points: 5
+  # the label every beta-dependent output carries
+  note: "beta not identified by the study elasticity; sensitivity shown"
+
+# The backtest pass rule (06-DESIGN D-4.8, TL1 equivalence form; D-1.8,
+# D-1.38), registered by b2p.passrule.register before the sealed read and
+# never changed afterwards. Session V26 (WP1) wrote it; evidence holds its
+# false-pass check.
+pass_rule:
+  version: 1.0.0
+  form: equivalence
+  source: 06-DESIGN D-4.8 (TL1), D-1.8, D-1.38; design choices, estimate
+  origins:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  level: 0.9
+  t_quantile: 2.015048
+  pooled:
+    coverage_margin:
+    - 0.75
+    - 0.85
+    skill_lower_above: 0.0
+  county:
+    coverage_margin:
+    - 0.65
+    - 0.95
+    coverage_interval: 0.8
+    p_skill_above_zero_min: 0.8
+    own_data_weight_min: 0.5
+    shrink: beta-binomial coverage, normal-normal skill, toward pooled
+  class_flags: diagnostic; not passed if shrunk interval wholly below 0.65
+  predictive: NegBin buildings x units per building, k per class, fit <= t-1
+  persistence:
+    years_before_origin: 5
+    negbin_noise: false
+  pit:
+    method: randomized (Czado, Gneiting and Held 2009)
+    seed: 20261116
+    verdict_seeds:
+    - 20261117
+    - 20261118
+    - 20261119
+    - 20261120
+    - 20261121
+    - 20261122
+    - 20261123
+    - 20261124
+    - 20261125
+    - 20261126
+    - 20261127
+    - 20261128
+    - 20261129
+    - 20261130
+    - 20261131
+    - 20261132
+    - 20261133
+    - 20261134
+    - 20261135
+    - 20261136
+    - 20261137
+    - 20261138
+    - 20261139
+    - 20261140
+    - 20261141
+    - 20261142
+    - 20261143
+    - 20261144
+    - 20261145
+    - 20261146
+    - 20261147
+    - 20261148
+    - 20261149
+    - 20261150
+    - 20261151
+    - 20261152
+    - 20261153
+    - 20261154
+    - 20261155
+    - 20261156
+    - 20261157
+    - 20261158
+    - 20261159
+    - 20261160
+    - 20261161
+    - 20261162
+    - 20261163
+    - 20261164
+    - 20261165
+    - 20261166
+    - 20261167
+    - 20261168
+    - 20261169
+    - 20261170
+    - 20261171
+    - 20261172
+    - 20261173
+    - 20261174
+    - 20261175
+    - 20261176
+    - 20261177
+    - 20261178
+    - 20261179
+    - 20261180
+    - 20261181
+    - 20261182
+    - 20261183
+    - 20261184
+    - 20261185
+    - 20261186
+    - 20261187
+    - 20261188
+    - 20261189
+    - 20261190
+    - 20261191
+    - 20261192
+    - 20261193
+    - 20261194
+    - 20261195
+    - 20261196
+    - 20261197
+    - 20261198
+    - 20261199
+    - 20261200
+    - 20261201
+    - 20261202
+    - 20261203
+    - 20261204
+    - 20261205
+    - 20261206
+    - 20261207
+    - 20261208
+    - 20261209
+    - 20261210
+    - 20261211
+    - 20261212
+    - 20261213
+    - 20261214
+    - 20261215
+    - 20261216
+    seed_share_cut: 0.95
+  false_pass:
+    limit: 0.1
+    at:
+    - 0.72
+    - 0.88
+    under: rho_hat
+  rollback_cutoff: pin_roll_year
+  rollback_cutoff_note: 'D-1.38 note: a parcel is rolled back to land when ACT_YR_BLT >= the PIN roll
+    year (t-1 for origin t, y-1 for fit year y); STATUS V15 rollback cutoff and V20 WP3b cutoff correction'
+  methods_default:
+    demand_ceiling: bebr_identity@1.0.0
+    option_rule: max_g@1.0.0
+  stamp_non_default_method: 'method variant: not backtested'
+  sensitivity_for_sale:
+    diagnostic_only: true
+    verdict_at: registered
+    points:
+    - soft: 0.0514
+      margin: 0.1569
+      registered: true
+    - soft: 0.0514
+      margin: 0.0
+      registered: false
+    - soft: 0.0514
+      margin: 0.1708
+      registered: false
+    - soft: 0.25
+      margin: 0.15
+      registered: false
+  evidence:
+    rho_hat: 0.024
+    rho_hat_ci80:
+    - -0.6168
+    - 0.6648
+    rho_hat_source: 'V20 fitted rho_y pooled (b2p.fit_inputs.rho_y, lag-1 correlation of annual fit-year
+      unit residuals, Alachua 4 years; session-V20.md WP3): a proxy for the D-4.8 coverage-residual rho-hat,
+      labelled estimate'
+    rho_ci_upper_row: 0.6647757827723002
+    sim_sha256: 599e5a49a25c712011de9bfeace823cce732cb8310b4b418d381e8eb8f8f253b
+    sims: 20000
+    seed: 20261116
+    cells_state: 268
+    cells_alachua: 4
+    power_at_080_by_sd:
+      '0.03': 0.7157
+      '0.06': 0.17245
+      '0.1': 0.0209
+    false_pass_072_by_sd:
+      '0.03': 0.00035
+      '0.06': 0.00485
+      '0.1': 0.00375
+    false_pass_088_by_sd:
+      '0.03': 0.0002
+      '0.06': 0.0034
+      '0.1': 0.00395
+    margin_false_pass_075_by_sd:
+      '0.03': 0.05525
+      '0.06': 0.0409
+      '0.1': 0.01135
+    margin_false_pass_085_by_sd:
+      '0.03': 0.0469
+      '0.06': 0.0355
+      '0.1': 0.0116
+    false_pass_ci_upper_max: 0.0503
+    alachua_power_max: 0.0
+    register: true
+
+# The option class rule of the hazard: which alpha a parcel's option gets (lead decision
+# 2026-11-19, delegated by the team lead 2026-11-16; the team lead may override). In every
+# draw the option with the highest g carries the parcel's hazard, ties broken by the fixed
+# option order, options never summed (06-DESIGN D-1.1). That option's BPS class picks its
+# hazard class below, and the hazard class picks the alpha. A parcel whose pick switches
+# class (today to policy, or base to +10% in e0) takes the alpha of its new pick's hazard
+# class. Read by protocol.option_class_rule; b2p.fit_write fits the pooled alpha.
+option_class_rule:
+  version: 1.0.0
+  # BPS class of the picked option -> hazard class whose alpha applies
+  hazard_class:
+    1-unit: 1-unit
+    2-units: 2-4 units pooled
+    3-4 units: 2-4 units pooled
+    5+ units: 5+ units
+  pooled_2_4:
+    fit: "one alpha per draw at each beta of the registered sweep (beta_rule), on the same registered fit-year atoms, draws and shock sd as the other classes, so that the today hazard of every picked 2-unit or 3-4 unit option reproduces the summed 2-units plus 3-4 units BPS target (D-1.3)"
+    label: estimate
+    reason: "chosen after the per-class fit, not pre-registered: 2-units alone fits a mean alpha of -8.26 at beta 0 and 3-4 units alone is unfit in 1,023 of 1,024 draws, because Alachua's fit-year BPS targets (2.02 and 0.75 units a year) are too few to fit each class; pooling is a modelling choice, not a published value"
+  five_to_six_units: "options of 5 to 6 units are BPS class 5+ units and take the 5+ units alpha (D-1.1); the 3-4 units class only as a sensitivity"
+  e0: "the beta_floor e0 below was measured under the per-class rule and is never changed (D-1.39); e0 under this rule is a diagnostic in the V20 report"
+
+# The beta floor e0 per option-rule method id (06-DESIGN D-1.39 (a); AMENDMENT-A2 A2-M6).
+# e0 is measured on fit-year vintage atoms with alpha refitted at beta = 0 (b2p.fit.floor),
+# written here by b2p.protocol.register_e0 before the beta sweep is registered and before
+# the sealed read, and never changed afterwards. The beta sweep (D-1.4 (c)) is registered
+# only after e0. This section stays last in the file: register_e0 rewrites it.
+beta_floor:
+  max_g@1.0.0:
+    status: measured
+    e0: 0.28407194708753136
+    capacity_bound: 0.08103475535015722
+    option_switch: 0.20303719173737414
+    by_class:
+      1-unit: null
+      2-units: null
+      3-4 units: null
+      5+ units: null
+    numerator: stock_floor_area
+    change: 0.1
+    shock_sd: 0.7875953235936219
+    u0_five_year_units: 1400.3844793492908
+    u1_five_year_units: 1601.8972609382497
+    unfit_cells: []
+    emptied_classes: []
+    fit_years:
+    - 2016
+    - 2017
+    - 2018
+    - 2019
+    atoms: fit-year vintage atoms 2016-2019 (b2p.fit_year, rollback >= y-1), stacked 1/4; denominator
+      e0_treated_area (residential living area of the treated 100 m cells, H0 5,942,090 sq ft); replicate
+      SE 5.1e-5; code b4a2a451, data.lock 05c4d881, fl-2026q3.yaml c8970a9c, baseline-zoning.yaml a3d232f2,
+      protocol 8ba2a623

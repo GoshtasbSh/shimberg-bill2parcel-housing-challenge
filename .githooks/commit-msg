@@ -1,0 +1,5 @@
+#!/bin/sh
+# Local only (listed in .git/info/exclude): strips AI co-author and "Generated with" lines from commit messages.
+f="$1"
+grep -viE '^(co-authored-by:.*(claude|anthropic)|.*generated with \[?claude)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+exit 0

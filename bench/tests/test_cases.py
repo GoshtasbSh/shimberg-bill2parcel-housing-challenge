@@ -9,10 +9,12 @@ import pytest
 
 from bench.cases import (
     AlachuaSimulate,
+    AlachuaWalknet,
     default_cases,
     parse_ar1,
     parse_metrics,
     parse_run_log,
+    parse_walknet,
 )
 
 RUN_LOG = """run 20261102T000000Z-abcd1234: counties 11, scenarios a, b, seed 1
@@ -67,6 +69,8 @@ def test_default_case_names() -> None:
         "alachua_simulate_1024",
         "alachua_reproduce",
         "sample_simulate",
+        "alachua_walknet",
+        "hazard_evaluate",
         "arch_store_bench",
         "arch_fit_bench",
         "arch_qa_sig",
@@ -82,3 +86,26 @@ def test_real_case_skips_without_store(
     monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path))
     reason = AlachuaSimulate().skip_reason()
     assert reason is not None and reason.startswith("SKIPPED: no data store")
+
+
+def test_walknet_case_skips_without_walk_layers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path))
+    reason = AlachuaWalknet().skip_reason()
+    assert reason is not None and reason.startswith("SKIPPED: no roads-tiger")
+    (tmp_path / "roads-tiger" / "co_no=11").mkdir(parents=True)
+    (tmp_path / "roads-tiger" / "co_no=11" / "part.parquet").write_bytes(b"x")
+    reason = AlachuaWalknet().skip_reason()
+    assert (
+        reason is not None and "transit-ntad" in reason and "roads-tiger" not in reason
+    )
+
+
+def test_parse_walknet_reads_stages_and_metrics() -> None:
+    out = "noise\nstage walk graph build 0.120000\nmetric peak_rss_mb 812.5\n"
+    got = parse_walknet(out)
+    assert got.stages == {"walk graph build": 0.12}
+    assert got.metrics == {"peak_rss_mb": 812.5}
+    with pytest.raises(ValueError, match="no stage line"):
+        parse_walknet("metric x 1\n")

@@ -211,6 +211,70 @@ class SampleSimulate(_Simulate):
         return ["--assumptions", str(work / "data" / "illustrative.yaml")]
 
 
+_WALK_LINE = re.compile(rf"^(stage|metric) (.+) {NUM}$")
+
+
+def parse_walknet(text: str) -> Sample:
+    """Return the stage seconds and metrics printed by bench/cases/walknet.py."""
+    stages: dict[str, float] = {}
+    metrics: dict[str, float] = {}
+    for line in text.splitlines():
+        m = _WALK_LINE.match(line.strip())
+        if m:
+            (stages if m.group(1) == "stage" else metrics)[m.group(2)] = float(
+                m.group(3)
+            )
+    if not stages:
+        raise ValueError("no stage line in walknet.py output")
+    return Sample(stages, metrics)
+
+
+class AlachuaWalknet(Case):
+    """V22 walk network stages on real Alachua (bench/cases/walknet.py, one process
+    per run): graph build, snaps and class Dijkstra, the D-1.29 boundary pass and the
+    whole parcel-joins transit stage, peak RSS as a metric."""
+
+    name = "alachua_walknet"
+    LAYERS = ("roads-tiger", "transit-ntad", "parcels-fgio")
+
+    def skip_reason(self) -> str | None:
+        from b2p.datalock import layer_dir  # loaded when the case is listed
+
+        data = _data_dir()
+        try:
+            missing = [
+                layer
+                for layer in self.LAYERS
+                if not (layer_dir(layer, data) / "co_no=11" / "part.parquet").is_file()
+            ]
+        except (OSError, ValueError) as exc:  # datalock.LockError is a ValueError
+            return f"SKIPPED: data folder unreadable ({exc}): set B2P_DATA_DIR"
+        if missing:
+            return (
+                f"SKIPPED: no {', '.join(missing)} data for county 11 under "
+                "B2P_DATA_DIR: fetch it or set B2P_DATA_DIR"
+            )
+        return None
+
+    def run(self, work: Path) -> Sample:
+        script = Path(__file__).resolve().parent / "walknet.py"
+        env = {**os.environ, "B2P_DATA_DIR": str(_data_dir())}
+        _, out = _call([PY, "-I", str(script), str(_data_dir())], work, env)
+        return parse_walknet(out)
+
+
+class HazardEvaluate(Case):
+    """V17 hazard evaluator on synthetic atoms (bench/cases/hazard.py, one process per
+    run): b2p.hazard.evaluate with the default methods, then the MNL candidate."""
+
+    name = "hazard_evaluate"
+
+    def run(self, work: Path) -> Sample:
+        script = Path(__file__).resolve().parent / "hazard.py"
+        _, out = _call([PY, "-I", str(script)], work)
+        return parse_walknet(out)
+
+
 Step = tuple[str, list[str], Callable[[str], dict[str, float]] | None]
 
 
@@ -322,4 +386,11 @@ def arch_cases() -> list[Case]:
 def default_cases() -> list[Case]:
     """Return every case in run order (reproduce right after the simulate it reuses)."""
     sim = AlachuaSimulate()
-    return [sim, AlachuaReproduce(sim), SampleSimulate(), *arch_cases()]
+    return [
+        sim,
+        AlachuaReproduce(sim),
+        SampleSimulate(),
+        AlachuaWalknet(),
+        HazardEvaluate(),
+        *arch_cases(),
+    ]

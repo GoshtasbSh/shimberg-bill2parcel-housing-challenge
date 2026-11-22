@@ -97,6 +97,7 @@ def test_a_duplicate_label_in_a_group_is_refused(tmp_path: Path) -> None:
     ("rel", "render"),
     [
         ("app/src/api/vocab.ts", vocab.render_ts),
+        ("app/src/api/emptyValue.ts", vocab.render_empty_ts),
         ("docs/glossary.md", vocab.render_glossary),
     ],
 )

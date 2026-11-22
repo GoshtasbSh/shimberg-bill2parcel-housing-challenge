@@ -66,7 +66,7 @@ groups:
         gloss: mostly state proxy zoning and fallback fees, so local rules are largely unknown
       - id: excluded
         label: Excluded
-        gloss: the county has no estimate because inputs are missing or the bill does not reach it; its parcel share is shown
+        gloss: the county shows no value because inputs are missing or the bill does not reach it; its parcel share is shown
       - id: not_computed
         label: not computed
         gloss: the model does not build this output yet
@@ -166,6 +166,9 @@ groups:
       - id: not_backtested
         label: not backtested
         gloss: how much builders respond comes from published studies; our check against past permits does not test it
+      - id: backtest_not_run
+        label: "Baseline: backtest not run yet"
+        gloss: the six-origin check against past permits has not run, so no pass or fail is claimed
       - id: confidence
         label: confidence
         gloss: the model's own rating, not measured accuracy; it only orders the review queue
@@ -193,3 +196,48 @@ groups:
       - id: hazard
         label: hazard
         gloss: the chance each year that a feasible parcel is built on, given it was not built on before
+  map:
+    note: Words of the ARCH-20 county map, its legend and the county table (Session V29); every map wording is edited here only.
+    entries:
+      - id: about
+        label: about
+        gloss: a table count rounded to two significant figures from 100 up, signed when it is a change
+      - id: about_zero
+        label: about zero
+        gloss: the measured change rounds to zero homes; it is a real result, not a missing value
+      - id: over_cap
+        label: over
+        gloss: the count is above the largest number the app prints, 999,999,999
+      - id: under_cap
+        label: under
+        gloss: the count is below the smallest number the app prints, -999,999,999
+      - id: pct_of_today
+        label: "% of today"
+        gloss: the change as a share of today's median homes permitted, in the table and the county page only, never on the map
+      - id: today_too_small
+        label: today too small to compare
+        gloss: today's median is under 10 homes, so a share of it would mislead and is not shown
+      - id: backtest_not_run
+        label: backtest not run yet
+        gloss: the county has no backtest result yet, so it is not counted as passed
+      - id: not_passed
+        label: not passed, no outcome colour
+        gloss: the county's backtest did not pass (or has not run), so the map draws its pattern and no outcome colour
+      - id: no_outcome_colour
+        label: no outcome colour until a backtest runs
+        gloss: the outcome map colours only counties whose backtest passed; this county's backtest has not run yet
+      - id: range_to
+        label: to under
+        gloss: joins the two ends of an outcome class range in the map legend (per 1,000 residential parcels); the upper end belongs to the next class
+      - id: range_and_over
+        label: and over
+        gloss: the top outcome class holds every value from its lower end up
+      - id: range_and_under
+        label: and under
+        gloss: the deepest loss class holds every value from its upper end down
+      - id: scale_name
+        label: Scale, approximate (equal-area projection)
+        gloss: the bar's length is exact at the projection's standard parallels and approximate elsewhere
+      - id: scale_unit
+        label: mi
+        gloss: statute miles, 1,609.344 metres each

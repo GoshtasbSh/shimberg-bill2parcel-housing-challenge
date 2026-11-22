@@ -11,6 +11,7 @@ import pyarrow as pa
 import pytest
 from b2p.assumptions import load_assumptions
 from b2p.eligibility import apply_scope, in_scope
+from b2p.fees import FeeContext, FeeRows
 from b2p.proforma import (
     CLIP_FLAGS,
     DEMOLITION_NOTE,
@@ -18,17 +19,20 @@ from b2p.proforma import (
     PRO_FORMA_OPTIONS,
     ProForma,
     default_settings,
-    proforma,
     residual_at,
 )
 from b2p.rules import load_rules
 from b2p.scenario import load_baseline, pro_forma_params, resolve
+from legacy_cost import proforma
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "assumptions" / "baseline-zoning.yaml"
 DEFAULT_SET = ROOT / "assumptions" / "fl-2026q3.yaml"
 RULES = ROOT / "rules"
-TEARDOWN = ("duplex", "triplex_fourplex", "small_apartments", "transit_multifamily")
+# V11e WP2b: single_family_detached builds on vacant land only, never a teardown.
+TEARDOWN = tuple(
+    o for o in PRO_FORMA_OPTIONS if o not in ("adu", "single_family_detached")
+)
 
 
 def default_params() -> dict[str, float]:
@@ -60,6 +64,19 @@ DESIGN_PARCEL: dict[str, Any] = {
     "rent_premium_new_build": 0.10,
 }
 DESIGN_ADU_FEE = 4120.0
+
+
+def design_fees(n: int = 1, amount: float = DESIGN_ADU_FEE) -> FeeContext:
+    """V13: the design fee as one synthetic per-unit impact-fee row that every
+    option is charged (fixture, never real), all parcels unincorporated."""
+    rows = FeeRows.from_columns(
+        {"county_fips": ["12001"], "place_geoid": [None],
+         "applies_in": ["unincorporated"], "jurisdiction": ["Synthetic"],
+         "category": ["all_impact_fees"], "housing_type": ["syn"],
+         "status": ["found"], "amount": [amount], "basis": ["per_unit"]}
+    )  # fmt: skip
+    types = {o: "syn" for o in PRO_FORMA_OPTIONS}
+    return FeeContext(rows, np.zeros(n, np.int64), (("12001", ""),), {}, types)
 
 
 def table(n: int = 1, **over: list[Any]) -> pa.Table:
@@ -102,26 +119,31 @@ def fields(n: int = 1, **over: float | bool) -> dict[str, Any]:
 
 
 def design_today() -> dict[str, Any]:
-    return fields(adu_parking_spaces=1.0, fee_per_unit_usd=DESIGN_ADU_FEE)
+    return fields(adu_parking_spaces=1.0)
 
 
 def design_bill() -> dict[str, Any]:
-    return fields(
-        adu_parking_spaces=0.0,
-        fee_per_unit_usd=DESIGN_ADU_FEE,
-        adu_allowed_by_right=True,
-    )
+    return fields(adu_parking_spaces=0.0, adu_allowed_by_right=True)
 
 
 def one(option: str, units: float, f: dict[str, Any], **kw: Any) -> ProForma:
     params = kw.pop("params", None) or default_params()
     parcels = kw.pop("parcels", None) or table()
     side = kw.pop("side", "bill")
+    kw.setdefault("fee_ctx", design_fees(parcels.num_rows))
     return proforma(option, np.array([units]), f, parcels, params, side, **kw)
 
 
+def no_financing() -> dict[str, float]:
+    """V14b: the default parameters with loan_to_cost 0 (no loan, so no carry and no
+    loan taxes), for the Session 04 hand calculations of the other cost lines."""
+    return default_params() | {"loan_to_cost": 0.0}
+
+
 def test_design_fixture_gainesville_adu_is_feasible_under_the_bill() -> None:
-    pf = one("adu", 1, design_bill())
+    # Session 04 lines without financing; V14b: the carry and loan taxes (about
+    # 3,686) exceed the fixture's 1,998 surplus, see the next test.
+    pf = one("adu", 1, design_bill(), params=no_financing())
     assert pf.feasible[0]
     assert pf.residual[0] >= pf.threshold[0] == 0.0
     assert pf.cost_parking[0] == 0.0 and pf.cost_review[0] == 0.0
@@ -131,8 +153,8 @@ def test_design_fixture_gainesville_adu_is_feasible_under_the_bill() -> None:
 def test_design_fixture_gainesville_adu_is_not_feasible_today_because_of_parking_and_review_cost() -> (  # noqa: E501
     None
 ):
-    params = default_params()
-    pf = one("adu", 1, design_today(), side="today")
+    params = no_financing()
+    pf = one("adu", 1, design_today(), side="today", params=params)
     assert not pf.feasible[0]
     assert pf.cost_parking[0] == params["parking_cost_surface_per_space"]
     assert pf.cost_review[0] == params["review_cost_discretionary_usd"]
@@ -143,21 +165,31 @@ def test_design_fixture_gainesville_adu_is_not_feasible_today_because_of_parking
 
 def test_design_fixture_gainesville_teardown_options_are_not_feasible() -> None:
     # Most units the missing middle and transit benchmarks would allow (illustrative).
-    for option, units in zip(TEARDOWN, (2, 4, 6, 6), strict=True):
+    for option, units in zip(TEARDOWN, (2, 4, 6, 6, 4), strict=True):
         pf = one(option, units, design_bill())
         assert pf.teardown[0]
-        assert pf.threshold[0] == DESIGN_PARCEL["just_value"]
+        just = DESIGN_PARCEL["just_value"]  # V13 D-1.16: plus the deed stamp tax
+        assert pf.threshold[0] == just + just * (0.70 / 100.0)
         assert not pf.feasible[0], option
 
 
 def test_design_fixture_gainesville_adu_value_matches_the_hand_calculation() -> None:
     # V = 1,560 x 12 x 1.10 x 0.95 x 0.70 / (0.055 + 0.0214) = 179,236.02
     # C = 600 x 200 x 1.25 + 4,120 = 154,120; residual = V - 1.15 C = 1,998.02
+    # V14b: loan = min(0.70 x 154,120, 0.85 x V) = 107,884 (LTC binds); carry =
+    # 107,884 x 0.08 x 0.5 x (6.6 + 2) / 12 = 3,092.67; taxes = 0.0055 x 107,884 =
+    # 593.36; residual = V - 1.15 C - carry - taxes = -1,688.01, so not feasible.
     pf = one("adu", 1, design_bill())
     assert pf.value[0] == pytest.approx(1560 * 12 * 1.1 * 0.95 * 0.7 / 0.0764)
     assert pf.cost_hard_soft[0] == pytest.approx(150_000.0)
     assert pf.cost_total[0] == pytest.approx(154_120.0)
-    assert pf.residual[0] == pytest.approx(pf.value[0] - 1.15 * 154_120.0)
+    assert pf.loan[0] == pytest.approx(107_884.0) and not pf.loan_cap_binding[0]
+    carry = 107_884.0 * 0.08 * 0.5 * 8.6 / 12.0
+    assert pf.carry[0] == pytest.approx(carry)
+    assert pf.loan_taxes[0] == pytest.approx(593.362)
+    want = pf.value[0] - 1.15 * 154_120.0 - carry - 593.362
+    assert pf.residual[0] == pytest.approx(want)
+    assert not pf.feasible[0]
 
 
 def test_break_even_is_clipped_and_flagged_outside_the_range() -> None:
@@ -181,8 +213,9 @@ def test_break_even_inside_the_range_is_not_flagged() -> None:
     pf = one("adu", 1, design_bill())
     assert CLIP_FLAGS[pf.clip_flag_cost[0]] == "none"
     assert CLIP_FLAGS[pf.clip_flag_rent[0]] == "none"
-    assert 1.0 < pf.breakeven_cost_multiplier[0] < 1.1
-    assert 0.9 < pf.breakeven_rent_multiplier[0] < 1.0
+    # V14b: with financing the fixture ADU sits just below break-even.
+    assert 0.9 < pf.breakeven_cost_multiplier[0] < 1.0
+    assert 1.0 < pf.breakeven_rent_multiplier[0] < 1.1
 
 
 def _finite(pf: ProForma) -> None:
@@ -249,7 +282,7 @@ def test_missing_inputs_are_not_computed_and_never_feasible() -> None:
         just_value=[268_400.0, 268_400.0, None, 268_400.0],
         living_area=[1480, 1480, 1480, None],
     )
-    rich = default_params() | {"hard_cost_per_sqft": 1.0, "fee_per_unit_default_usd": 0}
+    rich = default_params() | {"hard_cost_per_sqft": 1.0}
     pf = proforma("duplex", np.full(4, 2), fields(4), parcels, rich, "bill")
     assert not pf.computed.any() and not pf.feasible.any()
     _finite(pf)
@@ -262,9 +295,9 @@ def test_zero_units_are_not_computed_and_never_feasible() -> None:
     assert pf.cost_total[0] == 0.0 and pf.value[0] == 0.0
 
 
-def test_insurance_is_zero_with_source_none() -> None:
+def test_insurance_is_zero_and_not_modeled_without_a_layer() -> None:
     pf = one("duplex", 2, design_bill())
-    assert INSURANCE_SOURCE == "none" == pf.insurance_source
+    assert INSURANCE_SOURCE == "insurance: not modeled" == pf.insurance_source
     assert (pf.insurance == 0.0).all()
     lines = pf.cost_hard_soft + pf.cost_fees + pf.cost_parking + pf.cost_review
     assert pf.cost_total[0] == pytest.approx(lines[0])
@@ -303,49 +336,55 @@ def test_parking_benchmark_changes_only_the_parking_cost_line() -> None:
         assert a.cost_total[0] - b.cost_total[0] == pytest.approx(a.cost_parking[0])
 
 
-def test_fee_benchmark_halves_the_fee_line() -> None:
+def test_fee_benchmark_5_halves_the_handbook_basis_with_review_folded_in() -> None:
+    # D-1.20 benchmark 5 (DM4 vote, FI-14): the handbook basis $50,000 per unit
+    # "across all major fee categories" on both sides, cut by 50% under the bill; the
+    # discretionary review cost is inside the basis on both sides, never added again.
+    # The today side takes the rule's basis (pipeline: the scenario's own today).
     parcels = _county_parcels(1)
     today, bill = _side(RULES / "fees-benchmark.yaml", parcels, load_baseline(BASELINE))
+    basis = float(bill["fee_per_unit_usd"][0])
+    assert basis == 5e4 and np.isnan(today["fee_per_unit_usd"][0])
+    own_today = dict(today, fee_per_unit_usd=bill["fee_per_unit_usd"])
     params = default_params()
-    a = proforma("duplex", np.array([2]), today, parcels, params, "today")
-    b = proforma("duplex", np.array([2]), bill, parcels, params, "bill")
-    assert a.cost_fees[0] == 2 * params["fee_per_unit_default_usd"]
-    assert b.cost_fees[0] == pytest.approx(a.cost_fees[0] / 2)
-    for name in ("cost_hard_soft", "cost_parking", "cost_review", "value"):
+    kw = {"fee_ctx": design_fees()}
+    a = proforma("duplex", np.array([2]), own_today, parcels, params, "today", **kw)
+    b = proforma("duplex", np.array([2]), bill, parcels, params, "bill", **kw)
+    assert a.cost_fees[0] == 2 * basis
+    assert b.cost_fees[0] == 2 * basis * 0.5
+    assert a.cost_review[0] == 0.0 == b.cost_review[0]
+    assert a.fee_complete[0] and b.fee_complete[0]
+    for name in ("cost_hard_soft", "cost_parking", "value"):
         assert getattr(a, name)[0] == getattr(b, name)[0], name
 
 
-def test_a_rule_fee_per_unit_replaces_the_default() -> None:
+def test_impact_fees_only_variant_halves_known_sum_and_keeps_review() -> None:
+    # The Florida "impact fees only" variant (D-1.20): a fee_multiplier with no basis
+    # halves the impact-fee known_sum; the review cost stays as it is today.
+    params = default_params()
+    a = one("duplex", 2, fields(), side="today")
+    b = one("duplex", 2, fields(fee_multiplier=0.5))
+    assert a.cost_fees[0] == 2 * DESIGN_ADU_FEE
+    assert b.cost_fees[0] == DESIGN_ADU_FEE
+    assert (
+        a.cost_review[0] == params["review_cost_discretionary_usd"] == b.cost_review[0]
+    )
+
+
+def test_a_rule_fee_basis_replaces_the_known_sum() -> None:
     pf = one("duplex", 2, fields(fee_per_unit_usd=12_000.0, fee_multiplier=0.25))
     assert pf.cost_fees[0] == 2 * 12_000.0 * 0.25
 
 
-def test_an_adu_fee_setting_replaces_the_default_for_adus_only() -> None:
-    params = default_params()
-    cfg = replace(default_settings(), adu_fee_per_unit_usd=DESIGN_ADU_FEE)
-    assert one("adu", 1, fields()).cost_fees[0] == params["fee_per_unit_default_usd"]
-    assert one("adu", 1, fields(), settings=cfg).cost_fees[0] == DESIGN_ADU_FEE
-    duplex = one("duplex", 2, fields(), settings=cfg)
-    assert duplex.cost_fees[0] == 2 * params["fee_per_unit_default_usd"]
-    ruled = one("adu", 1, fields(fee_per_unit_usd=9000.0), settings=cfg)
-    assert ruled.cost_fees[0] == 9000.0
-
-
-def test_teardown_threshold_is_just_value_plus_demolition() -> None:
-    params = default_params() | {"demolition_cost_per_sqft": 10.5}
-    parcels = table(
-        2,
-        use_code=["001", "000"],
-        living_area=[1480, None],
-        just_value=[268_400.0, 90_000.0],
-    )
-    pf = proforma("duplex", np.array([2, 2]), fields(2), parcels, params, "bill")
-    assert pf.threshold[0] == 268_400.0 + 10.5 * 1480
-    assert pf.threshold[1] == 90_000.0
-    assert pf.teardown.tolist() == [True, False]
-    assert not pf.demolition_not_included.any()
-    adu = proforma("adu", np.array([1, 1]), fields(2), parcels, params, "bill")
-    assert (adu.threshold == 0.0).all() and not adu.teardown.any()
+def test_a_missing_fee_is_flagged_and_never_becomes_a_default() -> None:
+    # D-1.20 NaN-fee test: no fee data and no rule basis give known_sum 0 and a flag;
+    # the option stays computed (team lead 2026-11-08), never a $50,000 fallback.
+    for option, units in (("adu", 1), ("duplex", 2)):
+        pf = one(option, units, fields(), fee_ctx=None)
+        assert pf.computed[0], option
+        assert pf.cost_fees[0] == 0.0, option
+        assert not pf.fee_complete[0], option
+        assert pf.fee_missing_texts[pf.fee_missing[0]] == "no impact fee data given"
 
 
 def test_teardown_rows_are_flagged_when_demolition_cost_is_zero() -> None:
@@ -416,7 +455,7 @@ def test_residual_at_one_and_one_is_the_stored_residual() -> None:
 
 
 def test_every_option_but_keep_has_a_pro_forma() -> None:
-    assert ("adu", *TEARDOWN) == PRO_FORMA_OPTIONS
+    assert ("adu", *TEARDOWN, "single_family_detached") == PRO_FORMA_OPTIONS
     with pytest.raises(ValueError, match="keep"):
         one("keep", 1, fields())
     with pytest.raises(ValueError, match="side"):
@@ -453,8 +492,6 @@ def test_settings_refuse_negative_parking_and_bad_bedrooms() -> None:
         replace(default_settings(), parking_not_found=-1.0)
     with pytest.raises(ValueError, match="bedrooms"):
         replace(default_settings(), rent_bedrooms={"adu": 5})
-    with pytest.raises(ValueError, match="adu_fee_per_unit_usd"):
-        replace(default_settings(), adu_fee_per_unit_usd=-1.0)
 
 
 def test_a_precomputed_living_area_is_used() -> None:
@@ -486,3 +523,18 @@ def test_the_premium_assumption_moves_no_parcel_value_the_draws_sweep_it() -> No
     base = one("duplex", 2, fields())
     moved = one("duplex", 2, fields(), params=p | {"rent_premium_new_build": 0.5})
     assert moved.value[0] == pytest.approx(base.value[0])
+
+
+def test_column_cache_is_per_table_and_read_only() -> None:
+    """Review round 2 of V14b (speed): _column casts a column once per parcels table,
+    never serves another table's values, and its shared copy cannot be written."""
+    from b2p.proforma import _column
+
+    a = pa.table({"x": [1, 2, 3]})
+    b = pa.table({"x": [4, 5, 6]})
+    first = _column(a, "x")
+    assert _column(a, "x") is first
+    assert _column(b, "x").tolist() == [4.0, 5.0, 6.0]
+    assert _column(a, "x").tolist() == [1.0, 2.0, 3.0]
+    with pytest.raises(ValueError):
+        first[0] = 9.0

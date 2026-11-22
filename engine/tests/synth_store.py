@@ -5,7 +5,8 @@ NAL rows and one NAL row without a polygon. Session 02 made it; nothing is commi
 Session 05 added build_sample and write_illustrative_assumptions, and a main so make
 reproduce-sample can build the store: python engine/tests/synth_store.py <folder>
 [<illustrative assumptions file>]. Its final fix gives county 12 a ceiling row in the
-sample, so a two-county run works with the demand ceiling on.
+sample, so a two-county run works with the demand ceiling on. Session V13 moves
+the hard-cost cut to the two BPS scales (synth_parcels writes the BPS rows).
 """
 
 import sys
@@ -151,14 +152,53 @@ def write_counties(data: Path) -> None:
 # Illustrative only (ruling R3): at the fl-2026q3 defaults no synthetic parcel is
 # feasible, so tests that need non-zero ranges lower the hard cost. At 100 USD per sqft
 # the fees benchmark makes about 31 synthetic county 11 parcels feasible, none today.
-ILLUSTRATIVE_CHANGES: dict[str, float] = {"hard_cost_per_sqft": 100}
+# V13: unit options take the BPS value per unit, so the cut is the two hard-cost scales
+# at 0.5 (s moved with its uniform bounds, which must hold the value).
+ILLUSTRATIVE_CHANGES: dict[str, Any] = {
+    "hard_cost_per_sqft": 100,
+    "hard_cost_scale_1_to_4_units": 0.5,
+    "hard_cost_scale_5_plus_units": {
+        "value": 0.5,
+        "distribution": {"kind": "uniform", "low": 0.5, "high": 0.7},
+    },
+}
+
 # Synthetic demand ceilings (units per year) of the sample's two counties: Alachua's
 # Session 03 synthetic row and an invented one for county 12 (FIPS 12003).
 SAMPLE_CEILINGS: dict[str, float] = {"12001": 1389.2, "12003": 250.0}
 
 
-def build_sample(data: Path) -> Path:
-    """Write every synthetic layer into data, build the DuckDB store and return data."""
+def write_sales(data: Path) -> None:
+    """Synthetic DOR SDF rows (V14b golden, the V14a test_valuation_path rows):
+    qualified sales of 12 county 11 parcels in 1991, a year after the synthetic
+    act_yr_blt 1990, so they are recent builds. Illustrative, never real."""
+    ids = [p for co, _, p in parcels() if co == 11][:12]
+    n = len(ids)
+    write_part(
+        data,
+        "sdf-dor",
+        11,
+        {
+            "co_no": pa.array([11] * n, pa.int16()),
+            "parcel_id": pa.array(ids, pa.string()),
+            "asmnt_yr": pa.array([2026] * n, pa.int64()),
+            "dor_uc": pa.array(["001"] * n, pa.string()),
+            "vi_cd": pa.array(["I"] * n, pa.string()),
+            "sale_id_cd": pa.array([f"{i:04d}" for i in range(n)], pa.string()),
+            "qual_cd": pa.array(["01"] * n, pa.string()),
+            "sale_yr": pa.array([1991] * n, pa.int64()),
+            "sale_mo": pa.array([6] * n, pa.int64()),
+            "sale_prc": pa.array([300_000 + 1_000 * i for i in range(n)], pa.int64()),
+            "multi_par_sal": pa.array([None] * n, pa.string()),
+            "roll": pa.array(["final"] * n, pa.string()),
+        },
+    )
+
+
+def build_sample(data: Path, sales: bool = False) -> Path:
+    """Write every synthetic layer into data, build the DuckDB store and return data;
+    sales (V14b) adds the synthetic SDF rows (write_sales), so the townhouse takes
+    the for-sale path."""
     from b2p.store import build_store
     from synth_parcels import write_new_layers, write_statewide  # import this module
 
@@ -174,20 +214,27 @@ def build_sample(data: Path) -> Path:
             "ceiling_units_per_year": list(SAMPLE_CEILINGS.values()),
         },
     )
+    if sales:
+        write_sales(data)
     build_store(data)
     return data
 
 
 def write_illustrative_assumptions(
-    path: Path, changes: dict[str, float] | None = None
+    path: Path, changes: dict[str, Any] | None = None
 ) -> Path:
-    """Write a copy of fl-2026q3.yaml with ILLUSTRATIVE_CHANGES (or changes) applied."""
+    """Write a copy of fl-2026q3.yaml with ILLUSTRATIVE_CHANGES (or changes) applied;
+    a change that is a mapping replaces those fields of the entry (V13)."""
     source = Path(__file__).resolve().parents[2] / "assumptions" / "fl-2026q3.yaml"
     content = yaml.safe_load(source.read_text(encoding="utf-8"))
     wanted = ILLUSTRATIVE_CHANGES if changes is None else changes
     for item in content["assumptions"]:
         if item["key"] in wanted:
-            item["value"] = wanted[item["key"]]
+            change = wanted[item["key"]]
+            if isinstance(change, dict):
+                item.update(change)
+            else:
+                item["value"] = change
     path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
     return path
 

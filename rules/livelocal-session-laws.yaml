@@ -1,0 +1,3330 @@
+# Dated Live Local session-law extracts for Florida, 2020 to 2026, read from the official
+# Laws of Florida chapter PDFs and Florida Senate statute editions. Session V15 (DT-6, WP2)
+# made it; dated rule files (V18/V19) read it, and engine/tests/test_livelocal_session_laws.py checks it.
+id: livelocal-session-laws
+title: Florida Live Local session laws, dated (ss. 166.04151 and 125.01055, F.S.)
+made_by: session V15 (DT-6, WP2)
+accessed: '2026-11-09'
+scope: Subsection (7) of s. 166.04151 (municipal) is the reference text; s. 125.01055 (county) is parallel
+  with the same paragraph letters unless a provision notes a difference. Unincorporated Alachua County
+  follows the county section.
+year_table_note: Each cell lists the versions in force in that calendar year as dated segments (from,
+  to, share_of_year, version, value, cite). The design (D-1.38) weights SB 102 at half of 2023; full and
+  none are sensitivity runs. A cell value of null or none means the provision did not exist then.
+provision_key_map:
+  max_density: max_density_du_per_acre in rules/livelocal.yaml
+  height_max: height_max_stories in rules/livelocal.yaml
+  parking_cut_transit_stop: parking_min_per_unit, parking_reduction_distance and transit_distance_m in
+    rules/livelocal.yaml
+  parking_elimination_tod: transit_oriented_development in rules/livelocal.yaml
+rule_file_versions_note: One dated rule-file version per segment version label (lead rulings and team lead
+  2026-11-09). V18/V19 build each rule file from this list and the year table. Rule files use the law
+  in force on each date. The sb962 version (ch. 2026-163, June 25-30, 2026) differs from sb1730 only in
+  the (7)(n) farm definitions; every other provision keeps its sb1730 value in that window.
+rule_file_versions:
+- id: pre2020
+  from: '2020-01-01'
+  to: '2020-06-30'
+  laws: ch. 2019-165 text (no parcel approval authority)
+  cite:
+  - baseline-2022.pre_july_2020
+- id: b2020
+  from: '2020-07-01'
+  to: '2022-06-07'
+  laws: ch. 2020-27 (s. 166.04151(6) and s. 125.01055(6), discretionary approval)
+  cite:
+  - baseline-2022.approval_2020
+- id: b2022
+  from: '2022-06-08'
+  to: '2023-06-30'
+  laws: ch. 2022-176 (10 percent rule on commercial or industrial land, SAIL waiver)
+  cite:
+  - baseline-2022.approval_2022
+- id: sb102
+  from: '2023-07-01'
+  to: '2024-05-15'
+  laws: ch. 2023-17 (SB 102, Live Local Act); D-1.38 weights it at half of 2023, full and none as
+    sensitivity runs
+  cite:
+  - sb102-2023.allowable_uses
+- id: sb328
+  from: '2024-05-16'
+  to: '2025-06-30'
+  laws: ch. 2024-188 (SB 328)
+  retroactive_farm_rule: noted, not applied
+  retroactive_note: Ch. 2026-179 s. 3 (p. 8) makes its (7)(n) farm sentences apply retroactively to
+    January 1, 2024. This version records the law in force on each date and does not apply them (team
+    lead 2026-11-09); paragraph (7)(n) did not exist in this version.
+  cite:
+  - sb328-2024.allowable_uses
+  - ch2026-179.definitions_retroactive
+- id: sb1730
+  from: '2025-07-01'
+  to: '2026-06-24'
+  laws: ch. 2025-172 (SB 1730)
+  retroactive_farm_rule: noted, not applied
+  retroactive_note: Ch. 2026-179 s. 3 (p. 8) makes its (7)(n) farm sentences apply retroactively to
+    January 1, 2024. This version records the law in force on each date and does not apply them (team
+    lead 2026-11-09).
+  cite:
+  - sb1730-2025.allowable_uses
+  - sb1730-2025.definitions
+  - ch2026-179.definitions_retroactive
+- id: sb962
+  from: '2026-06-25'
+  to: '2026-06-30'
+  laws: ch. 2025-172 as amended by ch. 2026-163 (SB 962, 2026; effective on becoming law, s. 3, p. 3)
+  cite:
+  - sb1730-2025.allowable_uses
+  - ch2026-163.definitions
+- id: hb1389
+  from: '2026-07-01'
+  to: '2026-12-31'
+  laws: ch. 2026-179 (CS/CS/HB 1389), with ch. 2026-163 and the editorial ch. 2026-14 (no version of its
+    own)
+  cite:
+  - ch2026-179.allowable_uses
+  - ch2026-179.definitions
+  - ch2026-163.definitions
+laws:
+- id: baseline-2022
+  bill: CS/HB 1339 (2020) and CS/CS/SB 962 (2022); text before ch. 2023-17
+  chapter: 2022-176 (with 2020-27 and 2019-165)
+  approved: '2022-06-08'
+  effective: '2022-06-08'
+  effective_cite:
+    url: https://laws.flrules.org/2022/176
+    page: '2'
+    section: s. 3
+    quote: This act shall take effect upon becoming a law.
+    accessed: '2026-11-09'
+    status: opened
+    note: Approved by the Governor June 8, 2022 (p. 2). Ch. 2020-27, s. 36, p. 40 made the earlier subsection
+      (6) effective July 1, 2020.
+  urls:
+    chapter_pdf: https://laws.flrules.org/2022/176
+    chapter_pdf_2020: https://laws.flrules.org/2020/27
+    chapter_pdf_2019: https://laws.flrules.org/2019/165
+    statute_2022_municipal: https://www.flsenate.gov/Laws/Statutes/2022/166.04151
+    statute_2022_county: https://www.flsenate.gov/Laws/Statutes/2022/125.01055
+    statute_2022_definitions: https://www.flsenate.gov/Laws/Statutes/2022/420.0004
+  accessed: '2026-11-09'
+  reuse_note: Reuses codex R1 item 1 (built, sources opened 2026-11-08); V15 re-opened the 2020 and 2022
+    chapter PDFs on 2026-11-09 to confirm the sections, pages and dates cited here.
+  provisions:
+  - id: baseline-2022.pre_july_2020
+    statute: 166.04151(1)-(3) and 125.01055(1)-(3)
+    key: allowable_uses
+    value: none
+    summary: Before July 1, 2020 both sections ended at subsection (3) (inclusionary housing ordinances,
+      their incentives, and the area of critical state concern exception; linkage fees came with ch. 2020-27);
+      no parcel approval authority for affordable housing on commercial or industrial land.
+    url: https://laws.flrules.org/2019/165
+    page: 3 and 11
+    section: ss. 1 and 9
+    accessed: '2026-11-09'
+    status: opened
+    note: R1 item 1 citation, reused as given.
+  - id: baseline-2022.approval_2020
+    statute: 166.04151(6)
+    effective: '2020-07-01'
+    key: allowable_uses
+    value: discretionary local approval of affordable housing on any parcel zoned residential, commercial
+      or industrial
+    summary: 'Ch. 2020-27 added subsection (6): the governing body may approve housing affordable under
+      s. 420.0004 on any parcel zoned residential, commercial or industrial, notwithstanding contrary
+      local rules. Discretionary; no unit share, no density or height rule.'
+    county_parallel: 125.01055(6)
+    url: https://laws.flrules.org/2020/27
+    page: 7-8
+    section: 's. 6 (county: s. 1, pp. 4-5); effective date s. 36, p. 40'
+    quote: may approve
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2022/166.04151
+    accessed: '2026-11-09'
+    status: opened
+  - id: baseline-2022.approval_2022
+    statute: 166.04151(6)
+    key: affordability_share
+    value: 0.1
+    summary: Ch. 2022-176 kept the discretionary approval and added that on commercial or industrial parcels
+      any residential or mixed-use residential project may be approved if at least 10 percent of units
+      are affordable and the developer forgoes s. 420.5087 (SAIL) funding; self-executing.
+    county_parallel: 125.01055(6)
+    url: https://laws.flrules.org/2022/176
+    page: '1'
+    section: 's. 2 (county: s. 1, p. 1)'
+    quote: at least 10 percent of the units included in the project
+    accessed: '2026-11-09'
+    status: opened
+  - id: baseline-2022.no_subsection_7
+    statute: 166.04151 and 125.01055 (2022 edition)
+    key: subsection_7
+    value: absent
+    summary: The 2022 edition of both sections ends at subsection (6). No mandatory use rule, no density
+      or height floor, no set-aside term, no transit parking cut, no TOD parking elimination, no military
+      buffer, no historic clause.
+    url: https://www.flsenate.gov/Laws/Statutes/2022/166.04151
+    page: web page (one HTML page per section; no printed page)
+    section: s. 166.04151(1)-(6), Florida Statutes 2022; same for s. 125.01055
+    accessed: '2026-11-09'
+    status: opened
+- id: sb102-2023
+  bill: CS/SB 102 (2023), Live Local Act
+  chapter: 2023-17
+  approved: '2023-03-29'
+  effective: '2023-07-01'
+  effective_cite:
+    url: https://laws.flrules.org/2023/17
+    page: '55'
+    section: s. 49
+    quote: this act shall take effect July 1, 2023.
+    accessed: '2026-11-09'
+    status: opened
+    note: 'Approved by the Governor and filed March 29, 2023 (p. 55). Flsenate bill page: Effective Date
+      7/1/2023 except as otherwise provided.'
+  urls:
+    chapter_pdf: https://laws.flrules.org/2023/17
+    enrolled_bill: https://www.flsenate.gov/Session/Bill/2023/102/BillText/er/PDF
+    bill_page: https://www.flsenate.gov/Session/Bill/2023/102
+    statute_2023_municipal: https://www.flsenate.gov/Laws/Statutes/2023/166.04151
+    statute_2023_county: https://www.flsenate.gov/Laws/Statutes/2023/125.01055
+  accessed: '2026-11-09'
+  provisions:
+  - id: sb102-2023.allowable_uses
+    statute: 166.04151(7)(a)
+    key: allowable_uses
+    value: multifamily and mixed-use residential, by right, in any area zoned commercial, industrial or
+      mixed use
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2023/17
+    page: '8'
+    section: s. 5 (municipal, 166.04151); county s. 3, p. 6
+    quote: must authorize multifamily and mixed-use residential as allowable uses in any area zoned for
+      commercial, industrial, or mixed use
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.affordability_share
+    statute: 166.04151(7)(a)
+    key: affordability_share
+    value: 0.4
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2023/17
+    page: '8'
+    section: s. 5 (municipal, 166.04151)
+    quote: at least 40 percent of the residential units in a proposed multifamily rental development
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.affordability_term_years
+    statute: 166.04151(7)(a)
+    key: affordability_term_years
+    value: 30
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2023/17
+    page: '8'
+    section: s. 5 (municipal, 166.04151)
+    quote: for a period of at least 30 years
+    accessed: '2026-11-09'
+    status: opened
+    note: TASK.md in codex R1 says 15 years; the enacted text says 30 years.
+  - id: sb102-2023.residential_sqft_share
+    statute: 166.04151(7)(a)
+    key: residential_sqft_share
+    value: 0.65
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: at least 65 percent of the total square footage must be used for residential purposes
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.max_density
+    statute: 166.04151(7)(b)
+    key: max_density
+    value: highest allowed density on any land in the municipality where residential development is allowed
+    county_parallel: 125.01055(7)(b) (unincorporated area)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: below the highest allowed density on any land in the municipality where residential development
+      is allowed
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.height_max
+    statute: 166.04151(7)(c)
+    key: height_max
+    value: highest currently allowed height for a commercial or residential development within 1 mile,
+      or 3 stories, whichever is higher
+    county_parallel: 125.01055(7)(c)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: within 1 mile of the proposed development or 3 stories, whichever is higher
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.approval_by_right
+    statute: 166.04151(7)(d)
+    key: approval_by_right
+    value: administrative approval if local multifamily rules (setbacks, parking) and the comprehensive
+      plan are met, except density, height and use
+    county_parallel: 125.01055(7)(d)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: must be administratively approved and no further action by the governing body
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.parking_cut_transit_stop
+    statute: 166.04151(7)(e)
+    key: parking_cut_transit_stop
+    value:
+      mandatory_cut: false
+      consider_reducing: true
+      share: null
+      distance_mi: 0.5
+      stop: major transit stop as defined in the local land development code, accessible from the development
+    county_parallel: 125.01055(7)(e)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: must consider reducing parking requirements
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.commercial_industrial_land_share
+    statute: 166.04151(7)(f)
+    key: commercial_industrial_land_share
+    value: 0.2
+    summary: 'A municipality with less than 20 percent of its land designated commercial or industrial
+      must allow the use only if the project is mixed-use residential. The county text (7)(f) differs:
+      it covers only a multicounty independent special district with no ad valorem power.'
+    county_parallel: 125.01055(7)(f)
+    url: https://laws.flrules.org/2023/17
+    page: 9 (county p. 7)
+    section: s. 5 (municipal, 166.04151)
+    quote: designates less than 20 percent of the land area within its jurisdiction for commercial or
+      industrial use
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.exempt_waterfront_industrial
+    statute: 166.04151(7)(h)
+    key: exempt_waterfront_industrial
+    value: true
+    county_parallel: 125.01055(7)(h)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: does not apply to property defined as recreational and commercial working waterfront
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.sunset_date
+    statute: 166.04151(7)(i)
+    key: sunset_date
+    value: '2033-10-01'
+    county_parallel: 125.01055(7)(i)
+    url: https://laws.flrules.org/2023/17
+    page: '9'
+    section: s. 5 (municipal, 166.04151)
+    quote: This subsection expires October 1, 2033.
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.absent_clauses
+    statute: 166.04151(7)(a)-(i)
+    key: absent_clauses
+    value: no TOD parking elimination, no military buffer, no historic clause, no FAR rule, no airport
+      exclusion
+    summary: The ch. 2023-17 text of subsection (7) has nine paragraphs (a) to (i); none of them eliminates
+      parking in a transit-oriented area, sets a military buffer, names historic property, sets a floor
+      area ratio or excludes airport areas.
+    url: https://laws.flrules.org/2023/17
+    page: 8-9
+    section: s. 5 (municipal, 166.04151); county s. 3, pp. 6-7
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb102-2023.subsection_6
+    statute: 166.04151(6)
+    key: discretionary_approval_6  # gitleaks:allow (clause id, not a secret)
+    value: discretionary approval narrowed to commercial or industrial parcels with at least 10 percent
+      affordable units; residential parcels and the s. 420.5087 funding condition removed
+    county_parallel: 125.01055(6)
+    url: https://laws.flrules.org/2023/17
+    page: '8'
+    section: s. 5 (municipal, 166.04151)
+    quote: on any parcel zoned for commercial or industrial use, so long as at least 10 percent of the
+      units
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2023/166.04151
+    accessed: '2026-11-09'
+    status: opened
+    note: The chapter PDF shows the struck words inline; the clean wording was read in the 2023 edition.
+- id: sb328-2024
+  bill: CS/CS/SB 328 (2024)
+  chapter: 2024-188
+  approved: '2024-05-16'
+  effective: '2024-05-16'
+  effective_cite:
+    url: https://laws.flrules.org/2024/188
+    page: '16'
+    section: s. 12
+    quote: This act shall take effect upon becoming a law.
+    accessed: '2026-11-09'
+    status: opened
+    note: 'Approved by the Governor and filed May 16, 2024 (p. 16). Flsenate bill page: Effective Date
+      5/16/2024.'
+  urls:
+    chapter_pdf: https://laws.flrules.org/2024/188
+    enrolled_bill: https://www.flsenate.gov/Session/Bill/2024/328/BillText/er/PDF
+    bill_page: https://www.flsenate.gov/Session/Bill/2024/328
+    statute_2024_municipal: https://www.flsenate.gov/Laws/Statutes/2024/166.04151
+    statute_2024_county: https://www.flsenate.gov/Laws/Statutes/2024/125.01055
+  accessed: '2026-11-09'
+  provisions:
+  - id: sb328-2024.affordability_share
+    statute: 166.04151(7)(a)
+    key: affordability_share
+    value: 0.4
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2024/188
+    page: '5'
+    section: s. 2 (municipal, 166.04151); county s. 1, p. 2
+    quote: at least 40 percent of the residential units in a proposed multifamily development are rental
+      units
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2024/166.04151
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.affordability_term_years
+    statute: 166.04151(7)(a)
+    key: affordability_term_years
+    value: 30
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2024/188
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    quote: for a period of at least 30 years
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.allowable_uses
+    statute: 166.04151(7)(a)
+    key: allowable_uses
+    value: 'unchanged: multifamily and mixed-use residential in areas zoned commercial, industrial or
+      mixed use'
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2024/188
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.residential_sqft_share
+    statute: 166.04151(7)(a)
+    key: residential_sqft_share
+    value: 0.65
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2024/188
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    quote: at least 65 percent of the total square footage must be used for residential purposes
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.max_density
+    statute: 166.04151(7)(b)
+    key: max_density
+    value: highest currently allowed density under the land development regulations; excludes Live Local
+      buildings and buildings with a density bonus, variance or special exception
+    county_parallel: 125.01055(7)(b)
+    url: https://laws.flrules.org/2024/188
+    page: '6'
+    section: s. 2 (municipal, 166.04151)
+    quote: does not include the density of any building that met the requirements of this subsection
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.floor_area_ratio
+    statute: 166.04151(7)(c)
+    key: floor_area_ratio
+    value: 150 percent of the highest currently allowed FAR (includes floor lot ratio)
+    county_parallel: 125.01055(7)(c)
+    url: https://laws.flrules.org/2024/188
+    page: '6'
+    section: s. 2 (municipal, 166.04151)
+    quote: below 150 percent of the highest currently allowed floor area ratio
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.height_max
+    statute: 166.04151(7)(d)1.
+    key: height_max
+    value: highest currently allowed height for a commercial or residential building within 1 mile, or
+      3 stories, whichever is higher; excludes Live Local and bonus buildings
+    county_parallel: 125.01055(7)(d)1.
+    url: https://laws.flrules.org/2024/188
+    page: '6'
+    section: s. 2 (municipal, 166.04151)
+    quote: for a commercial or residential building located in its jurisdiction within 1 mile
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2024/166.04151
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.adjacent_single_family_development
+    statute: 166.04151(7)(d)2.
+    key: adjacent_single_family_development
+    value: if adjacent on two or more sides to a single-family development of at least 25 contiguous homes,
+      height may be held to the higher of 150 percent of the tallest adjacent building, the highest allowed
+      for the property, or 3 stories
+    county_parallel: 125.01055(7)(d)2.
+    url: https://laws.flrules.org/2024/188
+    page: '6'
+    section: s. 2 (municipal, 166.04151)
+    quote: at least 25 contiguous single-family homes
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.exempt_military_installation_buffer
+    statute: 166.04151(7)(e)
+    key: exempt_military_installation_buffer
+    value:
+      distance_mi: 0.25
+      effect: no administrative approval (not a use exclusion)
+    county_parallel: 125.01055(7)(e)
+    url: https://laws.flrules.org/2024/188
+    page: '7'
+    section: s. 2 (municipal, 166.04151)
+    quote: within one-quarter mile of a military installation identified in s. 163.3175(2) may not be
+      administratively approved
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.parking_cut_transit_stop
+    statute: 166.04151(7)(f)1.-2.
+    key: parking_cut_transit_stop
+    value:
+      consider_reducing:
+        distance_mi: 0.25
+        stop: transit stop as defined in the local code, accessible
+      mandatory_cut:
+        share_min: 0.2
+        hub_distance_mi: 0.5
+        available_parking_ft: 600
+    summary: (f)1. must consider reducing parking within one-quarter mile of an accessible transit stop
+      (no set share). (f)2. must reduce parking by at least 20 percent if the project is within one-half
+      mile of an accessible major transportation hub and has available parking within 600 feet.
+    county_parallel: 125.01055(7)(f)
+    url: https://laws.flrules.org/2024/188
+    page: '7'
+    section: s. 2 (municipal, 166.04151)
+    quote: within one-quarter mile of a transit stop
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2024/166.04151
+    accessed: '2026-11-09'
+    status: opened
+    note: The chapter PDF prints the struck and added distance words side by side; the 2024 edition reads
+      one-quarter mile of a transit stop.
+  - id: sb328-2024.parking_hub_conditions
+    statute: 166.04151(7)(f)2.a.-b.
+    key: parking_cut_transit_stop
+    value: a. and b. both required
+    url: https://laws.flrules.org/2024/188
+    page: '7'
+    section: s. 2 (municipal, 166.04151); county parallel s. 1, p. 4
+    accessed: '2026-11-09'
+    status: opened
+    note: In the municipal text a. and b. end with a period and carry no 'and' or 'or'. The parallel county
+      text in the same chapter (s. 1, p. 4, (f)2.a.) ends with '; and', and the 2024 edition of 125.01055
+      keeps it, so both are required (V15 Legal Compliance Checker, 2026-11-09). Ch. 2025-172 later
+      rewrote the list with 'or'.
+  - id: sb328-2024.parking_elimination_tod
+    statute: 166.04151(7)(f)3.
+    key: parking_elimination_tod
+    value: must eliminate parking for mixed-use residential projects in a transit-oriented development
+      or area recognized by the municipality
+    county_parallel: 125.01055(7)(f)3.
+    url: https://laws.flrules.org/2024/188
+    page: '7'
+    section: s. 2 (municipal, 166.04151)
+    quote: must eliminate parking requirements for a proposed mixed-use residential development
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.tod_mixed_use
+    statute: 166.04151(7)(h)
+    key: transit_oriented_development
+    value: a project inside a recognized TOD must be mixed-use residential and follow TOD rules except
+      use, height, density, FAR and parking
+    county_parallel: 125.01055(7)(h)
+    url: https://laws.flrules.org/2024/188
+    page: 7-8
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.commercial_industrial_land_share
+    statute: 166.04151(7)(g)
+    key: commercial_industrial_land_share
+    value: 0.2
+    county_parallel: 125.01055(7)(g) (special district wording)
+    url: https://laws.flrules.org/2024/188
+    page: '7'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.exempt_airport_zone
+    statute: 166.04151(7)(k)1.
+    key: exempt_airport_zone
+    value: true
+    county_parallel: 125.01055(7)(k)1.
+    url: https://laws.flrules.org/2024/188
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    quote: Airport-impacted areas as provided in s. 333.03.
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.exempt_waterfront_industrial
+    statute: 166.04151(7)(k)2.
+    key: exempt_waterfront_industrial
+    value: true
+    county_parallel: 125.01055(7)(k)2.
+    url: https://laws.flrules.org/2024/188
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.sunset_date
+    statute: 166.04151(7)(l)
+    key: sunset_date
+    value: '2033-10-01'
+    county_parallel: 125.01055(7)(l)
+    url: https://laws.flrules.org/2024/188
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.conforming_use
+    statute: 166.04151(8)
+    key: conforming_use
+    value: a (7)(a) project stays a conforming use after (7) expires and after its affordability period
+    county_parallel: 125.01055(8)
+    url: https://laws.flrules.org/2024/188
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.absent_historic
+    statute: 166.04151(7)(k)
+    key: exempt_historic
+    value: none
+    summary: The (7)(k) exclusion list names only airport-impacted areas and industrial working waterfront;
+      no historic clause appears in subsection (7).
+    url: https://laws.flrules.org/2024/188
+    page: 5-8
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb328-2024.pending_applications
+    statute: uncodified s. 3
+    key: pending_applications
+    value: applicants with a submittal received before May 16, 2024 could notify by July 1, 2024 to proceed
+      under the prior text
+    url: https://laws.flrules.org/2024/188
+    page: 8-9
+    section: s. 3
+    accessed: '2026-11-09'
+    status: opened
+- id: sb1730-2025
+  bill: CS/CS/SB 1730 (2025)
+  chapter: 2025-172
+  approved: '2025-06-23'
+  effective: '2025-07-01'
+  effective_cite:
+    url: https://laws.flrules.org/2025/172
+    page: '15'
+    section: s. 5
+    quote: This act shall take effect July 1, 2025.
+    accessed: '2026-11-09'
+    status: opened
+    note: 'Approved by the Governor and filed June 23, 2025 (p. 15). Flsenate bill page: Effective Date
+      7/1/2025.'
+  urls:
+    chapter_pdf: https://laws.flrules.org/2025/172
+    enrolled_bill: https://www.flsenate.gov/Session/Bill/2025/1730/BillText/er/PDF
+    bill_page: https://www.flsenate.gov/Session/Bill/2025/1730
+    statute_2025_municipal: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    statute_2025_county: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+  accessed: '2026-11-09'
+  provisions:
+  - id: sb1730-2025.subsection_6
+    statute: 166.04151(6)
+    key: discretionary_approval_6  # gitleaks:allow (clause id, not a secret)
+    value: discretionary approval also on any parcel (and contiguous parcel) owned by a religious institution
+      with a house of public worship, regardless of zoning, at 10 percent affordable
+    county_parallel: 125.01055(6)
+    url: https://laws.flrules.org/2025/172
+    page: '8'
+    section: s. 2 (municipal, 166.04151); county s. 1, p. 2
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.allowable_uses
+    statute: 166.04151(7)(a)
+    key: allowable_uses
+    value: adds portions of flexibly zoned areas (such as a planned unit development) permitted for commercial,
+      industrial or mixed use
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2025/172
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    quote: in portions of any flexibly zoned area such as a planned unit development permitted for commercial,
+      industrial, or mixed use
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.affordability_share
+    statute: 166.04151(7)(a)
+    key: affordability_share
+    value: 0.4
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2025/172
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.affordability_term_years
+    statute: 166.04151(7)(a)
+    key: affordability_term_years
+    value: 30
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2025/172
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    quote: for a period of at least 30 years
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.nonresidential_sqft_share
+    statute: 166.04151(7)(a)
+    key: nonresidential_sqft_share
+    value:
+      max_required: 0.1
+    county_parallel: 125.01055(7)(a)
+    url: https://laws.flrules.org/2025/172
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    quote: may not require that more than 10 percent of the total square footage of such mixed-use residential
+      projects be used for nonresidential purposes
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.max_density
+    statute: 166.04151(7)(b)
+    key: max_density
+    value: highest currently allowed density, or the density allowed on July 1, 2023, whichever is less
+      restrictive
+    county_parallel: 125.01055(7)(b)
+    url: https://laws.flrules.org/2025/172
+    page: '8'
+    section: s. 2 (municipal, 166.04151)
+    quote: means whichever is least restrictive at the time of development
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.floor_area_ratio
+    statute: 166.04151(7)(c)
+    key: floor_area_ratio
+    value: 150 percent of the highest currently allowed (or July 1, 2023) FAR; FAR includes floor lot
+      ratio and lot coverage
+    county_parallel: 125.01055(7)(c)
+    url: https://laws.flrules.org/2025/172
+    page: '9'
+    section: s. 2 (municipal, 166.04151)
+    quote: includes floor lot ratio and lot coverage
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.height_max
+    statute: 166.04151(7)(d)1.
+    key: height_max
+    value: highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential
+      building within 1 mile, or 3 stories, whichever is higher
+    county_parallel: 125.01055(7)(d)1.
+    url: https://laws.flrules.org/2025/172
+    page: '9'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.adjacent_single_family_development
+    statute: 166.04151(7)(d)2.
+    key: adjacent_single_family_development
+    value: the single-family height limit may not go above 10 stories; 'adjacent' excludes parcels across
+      a public road or body of water
+    county_parallel: 125.01055(7)(d)2.
+    url: https://laws.flrules.org/2025/172
+    page: '9'
+    section: s. 2 (municipal, 166.04151)
+    quote: whichever is higher, not to exceed 10 stories
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.story_height_max
+    statute: 166.04151(7)(d)2.
+    key: story_height_max
+    value:
+      feet: 10
+      applies: only in a municipality within an area of critical state concern
+    county_parallel: 125.01055(7)(d)2.
+    url: https://laws.flrules.org/2025/172
+    page: '9'
+    section: s. 2 (municipal, 166.04151)
+    quote: A story may not exceed 10 feet in height measured from finished floor to finished floor
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.exempt_historic
+    statute: 166.04151(7)(d)3. and (7)(e)3.
+    key: exempt_historic
+    value:
+      exclusion: false
+      height_limit_option: highest currently allowed (or July 1, 2023) height within three-fourths of
+        a mile, or 3 stories, whichever is higher
+      design_rules: facade and architectural design rules allowed if they do not affect height, FAR or
+        density
+      applies_to: parcel with a contributing structure in a historic district listed in the National Register
+        before January 1, 2000, or an individually listed structure
+    county_parallel: 125.01055(7)(d)3. and (7)(e)3.
+    url: https://laws.flrules.org/2025/172
+    page: 9-10
+    section: s. 2 (municipal, 166.04151)
+    quote: within three-fourths of a mile of the proposed development
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.exempt_military_installation_buffer
+    statute: 166.04151(7)(e)1.
+    key: exempt_military_installation_buffer
+    value:
+      distance_mi: 0.25
+      effect: no administrative approval (not a use exclusion)
+    county_parallel: 125.01055(7)(e)1.
+    url: https://laws.flrules.org/2025/172
+    page: '10'
+    section: s. 2 (municipal, 166.04151)
+    quote: within one-quarter mile of a military installation identified in s. 163.3175(2) may not be
+      administratively approved
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.parking_cut_transit_stop
+    statute: 166.04151(7)(f)1.
+    key: parking_cut_transit_stop
+    value:
+      mandatory_cut:
+        share: 0.15
+        on_request: true
+      any_of:
+      - within one-quarter mile of an accessible transit stop
+      - within one-half mile of an accessible major transportation hub
+      - available parking within 600 feet
+    county_parallel: 125.01055(7)(f)1.
+    url: https://laws.flrules.org/2025/172
+    page: 10-11
+    section: s. 2 (municipal, 166.04151)
+    quote: upon request of an applicant, reduce parking requirements for a proposed development authorized
+      under this subsection by 15 percent
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    accessed: '2026-11-09'
+    status: opened
+    note: Replaces the 2024 consider-reducing rule and the 20 percent hub rule; the three conditions are
+      joined by 'or'.
+  - id: sb1730-2025.parking_elimination_tod
+    statute: 166.04151(7)(f)2.
+    key: parking_elimination_tod
+    value: 'unchanged: must eliminate parking for mixed-use residential projects in a recognized transit-oriented
+      development or area (renumbered from (f)3.)'
+    county_parallel: 125.01055(7)(f)2.
+    url: https://laws.flrules.org/2025/172
+    page: '11'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.adjacent_parcel_inclusion
+    statute: 166.04151(7)(k)
+    key: adjacent_parcel_inclusion
+    value: a municipality may allow an adjacent parcel to be included in the project
+    county_parallel: 125.01055(7)(k)
+    url: https://laws.flrules.org/2025/172
+    page: '11'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.definitions
+    statute: 166.04151(7)(n)
+    key: definitions
+    value: defines commercial use, industrial use, mixed use and planned unit development; zoning that
+      permits the use by right counts regardless of district title
+    county_parallel: 125.01055(7)(n)
+    url: https://laws.flrules.org/2025/172
+    page: 11-12
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.exemptions
+    statute: 166.04151(7)(o)
+    key: exemptions
+    value:
+    - airport-impacted areas (s. 333.03)
+    - industrial working waterfront
+    - Wekiva Study Area
+    - Everglades Protection Area
+    county_parallel: 125.01055(7)(o)
+    url: https://laws.flrules.org/2025/172
+    page: '12'
+    section: s. 2 (municipal, 166.04151)
+    quote: The Wekiva Study Area, as described in s. 369.316.
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.sunset_date
+    statute: 166.04151(7)(p)
+    key: sunset_date
+    value: '2033-10-01'
+    county_parallel: 125.01055(7)(p)
+    url: https://laws.flrules.org/2025/172
+    page: '12'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.moratorium_and_reports
+    statute: 166.04151(9)-(10)
+    key: moratorium_and_reports
+    value: building moratoria limited to 90 days in any 3 years; annual report to the state land planning
+      agency from November 1, 2026
+    county_parallel: 125.01055(9)-(10)
+    url: https://laws.flrules.org/2025/172
+    page: '13'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: sb1730-2025.unchanged_paragraphs
+    statute: 166.04151(7)(g)-(j)
+    key: unchanged_paragraphs
+    value: paragraphs (g) to (j), including the 20 percent commercial or industrial land rule in (g),
+      not amended by ch. 2025-172
+    url: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    page: web page (one HTML page per section; no printed page)
+    section: s. 166.04151(7)(g)-(j), Florida Statutes 2025
+    accessed: '2026-11-09'
+    status: opened
+    note: Section 2 of ch. 2025-172 amends subsection (6) and paragraphs (a) to (f), (k) and (l) only
+      (p. 8).
+  - id: sb1730-2025.pending_applications
+    statute: uncodified s. 3
+    key: pending_applications
+    value: applicants with a submittal received before July 1, 2025 could notify by July 1, 2025 to proceed
+      under the prior text
+    url: https://laws.flrules.org/2025/172
+    page: '14'
+    section: s. 3
+    accessed: '2026-11-09'
+    status: opened
+- id: ch2026-179
+  bill: CS/CS/HB 1389 (2026)
+  chapter: 2026-179
+  approved: '2026-06-26'
+  effective: '2026-07-01'
+  effective_cite:
+    url: https://laws.flrules.org/2026/179
+    page: '11'
+    section: s. 13
+    quote: This act shall take effect July 1, 2026.
+    accessed: '2026-11-09'
+    status: opened
+    note: 'Approved by the Governor and filed June 26, 2026 (p. 11). Flsenate bill page: Effective Date
+      7/1/2026; companion SB 962 (2026) passed as ch. 2026-163.'
+  urls:
+    chapter_pdf: https://laws.flrules.org/2026/179
+    enrolled_bill: https://www.flsenate.gov/Session/Bill/2026/1389/BillText/er/PDF
+    bill_page: https://www.flsenate.gov/Session/Bill/2026/1389
+    statute_2026_municipal: https://www.flsenate.gov/Laws/Statutes/2026/166.04151
+    statute_2026_county: https://www.flsenate.gov/Laws/Statutes/2026/125.01055
+    companion_chapter_pdf: https://laws.flrules.org/2026/163
+    companion_bill_page: https://www.flsenate.gov/Session/Bill/2026/962
+    reviser_chapter_pdf: https://laws.flrules.org/2026/14
+    reviser_bill_page: https://www.flsenate.gov/Session/Bill/2026/104
+  accessed: '2026-11-09'
+  provisions:
+  - id: ch2026-179.allowable_uses
+    statute: 166.04151(7)(a)1.
+    key: allowable_uses
+    value: adds property owned by a county, municipality or school district (inside its own boundaries,
+      owner a party to the application) and religious-institution property over 3 acres with a house of
+      public worship for at least 10 years, regardless of zoning
+    county_parallel: 125.01055(7)(a)1.
+    url: https://laws.flrules.org/2026/179
+    page: '5'
+    section: s. 2 (municipal, 166.04151); county s. 1, pp. 1-2
+    quote: on property owned by a county, municipality, or school district
+    quote_source: https://www.flsenate.gov/Laws/Statutes/2026/166.04151
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.affordability_share
+    statute: 166.04151(7)(a)1.
+    key: affordability_share
+    value: 0.4
+    county_parallel: 125.01055(7)(a)1.
+    url: https://laws.flrules.org/2026/179
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.affordability_term_years
+    statute: 166.04151(7)(a)1.
+    key: affordability_term_years
+    value: 30
+    county_parallel: 125.01055(7)(a)1.
+    url: https://laws.flrules.org/2026/179
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    quote: for a period of at least 30 years
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.parcel_separation_max
+    statute: 166.04151(7)(a)2.
+    key: parcel_separation_max
+    value:
+      feet: 15
+      expires: '2030-07-01'
+    county_parallel: 125.01055(7)(a)2.
+    url: https://laws.flrules.org/2026/179
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    quote: separated by no more than 15 feet of land and limited to public pedestrian access
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.height_max
+    statute: 166.04151(7)(d)1.
+    key: height_max
+    value: unchanged height floor; adds that height may not be cut through setbacks or stepbacks by height,
+      or setbacks more restrictive than the minimum
+    county_parallel: 125.01055(7)(d)1.
+    url: https://laws.flrules.org/2026/179
+    page: '5'
+    section: s. 2 (municipal, 166.04151)
+    quote: A municipality may not restrict height below the height authorized under this paragraph through
+      other dimensional means
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.definitions
+    statute: 166.04151(7)(n)
+    key: definitions
+    value: farms and farm operations (s. 823.14(3)) and associated uses are not commercial or industrial
+      use; the industrial-use examples drop meat packing, citrus processing and packing, and produce
+      processing and packing facilities (struck, county p. 4, city p. 7)
+    county_parallel: 125.01055(7)(n)
+    url: https://laws.flrules.org/2026/179
+    page: 6-7
+    section: s. 2 (municipal, 166.04151)
+    quote: are not commercial use
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.definitions_retroactive
+    statute: uncodified s. 3
+    key: definitions
+    value: the (7)(n) amendments are remedial and apply retroactively to January 1, 2024
+    url: https://laws.flrules.org/2026/179
+    page: '8'
+    section: s. 3
+    quote: are intended to be remedial and clarifying in nature and apply retroactively to January 1,
+      2024
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.exemptions
+    statute: 166.04151(7)(o)
+    key: exemptions
+    value:
+    - airport-impacted areas (s. 333.03)
+    - industrial working waterfront
+    - Wekiva Study Area
+    - Everglades Protection Area
+    - open-space type districts in land development regulations existing before July 1, 2026
+    - any area of critical state concern (ss. 380.055, 380.0551, 380.0552, 380.0553, 380.0555)
+    - any portion of a property under a recorded conservation easement (s. 704.06(1))
+    county_parallel: 125.01055(7)(o)
+    url: https://laws.flrules.org/2026/179
+    page: 7-8
+    section: s. 2 (municipal, 166.04151)
+    quote: Any portion of a property encumbered by a recorded conservation easement
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.airport_zone
+    statute: 333.03(5)
+    key: exempt_airport_zone
+    value: Live Local does not apply near runways, in airport noise zones or above airport height limits
+      unless the airport governing body approves
+    url: https://laws.flrules.org/2026/179
+    page: '10'
+    section: s. 7
+    quote: unless the respective application is approved by the governing body of the airport
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.pending_applications
+    statute: uncodified s. 4
+    key: pending_applications
+    value: applicants with a submittal received before July 1, 2026 could notify by July 1, 2026 to proceed
+      under the prior text
+    url: https://laws.flrules.org/2026/179
+    page: '8'
+    section: s. 4
+    accessed: '2026-11-09'
+    status: opened
+  - id: ch2026-179.unchanged_paragraphs
+    statute: 166.04151(7)(b),(c),(e),(f)
+    key: unchanged_paragraphs
+    value: density, FAR, military buffer, parking cut and TOD parking text not amended; the 2026 edition
+      carries the ch. 2025-172 wording
+    url: https://www.flsenate.gov/Laws/Statutes/2026/166.04151
+    page: web page (one HTML page per section; no printed page)
+    section: s. 166.04151(7)(b), (c), (e)1., (f)1.-2., Florida Statutes 2026; history line lists s. 2,
+      ch. 2026-179
+    accessed: '2026-11-09'
+    status: opened
+    note: Section 2 of ch. 2026-179 amends only paragraphs (a), (d), (n) and (o) (p. 4).
+  - id: ch2026-163.definitions
+    statute: 166.04151(7)(n)
+    effective: '2026-06-25'
+    key: definitions
+    value: 'companion SB 962 (2026): farms, farm operations and associated uses excluded from commercial,
+      industrial and mixed use; effective on becoming law (approved June 25, 2026)'
+    county_parallel: 125.01055(7)(n)
+    url: https://laws.flrules.org/2026/163
+    page: 2-3
+    section: s. 2 (municipal); s. 1, pp. 1-2 (county); s. 3, p. 3 (effective upon becoming a law)
+    accessed: '2026-11-09'
+    status: opened
+    note: Ch. 2026-163 is not a Live Local version of its own in this file; it sits under ch2026-179 because
+      it changes the same paragraph in 2026.
+  - id: ch2026-14.editorial
+    statute: 166.04151(7)(e)3.
+    key: editorial
+    value: 'reviser''s bill SB 104 (2026): editorial wording fix in (7)(e)3., no change in substance;
+      flsenate bill page gives Effective Date 5/12/2026'
+    county_parallel: 125.01055(7)(e)3.
+    url: https://laws.flrules.org/2026/14
+    page: 13-14
+    section: s. 15 (municipal); s. 14, p. 12 (county); s. 69, p. 70 (effective 60th day after adjournment)
+    quote: Amended to confirm an editorial substitution to conform to context.
+    accessed: '2026-11-09'
+    status: opened
+year_table:
+  allowable_uses:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: discretionary approval only (subsection (6)), residential, commercial or industrial parcels
+        cite:
+        - baseline-2022.approval_2020
+    '2021':
+      value: discretionary approval only (subsection (6)), residential, commercial or industrial parcels
+      cite:
+      - baseline-2022.approval_2020
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: discretionary approval only (subsection (6)), residential, commercial or industrial parcels
+        cite:
+        - baseline-2022.approval_2020
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: discretionary approval only (subsection (6)), residential, commercial or industrial parcels
+        cite:
+        - baseline-2022.approval_2020
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: discretionary approval only (subsection (6)), commercial or industrial parcels at 10 percent
+          affordable
+        cite:
+        - baseline-2022.approval_2022
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: discretionary approval only (subsection (6)), commercial or industrial parcels at 10 percent
+          affordable
+        cite:
+        - baseline-2022.approval_2022
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: 'by right: multifamily and mixed-use residential on land zoned commercial, industrial or
+          mixed use'
+        cite:
+        - sb102-2023.allowable_uses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: 'by right: multifamily and mixed-use residential on land zoned commercial, industrial or
+          mixed use'
+        cite:
+        - sb102-2023.allowable_uses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: unchanged from SB 102
+        cite:
+        - sb328-2024.allowable_uses
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: unchanged from SB 102
+        cite:
+        - sb328-2024.allowable_uses
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: adds flexibly zoned (PUD) portions permitted for commercial, industrial or mixed use
+        cite:
+        - sb1730-2025.allowable_uses
+        - sb1730-2025.definitions
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-24'
+        share_of_year: 0.4795
+        version: sb1730
+        value: adds flexibly zoned (PUD) portions permitted for commercial, industrial or mixed use
+        cite:
+        - sb1730-2025.allowable_uses
+        - sb1730-2025.definitions
+      - from: '2026-06-25'
+        to: '2026-06-30'
+        share_of_year: 0.0164
+        version: sb962
+        value: SB 1730 uses; farms, farm operations and associated uses are not commercial, industrial or
+          mixed use (ch. 2026-163, in force on becoming law June 25, 2026)
+        cite:
+        - sb1730-2025.allowable_uses
+        - sb1730-2025.definitions
+        - ch2026-163.definitions
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: adds county, municipal and school district land and religious-institution land over 3 acres;
+          farms not commercial, industrial or mixed use
+        cite:
+        - ch2026-179.allowable_uses
+        - ch2026-179.definitions
+        - ch2026-163.definitions
+  max_density:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: highest allowed density in the municipality
+        cite:
+        - sb102-2023.max_density
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: highest allowed density in the municipality
+        cite:
+        - sb102-2023.max_density
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: highest currently allowed density, excluding Live Local and bonus buildings
+        cite:
+        - sb328-2024.max_density
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: highest currently allowed density, excluding Live Local and bonus buildings
+        cite:
+        - sb328-2024.max_density
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: highest currently allowed or July 1, 2023 density, whichever is less restrictive
+        cite:
+        - sb1730-2025.max_density
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: highest currently allowed or July 1, 2023 density, whichever is less restrictive
+        cite:
+        - sb1730-2025.max_density
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged from SB 1730
+        cite:
+        - sb1730-2025.max_density
+        - ch2026-179.unchanged_paragraphs
+  height_max:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: highest currently allowed within 1 mile, or 3 stories
+        cite:
+        - sb102-2023.height_max
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: highest currently allowed within 1 mile, or 3 stories
+        cite:
+        - sb102-2023.height_max
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: highest currently allowed commercial or residential building within 1 mile, or 3 stories;
+          Live Local and bonus buildings excluded
+        cite:
+        - sb328-2024.height_max
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: highest currently allowed commercial or residential building within 1 mile, or 3 stories;
+          Live Local and bonus buildings excluded
+        cite:
+        - sb328-2024.height_max
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: as 2024, or the July 1, 2023 height if less restrictive
+        cite:
+        - sb1730-2025.height_max
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: as 2024, or the July 1, 2023 height if less restrictive
+        cite:
+        - sb1730-2025.height_max
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: as 2025; no cut through setbacks or stepbacks
+        cite:
+        - ch2026-179.height_max
+  affordability_share:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: null
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: null
+        cite:
+        - baseline-2022.approval_2020
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: null
+      cite:
+      - baseline-2022.approval_2020
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: null
+        cite:
+        - baseline-2022.approval_2020
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: null
+        cite:
+        - baseline-2022.approval_2020
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: null
+        cite:
+        - baseline-2022.approval_2022
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: null
+        cite:
+        - baseline-2022.approval_2022
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: 0.4
+        cite:
+        - sb102-2023.affordability_share
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: 0.4
+        cite:
+        - sb102-2023.affordability_share
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: 0.4
+        cite:
+        - sb328-2024.affordability_share
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: 0.4
+        cite:
+        - sb328-2024.affordability_share
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 0.4
+        cite:
+        - sb1730-2025.affordability_share
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 0.4
+        cite:
+        - sb1730-2025.affordability_share
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: 0.4
+        cite:
+        - ch2026-179.affordability_share
+  affordability_term_years:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: null
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: null
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: null
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: null
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: null
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: null
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: null
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: 30
+        cite:
+        - sb102-2023.affordability_term_years
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: 30
+        cite:
+        - sb102-2023.affordability_term_years
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: 30
+        cite:
+        - sb328-2024.affordability_term_years
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: 30
+        cite:
+        - sb328-2024.affordability_term_years
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 30
+        cite:
+        - sb1730-2025.affordability_term_years
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 30
+        cite:
+        - sb1730-2025.affordability_term_years
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: 30
+        cite:
+        - ch2026-179.affordability_term_years
+  parking_cut_transit_stop:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: consider reducing within one-half mile of a major transit stop; no set share
+        cite:
+        - sb102-2023.parking_cut_transit_stop
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: consider reducing within one-half mile of a major transit stop; no set share
+        cite:
+        - sb102-2023.parking_cut_transit_stop
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: consider reducing within one-quarter mile of a transit stop; at least 20 percent cut within
+          one-half mile of a major hub with parking within 600 feet
+        cite:
+        - sb328-2024.parking_cut_transit_stop
+        - sb328-2024.parking_hub_conditions
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: consider reducing within one-quarter mile of a transit stop; at least 20 percent cut within
+          one-half mile of a major hub with parking within 600 feet
+        cite:
+        - sb328-2024.parking_cut_transit_stop
+        - sb328-2024.parking_hub_conditions
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 15 percent cut on request if within one-quarter mile of a transit stop, one-half mile of
+          a major hub, or parking within 600 feet
+        cite:
+        - sb1730-2025.parking_cut_transit_stop
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 15 percent cut on request if within one-quarter mile of a transit stop, one-half mile of
+          a major hub, or parking within 600 feet
+        cite:
+        - sb1730-2025.parking_cut_transit_stop
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged from SB 1730
+        cite:
+        - sb1730-2025.parking_cut_transit_stop
+        - ch2026-179.unchanged_paragraphs
+  parking_elimination_tod:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: eliminated for mixed-use residential in a recognized TOD
+        cite:
+        - sb328-2024.parking_elimination_tod
+        - sb328-2024.tod_mixed_use
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: eliminated for mixed-use residential in a recognized TOD
+        cite:
+        - sb328-2024.parking_elimination_tod
+        - sb328-2024.tod_mixed_use
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: unchanged (now (f)2.)
+        cite:
+        - sb1730-2025.parking_elimination_tod
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: unchanged (now (f)2.)
+        cite:
+        - sb1730-2025.parking_elimination_tod
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged
+        cite:
+        - sb1730-2025.parking_elimination_tod
+        - ch2026-179.unchanged_paragraphs
+  exempt_military_installation_buffer:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: 'within one-quarter mile: no administrative approval'
+        cite:
+        - sb328-2024.exempt_military_installation_buffer
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: 'within one-quarter mile: no administrative approval'
+        cite:
+        - sb328-2024.exempt_military_installation_buffer
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: unchanged
+        cite:
+        - sb1730-2025.exempt_military_installation_buffer
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: unchanged
+        cite:
+        - sb1730-2025.exempt_military_installation_buffer
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged
+        cite:
+        - sb1730-2025.exempt_military_installation_buffer
+        - ch2026-179.unchanged_paragraphs
+  exempt_historic:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: none
+        cite:
+        - sb328-2024.absent_historic
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: none
+        cite:
+        - sb328-2024.absent_historic
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: not excluded; height may be held to the three-fourths-mile standard and design rules applied
+          on National Register parcels
+        cite:
+        - sb1730-2025.exempt_historic
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: not excluded; height may be held to the three-fourths-mile standard and design rules applied
+          on National Register parcels
+        cite:
+        - sb1730-2025.exempt_historic
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged from SB 1730
+        cite:
+        - sb1730-2025.exempt_historic
+        - ch2026-179.height_max
+  floor_area_ratio:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: 150 percent of the highest currently allowed FAR
+        cite:
+        - sb328-2024.floor_area_ratio
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: 150 percent of the highest currently allowed FAR
+        cite:
+        - sb328-2024.floor_area_ratio
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 150 percent of highest current or July 1, 2023 FAR; FAR includes lot coverage
+        cite:
+        - sb1730-2025.floor_area_ratio
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 150 percent of highest current or July 1, 2023 FAR; FAR includes lot coverage
+        cite:
+        - sb1730-2025.floor_area_ratio
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged
+        cite:
+        - sb1730-2025.floor_area_ratio
+        - ch2026-179.unchanged_paragraphs
+  residential_sqft_share:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: 0.65
+        cite:
+        - sb102-2023.residential_sqft_share
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: 0.65
+        cite:
+        - sb102-2023.residential_sqft_share
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: 0.65
+        cite:
+        - sb328-2024.residential_sqft_share
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: 0.65
+        cite:
+        - sb328-2024.residential_sqft_share
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 0.65 minimum; local rule may not require more than 0.10 nonresidential
+        cite:
+        - sb1730-2025.nonresidential_sqft_share
+        - sb1730-2025.affordability_share
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 0.65 minimum; local rule may not require more than 0.10 nonresidential
+        cite:
+        - sb1730-2025.nonresidential_sqft_share
+        - sb1730-2025.affordability_share
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged
+        cite:
+        - ch2026-179.allowable_uses
+  adjacent_single_family_development:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+        - sb102-2023.height_max
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+        - sb102-2023.height_max
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: may limit to higher of 150 percent of tallest adjacent building, property limit, or 3 stories
+        cite:
+        - sb328-2024.adjacent_single_family_development
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: may limit to higher of 150 percent of tallest adjacent building, property limit, or 3 stories
+        cite:
+        - sb328-2024.adjacent_single_family_development
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: as 2024, capped at 10 stories
+        cite:
+        - sb1730-2025.adjacent_single_family_development
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: as 2024, capped at 10 stories
+        cite:
+        - sb1730-2025.adjacent_single_family_development
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: unchanged
+        cite:
+        - sb1730-2025.adjacent_single_family_development
+        - ch2026-179.height_max
+  story_height_max:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+        - sb102-2023.height_max
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: none
+        cite:
+        - sb102-2023.absent_clauses
+        - sb102-2023.height_max
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: none
+        cite:
+        - sb328-2024.height_max
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: none
+        cite:
+        - sb328-2024.height_max
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 10 feet, only in a municipality within an area of critical state concern
+        cite:
+        - sb1730-2025.story_height_max
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 10 feet, only in a municipality within an area of critical state concern
+        cite:
+        - sb1730-2025.story_height_max
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: text unchanged; areas of critical state concern now excluded from (7) by (o)6.
+        cite:
+        - sb1730-2025.story_height_max
+        - ch2026-179.exemptions
+  commercial_industrial_land_share:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: 0.2
+        cite:
+        - sb102-2023.commercial_industrial_land_share
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: 0.2
+        cite:
+        - sb102-2023.commercial_industrial_land_share
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: 0.2
+        cite:
+        - sb328-2024.commercial_industrial_land_share
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: 0.2
+        cite:
+        - sb328-2024.commercial_industrial_land_share
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: 0.2
+        cite:
+        - sb1730-2025.unchanged_paragraphs
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: 0.2
+        cite:
+        - sb1730-2025.unchanged_paragraphs
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: 0.2
+        cite:
+        - ch2026-179.unchanged_paragraphs
+  exempt_airport_zone:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: false
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: false
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: true
+        cite:
+        - sb328-2024.exempt_airport_zone
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: true
+        cite:
+        - sb328-2024.exempt_airport_zone
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: true
+        cite:
+        - sb1730-2025.exemptions
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: true
+        cite:
+        - sb1730-2025.exemptions
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: true unless the airport governing body approves
+        cite:
+        - ch2026-179.exemptions
+        - ch2026-179.airport_zone
+  exempt_waterfront_industrial:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: true
+        cite:
+        - sb102-2023.exempt_waterfront_industrial
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: true
+        cite:
+        - sb102-2023.exempt_waterfront_industrial
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: true
+        cite:
+        - sb328-2024.exempt_waterfront_industrial
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: true
+        cite:
+        - sb328-2024.exempt_waterfront_industrial
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: true
+        cite:
+        - sb1730-2025.exemptions
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: true
+        cite:
+        - sb1730-2025.exemptions
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: true
+        cite:
+        - ch2026-179.exemptions
+  exempt_critical_state_concern:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: false
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: false
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: false
+        cite:
+        - sb328-2024.absent_historic
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: false
+        cite:
+        - sb328-2024.absent_historic
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: false (only Wekiva and Everglades named; 10-foot story rule inside areas of critical state
+          concern)
+        cite:
+        - sb1730-2025.exemptions
+        - sb1730-2025.story_height_max
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: false (only Wekiva and Everglades named; 10-foot story rule inside areas of critical state
+          concern)
+        cite:
+        - sb1730-2025.exemptions
+        - sb1730-2025.story_height_max
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: true
+        cite:
+        - ch2026-179.exemptions
+  exempt_conservation_easement:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: false
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: false
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: false
+        cite:
+        - sb328-2024.absent_historic
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: false
+        cite:
+        - sb328-2024.absent_historic
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: false
+        cite:
+        - sb1730-2025.exemptions
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: false
+        cite:
+        - sb1730-2025.exemptions
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: true
+        cite:
+        - ch2026-179.exemptions
+  parcel_separation_max:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: null
+        cite:
+        - sb102-2023.absent_clauses
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: null
+        cite:
+        - sb102-2023.absent_clauses
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: null
+        cite:
+        - sb328-2024.allowable_uses
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: null
+        cite:
+        - sb328-2024.allowable_uses
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: null
+        cite:
+        - sb1730-2025.adjacent_parcel_inclusion
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: null
+        cite:
+        - sb1730-2025.adjacent_parcel_inclusion
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: 15 feet (assemblage rule, expires July 1, 2030)
+        cite:
+        - ch2026-179.parcel_separation_max
+  sunset_date:
+    '2020':
+      segments:
+      - from: '2020-01-01'
+        to: '2020-06-30'
+        share_of_year: 0.4973
+        version: pre2020
+        value: none
+        cite:
+        - baseline-2022.pre_july_2020
+      - from: '2020-07-01'
+        to: '2020-12-31'
+        share_of_year: 0.5027
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2021':
+      value: none (no subsection (7))
+      cite:
+      - baseline-2022.no_subsection_7
+      segments:
+      - from: '2021-01-01'
+        to: '2021-12-31'
+        share_of_year: 1.0
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2022':
+      segments:
+      - from: '2022-01-01'
+        to: '2022-06-07'
+        share_of_year: 0.4329
+        version: b2020
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2022-06-08'
+        to: '2022-12-31'
+        share_of_year: 0.5671
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+    '2023':
+      segments:
+      - from: '2023-01-01'
+        to: '2023-06-30'
+        share_of_year: 0.4959
+        version: b2022
+        value: none (no subsection (7))
+        cite:
+        - baseline-2022.no_subsection_7
+      - from: '2023-07-01'
+        to: '2023-12-31'
+        share_of_year: 0.5041
+        version: sb102
+        value: '2033-10-01'
+        cite:
+        - sb102-2023.sunset_date
+    '2024':
+      segments:
+      - from: '2024-01-01'
+        to: '2024-05-15'
+        share_of_year: 0.3716
+        version: sb102
+        value: '2033-10-01'
+        cite:
+        - sb102-2023.sunset_date
+      - from: '2024-05-16'
+        to: '2024-12-31'
+        share_of_year: 0.6284
+        version: sb328
+        value: '2033-10-01'
+        cite:
+        - sb328-2024.sunset_date
+    '2025':
+      segments:
+      - from: '2025-01-01'
+        to: '2025-06-30'
+        share_of_year: 0.4959
+        version: sb328
+        value: '2033-10-01'
+        cite:
+        - sb328-2024.sunset_date
+      - from: '2025-07-01'
+        to: '2025-12-31'
+        share_of_year: 0.5041
+        version: sb1730
+        value: '2033-10-01'
+        cite:
+        - sb1730-2025.sunset_date
+    '2026':
+      segments:
+      - from: '2026-01-01'
+        to: '2026-06-30'
+        share_of_year: 0.4959
+        version: sb1730
+        value: '2033-10-01'
+        cite:
+        - sb1730-2025.sunset_date
+      - from: '2026-07-01'
+        to: '2026-12-31'
+        share_of_year: 0.5041
+        version: hb1389
+        value: '2033-10-01'
+        cite:
+        - sb1730-2025.sunset_date
+        - ch2026-179.unchanged_paragraphs

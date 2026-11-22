@@ -1,0 +1,501 @@
+"""This module is the closed method registry (AMENDMENT-A2 A2-M1): a static table
+slot -> method id -> MethodSpec, with the vectorised callables b2p.hazard runs.
+
+Session V17 made it; it replaces the V04 provisional resolver of b2p.runhash and
+keeps its slot and method ids. Nothing is loaded at run time: a method exists only
+if it is written in this file, and an unknown id or version is refused.
+"""
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+from scipy.special import expit  # type: ignore[import-untyped]
+
+from b2p.assumptions import AssumptionSet
+
+Array = npt.NDArray[Any]
+
+# The label an entry carries in place of citation rows (A2-M1, A1-e).
+DESIGN_CHOICE = "design choice, no published source"
+
+# Citation rows by id. Each is a VERIFIED row of AMENDMENT-A1 section A1-5a (sources
+# opened and quoted there on 2026-10-18; not opened again in V17). V34 moves these
+# rows to docs/method/citations.yaml and keeps the ids.
+CITATIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "A1-5a-3": (
+            "Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36; "
+            "Waddell (2003) UrbanSim technical report, p.28 and section 5.4 p.39 "
+            "(logit with a no-development alternative)"
+        ),
+        "A1-5a-4": (
+            "Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20; Kvamme and "
+            "Borgan (2021) Lifetime Data Analysis 27:710-736, eq. 4"
+        ),
+        "A1-5a-6": (
+            "BEBR Estimates of Population 2025 p.6 (P = H x PPH + GQ); Census HVS "
+            "definitions p.5; CRS IN12628 (2025) p.1"
+        ),
+        # Session V26 (WP3): rows 8b and 10 for the analysis registry (b2p.analyses).
+        "A1-5a-8b": (
+            "Puy, Lo Piano, Saltelli and Levin (2022) J. Stat. Softw. 102(5), "
+            "Tables 1-2 (Saltelli first-order, Jansen total-order estimators)"
+        ),
+        "A1-5a-10": (
+            "Hyndman and Koehler (2006) Int. J. Forecasting 22(4):679-688, section 3 "
+            "(MASE against the naive forecast)"
+        ),
+    }
+)
+
+# The option-rule contract (vectorised over draws x atoms; no branch per atom or
+# draw). d draws, m atoms, k option slots, c outcome classes.
+OPTION_RULE_CONTRACT = (
+    "fn(g, alpha, shock, beta, county, units, cls, valid) -> (by_class, keep). g "
+    "(d, m, k) float64 margin per option, -inf in an invalid slot; alpha (d, "
+    "counties, c) the class intercepts and shock (d, counties) the draw's shock; "
+    "beta (d,); county (m,) int64; units (m, k) float64 (the lot's units x the "
+    "atom's parcels); cls (m, k) int64 class index; valid (m, k) bool. by_class "
+    "(d, m, c) is the expected five-year units per class; keep (d, m) the "
+    "probability that a lot is not redeveloped in five years."
+)
+CEILING_CONTRACT = (
+    "fn(total, ceiling) -> capped. total (rows, d) float64 five-year units; "
+    "ceiling (rows,) float64 five-year ceiling per row; capped (rows, d)."
+)
+
+
+@dataclass(frozen=True)
+class MethodSpec:
+    """One registered method (A2-M1). citation_ids is a tuple of CITATIONS ids or
+    the DESIGN_CHOICE label. monotone_in_z permits the ARCH-12 settle; a method
+    with needs_refit needs its own alpha fit (V20). fn None marks an entry that
+    b2p.hazard cannot run."""
+
+    id: str
+    version: str
+    citation_ids: tuple[str, ...] | str
+    contract: str
+    formula: str
+    monotone_in_z: bool
+    needs_refit: bool
+    sobol_columns: tuple[str, ...]
+    test_ids: tuple[str, ...]
+    bench_row: str
+    gloss: str
+    fn: Callable[..., Any] | None
+
+
+def five_year(p: Array) -> tuple[Array, Array]:
+    """Return (1 - (1 - p)^5, (1 - p)^5) for annual probabilities p in [0, 1]: the
+    chance of one development in five years at a constant annual hazard, at most
+    once (D-1.1; A1-5a row 4), and the chance of none. The first is computed as
+    p (1 + q + q^2 + q^3 + q^4), q = 1 - p: the same number without cancellation
+    at a small p, exact at p = 0 and p = 1."""
+    q = 1.0 - p
+    q2 = q * q
+    q4 = q2 * q2
+    years = q2 * q
+    years += q4
+    years += q2
+    years += q
+    years += 1.0
+    years *= p
+    q4 *= q
+    return years, q4
+
+
+def max_g(
+    g: Array, alpha: Array, shock: Array, beta: Array, county: Array, units: Array,
+    cls: Array, valid: Array,
+) -> tuple[Array, Array]:  # fmt: skip
+    """The D-1.1 option rule: per lot and draw the valid option with the highest g
+    carries the hazard P = logistic(alpha[class] + shock + beta x g) (ties: the
+    first option slot); its units x (1 - (1 - P)^5) go to its class. A lot with no
+    valid option has P = 0. See OPTION_RULE_CONTRACT."""
+    d, m, _ = g.shape
+    lot = np.arange(m)[None, :]
+    pick = g.argmax(axis=2)
+    picked = cls[lot, pick]
+    z = np.take_along_axis(g, pick[:, :, None], axis=2)[:, :, 0]
+    with np.errstate(invalid="ignore"):  # 0 x -inf of a lot with no valid option
+        z *= beta[:, None]
+    z += alpha[np.arange(d)[:, None], county[None, :], picked]
+    z += shock[:, county]
+    p = expit(z, out=z)
+    none_valid = ~valid.any(axis=1)
+    if none_valid.any():
+        p[:, none_valid] = 0.0
+    five, keep = five_year(p)
+    five *= units[lot, pick]
+    by_class = np.zeros((d, m, alpha.shape[2]))
+    np.put_along_axis(by_class, picked[:, :, None], five[:, :, None], axis=2)
+    return by_class, keep
+
+
+def mnl(
+    g: Array, alpha: Array, shock: Array, beta: Array, county: Array, units: Array,
+    cls: Array, valid: Array,
+) -> tuple[Array, Array]:  # fmt: skip
+    """The multinomial logit over the valid options plus no development (utility 0):
+    p_i = exp(v_i) / (1 + sum exp(v_j)), v = alpha + shock + beta x g (A1-5a row
+    3). With q the no-development mass, expected five-year units are sum(units_i
+    p_i) x (1 + q + q^2 + q^3 + q^4) per class and keep = q^5 (at most one
+    development; the V16 oracle's convention). NOT registered (A2-M10): its alphas
+    need their own fit. See OPTION_RULE_CONTRACT."""
+    ok = valid[None, :, :]
+    v = alpha[:, county[:, None], cls] + shock[:, county, None]
+    v += beta[:, None, None] * np.where(ok, g, 0.0)
+    v = np.where(ok, v, -np.inf)
+    shift = np.maximum(v.max(axis=2), 0.0)
+    w = np.exp(v - shift[:, :, None])
+    out = np.exp(-shift)
+    den = out + w.sum(axis=2)
+    q = out / den
+    q2 = q * q
+    years = 1.0 + q + q2 + q2 * q + q2 * q2
+    annual = w * (units[None, :, :] / den[:, :, None])
+    by_class = np.zeros((g.shape[0], g.shape[1], alpha.shape[2]))
+    for c in range(alpha.shape[2]):
+        by_class[:, :, c] = np.where(cls[None, :, :] == c, annual, 0.0).sum(axis=2)
+    by_class *= years[:, :, None]
+    return by_class, np.asarray(q2 * q2 * q)
+
+
+def bebr_identity(total: Array, ceiling: Array) -> Array:
+    """Cap each row's five-year units at its ceiling (D-1.14). The caller computes
+    the ceiling (the BEBR household identity, never below observed permits)."""
+    return np.asarray(np.minimum(total, ceiling[:, None]))
+
+
+def none(total: Array, ceiling: Array) -> Array:
+    """No demand ceiling (A2-M9): the units pass unchanged."""
+    return total
+
+
+_OPTION_RULES: dict[str, MethodSpec] = {
+    "max_g": MethodSpec(
+        id="max_g",
+        version="1.0.0",
+        citation_ids=DESIGN_CHOICE,
+        contract=OPTION_RULE_CONTRACT,
+        formula=(
+            "pick = argmax_i g_i (first slot on ties); P = logistic(alpha[class of "
+            "pick] + shock + beta x g_pick) (A1-5a row 3, binary logit); units = "
+            "units_pick x (1 - (1 - P)^5) (A1-5a row 4)"
+        ),
+        monotone_in_z=True,
+        needs_refit=False,
+        sobol_columns=(),
+        test_ids=(
+            "engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle",
+            "engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel",
+        ),
+        bench_row="hazard_evaluate",
+        gloss=(
+            "Each lot builds at most one option: the one with the best margin in "
+            "that simulated future."
+        ),
+        fn=max_g,
+    ),
+    # The V04 id of option_choice_max_surplus false. It names the option choice of
+    # the pre-hazard run path (b2p.histograms.choose_option by most units at default
+    # inputs), which stays until the V21 assumption-set major version. It is not a
+    # hazard option rule, so it has no callable here.
+    "max_units": MethodSpec(
+        id="max_units",
+        version="1.0.0",
+        citation_ids=DESIGN_CHOICE,
+        contract="none: read by b2p.histograms.choose_option, never by b2p.hazard",
+        formula="pick = the allowed option with the most units at default inputs",
+        monotone_in_z=False,
+        needs_refit=True,
+        sobol_columns=(),
+        test_ids=(
+            "engine/tests/test_methods.py::"
+            "test_the_legacy_max_units_choice_has_no_hazard_callable",
+        ),
+        bench_row="none",
+        gloss="Older runs only: each lot counted under its largest allowed option.",
+        fn=None,
+    ),
+}
+_CEILINGS: dict[str, MethodSpec] = {
+    "bebr_identity": MethodSpec(
+        id="bebr_identity",
+        version="1.0.0",
+        citation_ids=("A1-5a-6",),
+        contract=CEILING_CONTRACT,
+        formula="capped = min(total, ceiling), applied to the five-year sum",
+        monotone_in_z=True,
+        needs_refit=False,
+        sobol_columns=(),
+        test_ids=("engine/tests/test_hazard.py::test_demand_ceiling_caps_the_sum",),
+        bench_row="hazard_evaluate",
+        gloss=(
+            "New homes are capped at what projected household growth can absorb, "
+            "never below permits already observed."
+        ),
+        fn=bebr_identity,
+    ),
+    "none": MethodSpec(
+        id="none",
+        version="1.0.0",
+        citation_ids=DESIGN_CHOICE,
+        contract=CEILING_CONTRACT,
+        formula="capped = total",
+        monotone_in_z=True,
+        needs_refit=False,
+        sobol_columns=(),
+        test_ids=("engine/tests/test_hazard.py::test_no_ceiling_passes_the_sum",),
+        bench_row="hazard_evaluate",
+        gloss="No cap from projected household growth.",
+        fn=none,
+    ),
+}
+
+REGISTRY: Mapping[str, Mapping[str, MethodSpec]] = MappingProxyType(
+    {
+        "option_rule": MappingProxyType(_OPTION_RULES),
+        "demand_ceiling": MappingProxyType(_CEILINGS),
+    }
+)
+DEFAULTS: Mapping[str, str] = MappingProxyType(
+    {"option_rule": "max_g", "demand_ceiling": "bebr_identity"}
+)
+SLOTS = frozenset(REGISTRY)
+
+# The MNL comparison candidate (A2-M10). It enters REGISTRY["option_rule"] only when
+# all three A2-M10 gates hold (oracle at 1e-12, monotonicity verified or dense atoms,
+# bench within budget) and its alphas are refitted (V20).
+MNL_CANDIDATE = MethodSpec(
+    id="mnl",
+    version="0.1.0",
+    citation_ids=("A1-5a-3",),
+    contract=OPTION_RULE_CONTRACT,
+    formula=(
+        "p_i = exp(v_i) / (1 + sum_j exp(v_j)), v = alpha + shock + beta x g; units "
+        "= sum_i units_i p_i x (1 + q + q^2 + q^3 + q^4), q the no-development mass"
+    ),
+    monotone_in_z=False,
+    needs_refit=True,
+    sobol_columns=(),
+    test_ids=("engine/tests/test_hazard.py::test_mnl_matches_the_v16_oracle",),
+    bench_row="hazard_evaluate_mnl",
+    gloss="Each lot spreads its chance over every allowed option and no building.",
+    fn=mnl,
+)
+
+# A2-M14: formulas never offered as a method, whatever their citation status. Each
+# entry's id, callable name, formula, gloss and contract are read in three spellings,
+# and a pattern names the spelling it reads:
+#   raw     the text in lower case;
+#   words   _words: camelCase split into words, "_" as a space, every dash (en, em,
+#           minus sign) as one "-", lower case, so
+#           oldG, carryBalance and takeUpRate read "old g", "carry balance", "take up
+#           rate";
+#   squash  _squash of the words: letters, digits, "-" and "/" only ("minus" and
+#           "less" become "-"; "over", "divided by" and "per" become "/"; every dash
+#           and division sign likewise; "%" and "percent" become "pct"; a run of "-"
+#           is one "-", and a "-" next to a "/" is dropped), so "(RLV -
+#           acquisition) / total_cost", "(RLV − acq) ÷ (total cost)",
+#           rlvMinusAcqOverTotalCost and "(rlv - acq) / (hard + soft cost)" all read
+#           "rlv-acq.../...cost".
+# RLV / acquisition - 1 (the margin in force) and RLV / total ADU cost never match
+# the old margin: neither subtracts the acquisition before dividing. A text check
+# cannot see what a callable computes: a retired formula under clean names is caught
+# by review and by the oracle tests, not here.
+_RAW, _WORDS, _SQUASH = range(3)
+_SEP = r"[\s\-\u2013\u2014_]*"
+_COST_WORD = (
+    r"(of|the|total|dev|devel|development|construction|project|adu|hard|soft|and|plus)"
+)
+_DENY: tuple[tuple[str, tuple[tuple[int, re.Pattern[str]], ...]], ...] = (
+    (
+        "the old margin g = (RLV - acquisition) / cost (A1-5a row 2, no source)",
+        (
+            (
+                _WORDS,
+                re.compile(
+                    rf"(?<![a-z])old{_SEP}g(?![a-z])|surplus{_SEP}over{_SEP}cost"
+                ),
+            ),
+            (
+                _SQUASH,
+                re.compile(
+                    r"(rlv|residuallandvalue|residual)-acq[a-z]*"
+                    rf"/-?({_COST_WORD}-?)*costs?"
+                ),
+            ),
+        ),
+    ),
+    (
+        "the take_up_rate keys (D-4.10)",
+        ((_WORDS, re.compile(rf"take{_SEP}up")),),
+    ),
+    ("the veto keys (D-4.10)", ((_RAW, re.compile(r"veto")),)),
+    (
+        "the 55-60% carry balance (A1-5a row 11)",
+        (
+            (_WORDS, re.compile(rf"carry(ing)?{_SEP}balance")),
+            (
+                _SQUASH,
+                re.compile(r"55(pct)?(-?to-?|-|and|/)60pct|55pct(-?to-?|-|and|/)60"),
+            ),
+            (_RAW, re.compile(r"0\.(5[5-9]\d*|60*)\s*[x*×]\s*loan")),
+        ),
+    ),
+)
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_MINUS = re.compile(r"[‐-―−]|\b(minus|less)\b")
+_OVER = re.compile(r"[÷⁄∕]|\b(divided\s+by|over|per(\s+dollar)?(\s+of)?)\b")
+_PCT = re.compile(r"%|\bpercent\b")
+_DASH = re.compile(r"[\u2010-\u2015\u2212-]+")
+_DASHES = re.compile(r"-{2,}")
+_SLASH = re.compile(r"-*/-*")
+_NOISE = re.compile(r"[^a-z0-9/-]")
+
+
+def _words(text: str) -> str:
+    """Return text with camelCase split into words, "_" as a space, in lower case."""
+    return _DASH.sub("-", _CAMEL.sub(" ", text).replace("_", " ").lower())
+
+
+def _squash(words: str) -> str:
+    """Return _words text reduced to letters, digits, "-" and "/" (see _DENY)."""
+    t = _PCT.sub(" pct ", _OVER.sub("/", _MINUS.sub("-", words)))
+    return _SLASH.sub("/", _DASHES.sub("-", _NOISE.sub("", t)))
+
+
+_REF = re.compile(r"([a-z][a-z0-9_]*)@(\d+\.\d+\.\d+)")
+_SEMVER = re.compile(r"\d+\.\d+\.\d+")
+
+
+def check_registry(registry: Mapping[str, Mapping[str, MethodSpec]]) -> None:
+    """Raise ValueError (starting "refused:") unless every entry of registry has a
+    semver version, citation rows that exist or the DESIGN_CHOICE label, and no
+    retired formula of the A2-M14 deny-list."""
+    for slot, entries in registry.items():
+        for name, spec in entries.items():
+            where = f"{slot}={name}"
+            if spec.id != name or _SEMVER.fullmatch(spec.version) is None:
+                raise ValueError(f"refused: method {where} needs its id and a semver")
+            cites = spec.citation_ids
+            if cites != DESIGN_CHOICE and not (
+                isinstance(cites, tuple)
+                and cites
+                and all(isinstance(c, str) and c in CITATIONS for c in cites)
+            ):
+                raise ValueError(
+                    f"refused: method {where} needs citation rows that exist or "
+                    f"the label {DESIGN_CHOICE!r}"
+                )
+            fn_name = "" if spec.fn is None else getattr(spec.fn, "__qualname__", "")
+            parts = (spec.id, fn_name, spec.formula, spec.gloss, spec.contract)
+            for part in parts:
+                words = _words(part)
+                spellings = (part.lower(), words, _squash(words))
+                for what, patterns in _DENY:
+                    if any(p.search(spellings[i]) for i, p in patterns):
+                        raise ValueError(
+                            f"refused: method {where} is a retired formula, {what}; "
+                            "it is never offered as a method (A2-M14)"
+                        )
+
+
+check_registry(REGISTRY)
+
+
+def ref(slot: str, method_id: str) -> str:
+    """Return "id@version" of a registered method; raise ValueError when unknown."""
+    try:
+        return f"{method_id}@{REGISTRY[slot][method_id].version}"
+    except KeyError:
+        raise ValueError(f"refused: no method {slot}={method_id!r}") from None
+
+
+def default_methods() -> dict[str, str]:
+    """Return the pre-registered default map {slot: "id@version"} (A2-M4)."""
+    return {slot: ref(slot, DEFAULTS[slot]) for slot in sorted(REGISTRY)}
+
+
+def spec_of(slot: str, method: str) -> MethodSpec:
+    """Return the MethodSpec of "id@version" in slot. Raise ValueError (starting
+    "refused:") for an unknown slot, id or version: no silent fallback."""
+    if slot not in REGISTRY:
+        raise ValueError(f"refused: no method slot {slot!r}")
+    m = _REF.fullmatch(method) if isinstance(method, str) else None
+    if m is None or m[1] not in REGISTRY[slot]:
+        raise ValueError(f"refused: unknown method {slot}={method!r}")
+    spec = REGISTRY[slot][m[1]]
+    if spec.version != m[2]:
+        raise ValueError(
+            f"refused: method {slot}={method!r} is not the registered version "
+            f"{spec.version}"
+        )
+    return spec
+
+
+# slot: (assumption key, method id when true, method id when false). The two switches
+# become slots of the assumption set in the V21 major version (A2-M1, D-4.10).
+_SWITCHES: dict[str, tuple[str, str, str]] = {
+    "option_rule": ("option_choice_max_surplus", "max_g", "max_units"),
+    "demand_ceiling": ("demand_ceiling_enabled", "bebr_identity", "none"),
+}
+
+
+def resolve_methods(s: AssumptionSet) -> dict[str, str]:
+    """Return {slot: "id@version"} for every method slot, read from the set's switches.
+
+    Raise ValueError (starting "refused:") when a switch is missing or not true/false:
+    a slot never takes a silent default.
+    """
+    values = {a.key: a.value for a in s.assumptions}
+    methods: dict[str, str] = {}
+    for slot, (key, on, off) in sorted(_SWITCHES.items()):
+        if key not in values:
+            raise ValueError(
+                f"refused: assumption set {s.id} {s.version} lacks {key}, so the "
+                f"{slot} method cannot be resolved"
+            )
+        value = values[key]
+        if not isinstance(value, bool):
+            raise ValueError(f"refused: {key} must be true or false: {value!r}")
+        methods[slot] = ref(slot, on if value else off)
+    return methods
+
+
+class Resolved(NamedTuple):
+    """The callables of one run, looked up once before any atom is read."""
+
+    option_rule: Callable[..., tuple[Array, Array]]
+    demand_ceiling: Callable[[Array, Array], Array]
+    methods: dict[str, str]
+
+
+def resolve(methods: Mapping[str, str]) -> Resolved:
+    """Return the callables of a fully resolved methods map {slot: "id@version"}.
+
+    Raise ValueError (starting "refused:") when a slot is missing or extra, an id or
+    version is not registered, or a method has no callable b2p.hazard can run.
+    """
+    if not isinstance(methods, Mapping) or set(methods) != SLOTS:
+        raise ValueError(
+            "refused: the methods map must name exactly the slots "
+            f"{', '.join(sorted(SLOTS))}"
+        )
+    fns: dict[str, Callable[..., Any]] = {}
+    for slot in sorted(SLOTS):
+        spec = spec_of(slot, methods[slot])
+        if spec.fn is None:
+            raise ValueError(
+                f"refused: method {slot}={methods[slot]} belongs to the older run "
+                "path and has no hazard callable"
+            )
+        fns[slot] = spec.fn
+    return Resolved(fns["option_rule"], fns["demand_ceiling"], dict(methods))

@@ -13,6 +13,7 @@ from b2p.io import atomic_write
 
 REPO = Path(__file__).resolve().parents[1]
 TS = REPO / "app" / "src" / "api" / "vocab.ts"
+EMPTY = REPO / "app" / "src" / "api" / "emptyValue.ts"  # Session V10
 GLOSSARY = REPO / "docs" / "glossary.md"
 
 
@@ -21,7 +22,9 @@ def main() -> int:
     v = vocab.load()
     atomic_write(TS, vocab.render_ts(v))
     atomic_write(GLOSSARY, vocab.render_glossary(v))
-    print(f"vocab-gen: wrote {TS.relative_to(REPO)} and {GLOSSARY.relative_to(REPO)}")
+    atomic_write(EMPTY, vocab.render_empty_ts(v))
+    wrote = ", ".join(str(p.relative_to(REPO)) for p in (TS, EMPTY, GLOSSARY))
+    print(f"vocab-gen: wrote {wrote}")
     return 0
 
 

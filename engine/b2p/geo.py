@@ -5,7 +5,10 @@ chambers plus the generated SVG county module the app map imports. Session V06 m
 
 Every file is fetched by b2p.download (b2p.transport Guard), every write goes through
 b2p.io, the pack is read by b2p.rules.read_yaml, and data.lock gets one row per file
-only when every file of the build arrived and converted.
+only when every file of the build arrived and converted. Session F3 (run 9) added
+`b2p geo context`: the out-of-state context band (Georgia, Alabama) from the Census
+cb state file, fitted with the same county display transform. Session FU1 made a
+context rerun with unchanged bytes keep its lock row and module bytes.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import datetime as dt
 import json
 import os
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,6 +36,7 @@ from b2p.datalock import (
     LockRow,
     append_lock_only,
     current_lock_sha,
+    current_rows,
     lock_path,
     read_lock,
     refuse_licence,
@@ -50,7 +54,7 @@ from b2p.download import (
 from b2p.io import atomic_path, atomic_write
 from b2p.manifests import classify_licence
 from b2p.rules import read_yaml
-from b2p.states import SourceSpec, StatePack, join_file, metric_crs
+from b2p.states import ContextSpec, SourceSpec, StatePack, join_file, metric_crs
 
 __all__ = [
     "BASE_URL_ENV",
@@ -58,8 +62,11 @@ __all__ = [
     "BuildReport",
     "GeoBuildError",
     "StatePack",
+    "CONTEXT_PAD",
     "build",
+    "build_context",
     "build_point_join",
+    "county_view_union",
     "check_topology",
     "decode_arcs",
     "decode_layers",
@@ -82,6 +89,14 @@ ATTEMPTS = 3
 VIEW_W, VIEW_H = 1000, 979
 FIT_BOX = (25.6, 25.6, 974.4, 953.3)
 MIN_RING_PX2 = 0.5  # rings smaller than this many square viewBox units are not drawn
+# Session F3 (run 9) context band: shapes are clipped to the viewBox grown by this many
+# units on each side (the results map shifts the outlines 1.73 units up, and a stroke
+# must not end inside the frame), and a context state is grown by at most SEAM_UNITS
+# toward Florida, then cut by the Florida county outline, so the shared border has no
+# sliver of water between two separately simplified outlines. Chosen, an estimate:
+# above the 800 m second tolerance (about one unit) plus the 0.1 unit path rounding.
+CONTEXT_PAD = 8.0
+SEAM_UNITS = 3.0
 Point = tuple[int, int]
 
 
@@ -386,13 +401,11 @@ def _fit(bounds: Sequence[float]) -> tuple[float, float, float, float, float]:
     return s, x0, y1, left, top
 
 
-def svg_counties(
-    counties: Sequence[tuple[Mapping[str, Any], Any]],
-) -> tuple[list[dict[str, Any]], float]:
-    """Return the CountyShape records (fips, name, d, cx, cy) in viewBox units and the
-    metres per viewBox unit."""
-
-    bounds = shapely.total_bounds([g for _, g in counties])
+def _view_transform(
+    bounds: Sequence[float],
+) -> tuple[Callable[[np.ndarray], np.ndarray], float]:
+    """Return the metric to viewBox mapping that fits bounds into FIT_BOX (y flipped)
+    and its scale (viewBox units per metre)."""
     s, x0, ytop, left, top = _fit(bounds)
 
     def to_view(xy: np.ndarray) -> np.ndarray:
@@ -400,6 +413,16 @@ def svg_counties(
             [left + (xy[:, 0] - x0) * s, top + (ytop - xy[:, 1]) * s]
         )
 
+    return to_view, s
+
+
+def svg_counties(
+    counties: Sequence[tuple[Mapping[str, Any], Any]],
+) -> tuple[list[dict[str, Any]], float]:
+    """Return the CountyShape records (fips, name, d, cx, cy) in viewBox units and the
+    metres per viewBox unit."""
+
+    to_view, s = _view_transform(shapely.total_bounds([g for _, g in counties]))
     shapes = []
     for props, geom in counties:
         view = shapely.transform(geom, to_view)
@@ -809,3 +832,214 @@ def default_outputs(pack: StatePack) -> tuple[Path, Path]:
         REPO / "app" / "src" / "map" / "geo" / f"{pack.id}.topo.json",
         REPO / "app" / "src" / "map" / f"{pack.id}MapData.ts",
     )
+
+
+# ------------------------------------------------------------------ context band (F3)
+
+# Coarse NAD83 box (lon, lat) around the Florida map frame; a state outside it cannot
+# reach the viewBox, so it is never projected (Alaska and the territories would not
+# project into the Florida Albers CRS). Chosen, an estimate with a wide margin.
+_FRAME_LONLAT = (-92.0, 23.0, -76.0, 36.0)
+
+
+def default_context_output(pack: StatePack) -> Path:
+    """Return where the app imports the context band module."""
+    return REPO / "app" / "src" / "map" / f"{pack.id}ContextData.ts"
+
+
+def _county_view(
+    pack: StatePack, topo: Mapping[str, Any]
+) -> tuple[Callable[[np.ndarray], np.ndarray], Any]:
+    """Return the county display transform of a built Topology (the one svg_module
+    used) and the union of the county outlines in viewBox units."""
+    items = decode_layers(topo)["counties"]
+    simple = simplify_coverage([g for _, g in items], pack.geo.display.svg_tolerance_m)
+    to_view, _ = _view_transform(shapely.total_bounds(simple))
+    view = [shapely.transform(g, to_view) for g in simple]
+    return to_view, shapely.union_all(np.asarray(view, dtype=object))
+
+
+def county_view_union(pack: StatePack, topo: Mapping[str, Any]) -> Any:
+    """Return the union of the state's display county outlines in viewBox units."""
+    return _county_view(pack, topo)[1]
+
+
+def _svg_path(geom: Any) -> str:
+    parts: list[str] = []
+    for p in _polygons(geom):
+        ext = _svg_ring(np.asarray(p.exterior.coords))
+        if ext is None:
+            continue
+        parts.append(ext[0])
+        parts += [
+            h[0] for h in (_svg_ring(np.asarray(r.coords)) for r in p.interiors) if h
+        ]
+    return "".join(parts)
+
+
+def context_shapes(
+    pack: StatePack,
+    topo: Mapping[str, Any],
+    rows: Sequence[tuple[Mapping[str, Any], Any]],
+) -> list[dict[str, Any]]:
+    """Return the context records (fips, name, d) of rows (properties, geometry in
+    the metric CRS): simplified as the county build is (tolerance_m, then
+    svg_tolerance_m, as one coverage), fitted with the county display transform,
+    grown toward Florida by at most SEAM_UNITS and cut by the Florida outline (one
+    shared border, no gap), then clipped to the viewBox plus CONTEXT_PAD."""
+    disp = pack.geo.display
+    to_view, florida = _county_view(pack, topo)
+    simple = simplify_coverage(
+        simplify_coverage([g for _, g in rows], disp.tolerance_m), disp.svg_tolerance_m
+    )
+    clip = shapely.box(
+        -CONTEXT_PAD, -CONTEXT_PAD, VIEW_W + CONTEXT_PAD, VIEW_H + CONTEXT_PAD
+    )
+    near = florida.buffer(SEAM_UNITS)
+    taken: Any = shapely.Polygon()
+    shapes = []
+    for (props, _), g in sorted(
+        zip(rows, simple, strict=True), key=lambda it: str(it[0][0]["name"])
+    ):
+        view = shapely.make_valid(shapely.transform(g, to_view))
+        grown = view.union(view.buffer(SEAM_UNITS).intersection(near))
+        # Cut by Florida and by the context states already drawn, so the seam
+        # growth of one state never covers its neighbour.
+        cut = grown.difference(florida).difference(taken).intersection(clip)
+        taken = taken.union(view)
+        d = _svg_path(cut) if not cut.is_empty else ""
+        if d:
+            shapes.append({"fips": props["fips"], "name": props["name"], "d": d})
+    return shapes
+
+
+def context_module(
+    pack: StatePack,
+    spec: ContextSpec,
+    row: LockRow,
+    shapes: Sequence[Mapping[str, Any]],
+) -> str:
+    """Return the generated app module of the context band."""
+    disp = pack.geo.display
+    names = ", ".join(f"{s['name']} ({s['fips']})" for s in shapes)
+    head = [
+        "// Out-of-state context outlines drawn under the county outlines of the"
+        " results maps, generated by `b2p geo context` (session F3 run 9, ARCH-8);"
+        " do not edit by hand, rebuild instead.",
+        f"// Source: {row.url} (sha256 {row.sha256}, data.lock row {row.source},"
+        f" Last-Modified {row.last_edit_date}, fetched {row.fetched_at.date()}),"
+        f" {spec.id_field} {', '.join(spec.states)} rows only ({names}); state outlines"
+        " only, display only, no county data.",
+        f"// Projected to {pack.metric_crs}, coverage-simplified at"
+        f" {disp.tolerance_m:g} m then {disp.svg_tolerance_m:g} m, fitted with the"
+        " county display transform"
+        f" (viewBox 0 0 {VIEW_W} {VIEW_H}), cut by the {pack.name} county outline and"
+        f" clipped to the viewBox plus {CONTEXT_PAD:g} units.",
+        "export interface ContextShape { fips: string; name: string; d: string }",
+        "",
+    ]
+    body = ",\n".join(
+        json.dumps(dict(s), separators=(",", ":"), ensure_ascii=False) for s in shapes
+    )
+    return "\n".join(head) + f"export const context: ContextShape[] = [\n{body},\n];\n"
+
+
+def build_context(
+    pack_path: Path,
+    *,
+    topo_path: Path,
+    ts_path: Path,
+    data: Path | None = None,
+    max_bytes: int | None = None,
+    backoff_s: float = 2.0,
+) -> BuildReport:
+    """Fetch the pack's context state file (Session F3 run 9), keep its listed states,
+    write the app context module fitted to the county build in topo_path and append
+    one lock-only data.lock row. Raises GeoBuildError (nothing written, no lock row)
+    on a failed fetch or read; the raw zip is deleted. rep.attempts also lists every
+    other state that reaches the frame (none expected)."""
+
+    pack = load_pack(pack_path)
+    g = pack.geo
+    spec = g.display.context
+    if spec is None:
+        raise GeoBuildError(f"state pack {pack.id} has no geo.display.context")
+    refuse_licence("geo", g.licence)
+    root = (data or data_dir()).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    topo = json.loads(topo_path.read_text(encoding="utf-8"))
+    rep = BuildReport(crs=pack.metric_crs)
+    f: Fetched | None = None
+    try:
+        try:
+            f = _fetch(spec, root, max_bytes or g.max_bytes, backoff_s)
+        except GeoBuildError as err:
+            raise GeoBuildError(str(err), err.attempts) from err
+        rep.attempts += f.attempts
+        check_zip(f.got.path, MAX_UNZIPPED_BYTES)
+        path = f"/vsizip/{f.got.path}"
+        names = set(pyogrio.read_info(path)["fields"])
+        cols = list(dict.fromkeys([spec.id_field, spec.name_field]))
+        if missing := [c for c in cols if c not in names]:
+            raise GeoBuildError(f"{spec.file} lacks {missing}; it has {sorted(names)}")
+        meta, table = pyogrio.read_arrow(path, columns=cols)
+        if meta["crs"] is None:
+            raise GeoBuildError(f"{spec.file} has no CRS")
+        ids = [str(v) for v in table[spec.id_field].to_pylist()]
+        labels = [str(v) for v in table[spec.name_field].to_pylist()]
+        geoms = shapely.from_wkb(
+            np.asarray(
+                table[meta["geometry_name"] or "wkb_geometry"].to_pylist(), dtype=object
+            )
+        )
+        keep = [i for i, v in enumerate(ids) if v in spec.states]
+        if sorted(ids[i] for i in keep) != sorted(spec.states):
+            raise GeoBuildError(
+                f"{spec.file}: wanted {spec.states}, found {[ids[i] for i in keep]}"
+            )
+        rows = [({"fips": ids[i], "name": labels[i]}, geoms[i]) for i in keep]
+        moved = project([gm for _, gm in rows], meta["crs"], pack.metric_crs)
+        shapes = context_shapes(
+            pack, topo, [(p, m) for (p, _), m in zip(rows, moved, strict=True)]
+        )
+        # Every other state near the frame, checked against the viewBox (report).
+        box = shapely.box(*_FRAME_LONLAT)
+        to_view, _ = _county_view(pack, topo)
+        frame = shapely.box(0, 0, VIEW_W, VIEW_H)
+        others = [
+            i
+            for i, v in enumerate(ids)
+            if v not in spec.states
+            and v != pack.state_fips
+            and geoms[i].intersects(box)
+        ]
+        reach = []
+        for i, m in zip(
+            others,
+            project([geoms[i] for i in others], meta["crs"], pack.metric_crs),
+            strict=True,
+        ):
+            if shapely.transform(m, to_view).intersects(frame):
+                reach.append(f"{labels[i]} ({ids[i]})")
+        rep.attempts.append(
+            f"other states reaching the frame: {', '.join(reach) or 'none'}"
+        )
+        now = dt.datetime.now(dt.UTC).replace(microsecond=0)
+        row = _lock_row(f, g.licence, len(rows), len({p["fips"] for p, _ in rows}), now)
+        # Session FU1 (F3 follow-up 4): unchanged bytes keep the current lock row, so
+        # the header cites its fetched_at and a rerun leaves the module byte-identical;
+        # the module is written before the lock row is appended (append_lock_only adds
+        # nothing for an unchanged row).
+        kept = current_rows(read_lock(lock_path())).get((row.source, row.county_fips))
+        if kept is not None and kept.model_copy(update={"fetched_at": now}) == row:
+            row = kept
+        ts = context_module(pack, spec, row, shapes)
+        ts_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(ts_path, ts)
+        rep.lock_sha = append_lock_only([row], data=root)
+        rep.ts_bytes = len(ts.encode("utf-8"))
+        rep.files = [(spec.file, f.got.bytes, f.got.sha256)]
+        return rep
+    finally:
+        if f is not None:
+            f.got.path.unlink(missing_ok=True)

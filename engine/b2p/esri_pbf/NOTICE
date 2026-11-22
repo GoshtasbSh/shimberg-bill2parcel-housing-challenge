@@ -1,0 +1,10 @@
+This folder holds third-party code that Bill2Parcel redistributes; session V11b added it.
+
+FeatureCollection.proto and the FeatureCollection_pb2.py generated from it come from
+Esri arcgis-pbf (https://github.com/Esri/arcgis-pbf, commit
+8d0df49df4413e935dde6d1c62decb74cfb3f179, read 2026-11-08).
+Copyright 2021 Esri. Licensed under the Apache License, Version 2.0; the license text
+is in the LICENSE file of this folder.
+
+The protobuf runtime (Google, BSD-3-Clause) is a locked dependency in uv.lock and is
+listed in the Python SBOM that make sbom writes.

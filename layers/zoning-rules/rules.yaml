@@ -203,6 +203,30 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 121
+    max_units_by_right:
+      status: cited
+      value: 'Table 403.04.1 "Maximum residential density 1 unit per 5 acres" (no dwelling count per lot)'
+      per_lot_cap: none
+      section: 'Sec. 403.04 Table 403.04.1'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-16'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H3a, 2026-11-16): no dwelling count per lot; density (or lot area per dwelling) governs.'
+    lot_coverage_max:
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: share of lot
+      section: Sec. 403.04 Table 403.04.1
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIRUAGDI_S403.04RUAGZODIRE
+      access_date: '2026-11-10'
+      note: 'Quote: "Maximum building coverage (percent of gross land area)|20%|20%" (A, A-RB).'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Ch. 404 Art. II Use Table
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      access_date: '2026-11-10'
+      note: 'Quote: "Single-family detached dwelling|P|A|P|..." (A = P, permitted by right).'
 - jurisdiction: '0100'
   district: A-RB
   name: Agriculture Rural Business
@@ -293,6 +317,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: RE
   name: Residential Estate
@@ -404,6 +437,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 123
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: '"the principal building and accessory buildings shall be located and constructed in accordance with Table 403.07.1, Setback Requirements for Residential Lots, and the following standards shall apply"; the standards are density (Table 403.07.1), "The maximum height for all structures within the single-family residential zoning districts is thirty-five (35) feet" and setbacks (Table 403.07.2); no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 403.07 Tables 403.07.1 and 403.07.2'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Chapter 403 coverage rows appear only in Sec. 403.04, 403.12, 403.17, 403.18, 403.19 and 403.20; code-wide search "lot coverage" finds only Sec. 402.93 (master plan application) and Sec. 405.19 (nonresidential). Municode version Oct 12, 2026: the old nodeId ...S403.07SIMIR is Content Not Found; new nodeId ...S403.07SIMIREST. WP3a FIX (checker): "building coverage" finds only 401.17, 402.164 (variances), 403.04, 403.12, 403.17, 403.18, 403.19, 407.68, 407.78; "impervious" (29 results) finds stormwater, landscaping, C-1 (403.20), karst overlay (406.92, not applied) and definitions; "floor area ratio" only 402.197 (Live Local) and 402.93. None applies to the 403.07 districts.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: RE-1
   name: Residential Estate 1
@@ -522,6 +570,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 125
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: '"the principal building and accessory buildings shall be located and constructed in accordance with Table 403.07.1, Setback Requirements for Residential Lots, and the following standards shall apply"; the standards are density (Table 403.07.1), "The maximum height for all structures within the single-family residential zoning districts is thirty-five (35) feet" and setbacks (Table 403.07.2); no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 403.07 Tables 403.07.1 and 403.07.2'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Chapter 403 coverage rows appear only in Sec. 403.04, 403.12, 403.17, 403.18, 403.19 and 403.20; code-wide search "lot coverage" finds only Sec. 402.93 (master plan application) and Sec. 405.19 (nonresidential). Municode version Oct 12, 2026: the old nodeId ...S403.07SIMIR is Content Not Found; new nodeId ...S403.07SIMIREST. WP3a FIX (checker): "building coverage" finds only 401.17, 402.164 (variances), 403.04, 403.12, 403.17, 403.18, 403.19, 407.68, 407.78; "impervious" (29 results) finds stormwater, landscaping, C-1 (403.20), karst overlay (406.92, not applied) and definitions; "floor area ratio" only 402.197 (Live Local) and 402.93. None applies to the 403.07 districts.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: R-1aa
   name: Single-Family Residential
@@ -640,6 +703,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 127
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: '"the principal building and accessory buildings shall be located and constructed in accordance with Table 403.07.1, Setback Requirements for Residential Lots, and the following standards shall apply"; the standards are density (Table 403.07.1), "The maximum height for all structures within the single-family residential zoning districts is thirty-five (35) feet" and setbacks (Table 403.07.2); no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 403.07 Tables 403.07.1 and 403.07.2'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Chapter 403 coverage rows appear only in Sec. 403.04, 403.12, 403.17, 403.18, 403.19 and 403.20; code-wide search "lot coverage" finds only Sec. 402.93 (master plan application) and Sec. 405.19 (nonresidential). Municode version Oct 12, 2026: the old nodeId ...S403.07SIMIR is Content Not Found; new nodeId ...S403.07SIMIREST. WP3a FIX (checker): "building coverage" finds only 401.17, 402.164 (variances), 403.04, 403.12, 403.17, 403.18, 403.19, 407.68, 407.78; "impervious" (29 results) finds stormwater, landscaping, C-1 (403.20), karst overlay (406.92, not applied) and definitions; "floor area ratio" only 402.197 (Live Local) and 402.93. None applies to the 403.07 districts.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: R-1a
   name: Single-Family Residential
@@ -758,6 +836,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 129
+    max_units_by_right:
+      status: cited
+      value: '1'
+      number: 1.0
+      unit: units per lot
+      section: Sec. 407.01; Ch. 404 Art. II Use Table
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTISEHEOTST_S407.01DWUNLO
+      access_date: '2026-11-15'
+      note: 'V11d (Municode read 2026-11-15, no bot check): Sec. 407.01 "Dwelling units on lot": "Where a single lot or parcel of land is used for a single-family attached or detached dwelling unit, only one (1) dwelling unit shall be allowed on the lot, except as otherwise provided for in this ULDC." Use Table R1-aa/R-1a column: "Single-family detached dwelling" P, "Single-family attached dwelling" P, "Multiple-family dwelling" blank; the ADU is accessory (A, the separate ADU option). So 1 dwelling per lot by right.'
+    lot_coverage_max:
+      status: cited
+      value: '"the principal building and accessory buildings shall be located and constructed in accordance with Table 403.07.1, Setback Requirements for Residential Lots, and the following standards shall apply"; the standards are density (Table 403.07.1), "The maximum height for all structures within the single-family residential zoning districts is thirty-five (35) feet" and setbacks (Table 403.07.2); no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 403.07 Tables 403.07.1 and 403.07.2'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Chapter 403 coverage rows appear only in Sec. 403.04, 403.12, 403.17, 403.18, 403.19 and 403.20; code-wide search "lot coverage" finds only Sec. 402.93 (master plan application) and Sec. 405.19 (nonresidential). Municode version Oct 12, 2026: the old nodeId ...S403.07SIMIR is Content Not Found; new nodeId ...S403.07SIMIREST. WP3a FIX (checker): "building coverage" finds only 401.17, 402.164 (variances), 403.04, 403.12, 403.17, 403.18, 403.19, 407.68, 407.78; "impervious" (29 results) finds stormwater, landscaping, C-1 (403.20), karst overlay (406.92, not applied) and definitions; "floor area ratio" only 402.197 (Live Local) and 402.93. None applies to the 403.07 districts.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Ch. 404 Art. II Use Table
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      access_date: '2026-11-10'
+      note: 'Quote: "Single-family detached dwelling|P|A|P|P|P|..." (R-1a P); "Accessory dwelling unit|A|" (R-1a A, accessory).'
 - jurisdiction: '0100'
   district: R-1c
   name: Single-Family Residential
@@ -876,6 +979,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 133
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: '"the principal building and accessory buildings shall be located and constructed in accordance with Table 403.07.1, Setback Requirements for Residential Lots, and the following standards shall apply"; the standards are density (Table 403.07.1), "The maximum height for all structures within the single-family residential zoning districts is thirty-five (35) feet" and setbacks (Table 403.07.2); no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 403.07 Tables 403.07.1 and 403.07.2'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Chapter 403 coverage rows appear only in Sec. 403.04, 403.12, 403.17, 403.18, 403.19 and 403.20; code-wide search "lot coverage" finds only Sec. 402.93 (master plan application) and Sec. 405.19 (nonresidential). Municode version Oct 12, 2026: the old nodeId ...S403.07SIMIR is Content Not Found; new nodeId ...S403.07SIMIREST. WP3a FIX (checker): "building coverage" finds only 401.17, 402.164 (variances), 403.04, 403.12, 403.17, 403.18, 403.19, 407.68, 407.78; "impervious" (29 results) finds stormwater, landscaping, C-1 (403.20), karst overlay (406.92, not applied) and definitions; "floor area ratio" only 402.197 (Live Local) and 402.93. None applies to the 403.07 districts.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: R-1b
   name: Single-Family Residential
@@ -994,6 +1112,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 131
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: '"the principal building and accessory buildings shall be located and constructed in accordance with Table 403.07.1, Setback Requirements for Residential Lots, and the following standards shall apply"; the standards are density (Table 403.07.1), "The maximum height for all structures within the single-family residential zoning districts is thirty-five (35) feet" and setbacks (Table 403.07.2); no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 403.07 Tables 403.07.1 and 403.07.2'
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Chapter 403 coverage rows appear only in Sec. 403.04, 403.12, 403.17, 403.18, 403.19 and 403.20; code-wide search "lot coverage" finds only Sec. 402.93 (master plan application) and Sec. 405.19 (nonresidential). Municode version Oct 12, 2026: the old nodeId ...S403.07SIMIR is Content Not Found; new nodeId ...S403.07SIMIREST. WP3a FIX (checker): "building coverage" finds only 401.17, 402.164 (variances), 403.04, 403.12, 403.17, 403.18, 403.19, 407.68, 407.78; "impervious" (29 results) finds stormwater, landscaping, C-1 (403.20), karst overlay (406.92, not applied) and definitions; "floor area ratio" only 402.197 (Live Local) and 402.93. None applies to the 403.07 districts.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: R-2
   name: Multi-Family Residential
@@ -1103,6 +1236,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 135
+    max_units_by_right:
+      status: cited
+      value: 'Table 403.09.1: "Density Range—Dwelling units per acre 4—8 8—14 14—24" (R-2 R-2a R-3); Use Table: "Multiple-family dwelling" R-2 R-2a R-3 = P'
+      unit: units per lot
+      section: Sec. 403.09 Table 403.09.1; Ch. 404 Art. II Use Table
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.09MUMIREST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Sec. 403.09: "principal buildings, and accessory buildings shall be located and constructed in accordance with Table 403.09.1"; the table rows are density range, perimeter setbacks (front, rear, interior side, street side) and height; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1).'
+    lot_coverage_max:
+      status: cited
+      value: 'Table 403.09.1 "Standards for Multi-Family Districts" rows are "Density Range—Dwelling units per acre 4—8 8—14 14—24", perimeter setbacks and "Height, max (feet) 35 45 60"; no lot coverage row (lead helper quote H2)'
+      coverage: none
+      unit: share of lot
+      section: Sec. 403.09 Table 403.09.1
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H2, 2026-11-15; Sec. 403.09 is on the Article III page of this URL): coverage none. Code-wide searches as for the County SF rows (H1b): "lot coverage", "building coverage", "impervious" and "floor area ratio" find no multifamily district limit. "Platted lots within multi-family developments shall be subject to the setback requirements outlined in Table 403.07.2." (H2).'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Ch. 404 Art. II Use Table
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      access_date: '2026-11-10'
+      note: 'Quote: "Multiple-family dwelling||||||||P|" (R-2/R-2a/R-3 column P = permitted by right).'
 - jurisdiction: '0100'
   district: R-2a
   name: Multi-Family Residential
@@ -1212,6 +1370,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 137
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: 'Table 403.09.1 "Standards for Multi-Family Districts" rows are "Density Range—Dwelling units per acre 4—8 8—14 14—24", perimeter setbacks and "Height, max (feet) 35 45 60"; no lot coverage row (lead helper quote H2)'
+      coverage: none
+      unit: share of lot
+      section: Sec. 403.09 Table 403.09.1
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H2, 2026-11-15; Sec. 403.09 is on the Article III page of this URL): coverage none. Code-wide searches as for the County SF rows (H1b): "lot coverage", "building coverage", "impervious" and "floor area ratio" find no multifamily district limit. "Platted lots within multi-family developments shall be subject to the setback requirements outlined in Table 403.07.2." (H2).'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: R-3
   name: Multi-Family Residential
@@ -1321,6 +1494,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 139
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: 'Table 403.09.1 "Standards for Multi-Family Districts" rows are "Density Range—Dwelling units per acre 4—8 8—14 14—24", perimeter setbacks and "Height, max (feet) 35 45 60"; no lot coverage row (lead helper quote H2)'
+      coverage: none
+      unit: share of lot
+      section: Sec. 403.09 Table 403.09.1
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTIIIREZODI_S403.07SIMIREST
+      access_date: '2026-11-15'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H2, 2026-11-15; Sec. 403.09 is on the Article III page of this URL): coverage none. Code-wide searches as for the County SF rows (H1b): "lot coverage", "building coverage", "impervious" and "floor area ratio" find no multifamily district limit. "Platted lots within multi-family developments shall be subject to the setback requirements outlined in Table 403.07.2." (H2).'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: RP
   name: Residential Professional
@@ -1418,6 +1606,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 407.14: "the number of parking spaces shall be provided in accordance with Table 407.14.1. The number of spaces may be exceeded or reduced by up to ten (10) percent." Row: "Multiple-family dwelling ... 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".'
       prep_line: 141
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'V11d (Municode read 2026-11-15): code silent, kept NOT FOUND. Table 403.18.1 gives lot areas ("Single-family detached, min (sq. ft) 8,500"; "Other residential or nonresidential use, min. (sq. ft) 15,000"), setbacks, height and "Building coverage, max (% of gross land area) 20%" but no density and no dwelling count per lot; Sec. 403.18(c): residential use in a nonresidential Future Land Use designation "shall be included as an integral part of the office/institutional structure" and "shall not exceed fifty (50) percent of the total square footage". With no density, "no per-lot cap" cannot let density govern.'
+    lot_coverage_max:
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: share of lot
+      section: Sec. 403.18 Table 403.18.1
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH403ZODI_ARTVISPPUDI_S403.18REPRRPDI
+      access_date: '2026-11-10'
+      note: 'Quote: "Building coverage, max (% of gross land area)|20%" in Table 403.18.1 Standards for the Residential/Professional Zoning District.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Ch. 404 Art. II Use Table
+      url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH404USRE_ARTIIUSTA_S404.08.5DERERE
+      access_date: '2026-11-10'
+      note: 'Quote: "Multiple-family dwelling" RP column P (permitted by right).'
 - jurisdiction: '0100'
   district: RM
   name: Manufactured/Mobile Home Park
@@ -1500,6 +1707,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: PD
   name: Planned Development
@@ -1549,6 +1765,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0100'
   district: TND/TOD
   name: Traditional Neighborhood / Transit Oriented Development
@@ -1598,6 +1823,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0103'
   district: SF
   name: Single-Family
@@ -1719,6 +1953,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 356
+    max_units_by_right:
+      status: cited
+      value: '1'
+      number: 1.0
+      unit: units per lot
+      section: Sec. 30-2.1 (Single-family dwelling); Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIIDE
+      access_date: '2026-11-15'
+      note: 'V11d (Municode read 2026-11-15, no bot check), STATUS V11c team-lead answers 2: Sec. 30-2.1: "Single-family dwelling means a detached residential building consisting of one dwelling unit." Table V-4 SF column: "Single-family dwelling" P; "Attached dwelling (up to 6 attached units)" -; "Multi-family dwelling" -; "Multi-family, small-scale (2-4 units per building)" - in SF; the ADU is accessory (A) and is the separate ADU option. So 1 dwelling per lot by right.'
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Single-family dwelling||P|" (P = permitted by right); "Accessory dwelling unit|30-5.36|A" (A = accessory). No special use permit is needed for the uses SF allows.'
 - jurisdiction: '0103'
   district: RC
   name: Residential Conservation
@@ -1838,6 +2097,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 359
+    max_units_by_right:
+      status: NOT FOUND
+      reason: Table V-4 note 1 limits small-scale multi-family to two dwelling units per building in RC; no section read states buildings or units per lot, so a per-lot cap is not stated
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Single-family dwelling||P|P" and "Multi-family, small-scale (2—4 units per building)||-|P 1" (RC column P = permitted by right).'
 - jurisdiction: '0103'
   district: MH
   name: Mobile Home
@@ -1957,6 +2235,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 362
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0103'
   district: RMF-5
   name: Single/Multi-Family
@@ -2075,6 +2368,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 365
+    max_units_by_right:
+      status: cited
+      value: 'RMF-5: Table V-5: "Residential density (units/acre) ... Max. by right ... 12 12 12 12 10 14 20" (SF RC MH RMF-5 RMF-6 RMF-7 RMF-8); Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8)'
+      unit: units per lot
+      section: Sec. 30-4.17 Table V-5; Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15, no bot check): Table V-5 rows are density (min, max by right), nonresidential building coverage, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15): Quote: Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8); RMF-5 = P (permitted by right).'
 - jurisdiction: '0103'
   district: RMF-6
   name: Multi-Family
@@ -2192,6 +2510,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 368
+    max_units_by_right:
+      status: cited
+      value: 'RMF-6: Table V-5: "Residential density (units/acre) ... Max. by right ... 12 12 12 12 10 14 20" (SF RC MH RMF-5 RMF-6 RMF-7 RMF-8); Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8)'
+      unit: units per lot
+      section: Sec. 30-4.17 Table V-5; Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15, no bot check): Table V-5 rows are density (min, max by right), nonresidential building coverage, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15): Quote: Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8); RMF-6 = P (permitted by right).'
 - jurisdiction: '0103'
   district: RMF-7
   name: Multi-Family
@@ -2309,6 +2652,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 371
+    max_units_by_right:
+      status: cited
+      value: 'RMF-7: Table V-5: "Residential density (units/acre) ... Max. by right ... 12 12 12 12 10 14 20" (SF RC MH RMF-5 RMF-6 RMF-7 RMF-8); Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8)'
+      unit: units per lot
+      section: Sec. 30-4.17 Table V-5; Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15, no bot check): Table V-5 rows are density (min, max by right), nonresidential building coverage, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15): Quote: Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8); RMF-7 = P (permitted by right).'
 - jurisdiction: '0103'
   district: RMF-8
   name: Multi-Family
@@ -2426,6 +2794,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 374
+    max_units_by_right:
+      status: cited
+      value: 'Table V-5 RMF-8: "Residential density (units/acre) ... Max. by right ... 20"; Table V-4: "Multi-family dwelling - - - P P" (SF RC MH RMF-5 RMF-6 to 8)'
+      unit: units per lot
+      section: Sec. 30-4.17 Table V-5; Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Table V-5 rows are density (min, max by right), nonresidential building coverage, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot (lead check 2026-11-15): Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: cited
+      value: '"Nonresidential building coverage 50% 50% 50% 50% 50% 50% 50%" is the only coverage row of Table V-5 (SF, RC, MH, RMF-5 to RMF-8); no residential lot or building coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 30-4.17 Table V-5'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-15'
+      note: 'INTERPRETATION (V11e-fix, lead decision 2026-11-16): the Gainesville LDC states no residential coverage; Table V-5''s only coverage row is "Nonresidential building coverage 50%", and a code-wide search for "building coverage" (2026-11-16) finds only nonresidential rows (Sec. 30-4.13, 30-4.17, 30-4.20) and the Sec. 30-2.1 intensity definition; the sensitivity applies 50%, the code''s only coverage number. V11e WP3a (lead decision 2026-11-15): coverage none. Code-wide Municode search "lot coverage" (2026-11-15) finds only Sec. 30-4.24 special districts, Sec. 30-8.42 greenway credit, Sec. 30-4.28 historic overlay (may modify lot coverage in historic districts; not applied) and the Sec. 30-2.1 definition.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.16 Table V-4
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Multi-family dwelling||-|-|-|P|P" (RMF-6 to 8 column P = permitted by right).'
 - jurisdiction: '0103'
   district: U1
   name: Urban 1
@@ -2537,6 +2930,22 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 401
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U2
   name: Urban 2
@@ -2648,6 +3057,27 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 404
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'V11d WP4 part 2 (Municode read 2026-11-15, no bot check): Table V-1 (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT): "Attached dwelling (up to 6 attached units) - P P P P P P P P P"; "Multi-family, small-scale (2—4 units per building) - P P P P P P P P P"; "Multi-family dwelling - - P P P P P P P P"; "Single-family dwelling P P P P P P P P P P". In U2 the multi-family dwelling is not permitted, but small-scale multi-family (2 to 4 units per building) and attached dwellings (up to 6 attached units) are permitted by right; the code counts units per building, not per lot (as Gainesville RC, STATUS V11c team-lead answers 2), so the per-lot cap is NOT FOUND, never the RMF-8 class pick. Per building (lead check 2026-11-15): the multi-family dwelling is "-" in U2 and small-scale multi-family is 2 to 4 units per building, so a multi-unit building option of more than 4 units is not allowed (per_building_max 4); attached dwellings (up to 6 attached units) are a separate form.'
+      per_building_max: 4.0
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15): Quote: Table V-1 (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT): "Attached dwelling (up to 6 attached units) - P P P P P P P P P"; "Multi-family, small-scale (2—4 units per building) - P P P P P P P P P"; "Multi-family dwelling - - P P P P P P P P"; "Single-family dwelling P P P P P P P P P P"; U2 = P for small-scale multi-family, attached and single-family dwellings (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U3
   name: Urban 3
@@ -2759,6 +3189,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 407
+    max_units_by_right:
+      status: cited
+      value: 'U3: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 part 2 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); U3 = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U4
   name: Urban 4
@@ -2870,6 +3326,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 410
+    max_units_by_right:
+      status: cited
+      value: 'U4: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); U4 = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U5
   name: Urban 5
@@ -2980,6 +3462,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-4.15 A table: "U5 | - | 1 per 3 bedrooms | ..." Conflict: the later Sec. 30-7.5 transect table (Ord. 2025-155) lists bicycle and scooter minimums only; the team should check which governs. WP-B check (2026-11-06): no conflict. Sec. 30-7.5 sets maximums only and has no text removing minimums, so the Sec. 30-4.15 A minimum (1 per 3 bedrooms) governs U5 to U7. TEAM NOTE: D-1.22 "Gainesville''s 0" is not true for U5 to U7.'
       prep_line: 412
+    max_units_by_right:
+      status: cited
+      value: 'U5: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); U5 = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U6
   name: Urban 6
@@ -3090,6 +3598,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-4.15 A table: "U5 | - | 1 per 3 bedrooms | ..." Conflict: the later Sec. 30-7.5 transect table (Ord. 2025-155) lists bicycle and scooter minimums only; the team should check which governs. WP-B check (2026-11-06): no conflict. Sec. 30-7.5 sets maximums only and has no text removing minimums, so the Sec. 30-4.15 A minimum (1 per 3 bedrooms) governs U5 to U7. TEAM NOTE: D-1.22 "Gainesville''s 0" is not true for U5 to U7.'
       prep_line: 415
+    max_units_by_right:
+      status: cited
+      value: 'U6: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); U6 = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U7
   name: Urban 7
@@ -3200,6 +3734,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-4.15 A table: "U5 | - | 1 per 3 bedrooms | ..." Conflict: the later Sec. 30-7.5 transect table (Ord. 2025-155) lists bicycle and scooter minimums only; the team should check which governs. WP-B check (2026-11-06): no conflict. Sec. 30-7.5 sets maximums only and has no text removing minimums, so the Sec. 30-4.15 A minimum (1 per 3 bedrooms) governs U5 to U7. TEAM NOTE: D-1.22 "Gainesville''s 0" is not true for U5 to U7.'
       prep_line: 418
+    max_units_by_right:
+      status: cited
+      value: 'U7: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); U7 = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U8
   name: Urban 8
@@ -3310,6 +3870,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-4.15 A table: "U8 | - | - | 1 per 2,000 sq. ft. of GFA | ..." Conflict: the later Sec. 30-7.5 transect table (Ord. 2025-155) lists bicycle and scooter minimums only; the team should check which governs.'
       prep_line: 421
+    max_units_by_right:
+      status: cited
+      value: 'U8: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); U8 = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: U9
   name: Urban 9
@@ -3420,6 +4006,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-4.15 A table: "U9 | - | - | 1 per 2,000 sq. ft. of GFA | ..." Conflict: the later Sec. 30-7.5 transect table (Ord. 2025-155) lists bicycle and scooter minimums only; the team should check which governs.'
       prep_line: 424
+    max_units_by_right:
+      status: cited
+      value: 'Table V-2 U9: "Residential density by right (max. units per acre) ... 100"; Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 to U9, DT; U9 = P)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot (no "per lot" text in the table), so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot (lead check 2026-11-15): Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'Table V-2 prints "Nonresidential building coverage (max)" only: 60% (U1), 80% (U2 to U8, one merged cell), 90% (U9), 100% (DT). U9 nonresidential coverage is 90%; no residential coverage is stated (question for the team lead: use 90% for mixed-use?)'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Multi-family dwelling - - P P P P P P P P" (U9 = P, permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: DT
   name: Downtown
@@ -3530,6 +4142,32 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-4.15 A table: "DT | - | - | 1 per 2,000 sq. ft. of GFA | ..." Conflict: the later Sec. 30-7.5 transect table (Ord. 2025-155) lists bicycle and scooter minimums only; the team should check which governs.'
       prep_line: 427
+    max_units_by_right:
+      status: cited
+      value: 'DT: Table V-2: "Residential density by right (max. units per acre) ... 12 15 20 20 75 50 50 60 100 150" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT)'
+      unit: units per lot
+      section: Sec. 30-4.13 Table V-2; Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-2 parts are A block standards, B lot configuration, C development intensity, D building frontage, E building placement, F building setbacks, G building height, H floor height, I glazing; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.13BUFOST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-1: "Multi-family dwelling - - P P P P P P P P" (U1 U2 U3 U4 U5 U6 U7 U8 U9 DT); DT = P (permitted by right).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.12 Table V-1
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV2TR_S30-4.12PEUS
+      access_date: '2026-11-15'
+      note: 'V11e WP2b (lead decision "V11e WP2b answers" Q4): Quote: "Single-family dwelling P P P P P P P P P P" (Table V-1 columns U1 U2 U3 U4 U5 U6 U7 U8 U9 DT; "P = Permitted by right"). Read in Chrome 2026-11-15; this URL is the Sec. 30-4.12 node, opened and checked 2026-11-15 (WP2b FIX).'
 - jurisdiction: '0103'
   district: MU-1
   name: Mixed-Use Low-Intensity
@@ -3647,6 +4285,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 377
+    max_units_by_right:
+      status: cited
+      value: 'MU-1: Table V-8: "Max. by right ... 30 30 20 20 30" (MU-1 MU-2 OR OF CP); Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP)'
+      unit: units per lot
+      section: Sec. 30-4.20 Table V-8; Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-8 rows are density (min, max by right), nonresidential building coverage, nonresidential GLA, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP); MU-1 = P (permitted by right).'
 - jurisdiction: '0103'
   district: MU-2
   name: Mixed-Use Medium-Intensity
@@ -3764,6 +4421,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 380
+    max_units_by_right:
+      status: cited
+      value: 'MU-2: Table V-8: "Max. by right ... 30 30 20 20 30" (MU-1 MU-2 OR OF CP); Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP)'
+      unit: units per lot
+      section: Sec. 30-4.20 Table V-8; Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-8 rows are density (min, max by right), nonresidential building coverage, nonresidential GLA, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP); MU-2 = P (permitted by right).'
 - jurisdiction: '0103'
   district: OR
   name: Office Residential
@@ -3881,6 +4557,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 383
+    max_units_by_right:
+      status: cited
+      value: 'OR: Table V-8: "Max. by right ... 30 30 20 20 30" (MU-1 MU-2 OR OF CP); Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP)'
+      unit: units per lot
+      section: Sec. 30-4.20 Table V-8; Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d WP4 (Municode read 2026-11-15, no bot check): Table V-8 rows are density (min, max by right), nonresidential building coverage, nonresidential GLA, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot: Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      note: 'V11d WP4 (Municode read 2026-11-15): Quote: Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP); OR = P (permitted by right).'
 - jurisdiction: '0103'
   district: OF
   name: General Office
@@ -3997,6 +4692,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 386
+    max_units_by_right:
+      status: cited
+      value: 'Table V-8 OF: "Residential density (units/acre) ... Max. by right ... 20" (MU-1 MU-2 OR OF: 30 30 20 20); Table V-7: "Multi-family dwelling P P P P S" (MU-1 MU-2 OR OF CP; OF = P)'
+      unit: units per lot
+      section: Sec. 30-4.20 Table V-8; Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV4MIENO_S30-4.20DIST
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Table V-8 rows are density (min, max by right), nonresidential building coverage, nonresidential GLA, lot area, lot width, lot depth, setbacks and height (stories); the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Per building, not per lot (lead check 2026-11-15): Sec. 30-4.8(D)(1): "Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." The engine models no building count, so this limit is not applied.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: Table V-8 row is "Nonresidential building coverage" (OF 50%); no residential or mixed-use coverage row exists
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Multi-family dwelling||P|P|P|P|S|..." (OF = P, permitted by right).'
 - jurisdiction: '0103'
   district: CP
   name: Corporate Park
@@ -4114,6 +4828,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 389
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0103'
   district: W
   name: Warehousing and Wholesaling
@@ -4232,6 +4955,19 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 392
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'Table V-7 permits the single-family dwelling and the multi-family dwelling by right in W (columns MU-1 MU-2 OR OF CP BUS BA BT BI W I-1 I-2: "Single-family dwelling" W = P, "Multi-family dwelling" W = P) and gives no dwelling count per lot; Table V-8 gives W a maximum density of 30 units per acre by right, which is a density, not a dwelling count per lot'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: Table V-8 row is "Nonresidential building coverage" (W reads None); no residential coverage row exists, although Table V-7 permits single-family and multi-family dwellings in W
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.19 Table V-7
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-14'
+      note: 'Quote, Table V-7 re-read 2026-11-14 (columns MU-1 MU-2 OR OF CP BUS BA BT BI W I-1 I-2): "Single-family dwelling" W = P and "Multi-family dwelling" W = P (P = permitted by right); "Accessory dwelling unit" W = A (accessory).'
 - jurisdiction: '0103'
   district: AGR
   name: Agriculture
@@ -4343,6 +5079,30 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 395
+    max_units_by_right:
+      status: cited
+      value: 'Table V-10 "Max. density (units/acre) 0.2" for AGR (no dwelling count per lot)'
+      per_lot_cap: none
+      section: 'Sec. 30-4.24 Table V-10'
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-16'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H3b, 2026-11-16): no dwelling count per lot; density (or lot area per dwelling) governs.'
+    lot_coverage_max:
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: share of lot
+      section: Sec. 30-4.24 Table V-10
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Max. lot coverage|20%|None|10% 1|None|40% 2|" columns AGR AF CON ED MD PS (AGR = 20%).'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Sec. 30-4.23 Table V-9
+      url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV3RE_S30-4.17DIST
+      access_date: '2026-11-10'
+      note: 'Quote: "Single-family dwelling||P|-|P|-|-|-" (AGR = P, permitted by right).'
 - jurisdiction: '0103'
   district: CON
   name: Conservation
@@ -4449,6 +5209,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 30-7.5 A: "The maximum number of parking spaces allowed for each use is as provided in this section." Table lists maximums, not minimums. Row: "Multiple-family dwellings | 1 parking space per bedroom." Two-family and attached: max 2 per dwelling unit.'
       prep_line: 398
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0103'
   district: PD
   name: Planned Development
@@ -4498,6 +5267,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: A
   name: Agricultural
@@ -4607,6 +5385,25 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 566
+    max_units_by_right:
+      status: NOT FOUND
+      reason: Table 5.1-1 gives density 0.20 units per acre (0.50 if homesteaded) and a 5 acre minimum lot, not a unit count per lot
+    lot_coverage_max:
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: share of lot
+      section: Sec. 5.1.1 Table 5.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-10'
+      note: 'Quote: "Single-family dwellings, group living facilities|5 acres|200|30|25 for each|25|Sec. 5.2.2(B)|65|20%|0.20; 0.50 if homesteaded" (coverage 20%).'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, single-family detached" A = P (permitted).'
 - jurisdiction: '0101'
   district: RSF-1
   name: Residential Single-Family-1
@@ -4717,6 +5514,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 568
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: RSF-3
   name: Residential Single-Family-3
@@ -4827,6 +5633,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 570
+    max_units_by_right:
+      status: cited
+      value: '1'
+      number: 1.0
+      unit: units per lot
+      section: Sec. 10.2 (Dwelling, single-family detached); Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART10DE
+      access_date: '2026-11-15'
+      note: 'V11d (Municode read 2026-11-15, no bot check), STATUS V11c team-lead answers 2: Sec. 10.2: "Dwelling, single-family detached, means a residential building containing not more than one dwelling unit to be occupied by one family"; "Manufactured buildings constructed for use as single-family dwelling units (manufactured home dwellings) are treated similar to single-family detached dwellings." Table 4.1-1 RSF-3: single-family detached P, manufactured home P, townhouse S, two- to four-family S (special exception, not by right), multiple-family and single-family attached blank. So 1 dwelling per lot by right.'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: Sec. 5.1.2 Table 5.1-2
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, single-family de-tached|10,000|50/75 1|20|7.5 for each|15|Sec. 5.2.2(B)|65|40%|3" (RSF-3 row; coverage 40%); other uses 50%.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, single-family detached" RSF-3 = P; two- to four-family is S (special exception), so units beyond one dwelling are not by right.'
 - jurisdiction: '0101'
   district: RSF-4
   name: Residential Single-Family-4
@@ -4937,6 +5768,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 572
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: RSF-6
   name: Residential Single-Family-6
@@ -5047,6 +5887,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 574
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: RMH-5
   name: Residential Mobile Home-5
@@ -5144,6 +5993,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 576
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: RMH-P
   name: Residential Mobile Home Park
@@ -5241,6 +6099,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 578
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: RMF-8
   name: Residential Multiple Family-8
@@ -5338,6 +6205,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 580
+    max_units_by_right:
+      status: cited
+      value: 'Table 5.1-2 RMF-8: "Max. Gross Density (DU/acre)" 8; "Dwelling, multiple-family, group living | 16,335 for site"; Table 4.1-1 RMF-8: "Dwelling, multiple-family" P'
+      unit: units per lot
+      section: Sec. 5.1.2 Table 5.1-2; Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Table 5.1-2 columns are lot minimum area and width, yards and setbacks, height, lot cover and gross density; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1). Not one of the seven districts named in the decision; same encoding question, flagged in session-V11d.md.'
+    lot_coverage_max:
+      status: cited
+      value: '0.75'
+      number: 0.75
+      unit: share of lot
+      section: Sec. 5.1.2 Table 5.1-2
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, multiple-family, group living|16,335 for site|80|30 at site perim.|15 at site perim.; 20 between build- ings|20 at site perim.|75%" (RMF-8 row; coverage 75%); single-family detached 65%, attached 75%.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, multiple-family" RMF-8 = P (permitted).'
 - jurisdiction: '0101'
   district: RMF-15
   name: Residential Multiple Family-15
@@ -5435,6 +6327,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 582
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: OR
   name: Office/Residential
@@ -5538,6 +6439,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit". Mixed-use in OR, CN, CC: minus 25 percent.'
       prep_line: 584
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: CC
   name: Community Commercial
@@ -5643,6 +6553,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit". Mixed-use in OR, CN, CC: minus 25 percent.'
       prep_line: 586
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: CBD
   name: Central Business District
@@ -5746,6 +6665,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit". CBD: minimum reduced by 50 percent.'
       prep_line: 588
+    max_units_by_right:
+      status: cited
+      value: 'Table 5.1-3 CBD: "All uses | None | None | None | None | None | ... | 65 | None | See note [2] | 15" (last column "Max. Gross Residential Density (DU/acre)"); Table 4.1-1 CBD: "Dwelling, multiple-family" P'
+      unit: units per lot
+      section: Sec. 5.1.3 Table 5.1-3; Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Table 5.1-3 columns are lot minimum area and width, yards and setbacks, height, lot coverage, FAR and gross residential density; note [2]: "The building square footage occupied by dwelling units shall not be counted towards the maximum FAR"; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1).'
+    lot_coverage_max:
+      status: cited
+      value: '1.0'
+      number: 1.0
+      unit: share of lot
+      section: Sec. 5.1.3 Table 5.1-3
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-10'
+      note: 'derived: "CBD|All uses|None|None|None|None|None|Sec. 5.2.2(B)|65|None|See note [2]|15" (Max. Lot Coverage reads None) taken as no maximum, share 1.0.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, multiple-family" CBD = P (permitted).'
 - jurisdiction: '0101'
   district: CI
   name: Commercial Intensive
@@ -5850,6 +6794,31 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 590
+    max_units_by_right:
+      status: cited
+      value: 'Table 5.1-3 CI: "All uses | None | None | 20 | None | 15 | ... | 65 See note [8] | None | See note [2] | 15" (last column "Max. Gross Residential Density (DU/acre)"); Table 4.1-1 CI: "Dwelling, multiple-family" P'
+      unit: units per lot
+      section: Sec. 5.1.3 Table 5.1-3; Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-15'
+      per_lot_cap: none
+      note: 'V11d (Municode read 2026-11-15, no bot check): Table 5.1-3 columns are lot minimum area and width, yards and setbacks, height, lot coverage, FAR and gross residential density; the table has no row giving a dwelling count per lot, so density x lot area governs (STATUS V11c team-lead answers 1).'
+    lot_coverage_max:
+      status: cited
+      value: '1.0'
+      number: 1.0
+      unit: share of lot
+      section: Sec. 5.1.3 Table 5.1-3
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-10'
+      note: 'derived: "CI|All uses|None|None|20|None|15|Sec. 5.2.2(B)|65 See note [8]|None|See note [2]|15" (Max. Lot Coverage reads None) taken as no maximum, share 1.0.'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: Table 4.1-1
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART4USRE_S4.4ACUSST
+      access_date: '2026-11-10'
+      note: 'Quote: "Dwelling, multiple-family" CI = P (permitted).'
 - jurisdiction: '0101'
   district: ILW
   name: Light Industrial and Warehousing
@@ -5941,6 +6910,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'Table 4.1-1 ILW column: single-family, attached, multiple-family and two- to four-family dwellings are blank (prohibited) but "Dwelling, live/work" is P; the code gives no unit count for live/work'
+    lot_coverage_max:
+      status: cited
+      value: '1.0'
+      number: 1.0
+      unit: share of lot
+      section: Sec. 5.1.3 Table 5.1-3
+      url: https://library.municode.com/fl/alachua/codes/code_of_ordinances?nodeId=PTIICOOR_ART5DEINDIST_S5.1DISTTA
+      access_date: '2026-11-10'
+      note: 'derived: "ILW|All uses|None|None|20|15, except where railroad spur abuts side or rear property line, then none|Sec. 5.2.2(B)|65|None|See note [2]|8" (Max. Lot Coverage reads None) taken as no maximum, share 1.0.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: no dwelling use except live/work is allowed in ILW (Table 4.1-1)
 - jurisdiction: '0101'
   district: CP
   name: Corporate Park
@@ -6038,6 +7022,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 6.1 Table 6.1-1 "Minimum Off-Street Parking Standards": "Dwelling, multiple-family | 1 space per efficiency unit; 1.5 spaces per 1- or 2-bedroom unit; 2 spaces per 3-bedroom or more unit".'
       prep_line: 592
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: PD-R
   name: Planned Development Residential
@@ -6103,6 +7096,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: PD-TND
   name: Planned Development Traditional Neighborhood
@@ -6167,6 +7169,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: PD-COMM
   name: Planned Development Commercial
@@ -6229,6 +7240,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0101'
   district: PD-EC
   name: Planned Development Employment Center
@@ -6290,6 +7310,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: this district is not the picked district of its class in assumptions/baseline-zoning.yaml; the code section was not read for it'
 - jurisdiction: '0105'
   district: R-1
   name: Single-family Residential
@@ -6396,6 +7425,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 720
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '"TABLE 7.02.01 TABLE OF REQUIRED DIMENSIONS" rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio (F.A.R.) of commercial and industrial buildings" (C and IND only), minimum lot width, setbacks and "Maximum height structures (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 7.02.01 Table 7.02.01'
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "lot coverage" finds only Sec. 7.09.20 nursing homes (40 percent), Sec. 11.00.08.01 and Sec. 12.01.04; "building coverage" only the Part 13.02.00 definitions. New nodeId ...S7.02.01DEARHEBUST (old one Content Not Found). WP3a FIX (checker): "impervious" finds only stormwater (7.07.03.04), group homes (7.09.06) and site plan contents (11.04.04.01, 11.04.05); "floor area ratio" only Table 7.02.01 C/IND, Part 7.11.00 Traditional Development Standards (not the conventional districts), 1.03.05, 6.04.05, 6.06.07, 11.00.08.01. Sec. 11.00.08.01 (reapplication allowed early when "lot coverage has been reduced") and Sec. 12.01.04 (nonconforming structures) set no limit.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: R-1A
   name: Single-family Residential
@@ -6502,6 +7546,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 722
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '"TABLE 7.02.01 TABLE OF REQUIRED DIMENSIONS" rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio (F.A.R.) of commercial and industrial buildings" (C and IND only), minimum lot width, setbacks and "Maximum height structures (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 7.02.01 Table 7.02.01'
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "lot coverage" finds only Sec. 7.09.20 nursing homes (40 percent), Sec. 11.00.08.01 and Sec. 12.01.04; "building coverage" only the Part 13.02.00 definitions. New nodeId ...S7.02.01DEARHEBUST (old one Content Not Found). WP3a FIX (checker): "impervious" finds only stormwater (7.07.03.04), group homes (7.09.06) and site plan contents (11.04.04.01, 11.04.05); "floor area ratio" only Table 7.02.01 C/IND, Part 7.11.00 Traditional Development Standards (not the conventional districts), 1.03.05, 6.04.05, 6.06.07, 11.00.08.01. Sec. 11.00.08.01 (reapplication allowed early when "lot coverage has been reduced") and Sec. 12.01.04 (nonconforming structures) set no limit.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: R-2
   name: Residential
@@ -6608,6 +7667,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 724
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '"TABLE 7.02.01 TABLE OF REQUIRED DIMENSIONS" rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio (F.A.R.) of commercial and industrial buildings" (C and IND only), minimum lot width, setbacks and "Maximum height structures (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 7.02.01 Table 7.02.01'
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "lot coverage" finds only Sec. 7.09.20 nursing homes (40 percent), Sec. 11.00.08.01 and Sec. 12.01.04; "building coverage" only the Part 13.02.00 definitions. New nodeId ...S7.02.01DEARHEBUST (old one Content Not Found). WP3a FIX (checker): "impervious" finds only stormwater (7.07.03.04), group homes (7.09.06) and site plan contents (11.04.04.01, 11.04.05); "floor area ratio" only Table 7.02.01 C/IND, Part 7.11.00 Traditional Development Standards (not the conventional districts), 1.03.05, 6.04.05, 6.06.07, 11.00.08.01. Sec. 11.00.08.01 (reapplication allowed early when "lot coverage has been reduced") and Sec. 12.01.04 (nonconforming structures) set no limit.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: R-3
   name: Residential
@@ -6714,6 +7788,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 726
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '"TABLE 7.02.01 TABLE OF REQUIRED DIMENSIONS" rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio (F.A.R.) of commercial and industrial buildings" (C and IND only), minimum lot width, setbacks and "Maximum height structures (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 7.02.01 Table 7.02.01'
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTVIIDESTIMRE_PT7.02.00ZODIPEDIST_S7.02.01DEARHEBUST
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "lot coverage" finds only Sec. 7.09.20 nursing homes (40 percent), Sec. 11.00.08.01 and Sec. 12.01.04; "building coverage" only the Part 13.02.00 definitions. New nodeId ...S7.02.01DEARHEBUST (old one Content Not Found). WP3a FIX (checker): "impervious" finds only stormwater (7.07.03.04), group homes (7.09.06) and site plan contents (11.04.04.01, 11.04.05); "floor area ratio" only Table 7.02.01 C/IND, Part 7.11.00 Traditional Development Standards (not the conventional districts), 1.03.05, 6.04.05, 6.06.07, 11.00.08.01. Sec. 11.00.08.01 (reapplication allowed early when "lot coverage has been reduced") and Sec. 12.01.04 (nonconforming structures) set no limit.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: C-1
   name: Commercial
@@ -6830,6 +7919,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 728
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: C-2
   name: Commercial
@@ -6946,6 +8044,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 730
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: C-3
   name: Commercial
@@ -7062,6 +8169,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 732
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: AG
   name: Agriculture
@@ -7156,6 +8272,20 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 716
+    max_units_by_right:
+      status: cited
+      value: '"Residential use shall not exceed one dwelling unit per five gross acres."'
+      per_lot_cap: none
+      section: 'Sec. 2.01.04.01'
+      url: https://library.municode.com/fl/high_springs/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADECO_ARTIIZODISPUS_PT2.01.00LAUSZORE_S2.01.04.01COAGDI
+      access_date: '2026-11-16'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H3d, 2026-11-16): no dwelling count per lot; density (or lot area per dwelling) governs.'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: CON
   name: Conservation
@@ -7209,6 +8339,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: RE
   name: Rural Estate
@@ -7295,6 +8434,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 7.04.05.01: "The following is a table of the minimum parking requirements"; row "Multifamily residences including condominiums and patio homes | 1.5 spaces per bedroom".'
       prep_line: 718
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: RM
   name: Residential Mixed
@@ -7371,6 +8519,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: MU
   name: Mixed Use
@@ -7448,6 +8605,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: TND
   name: Traditional Neighborhood Development
@@ -7524,6 +8690,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: TCBD
   name: Traditional Central Business District
@@ -7600,6 +8775,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: IND
   name: Industrial
@@ -7652,6 +8836,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0105'
   district: P/SP
   name: Public/Semi Public
@@ -7704,6 +8897,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RSF-1
   name: Residential, Single-Family
@@ -7815,6 +9017,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.5.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "Maximum lot coverage by all buildings. 1. Single-family dwellings and duplexes, including their accessory buildings: 40 percent." V11e WP3a. Item 2: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RSF-2
   name: Residential, Single-Family
@@ -7926,6 +9143,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.5.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "Maximum lot coverage by all buildings. 1. Single-family dwellings and duplexes, including their accessory buildings: 40 percent." V11e WP3a. Item 2: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RSF-3
   name: Residential, Single-Family
@@ -8037,6 +9269,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.5.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "Maximum lot coverage by all buildings. 1. Single-family dwellings and duplexes, including their accessory buildings: 40 percent." V11e WP3a. Item 2: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RSF/MH-1
   name: Residential, Mixed Single-Family/Mobile Home
@@ -8147,6 +9394,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.6.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "Maximum lot coverage by all buildings. 1. One-family dwellings and duplexes, including their accessory buildings: 40 percent." V11e WP3a. Item 2: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RSF/MH-2
   name: Residential, Mixed Single-Family/Mobile Home
@@ -8258,6 +9520,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.6.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "Maximum lot coverage by all buildings. 1. One-family dwellings and duplexes, including their accessory buildings: 40 percent." V11e WP3a. Item 2: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RSF/MH-3
   name: Residential, Mixed Single-Family/Mobile Home
@@ -8368,6 +9645,21 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.6.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "Maximum lot coverage by all buildings. 1. One-family dwellings and duplexes, including their accessory buildings: 40 percent." V11e WP3a. Item 2: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RMH-1
   name: Residential, Mobile Home
@@ -8478,6 +9770,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RMH-2
   name: Residential, Mobile Home
@@ -8588,6 +9889,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RMH-3
   name: Residential, Mobile Home
@@ -8698,6 +10008,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: A
   name: Agricultural
@@ -8755,11 +10074,14 @@ districts:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
     max_density:
-      status: NOT FOUND
-      reason: Not stated in the lines read from Sec. 4.4; Comprehensive Plan not read.
-      checked_url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.4AG
-      access_date: '2026-11-05'
-      prep_line: 802
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: units/acre
+      section: 'Sec. 4.4.6'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.4AG
+      access_date: '2026-11-16'
+      note: 'derived: "4.4.6. Minimum lot requirements (area, width). 1. Single-family dwellings, mobile homes and group living facilities: Minimum lot area: Five acres." = one single-family dwelling per 5 acres = 0.2 units per acre (Sec. 4.4 has no density or per-acre text, searched; quotes-helper.md H3c, checked word for word). V11e b1 lead decision 2026-11-16: the own-district value replaces the agricultural class PROXY.'
     max_far:
       status: cited
       value: '1.0'
@@ -8807,6 +10129,44 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: cited
+      value: '"4.4.6. Minimum lot requirements (area, width). 1. Single-family dwellings, mobile homes and group living facilities: Minimum lot area: Five acres." (Sec. 4.4 has no density or dwelling count per lot)'
+      per_lot_cap: none
+      section: 'Sec. 4.4.6'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      access_date: '2026-11-16'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H3c, 2026-11-16): no dwelling count per lot; density (or lot area per dwelling) governs.'
+    lot_coverage_max:
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: share of lot
+      section: 'Sec. 4.4.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      access_date: '2026-11-16'
+      note: 'Quote: "4.4.9. Maximum lot coverage by all buildings. 20 percent." V11e WP3 (quotes-helper.md H3c, 2026-11-16).'
+    approval_by_right:
+      status: cited
+      value: 'true'
+      section: 'Sec. 4.4.2'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      access_date: '2026-11-16'
+      note: 'Quote: 4.4.2 permitted principal uses include "Single-family dwellings." V11e WP3 (quotes-helper.md H3c).'
+    sf_detached_by_right:
+      status: cited
+      value: 'true'
+      section: 'Sec. 4.4.2'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE
+      access_date: '2026-11-16'
+      note: 'Quote: 4.4.2 permitted principal uses include "Single-family dwellings." V11e WP3 (quotes-helper.md H3c).'
+    permitted_options:
+      status: cited
+      value: single_family_detached, adu
+      section: 'Sec. 4.4.2, 4.4.4'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.4AG
+      access_date: '2026-11-16'
+      note: 'V11e b1 (lead decision 2026-11-16), read in Chrome on Municode: 4.4.2 Permitted principal uses and structures lists "3. Single-family dwellings. 4. Mobile homes." (the other items are agricultural, nursery, community residential home and solar uses); 4.4.4 prohibits "any use or structure not specifically, provisionally or by reasonable implication permitted herein as a special exception"; 4.4.5 special exceptions name no dwelling (searched). Sec. 2.1: "Single-family dwelling means a building containing only one dwelling unit and structurally connected to no other dwelling unit." (https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART2DELODIDILINOSI_S2.1DEGE), so an attached townhouse is not one; "Dwelling, two-family or duplex." is its own term, not listed. The ADU (V11e-fix, read 2026-11-16, https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.2SUDIRE): "4.2.4.2. Accessory dwelling units. In the A, RSF, RSF/MH, RMH, PRRD, MU, PRD, and PD zoning districts, located within the Agricultural, Low Density, or Medium Density Residential land use designations a single accessory dwelling unit is allowed as an accessory use to a principal structure, subject to the following standards." (the land use designation condition is not applied per parcel; listed in adu_limits not_applied). Not permitted: duplex, triplex_fourplex, townhouse, small_apartments, transit_multifamily.'
 - jurisdiction: 0108
   district: RMH-P
   name: Residential, Mobile Home Park
@@ -8901,6 +10261,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RMF-1
   name: Residential, Multiple-Family
@@ -9006,6 +10375,21 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: Two spaces for each dwelling unit." (district off-street parking subsection) Applies to each dwelling unit, including multiple-family.'
       prep_line: 903
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.9.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "1. Single-family dwellings, including their accessory buildings: 40 percent. 2. Duplexes and multiple-family development, including their accessory buildings: 40 percent." V11e WP3a. Item 3: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RMF-2
   name: Residential, Multiple-Family
@@ -9111,6 +10495,21 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: Two spaces for each dwelling unit." (district off-street parking subsection) Applies to each dwelling unit, including multiple-family.'
       prep_line: 905
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: '0.4'
+      number: 0.4
+      unit: share of lot
+      section: 'Sec. 4.9.9'
+      url: https://library.municode.com/fl/newberry/codes/code_of_ordinances?nodeId=PTIICOOR_APXBLADERE_ART4ZORE_S4.5RSRESIMI
+      access_date: '2026-11-15'
+      note: 'Quote: "1. Single-family dwellings, including their accessory buildings: 40 percent. 2. Duplexes and multiple-family development, including their accessory buildings: 40 percent." V11e WP3a. Item 3: other permitted buildings 35 percent. WP3a FIX (checker): the section Note "no structure shall exceed a 1.0 floor area ratio" is not modelled: a 1-story house within 40 percent coverage has floor area at most 0.4 of the lot, so it cannot bind the single_family_detached option; for multi-story options it binds only from 3 stories, and Newberry heights are cited in feet (no story count read). The 35 percent item is for non-dwelling buildings, not modelled.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: RO
   name: Residential/Office
@@ -9206,6 +10605,15 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: Two spaces for each dwelling unit." (district off-street parking subsection) Applies to each dwelling unit, including multiple-family.'
       prep_line: 907
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: MU
   name: Mixed Use Development
@@ -9289,6 +10697,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: C-CBD
   name: Commercial, Central Business District
@@ -9377,6 +10794,15 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: Two spaces for each dwelling unit." (district off-street parking subsection) Applies to each dwelling unit, including multiple-family.'
       prep_line: 909
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: PRD
   name: Planned Residential Development
@@ -9442,6 +10868,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: PRRD
   name: Planned Rural Residential Development
@@ -9508,6 +10943,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0108
   district: PD
   name: Planned Development
@@ -9573,6 +11017,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0102'
   district: A
   name: Agricultural
@@ -9627,11 +11080,14 @@ districts:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
     max_density:
-      status: NOT FOUND
-      reason: Sec. 19.01 density row is blank for this district; Comprehensive Plan not read.
-      checked_url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
-      access_date: '2026-11-05'
-      prep_line: 944
+      status: cited
+      value: '0.2'
+      number: 0.2
+      unit: units/acre
+      section: 'Sec. 15.02'
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S15ZODI_S15.02AGDI
+      access_date: '2026-11-16'
+      note: 'derived: "one dwelling unit per five acres" = 0.2 units per acre (the family homestead exception, one per two acres, is a condition not applied). V11e WP3 (quotes-helper.md H3e).'
     max_far:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
@@ -9680,6 +11136,26 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 21.07: "1.7 | Multifamily-family residences | 2 spaces per dwelling unit (in uses 1.4 and 1.7 1 additional space shall be provided for each 3 units or part thereof)".'
       prep_line: 963
+    max_units_by_right:
+      status: cited
+      value: '"The maximum residential density allowed in the district is one dwelling unit per five acres" (no dwelling count per lot)'
+      per_lot_cap: none
+      section: 'Sec. 15.02'
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S15ZODI_S15.02AGDI
+      access_date: '2026-11-16'
+      note: 'V11e WP3 (lead GO, quotes-helper.md H3e, 2026-11-16): no dwelling count per lot; density (or lot area per dwelling) governs.'
+    lot_coverage_max:
+      status: cited
+      value: 'Table 19.01 rows for A are minimum lot size "5 acres", setbacks and "Maximum height of structure (ft.) 65"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 19.01 Table of required dimensions'
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      access_date: '2026-11-16'
+      note: 'V11e WP3 coverage none (quotes-helper.md H3e, H4c: code-wide "coverage", "impervious" and "floor area ratio" find no zoning coverage limit).'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0102'
   district: R-1
   name: Residential-1
@@ -9787,6 +11263,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 21.07: "1.7 | Multifamily-family residences | 2 spaces per dwelling unit (in uses 1.4 and 1.7 1 additional space shall be provided for each 3 units or part thereof)".'
       prep_line: 965
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: 'Sec. 19.01 Table of required dimensions rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio of commercial and industrial buildings" (C, ILW, I only), minimum lot width, setbacks and "Maximum height of structure (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 19.01 Table of required dimensions'
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "coverage" finds no zoning coverage limit (signs, insurance, flood variances, nonconformities, towers, definitions only). WP3a FIX (checker): "impervious" finds only definitions and stormwater (2.01, 21.27, 21.29, 21.51); "floor area ratio" only the Table 19.01 commercial/industrial row.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0102'
   district: R-2
   name: Residential-2
@@ -9894,6 +11385,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 21.07: "1.7 | Multifamily-family residences | 2 spaces per dwelling unit (in uses 1.4 and 1.7 1 additional space shall be provided for each 3 units or part thereof)".'
       prep_line: 967
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: 'Sec. 19.01 Table of required dimensions rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio of commercial and industrial buildings" (C, ILW, I only), minimum lot width, setbacks and "Maximum height of structure (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 19.01 Table of required dimensions'
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "coverage" finds no zoning coverage limit (signs, insurance, flood variances, nonconformities, towers, definitions only). WP3a FIX (checker): "impervious" finds only definitions and stormwater (2.01, 21.27, 21.29, 21.51); "floor area ratio" only the Table 19.01 commercial/industrial row.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0102'
   district: R-3
   name: Residential-3
@@ -10001,6 +11507,21 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 21.07: "1.7 | Multifamily-family residences | 2 spaces per dwelling unit (in uses 1.4 and 1.7 1 additional space shall be provided for each 3 units or part thereof)".'
       prep_line: 969
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: cited
+      value: 'Sec. 19.01 Table of required dimensions rows are minimum lot sizes, maximum density of multi-family units, "Maximum floor area ratio of commercial and industrial buildings" (C, ILW, I only), minimum lot width, setbacks and "Maximum height of structure (ft.)"; no coverage row'
+      coverage: none
+      unit: share of lot
+      section: 'Sec. 19.01 Table of required dimensions'
+      url: https://library.municode.com/fl/archer/codes/code_of_ordinances?nodeId=PTIIILADECO_ARTIIIZO_S19DI_S19.01TAREDI
+      access_date: '2026-11-15'
+      note: 'V11e WP3a: coverage none. Code-wide search "coverage" finds no zoning coverage limit (signs, insurance, flood variances, nonconformities, towers, definitions only). WP3a FIX (checker): "impervious" finds only definitions and stormwater (2.01, 21.27, 21.29, 21.51); "floor area ratio" only the Table 19.01 commercial/industrial row.'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0102'
   district: C-1
   name: Commercial-1
@@ -10105,6 +11626,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 21.07: "1.7 | Multifamily-family residences | 2 spaces per dwelling unit (in uses 1.4 and 1.7 1 additional space shall be provided for each 3 units or part thereof)".'
       prep_line: 971
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0102'
   district: C-2
   name: Commercial-2
@@ -10209,6 +11739,15 @@ districts:
       access_date: '2026-11-05'
       note: 'Sec. 21.07: "1.7 | Multifamily-family residences | 2 spaces per dwelling unit (in uses 1.4 and 1.7 1 additional space shall be provided for each 3 units or part thereof)".'
       prep_line: 973
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RSF-1
   name: Residential, Single-Family
@@ -10305,6 +11844,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RSF-2
   name: Residential, Single-Family
@@ -10401,6 +11949,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RSF-3
   name: Residential, Single-Family
@@ -10496,6 +12053,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RSF/MH-1
   name: Residential, Mixed Single-Family/Mobile Home
@@ -10591,6 +12157,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RSF/MH-2
   name: Residential, Mixed Single-Family/Mobile Home
@@ -10687,6 +12262,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RSF/MH-3
   name: Residential, Mixed Single-Family/Mobile Home
@@ -10782,6 +12366,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RMH-1
   name: Residential, Mobile Home
@@ -10877,6 +12470,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RMH-2
   name: Residential, Mobile Home
@@ -10972,6 +12574,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RMH-3
   name: Residential, Mobile Home
@@ -11067,6 +12678,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: A
   name: Agricultural
@@ -11161,6 +12781,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RMH-P
   name: Residential, Mobile Home Park
@@ -11258,6 +12887,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RMF-1
   name: Residential, Multiple-Family
@@ -11359,6 +12997,15 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: two spaces for each dwelling unit." (district off-street parking subsection)'
       prep_line: 1058
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RMF-2
   name: Residential, Multiple-Family
@@ -11460,6 +13107,15 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: two spaces for each dwelling unit." (district off-street parking subsection)'
       prep_line: 1066
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: RO
   name: Residential/Office
@@ -11561,6 +13217,15 @@ districts:
       access_date: '2026-11-05'
       note: '"Each residential dwelling unit: two spaces for each dwelling unit." (district off-street parking subsection)'
       prep_line: 1074
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0104'
   district: C-CBD
   name: Commercial, Central Business District
@@ -11647,6 +13312,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0109
   district: ALL-RES
   name: 'All land use districts allowing residential (no zoning districts: Sec. 2.01.02 says land use districts are set in the Future Land Use Element and Future Land Use Plan Map 2015)'
@@ -11752,6 +13426,15 @@ districts:
       access_date: '2026-11-05'
       note: Row "Multiple family One bedroom units Two or more bedroom units | 1.5 per dwelling unit, plus 1 per 10 bedrooms 2 per dwelling unit, plus 1 per 10 bedrooms".
       prep_line: 1122
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: 0109
   district: CC
   name: Center City land use district
@@ -11804,6 +13487,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0107'
   district: A
   name: Agricultural
@@ -11889,6 +13581,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0107'
   district: R-1
   name: Single-family Residential
@@ -11974,6 +13675,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0107'
   district: R-2
   name: Single-family Residential
@@ -12060,6 +13770,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0107'
   district: C-1
   name: Limited Commercial (mixed use)
@@ -12150,6 +13869,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0107'
   district: C-2
   name: General Commercial (mixed use)
@@ -12241,6 +13969,15 @@ districts:
     parking_mf:
       status: NOT FOUND
       reason: no V11a-prep research row for this field in this district
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
 - jurisdiction: '0106'
   district: ALL
   name: All districts
@@ -12322,3 +14059,54 @@ districts:
       checked_url: https://townoflacrosse.net/
       access_date: '2026-11-05'
       prep_line: 1174
+    max_units_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    lot_coverage_max:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+    approval_by_right:
+      status: NOT FOUND
+      reason: 'not researched in V11c: outside WP1 scope (Gainesville, Alachua County unincorporated, City of Alachua)'
+parking_stalls:
+- jurisdiction: '0100'
+  width_ft: 8.5
+  depth_ft: 18.0
+  aisle_ft: 24.0
+  section: Sec. 407.19(b) and Table 407.19.1
+  url: https://library.municode.com/fl/alachua_county/codes/code_of_ordinances?nodeId=PTIIIUNLADECO_TIT40LADERE_CH407GEDEST_ARTIIPALOST_S407.19PAARDEST
+  access_date: '2026-11-15'
+  quote: '"(1) Parking spaces shall have a minimum width of eight and one-half (8.5) feet except where otherwise provided in this Article"; Table 407.19.1 "90 degrees | 18 | NA | 24" (minimum stall depth 18 ft; two-way aisle 24 ft, not used for 1 to 4 unit driveway parking). Sec. 407.13: "Every use of a building or land hereafter established shall provide parking and loading spaces as required by this Article". V11e WP2, read in Chrome 2026-11-15, no CAPTCHA. Gainesville Sec. 30-7.2 "Vehicular parking widths and depths must meet the specifications in the Design Manual" (not on Municode, not fetched): NOT FOUND.'
+# V11e WP3 rest (lead decision "V11e WP3 rest", 2026-11-16). Edit a value here, then
+# run `uv run python -m b2p.baseline_build` (the distance needs no store rebuild; a
+# change to jurisdiction or neighbour_codes needs `uv run b2p data build-store`).
+compatibility:
+# jurisdiction: zoning-rules key of the lots the rule covers (0103 = Gainesville).
+- jurisdiction: '0103'
+  # neighbour_codes: zone codes whose parcels trigger the rule; Sec. 30-4.8 names "a
+  # single-family zoning district, the U1 district, or a designated historic district";
+  # Sec. 30-4.1 lists one single-family district, SF (interpretation: not defined in
+  # the code); historic districts are not in the data (undercount).
+  neighbour_codes: [SF, U1]
+  # distance_ft: Sec. 30-4.8 D.1 "within 100 feet of any property", measured edge to
+  # edge between parcel polygons (b2p.parcels.compat_distance_m).
+  distance_ft: 100
+  # units_per_building_max: Sec. 30-4.12 Table V-1 and 30-4.16 Table V-4 "Multi-family,
+  # small-scale (2—4 units per building)", the form D.1 allows there.
+  units_per_building_max: 4
+  # stories_max and height_ft_max: Sec. 30-4.8 C "3 stories and 36'" within 100 ft of
+  # single-family zoning or U1 (the engine applies the stories; the feet are recorded).
+  stories_max: 3
+  height_ft_max: 36
+  section: Sec. 30-4.8 D.1 and C; Sec. 30-4.12 Table V-1; Sec. 30-4.16 Table V-4; Sec. 30-4.1
+  url: https://library.municode.com/fl/gainesville/codes/code_of_ordinances?nodeId=PTIICOOR_CH30LADECO_ARTIVZO_DIV1GE_S30-4.8DECO
+  access_date: '2026-11-16'
+  quote: '"Multi-family development shall contain no more than six dwelling units per building and shall be in the form of single-family dwellings, attached dwellings, or small-scale multi-family when located within 100 feet of any property that is in a single-family zoning district, the U1 district, or a designated historic district." (D.1); "Multi-family, small-scale (2—4 units per building)" (Tables V-1, V-4); "Within 100'' of the Following Districts: Max. Building Height ... Single-Family Zoning ... U1 ... 3 stories and 36''" (C); Sec. 30-4.1 residential districts "SF Single-Family, RC Residential Conservation, MH Mobile Home, RMF-5 Single/Multi-Family, RMF-6 to 8 Multi-Family". Read in Chrome on Municode 2026-11-16, no CAPTCHA.'
+# V11e WP3 rest: ESTIMATE, not a cited rule. A height cited in feet only becomes
+# stories = floor(feet / value), at least 1; the sweep low uses sensitivity. Edit
+# value or sensitivity here, then rebuild the baseline.
+story_height_ft:
+  value: 10
+  sensitivity: 12
+  kind: estimate
+  note: 'estimate: 10 ft per residential story (assumed), sensitivity 12 ft. No Alachua code read states a residential floor-to-floor height (Gainesville Sec. 30-4.8 C pairs "3 stories and 36''" and "4 stories and 60''", a pairing, not a story-height rule; the City of Alachua Article 5 page has none). With 12 ft every Alachua count is the same today (V11e WP3 rest).'

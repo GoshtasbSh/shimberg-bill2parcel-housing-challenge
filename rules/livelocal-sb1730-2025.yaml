@@ -1,0 +1,1009 @@
+# Dated Live Local rules file (livelocal-sb1730-2025), in force 2025-07-01 to 2026-06-30 (sb962 window 2026-06-25 to 06-30 differs only in (7)(n)). Session V19 (WP2)
+# wrote it by hand with tools/v19_dated_rules.py from the 2025 Florida Statutes
+# edition and the session laws; every rule is pending until the team lead approves it.
+id: livelocal-sb1730-2025
+title: Live Local Act as amended by ch. 2025-172 (CS/CS/SB 1730), ss. 125.01055(7) and 166.04151(7), F.S.
+  2025
+version: 0.2.0
+changelog:
+- version: 0.1.0
+  date: '2026-11-15'
+  note: 'Session V19 WP2: written by hand with tools/v19_dated_rules.py from the 2025 Florida Statutes
+    edition of ss. 166.04151 and 125.01055 and the session laws of rules/livelocal-session-laws.yaml;
+    in force 2025-07-01 to 2026-06-30 (sb962 window 2026-06-25 to 06-30 differs only in (7)(n)). Every
+    rule pending until the team lead approves it (D-4.11). (7)(n) as in force on each date, no back-dating
+    of ch. 2026-179 s. 3 (team lead 2026-11-09, lead decision W1-10).'
+- version: 0.2.0
+  date: '2026-11-15'
+  note: Every rule approved as STATUS.md row 'V19 dated rule files (D-4.11)' says (LEAD DECISION, delegated
+    by the team lead 2026-11-15, team lead may override; main 1922e60, 2026-11-15T09:04:10-05:00), after
+    the independent recheck PASS of f2041ec (worktrees/V19-scratch/check-WP2.md).
+source:
+  kind: bill
+  authoring: hand_written
+  bill_number: CS/CS/SB 1730 (2025)
+  session_year: 2025
+  status: enacted
+  effective_date: '2025-07-01'
+  sunset_date: '2033-10-01'
+  text_hash: c257dc5da4b9badb2778ca991b3c28735f99cbd9dc240d29969e694de4e98297
+scope:
+  applies_to: state
+  jurisdictions:
+  - '12'
+scenario_type: bill
+baseline: local_zoning
+translation_table: null
+rules:
+- id: d001
+  kind: scope
+  field: allowable_uses
+  value: multifamily and mixed-use residential
+  unit: none
+  citation:
+    clause: 166.04151(7)(a)
+    line_start: 93
+    line_end: 93
+  evidence_quote: as allowable uses in any area zoned for commercial, industrial, or mixed use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'The land Live Local covers. Every engine rule of this file carries narrowing zoning_classes [commercial,
+    industrial, mixed] (the engine classes of that land). Flexibly zoned areas (2025), public and religious
+    land (2026) are not engine classes: not modelled (TEAM NOTE). Not consumed by the engine (no registry
+    field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025
+    edition), opened 2026-11-15, line 93 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session
+    law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 8 (https://laws.flrules.org/2025/172), opened
+    by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.allowable_uses).'
+- id: d002
+  kind: scope
+  field: allowable_uses
+  value: multifamily and mixed-use residential
+  unit: none
+  citation:
+    clause: 125.01055(7)(a)
+    line_start: 93
+    line_end: 93
+  evidence_quote: as allowable uses in any area zoned for commercial, industrial, or mixed use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'The land Live Local covers. Every engine rule of this file carries narrowing zoning_classes [commercial,
+    industrial, mixed] (the engine classes of that land). Flexibly zoned areas (2025), public and religious
+    land (2026) are not engine classes: not modelled (TEAM NOTE). Not consumed by the engine (no registry
+    field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025
+    edition), opened 2026-11-15, line 93 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session
+    law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.allowable_uses).'
+- id: d003
+  kind: parameter
+  field: affordability_share
+  value: 0.4
+  unit: ratio
+  citation:
+    clause: 166.04151(7)(a)
+    line_start: 93
+    line_end: 93
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development
+    are rental units
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Set-aside share; the engine caps rent on it (b2p.setaside, TL8). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 93 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 8 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.affordability_share).'
+- id: d004
+  kind: parameter
+  field: affordability_share
+  value: 0.4
+  unit: ratio
+  citation:
+    clause: 125.01055(7)(a)
+    line_start: 93
+    line_end: 93
+  evidence_quote: if at least 40 percent of the residential units in a proposed multifamily development
+    are rental units
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Set-aside share; the engine caps rent on it (b2p.setaside, TL8). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 93 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.affordability_share).'
+- id: d005
+  kind: parameter
+  field: affordability_term_years
+  value: 30
+  unit: years
+  citation:
+    clause: 166.04151(7)(a)
+    line_start: 93
+    line_end: 93
+  evidence_quote: for a period of at least 30 years
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Term of the set-aside (lead decision W1-5: capitalized as permanent). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 93 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 8 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.affordability_term_years).'
+- id: d006
+  kind: parameter
+  field: affordability_term_years
+  value: 30
+  unit: years
+  citation:
+    clause: 125.01055(7)(a)
+    line_start: 93
+    line_end: 93
+  evidence_quote: for a period of at least 30 years
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Term of the set-aside (lead decision W1-5: capitalized as permanent). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 93 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.affordability_term_years).'
+- id: d007
+  kind: principle
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  citation:
+    clause: 166.04151(7)(b)
+    line_start: 94
+    line_end: 94
+  evidence_quote: below the highest currently allowed, or allowed on July 1, 2023, density on any land
+    in the municipality
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: reference
+  reference: livelocal-max-density
+  lookup_table: livelocal-max-density
+  note: 'Density floor from rules/livelocal-max-density.yaml. Two vintages: the larger of the current
+    and the 2023-07-01 local maximum (D-1.26). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 94 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 8 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.max_density).'
+- id: d008
+  kind: principle
+  field: max_density_du_per_acre
+  value: null
+  unit: du per acre
+  citation:
+    clause: 125.01055(7)(b)
+    line_start: 94
+    line_end: 94
+  evidence_quote: below the highest currently allowed, or allowed on July 1, 2023, density on any unincorporated
+    land in the county
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: reference
+  reference: livelocal-max-density
+  lookup_table: livelocal-max-density
+  note: 'Density floor from rules/livelocal-max-density.yaml. Two vintages: the larger of the current
+    and the 2023-07-01 local maximum (D-1.26). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 94 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.max_density).'
+- id: d009
+  kind: parameter
+  field: height_max_stories
+  value: 3
+  unit: stories
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 96
+    line_end: 96
+  evidence_quote: or three stories, whichever is higher
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: at_least
+  note: 'Three-story height floor. A floor (op at_least, lead decision W1-7): never lowers a higher local
+    cap. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025 edition), opened 2026-11-15,
+    line 96 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 2 (s. 166.04151), p. 9 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml
+    provision sb1730-2025.height_max).'
+- id: d010
+  kind: parameter
+  field: height_max_stories
+  value: 3
+  unit: stories
+  citation:
+    clause: 125.01055(7)(d)1.
+    line_start: 96
+    line_end: 96
+  evidence_quote: or three stories, whichever is higher
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: at_least
+  note: 'Three-story height floor. A floor (op at_least, lead decision W1-7): never lowers a higher local
+    cap. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025 edition), opened 2026-11-15,
+    line 96 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09
+    (rules/livelocal-session-laws.yaml provision sb1730-2025.height_max).'
+- id: d011
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 96
+    line_end: 96
+  evidence_quote: below the highest currently allowed, or allowed on July 1, 2023, height for a commercial
+    or residential building
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: reference
+  reference: livelocal-max-height
+  lookup_table: livelocal-max-height
+  note: 'Height floor from the tallest local height within 1 mile: table livelocal-max-height not built
+    (NOT FOUND), so the rule is listed, not applied; the 1-mile radius is not modelled (L0a Q3). Two vintages:
+    the larger of the current and the 2023-07-01 local maximum (D-1.26). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 96 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 9 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.height_max).'
+- id: d012
+  kind: principle
+  field: height_max_stories
+  value: null
+  unit: stories
+  citation:
+    clause: 125.01055(7)(d)1.
+    line_start: 96
+    line_end: 96
+  evidence_quote: below the highest currently allowed, or allowed on July 1, 2023, height for a commercial
+    or residential building
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: reference
+  reference: livelocal-max-height
+  lookup_table: livelocal-max-height
+  note: 'Height floor from the tallest local height within 1 mile: table livelocal-max-height not built
+    (NOT FOUND), so the rule is listed, not applied; the 1-mile radius is not modelled (L0a Q3). Two vintages:
+    the larger of the current and the 2023-07-01 local maximum (D-1.26). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 96 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.height_max).'
+- id: d013
+  kind: parameter
+  field: approval_by_right
+  value: true
+  unit: none
+  citation:
+    clause: 166.04151(7)(e)1.
+    line_start: 99
+    line_end: 99
+  evidence_quote: A proposed development authorized under this subsection must be administratively approved
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Administrative approval (the only approval_by_right rule, L0a X3). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 99 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 10 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.exempt_military_installation_buffer).'
+- id: d014
+  kind: parameter
+  field: approval_by_right
+  value: true
+  unit: none
+  citation:
+    clause: 125.01055(7)(e)1.
+    line_start: 99
+    line_end: 99
+  evidence_quote: A proposed development authorized under this subsection must be administratively approved
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Administrative approval (the only approval_by_right rule, L0a X3). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 99 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.exempt_military_installation_buffer).'
+- id: d015
+  kind: parameter
+  field: floor_area_ratio
+  value: 1.5
+  unit: ratio
+  citation:
+    clause: 166.04151(7)(c)
+    line_start: 95
+    line_end: 95
+  evidence_quote: below 150 percent of the highest currently allowed, or allowed on July 1, 2023, floor
+    area ratio
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: scale_of_reference
+  reference: livelocal-max-far
+  lookup_table: livelocal-max-far
+  note: 'FAR floor (FAR includes floor lot ratio and lot coverage). Table livelocal-max-far NOT FOUND.
+    Not consumed by the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 95 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 9 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.floor_area_ratio).'
+- id: d016
+  kind: parameter
+  field: floor_area_ratio
+  value: 1.5
+  unit: ratio
+  citation:
+    clause: 125.01055(7)(c)
+    line_start: 95
+    line_end: 95
+  evidence_quote: below 150 percent of the highest currently allowed, or allowed on July 1, 2023, floor
+    area ratio
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  op: scale_of_reference
+  reference: livelocal-max-far
+  lookup_table: livelocal-max-far
+  note: 'FAR floor (FAR includes floor lot ratio and lot coverage). Table livelocal-max-far NOT FOUND.
+    Not consumed by the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 95 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.floor_area_ratio).'
+- id: d017
+  kind: scope
+  field: exempt_admin_approval_military_distance_mi
+  value: 0.25
+  unit: mi
+  citation:
+    clause: 166.04151(7)(e)1.
+    line_start: 99
+    line_end: 99
+  evidence_quote: within one-quarter mile of a military installation identified in s. 163.3175(2) may
+    not be administratively approved
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Removes administrative approval only, not an exclusion (V15 TEAM NOTE 12). Not consumed by the
+    engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 99 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 10 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.exempt_military_installation_buffer).'
+- id: d018
+  kind: scope
+  field: exempt_admin_approval_military_distance_mi
+  value: 0.25
+  unit: mi
+  citation:
+    clause: 125.01055(7)(e)1.
+    line_start: 99
+    line_end: 99
+  evidence_quote: within one-quarter mile of a military installation identified in s. 163.3175(2) may
+    not be administratively approved
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Removes administrative approval only, not an exclusion (V15 TEAM NOTE 12). Not consumed by the
+    engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 99 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.exempt_military_installation_buffer).'
+- id: d019
+  kind: parameter
+  field: parking_reduction_share
+  value: 0.15
+  unit: ratio
+  citation:
+    clause: 166.04151(7)(f)1.
+    line_start: 102
+    line_end: 102
+  evidence_quote: upon request of an applicant, reduce parking requirements for a proposed development
+    authorized under this subsection by 15 percent
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Exactly 15 percent on request (always requested); any of a.-c. qualifies (D-1.27). Statute text:
+    https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025 edition), opened 2026-11-15, line 102
+    of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 2 (s. 166.04151), p. 10-11 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml
+    provision sb1730-2025.parking_cut_transit_stop).'
+- id: d020
+  kind: parameter
+  field: parking_reduction_share
+  value: 0.15
+  unit: ratio
+  citation:
+    clause: 125.01055(7)(f)1.
+    line_start: 102
+    line_end: 102
+  evidence_quote: upon request of an applicant, reduce parking requirements by 15 percent for a proposed
+    development authorized under this subsection
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Exactly 15 percent on request (always requested); any of a.-c. qualifies (D-1.27). Statute text:
+    https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025 edition), opened 2026-11-15, line 102
+    of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09
+    (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_cut_transit_stop).'
+- id: d021
+  kind: scope
+  field: parking_cut_transit_m
+  value: 402.336
+  unit: m
+  citation:
+    clause: 166.04151(7)(f)1.a.
+    line_start: 103
+    line_end: 103
+  evidence_quote: within one-quarter mile of a transit stop
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  distance_column: walk_dist_m
+  note: 'One-quarter mile = 402.336 m (1,320 ft x 0.3048 m), walking distance (walk_dist_m, V22). Statute
+    text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025 edition), opened 2026-11-15, line
+    103 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 2 (s. 166.04151), p. 10-11 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml
+    provision sb1730-2025.parking_cut_transit_stop).'
+- id: d022
+  kind: scope
+  field: parking_cut_transit_m
+  value: 402.336
+  unit: m
+  citation:
+    clause: 125.01055(7)(f)1.a.
+    line_start: 103
+    line_end: 103
+  evidence_quote: within one-quarter mile of a transit stop
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  distance_column: walk_dist_m
+  note: 'One-quarter mile = 402.336 m (1,320 ft x 0.3048 m), walking distance (walk_dist_m, V22). Statute
+    text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025 edition), opened 2026-11-15, line
+    103 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09
+    (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_cut_transit_stop).'
+- id: d023
+  kind: scope
+  field: parking_cut_transit_m
+  value: 804.672
+  unit: m
+  citation:
+    clause: 166.04151(7)(f)1.b.
+    line_start: 104
+    line_end: 104
+  evidence_quote: within one-half mile of a major transportation hub
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  distance_column: hub_dist_m
+  note: 'One-half mile = 804.672 m, walking distance to a hub (hub_dist_m, V22). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 104 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 10-11 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_cut_transit_stop).'
+- id: d024
+  kind: scope
+  field: parking_cut_transit_m
+  value: 804.672
+  unit: m
+  citation:
+    clause: 125.01055(7)(f)1.b.
+    line_start: 104
+    line_end: 104
+  evidence_quote: within one-half mile of a major transportation hub
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  distance_column: hub_dist_m
+  note: 'One-half mile = 804.672 m, walking distance to a hub (hub_dist_m, V22). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 104 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_cut_transit_stop).'
+- id: d025
+  kind: scope
+  field: parking_reduction_available_parking_distance_ft
+  value: 600
+  unit: ft
+  citation:
+    clause: 166.04151(7)(f)1.c.
+    line_start: 105
+    line_end: 105
+  evidence_quote: Has available parking within 600 feet of the proposed development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Reads parcel column available_parking_dist_m (data NOT FOUND, lead decision W1-6). Statute text:
+    https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025 edition), opened 2026-11-15, line 105
+    of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 2 (s. 166.04151), p. 10-11 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml
+    provision sb1730-2025.parking_cut_transit_stop).'
+- id: d026
+  kind: scope
+  field: parking_reduction_available_parking_distance_ft
+  value: 600
+  unit: ft
+  citation:
+    clause: 125.01055(7)(f)1.c.
+    line_start: 105
+    line_end: 105
+  evidence_quote: Has available parking within 600 feet of the proposed development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Reads parcel column available_parking_dist_m (data NOT FOUND, lead decision W1-6). Statute text:
+    https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025 edition), opened 2026-11-15, line 105
+    of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session law: Laws of Fla. ch. 2025-172,
+    s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172), opened by V15 2026-11-09
+    (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_cut_transit_stop).'
+- id: d027
+  kind: parameter
+  field: parking_eliminated_tod_mixed_use
+  value: true
+  unit: none
+  citation:
+    clause: 166.04151(7)(f)2.
+    line_start: 106
+    line_end: 106
+  evidence_quote: must eliminate parking requirements for a proposed mixed-use residential development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Needs the (h) rule and parcel column in_tod_area (data NOT FOUND). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 106 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 11 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_elimination_tod).'
+- id: d028
+  kind: parameter
+  field: parking_eliminated_tod_mixed_use
+  value: true
+  unit: none
+  citation:
+    clause: 125.01055(7)(f)2.
+    line_start: 106
+    line_end: 106
+  evidence_quote: must eliminate parking requirements for a proposed mixed-use residential development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Needs the (h) rule and parcel column in_tod_area (data NOT FOUND). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 106 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.parking_elimination_tod).'
+- id: d029
+  kind: scope
+  field: tod_requires_mixed_use
+  value: true
+  unit: none
+  citation:
+    clause: 166.04151(7)(h)
+    line_start: 109
+    line_end: 109
+  evidence_quote: must be mixed-use residential and otherwise comply
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Makes a TOD-area project mixed-use, so (f)2. applies (lead decision W1-6). Paragraph (h) unchanged
+    since ch. 2024-188. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025 edition),
+    opened 2026-11-15, line 109 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session law:
+    Laws of Fla. ch. 2024-188, s. 2 (s. 166.04151), p. 7-8 (https://laws.flrules.org/2024/188), opened
+    by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb328-2024.tod_mixed_use).'
+- id: d030
+  kind: scope
+  field: tod_requires_mixed_use
+  value: true
+  unit: none
+  citation:
+    clause: 125.01055(7)(h)
+    line_start: 109
+    line_end: 109
+  evidence_quote: must be mixed-use residential and otherwise comply
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Makes a TOD-area project mixed-use, so (f)2. applies (lead decision W1-6). Paragraph (h) unchanged
+    since ch. 2024-188. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025 edition),
+    opened 2026-11-15, line 109 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session law:
+    Laws of Fla. ch. 2024-188, s. 1 (s. 125.01055), p. 2 (https://laws.flrules.org/2024/188), opened by
+    V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb328-2024.tod_mixed_use).'
+- id: d031
+  kind: scope
+  field: mixed_use_only_below_commercial_industrial_land_share
+  value: 0.2
+  unit: ratio
+  citation:
+    clause: 166.04151(7)(g)
+    line_start: 108
+    line_end: 108
+  evidence_quote: designates less than 20 percent of the land area within its jurisdiction for commercial
+    or industrial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Paragraph (g) unchanged since ch. 2024-188. Not consumed by the engine (no registry field); recorded
+    for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151 (2025 edition), opened
+    2026-11-15, line 108 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt. Session law: Laws of
+    Fla. ch. 2024-188, s. 2 (s. 166.04151), p. 7 (https://laws.flrules.org/2024/188), opened by V15 2026-11-09
+    (rules/livelocal-session-laws.yaml provision sb328-2024.commercial_industrial_land_share).'
+- id: d032
+  kind: scope
+  field: mixed_use_only_below_commercial_industrial_land_share
+  value: 0.2
+  unit: ratio
+  citation:
+    clause: 125.01055(7)(g)
+    line_start: 108
+    line_end: 108
+  evidence_quote: less than 20 percent of the land area within such district is designated for commercial
+    or industrial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Paragraph (g) unchanged since ch. 2024-188. Not consumed by the engine (no registry field); recorded
+    for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055 (2025 edition), opened
+    2026-11-15, line 108 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt. Session law: Laws of
+    Fla. ch. 2024-188, s. 1 (s. 125.01055), p. 2 (https://laws.flrules.org/2024/188), opened by V15 2026-11-09
+    (rules/livelocal-session-laws.yaml provision sb328-2024.commercial_industrial_land_share).'
+- id: d033
+  kind: exemption
+  field: exempt_airport_impacted_area
+  value: true
+  unit: none
+  citation:
+    clause: 166.04151(7)(o)1.
+    line_start: 122
+    line_end: 122
+  evidence_quote: Airport-impacted areas as provided in s. 333.03.
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Not consumed by the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 122 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 12 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.exemptions).'
+- id: d034
+  kind: exemption
+  field: exempt_airport_impacted_area
+  value: true
+  unit: none
+  citation:
+    clause: 125.01055(7)(o)1.
+    line_start: 122
+    line_end: 122
+  evidence_quote: Airport-impacted areas as provided in s. 333.03.
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  note: 'Not consumed by the engine (no registry field); recorded for review. Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 122 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.exemptions).'
+- id: d035
+  kind: date
+  field: sunset_date
+  value: '2033-10-01'
+  unit: none
+  citation:
+    clause: 166.04151(7)(p)
+    line_start: 126
+    line_end: 126
+  evidence_quote: This subsection expires October 1, 2033.
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: municipality
+  note: 'Sunset of subsection (7). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+    (2025 edition), opened 2026-11-15, line 126 of engine/tests/fixtures/v19/statutes/166.04151-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 2 (s. 166.04151), p. 12 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.sunset_date).'
+- id: d036
+  kind: date
+  field: sunset_date
+  value: '2033-10-01'
+  unit: none
+  citation:
+    clause: 125.01055(7)(p)
+    line_start: 126
+    line_end: 126
+  evidence_quote: This subsection expires October 1, 2033.
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:04:10-05:00'
+  jurisdiction_kind: county
+  unincorporated: true
+  note: 'Sunset of subsection (7). Statute text: https://www.flsenate.gov/Laws/Statutes/2025/125.01055
+    (2025 edition), opened 2026-11-15, line 126 of engine/tests/fixtures/v19/statutes/125.01055-2025.txt.
+    Session law: Laws of Fla. ch. 2025-172, s. 1 (s. 125.01055), p. not recorded by V15 (https://laws.flrules.org/2025/172),
+    opened by V15 2026-11-09 (rules/livelocal-session-laws.yaml provision sb1730-2025.sunset_date).'

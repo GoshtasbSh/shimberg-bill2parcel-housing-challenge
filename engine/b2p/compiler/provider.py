@@ -6,12 +6,16 @@ reaches a message, repr or file. Session 07 made it, the provider stage of the b
 compiler; the NaviGator-only change (2026-10-13) made NaviGator the only endpoint.
 Session V05b moved the call onto the one HTTP guard, b2p.transport.open_url (ARCH-6).
 Session V09 made recording key v2 (D-4.3): the key names host, model and sampling.
+Session V05c (A1-2) made the host check an allowlist read from llm_hosts.yaml (exact
+names, https, port 443; a loopback model only with B2P_LOCAL_MODE=1) and added the
+Anthropic Messages adapter next to the OpenAI-compatible chat one (chat_provider).
 """
 
 import datetime as dt
 import functools
 import hashlib
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -23,11 +27,12 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, field_validator
 
 from b2p.io import atomic_write
+from b2p.rules import YamlError, read_yaml
 from b2p.transport import (
     DeadlinePassed,
     DownloadError,
@@ -44,6 +49,35 @@ NAVIGATOR_HOST = "api.ai.it.ufl.edu"
 NAVIGATOR_ONLY = (
     f"only UF NaviGator (https://{NAVIGATOR_HOST}/v1) is allowed by project decision"
 )
+# A1-2 (Session V05c): the allowlist of model hosts, edited by the team lead only.
+LLM_HOSTS_FILE = Path(__file__).with_name("llm_hosts.yaml")
+ALLOWLIST_ONLY = (
+    "only the hosts listed in llm_hosts.yaml are allowed, over https on port 443 "
+    "(Amendment A1-2)"
+)
+# A loopback model (llama.cpp, Ollama) is allowed only when this is exactly "1".
+LOCAL_MODE_ENV = "B2P_LOCAL_MODE"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
+# Session V05d (gate note, 2026-11-14): the shortest model key any path accepts (the
+# env file, the CLI user key, the API key header); log redaction registers keys from
+# this length. estimate: hosted model keys are far longer (tens of characters), and a
+# key of 1 to 15 characters, if redacted, would shred every log line and still leak by
+# pattern, so it is refused instead. A local model may still run with no key at all.
+MIN_KEY_CHARS = 16
+_NONZERO_DIGITS = frozenset("123456789")
+KEY_TOO_SHORT = f"a model key needs at least {MIN_KEY_CHARS} characters"
+Adapter = Literal["openai_chat", "anthropic_messages"]
+# The anthropic-version header value the current Anthropic docs show (API overview
+# and structured outputs, https://platform.claude.com/docs/en/api/overview, opened
+# 2026-11-10). The Messages API requires max_tokens and lists no temperature.
+ANTHROPIC_VERSION = "2026-10-21"
+# estimate: a clause answer holds at most MAX_RULES_PER_ANSWER (50) rules of about
+# 150 tokens each, so 8192 leaves room; a cut answer ends as an AnswerError.
+ANTHROPIC_SAMPLING: dict[str, int | float] = {"max_tokens": 8192}
+_ANTHROPIC_NAMES = frozenset(ANTHROPIC_SAMPLING)
+# One DNS label: letters, digits and inner hyphens, at most 63 characters.
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_HOSTNAME = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
 # Recording key v2 (D-4.3, Session V09): the key hashes the key version, provider host,
 # model id and the sampling parameters the request sends, with the prompt and clause.
 KEY_VERSION = "2"
@@ -159,6 +193,8 @@ def load_config(
         raise ProviderError(f"provider not configured: set {', '.join(missing)}")
     if not all(" " <= char <= "~" for char in secret.get_secret_value()):
         raise ProviderError("B2P_LLM_API_KEY holds characters a header cannot carry")
+    if len(secret.get_secret_value()) < MIN_KEY_CHARS:
+        raise ProviderError(f"B2P_LLM_API_KEY is too short: {KEY_TOO_SHORT}")
     check_base_url(merged["B2P_LLM_BASE_URL"])
     return ProviderConfig(
         base_url=merged["B2P_LLM_BASE_URL"],
@@ -171,8 +207,81 @@ def _host(url: str) -> str:
     return urllib.parse.urlsplit(url).hostname or "unknown host"
 
 
-def check_base_url(url: str) -> None:
-    """Allow only https to the NaviGator host on the default port; no whitespace."""
+class LlmHost(BaseModel):
+    """One allowlisted model host: an exact lower-case DNS name (never an IP or a
+    loopback name), https on port 443, and the request shape it speaks."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    id: str
+    label: str
+    host: str
+    scheme: Literal["https"]
+    port: Literal[443]
+    adapter: Adapter
+    docs: str
+
+    @field_validator("host")
+    @classmethod
+    def _exact_name(cls, value: str) -> str:
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("a host is a DNS name, not an IP address")
+        if not _HOSTNAME.fullmatch(value) or value in LOOPBACK_HOSTS:
+            raise ValueError("a host is one exact lower-case DNS name")
+        return value
+
+
+class Endpoint(BaseModel):
+    """A checked base url: its host, the adapter that speaks to it and whether it is
+    a local loopback model (local mode only)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    host: str
+    adapter: Adapter
+    local: bool
+
+
+def load_llm_hosts(path: Path) -> dict[str, LlmHost]:
+    """Read and check an allowlist file (rules.read_yaml); any bad entry, a host
+    listed twice or an unreadable file refuses the whole file."""
+    try:
+        data = read_yaml(path)
+        entries = data.get("hosts")
+        if set(data) != {"hosts"} or not isinstance(entries, list) or not entries:
+            raise ValueError("it must hold one non-empty hosts list")
+        hosts = [LlmHost.model_validate(entry) for entry in entries]
+    except (OSError, YamlError, ValueError, ValidationError) as exc:
+        reason = f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}"
+        raise ProviderError(f"{path.name} is refused ({reason})") from None
+    out: dict[str, LlmHost] = {}
+    for entry in hosts:
+        if entry.host in out:
+            raise ProviderError(f"{path.name} lists {entry.host} twice")
+        out[entry.host] = entry
+    return out
+
+
+@functools.cache
+def llm_hosts() -> dict[str, LlmHost]:
+    """The allowlist of model hosts, read once per process from LLM_HOSTS_FILE."""
+    return load_llm_hosts(LLM_HOSTS_FILE)
+
+
+def local_mode() -> bool:
+    """True when B2P_LOCAL_MODE is exactly "1" (a loopback model is allowed)."""
+    return os.environ.get(LOCAL_MODE_ENV) == "1"
+
+
+def check_base_url(url: str) -> Endpoint:
+    """Allow only an allowlisted host (llm_hosts.yaml) over https on port 443, or a
+    loopback model (127.0.0.1 or localhost, http or https, any port) in local mode;
+    no user name, query, fragment, whitespace or other spelling of a scheme, host or
+    port (Session V05d: ":0443", "HTTPS://" are refused)."""
     if not url.isprintable() or any(char.isspace() for char in url):
         raise ProviderError("provider base url holds whitespace or control characters")
     parts = urllib.parse.urlsplit(url)
@@ -180,19 +289,49 @@ def check_base_url(url: str) -> None:
         port = parts.port
     except ValueError:
         raise ProviderError(f"provider base url has a bad port: {_host(url)}") from None
+    del port  # only parsed here, so an out of range port is refused by name
     if "@" in parts.netloc or parts.query or parts.fragment:
         raise ProviderError(f"provider base url for {_host(url)} has extra parts")
-    if (
-        parts.scheme == "https"
-        and parts.hostname == NAVIGATOR_HOST
-        and port
-        in (
-            None,
-            443,
+    host = parts.hostname or ""
+    # urlsplit lower-cases the scheme and the hostname; the url must spell both exactly
+    # that way, and write a port as plain ASCII digits with no leading zero (V05d gate
+    # note: one spelling keeps recording keys, logs and allowlist checks unambiguous;
+    # the url goes to urlopen and the logs unchanged, so it is refused, not normalised).
+    port_text = parts.netloc[len(host) :] if parts.netloc.startswith(host) else "?"
+    digits = port_text[1:]
+    exact = (
+        bool(host)
+        and url.startswith(parts.scheme + "://")
+        and (
+            port_text == ""
+            or (
+                port_text[:1] == ":"
+                and digits[:1] in _NONZERO_DIGITS
+                and all(char in string.digits for char in digits)
+            )
         )
-    ):
-        return
-    raise ProviderError(f"base url refused for {_host(url)}: {NAVIGATOR_ONLY}")
+    )
+    if exact and host in LOOPBACK_HOSTS:
+        if not local_mode():
+            raise ProviderError(
+                f"base url refused for {host}: a local model needs {LOCAL_MODE_ENV}=1 "
+                "(local mode)"
+            )
+        if parts.scheme in ("http", "https"):
+            return Endpoint(host=host, adapter="openai_chat", local=True)
+    entry = llm_hosts().get(host) if exact else None
+    if entry is not None and parts.scheme == "https" and port_text in ("", ":443"):
+        return Endpoint(host=host, adapter=entry.adapter, local=False)
+    raise ProviderError(f"base url refused for {_host(url)}: {ALLOWLIST_ONLY}")
+
+
+def default_sampling(host: str) -> dict[str, int | float]:
+    """The sampling a request to host sends (and its recording key hashes): max_tokens
+    for an Anthropic Messages host, else temperature 0 as every NaviGator call."""
+    entry = llm_hosts().get(host)
+    if entry is not None and entry.adapter == "anthropic_messages":
+        return dict(ANTHROPIC_SAMPLING)
+    return dict(NAVIGATOR_SAMPLING)
 
 
 def _content(body: bytes, host: str) -> str:
@@ -291,40 +430,118 @@ def _mode(response_format: dict[str, Any] | None) -> str:
     return "none" if response_format is None else str(response_format.get("type"))
 
 
-def navigator_provider(
+def _openai_body(
+    model: str, request: ChatRequest, response_format: dict[str, Any] | None
+) -> dict[str, Any]:
+    """An OpenAI-compatible chat completion body, exactly as every NaviGator call
+    since Session 07 sent it (the committed recordings were made with it)."""
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": request.system},
+            {"role": "user", "content": request.user},
+        ],
+        **request.sampling,
+    }
+    if response_format is not None:
+        body["response_format"] = response_format
+    return body
+
+
+def _anthropic_body(
+    model: str, request: ChatRequest, response_format: dict[str, Any] | None
+) -> dict[str, Any]:
+    """An Anthropic Messages body: system at the top level, the sampling (max_tokens
+    only) and the json_schema as output_config.format (structured outputs docs,
+    https://platform.claude.com/docs/en/build-with-claude/structured-outputs)."""
+    body: dict[str, Any] = {
+        "model": model,
+        "system": request.system,
+        "messages": [{"role": "user", "content": request.user}],
+        **request.sampling,
+    }
+    if response_format is not None:
+        schema = response_format.get("json_schema", {}).get("schema")
+        if response_format.get("type") != "json_schema" or not isinstance(schema, dict):
+            raise ProviderError("the Anthropic adapter sends only a json_schema format")
+        body["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
+    return body
+
+
+def _anthropic_content(body: bytes, host: str) -> str:
+    """Return the text of an Anthropic Messages reply; a cut or refused answer and a
+    reply with no text block are answer problems, a malformed reply a provider one."""
+    try:
+        reply = json.loads(body)
+        blocks = reply["content"]
+    except (ValueError, RecursionError, KeyError, TypeError):
+        blocks = None
+    if not isinstance(blocks, list):  # raised here so no exception context remains
+        raise ProviderError(f"unexpected response shape from {host}")
+    stop = reply.get("stop_reason")
+    if stop in ("max_tokens", "model_context_window_exceeded"):
+        raise AnswerError(f"answer was cut ({stop}): raise max_tokens")
+    if stop == "refusal":
+        raise AnswerError("model refused to answer")
+    texts = [
+        b["text"]
+        for b in blocks
+        if isinstance(b, dict)
+        and b.get("type") == "text"
+        and isinstance(b.get("text"), str)
+    ]
+    if not texts:
+        raise AnswerError("model returned no text content")
+    return "".join(texts)
+
+
+def _check_sampling(adapter: Adapter, request: ChatRequest) -> None:
+    names = set(request.sampling)
+    if names - SAMPLING_NAMES:
+        raise ProviderError("request sends sampling parameters that are not allowed")
+    if adapter == "anthropic_messages" and (
+        names - _ANTHROPIC_NAMES or "max_tokens" not in names
+    ):
+        raise ProviderError(
+            f"request for clause {request.clause_id} must send max_tokens only to an "
+            "Anthropic Messages host"
+        )
+
+
+def chat_provider(
     config: ProviderConfig,
     *,
     timeout_s: float = 60.0,
     handlers: Sequence[urllib.request.BaseHandler] = (),
     modes: Counter[str] | None = None,
 ) -> Ask:
-    """Return an ask that posts one chat completion per clause to UF NaviGator, with
-    the request's response_format (a json_schema). If NaviGator answers a json_schema
-    with a 4xx naming response_format, the call is retried once as a json_object and
-    every later call asks for a json_object directly; modes counts each mode used,
-    so the compile log says which one. timeout_s bounds each socket read and the
-    body read."""
-    check_base_url(config.base_url)
-    url = config.base_url.rstrip("/") + "/chat/completions"
-    host = _host(url)
+    """Return an ask that posts one request per clause to the checked base url: an
+    OpenAI-compatible chat completion (UF NaviGator, api.openai.com, a local model in
+    local mode) or an Anthropic Messages call, each with the request's json_schema.
+    If an OpenAI-compatible host answers a json_schema with a 4xx naming
+    response_format, the call is retried once as a json_object and every later call
+    asks for a json_object directly; modes counts each mode used, so the compile log
+    says which one. timeout_s bounds the whole exchange (Guard watchdog)."""
+    endpoint = check_base_url(config.base_url)
+    if not endpoint.local and not config.api_key.get_secret_value():
+        raise ProviderError(f"provider at {endpoint.host} needs a key")
+    anthropic = endpoint.adapter == "anthropic_messages"
+    url = config.base_url.rstrip("/") + (
+        "/messages" if anthropic else "/chat/completions"
+    )
+    host = endpoint.host
+    build = _anthropic_body if anthropic else _openai_body
+    fixed = {"anthropic-version": ANTHROPIC_VERSION} if anthropic else {}
     schema_refused = False
 
     def post(request: ChatRequest, response_format: dict[str, Any] | None) -> bytes:
         """One call; raises _SchemaRefused when a json_schema is refused by name."""
-        body: dict[str, Any] = {
-            "model": config.model,
-            "messages": [
-                {"role": "system", "content": request.system},
-                {"role": "user", "content": request.user},
-            ],
-            **request.sampling,
-        }
-        if response_format is not None:
-            body["response_format"] = response_format
+        body = build(config.model, request, response_format)
         deadline = time.monotonic() + timeout_s
         # One HTTP guard (ARCH-6): the watchdog shuts the socket at the deadline,
-        # every byte read counts against the cap, and vet_peer checks the address.
-        guard = Guard(url, deadline, wire_budget(MAX_RESPONSE_BYTES))
+        # every byte read counts against the cap, and vet_peer checks the address
+        # the socket really reached (loopback only for a local-mode endpoint).
+        guard = Guard(url, deadline, wire_budget(MAX_RESPONSE_BYTES), endpoint.local)
         failure, refused = None, False
         try:
             # The key goes only in the first-hop header map built in the call, so no
@@ -332,14 +549,16 @@ def navigator_provider(
             # redirect is refused, so the key and body never reach a second url.
             with open_url(
                 url,
-                {"Content-Type": "application/json"},
-                False,
+                {"Content-Type": "application/json", **fixed},
+                endpoint.local,
                 timeout_s,
                 guard,
                 handlers=handlers,
-                first_hop_headers={
-                    "Authorization": "Bearer " + config.api_key.get_secret_value()
-                },
+                first_hop_headers=(
+                    {"Authorization": "Bearer " + config.api_key.get_secret_value()}
+                    if config.api_key.get_secret_value()
+                    else None
+                ),
                 data=json.dumps(body).encode("utf-8"),
                 method="POST",
                 follow_redirects=False,
@@ -352,7 +571,8 @@ def navigator_provider(
             DownloadError,
         ) as error:
             refused = (
-                _mode(response_format) == "json_schema"
+                not anthropic
+                and _mode(response_format) == "json_schema"
                 and isinstance(error, urllib.error.HTTPError)
                 and _names_response_format(error)
             )
@@ -372,13 +592,10 @@ def navigator_provider(
                 f"request for clause {request.clause_id} was keyed for another host "
                 "or model"
             )
-        if set(request.sampling) - SAMPLING_NAMES:
-            raise ProviderError(
-                "request sends sampling parameters that are not allowed"
-            )
+        _check_sampling(endpoint.adapter, request)
         response_format = request.response_format
         mode = _mode(response_format)
-        if mode == "json_schema" and schema_refused:
+        if mode == "json_schema" and schema_refused and not anthropic:
             response_format, mode = JSON_OBJECT, FALLBACK_MODE
         try:
             raw: bytes | None = post(request, response_format)
@@ -390,14 +607,29 @@ def navigator_provider(
             raw = post(request, response_format)
         if modes is not None:
             modes[mode] += 1
-        if config.api_key.get_secret_value().encode("utf-8") in raw:
+        key = config.api_key
+        if key.get_secret_value() and key.get_secret_value().encode("utf-8") in raw:
             raise AnswerError("answer echoes the credential")
-        answer = parse_content(_content(raw, host))
-        if _holds_key(answer, config.api_key):  # a key JSON escaped in the raw bytes
+        text = _anthropic_content(raw, host) if anthropic else _content(raw, host)
+        answer = parse_content(text)
+        if key.get_secret_value() and _holds_key(answer, key):  # a JSON-escaped key
             raise AnswerError("answer echoes the credential")
         return answer
 
     return ask
+
+
+def navigator_provider(
+    config: ProviderConfig,
+    *,
+    timeout_s: float = 60.0,
+    handlers: Sequence[urllib.request.BaseHandler] = (),
+    modes: Counter[str] | None = None,
+) -> Ask:
+    """chat_provider under its Session 07 name: the CLI, the compile route and the
+    parcel summaries call it. For UF NaviGator it sends the same bytes as before
+    V05c, so the committed recordings and replay tests are unchanged."""
+    return chat_provider(config, timeout_s=timeout_s, handlers=handlers, modes=modes)
 
 
 def _sha(text: str) -> str:

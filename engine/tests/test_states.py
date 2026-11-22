@@ -4,12 +4,15 @@
 # non-Florida state.
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.compute as pc  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
 from b2p import eligibility, geo, manifests, states, store
 from b2p.compiler import extract, ingest
@@ -333,6 +336,86 @@ V09_KEYS = {
 }
 
 
+# V14b (V14a follow-up): a second golden covers the for-sale path (synthetic SDF
+# sales view) and benchmark 4 (parking-benchmark, the r_dev path). Both goldens are
+# re-made only through this test: B2P_WRITE_GOLDEN=1 writes the run's files into the
+# fixture folders instead of comparing (see each folder's README.md).
+GOLDEN_V14B = Path(__file__).resolve().parent / "fixtures" / "golden-sample-v14b"
+_WRITE = os.environ.get("B2P_WRITE_GOLDEN") == "1"
+
+
+def _golden_check(run: Path, folder: Path, scenarios: list[str]) -> None:
+    """Compare a sample run to a golden folder (or write it under B2P_WRITE_GOLDEN)."""
+    (det,) = (run / "deterministic").iterdir()
+    names = ["today.parquet", *(f"{s}/options.parquet" for s in scenarios)]
+    names += [
+        f"{s}/today.parquet" for s in scenarios if (det / s / "today.parquet").is_file()
+    ]
+    if _WRITE:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "funnel.json").write_bytes((run / "funnel.json").read_bytes())
+        for name in ("state.json", "counties.json"):  # the V09 gate keys stay out
+            rows = json.loads((run / name).read_text(encoding="utf-8"))
+            rows = [{k: v for k, v in r.items() if k not in V09_KEYS} for r in rows]
+            (folder / name).write_text(
+                json.dumps(rows, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+        for s in scenarios:
+            (folder / f"{s}.funnel.json").write_bytes(
+                (det / s / "funnel.json").read_bytes()
+            )
+        sha = {p: hashlib.sha256((det / p).read_bytes()).hexdigest() for p in names}
+        (folder / "parquet-sha256.json").write_text(
+            json.dumps(sha, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        return
+    assert (run / "funnel.json").read_bytes() == (folder / "funnel.json").read_bytes()
+    for name in ("state.json", "counties.json"):
+        got = json.loads((run / name).read_text(encoding="utf-8"))
+        want = json.loads((folder / name).read_text(encoding="utf-8"))
+        assert len(got) == len(want), name
+        for g, w in zip(got, want, strict=True):
+            assert set(g) - set(w) <= V09_KEYS, name
+            assert {k: v for k, v in g.items() if k not in V09_KEYS} == w, name
+    for s in scenarios:
+        got_f = (det / s / "funnel.json").read_bytes()
+        assert got_f == (folder / f"{s}.funnel.json").read_bytes(), s
+    want_sha = json.loads((folder / "parquet-sha256.json").read_text(encoding="utf-8"))
+    got_sha = {p: hashlib.sha256((det / p).read_bytes()).hexdigest() for p in want_sha}
+    assert got_sha == want_sha
+
+
+@pytest.mark.usefixtures("class_baseline_file")
+def test_the_sales_and_benchmark_4_sample_run_equals_its_golden(tmp_path: Path) -> None:
+    # V14b: the synthetic sample with an SDF sales view (the townhouse takes the
+    # for-sale path) and benchmark 4 (parking-benchmark, r_dev re-priced per draw).
+    from b2p.runs import run_simulation
+    from synth_store import (
+        ILLUSTRATIVE_CHANGES,
+        build_sample,
+        write_illustrative_assumptions,
+    )
+
+    data = build_sample(tmp_path / "data", sales=True)
+    # The sample's lots fit one townhouse unit; min_units_townhouse 1 (illustrative,
+    # this fixture only) lets the townhouse be computed, so it reads the sales view.
+    a = write_illustrative_assumptions(
+        data / "illustrative.yaml", {**ILLUSTRATIVE_CHANGES, "min_units_townhouse": 1}
+    )
+    scenarios = ["missing-middle-benchmark", "parking-benchmark"]
+    run = run_simulation(
+        [11], scenarios, tmp_path / "runs", draws=64, seed=7,
+        metric="permits_authorized", data=data, assumptions=a,
+    )  # fmt: skip
+    (det,) = (run / "deterministic").iterdir()
+    meta = json.loads((det / "run.json").read_text(encoding="utf-8"))
+    assert meta["sales"]["status"] == "sdf-dor"
+    town = pq.read_table(det / "missing-middle-benchmark" / "options.parquet")
+    vals = pc.cast(town.column("valuation"), pa.string()).to_pylist()
+    assert "for_sale" in vals  # the sales view is exercised
+    _golden_check(run, GOLDEN_V14B, scenarios)
+
+
 @pytest.mark.usefixtures("class_baseline_file")
 def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
     tmp_path: Path,
@@ -354,20 +437,4 @@ def test_the_sample_run_is_byte_equal_to_the_main_2fd9ce8_golden(
         data=data,
         assumptions=a,
     )
-    (det,) = (run / "deterministic").iterdir()
-    assert (run / "funnel.json").read_bytes() == (GOLDEN / "funnel.json").read_bytes()
-    # Session V09 added gate keys to every state and county row; every key the golden
-    # holds keeps its exact value, and the rows hold only those keys plus V09_KEYS.
-    for name in ("state.json", "counties.json"):
-        got = json.loads((run / name).read_text(encoding="utf-8"))
-        want = json.loads((GOLDEN / name).read_text(encoding="utf-8"))
-        assert len(got) == len(want), name
-        for g, w in zip(got, want, strict=True):
-            assert set(g) - set(w) <= V09_KEYS, name
-            assert {k: v for k, v in g.items() if k not in V09_KEYS} == w, name
-    for scenario in ("adu-benchmark", "fees-benchmark"):
-        got = (det / scenario / "funnel.json").read_bytes()
-        assert got == (GOLDEN / f"{scenario}.funnel.json").read_bytes(), scenario
-    want = json.loads((GOLDEN / "parquet-sha256.json").read_text(encoding="utf-8"))
-    got_sha = {p: hashlib.sha256((det / p).read_bytes()).hexdigest() for p in want}
-    assert got_sha == want
+    _golden_check(run, GOLDEN, ["adu-benchmark", "fees-benchmark"])

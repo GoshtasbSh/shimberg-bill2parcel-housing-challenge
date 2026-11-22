@@ -107,7 +107,7 @@ These are the four questions from the Session 04 report and what was decided on
 
 | # | question | decision for now | still to ask experts |
 |---|---|---|---|
-| Q1 | Charge ADUs the handbook fee of 50,000 per unit, or a local ADU fee? | Keep 50,000 per unit (`adu_fee_per_unit_usd`), the handbook value, for comparability with other teams. Handbook: "Teams should assume development fees total $50,000 per unit across all major fee categories." | Yes: what do ADUs really pay in Alachua County and Gainesville (section 5)? |
+| Q1 | Charge ADUs the handbook fee of 50,000 per unit, or a local ADU fee? | Superseded by D-1.20 (V13 removed `adu_fee_per_unit_usd`; fees come from the impact-fees layer). Was: keep 50,000 per unit, the handbook value, for comparability with other teams. Handbook: "Teams should assume development fees total $50,000 per unit across all major fee categories." | Yes: what do ADUs really pay in Alachua County and Gainesville (section 5)? |
 | Q2 | Hard cost 200 USD per sqft and builder margin 0.15 make nothing feasible in Alachua. Keep them? | Keep until the Session 06 calibration. | Yes: section 12. |
 | Q3 | When a baseline zoning value is NOT FOUND, use permissive fallbacks (coverage 1.0, 1 story, 0 parking) or something else? | NOT FOUND now makes the option a missing input, behind the switch `not_found_as_missing_input` (true). Lead recommendation approved by the user 2026-10-10. | Yes: the NOT FOUND values themselves (section 11). |
 | Q4 | Merge the Session 04 branch into main? | Yes, merge to main. | No. |
@@ -136,40 +136,20 @@ and the Session 05 simulation will add measured ranges.
 
 ## 5. Pro forma values (cost, rent, fees)
 
-### 5.1 `adu_fee_per_unit_usd` (review first)
+### 5.1 and 5.2 (retired in Session V13)
 
-- Meaning: the development fees (impact, connection and permit fees) one ADU pays.
-- Engine use: pro forma cost line `fees` for the ADU option: fees = units x fee x
-  fee multiplier. A rules file value `fee_per_unit_usd` replaces it where a rule sets
-  it. Higher fee: fewer feasible ADUs (down).
-- Current value and source: 50,000 USD per unit. Handbook
-  (https://housingchallenge.turnout.rocks/handbook.html, fetched 2026-10-04), Benchmark
-  Policy Scenarios, 5. Development Fee Reduction: "Teams should assume development fees
-  total $50,000 per unit across all major fee categories."
-- Effect on results: at 50,000, 0 Alachua ADUs are feasible; at 4,120, 8,359 of 46,300
-  ADU candidates are feasible (Session 04 task 4 check).
-- Question: What fees does one detached ADU pay today in Gainesville and in
-  unincorporated Alachua County (impact, water and sewer connection, permit)? Is the
-  handbook's per-unit total meant to apply to ADUs?
-- Where: `adu_fee_per_unit_usd` in `assumptions/fl-2026q3.yaml`.
-
-### 5.2 `fee_per_unit_default_usd`
-
-- Meaning: the development fees one new unit of a duplex, triplex or fourplex or
-  apartment building pays.
-- Engine use: pro forma `fees` for every non-ADU option, unless a rule sets
-  `fee_per_unit_usd`. Higher: down.
-- Current value and source: 50,000 USD per unit. Handbook, same quote as 5.1.
-- Effect on results: not measured yet on its own; it is part of the 0 feasible result.
-- Question: Is 50,000 per unit right for small multi-unit buildings in Alachua County,
-  or should we use a local fee schedule (per unit, per sqft or per bedroom)?
-- Where: `fee_per_unit_default_usd` in `assumptions/fl-2026q3.yaml`.
+`adu_fee_per_unit_usd` and `fee_per_unit_default_usd` (both the handbook $50,000) were
+removed on 2026-11-08 (D-1.20, ARCH-9). Fees now come per option and parcel from the
+impact-fees layer (`b2p.fees`); a missing part is flagged, never filled. $50,000 stays
+only in `rules/fees-benchmark.yaml` (handbook benchmark 5). Open question for the
+reviewer: the ADU and the duplex, triplex, apartment and townhouse options have no
+housing type in any Alachua ordinance read, so their fees are NOT FOUND.
 
 ### 5.3 `operating_expense_share`
 
 - Meaning: the share of rent (after vacancy) spent on running the building: management,
   maintenance, utilities paid by the owner, reserves.
-- Engine use: pro forma value: value x (1 - operating_expense_share). Every option.
+- Engine use: pro forma value: value x (1 - operating_expense_share). Every option. Excluding insurance (TL9, V14b): insurance is its own annual cost off the NOI (D-1.18); whether Terner's 0.30 includes insurance is NOT FOUND (N7).
   Higher: down.
 - Current value and source: 0.3 (30 percent). Estimate: Terner Center Housing Policy
   Simulator operating expense parameter, per project research notes (not verified).
@@ -483,7 +463,103 @@ How the engine uses each key:
 - `adu_allowed`, `adu_by_right`, `approval_by_right`: whether an ADU is allowed, and
   whether the ADU or a unit option needs a discretionary review (cost in 5.6). True: up.
 
-### 11.1 NOT FOUND values (13)
+### 11.1 Read by V11c on 2026-11-10 (three keys, 17 districts; fix round 2026-11-14)
+
+Session V11c opened the adopting codes (Municode, read in a browser) for the picked
+district of each class in Gainesville, Alachua County (unincorporated) and the City of
+Alachua. Each value quotes the code in `layers/zoning-rules/rules.yaml` (fields
+`max_units_by_right`, `lot_coverage_max`, `approval_by_right`; the section, URL, access
+date and exact words are on each field). `assumptions/baseline-zoning.yaml` is rebuilt
+from it with `uv run python -m b2p.baseline_build`.
+
+Rules the fix round applied (checker FAIL at a992e78): a use permission is not a dwelling
+count, a density on the minimum lot is not a per-lot cap, and a row that is expressly
+nonresidential is not a residential coverage. Those stay NOT FOUND with the reason. "No
+unit count stated, density limits it" means the code allows the use by right and limits
+it by density (units per acre) only; the engine reads a cited value with no number as
+NOT FOUND for the per-lot cap, so those rows stay missing_inputs until the team lead
+decides how to carry "no cap" (question 1 below).
+
+| class (district, jurisdiction, parcels) | max_units_by_right | lot_coverage_max | approval_by_right |
+|---|---|---|---|
+| single_family (R-1a, Alachua County unincorporated, 8,266) | NOT FOUND | NOT FOUND | yes |
+| multifamily (R-2, Alachua County unincorporated, 1,160) | no unit count stated, density limits it | NOT FOUND | yes |
+| mixed (RP, Alachua County unincorporated, 29) | NOT FOUND | 20% | yes |
+| agricultural (A, Alachua County unincorporated, 19,510) | NOT FOUND | 20% | yes |
+| other (PD, Alachua County unincorporated, 13,165) | NOT FOUND | NOT FOUND | NOT FOUND |
+| single_family (RSF-3, City of Alachua, 1,465) | NOT FOUND | 40% | yes |
+| multifamily (RMF-8, City of Alachua, 72) | no unit count stated, density limits it | 75% | yes |
+| mixed (CBD, City of Alachua, 114) | no unit count stated, density limits it | 100% (derived, "None") | yes |
+| commercial (CI, City of Alachua, 247) | no unit count stated, density limits it | 100% (derived, "None") | yes |
+| agricultural (A, City of Alachua, 908) | NOT FOUND | 20% | yes |
+| industrial (ILW, City of Alachua, 102) | NOT FOUND | 100% (derived, "None") | NOT FOUND |
+| other (PD-R, City of Alachua, 414) | NOT FOUND | NOT FOUND | NOT FOUND |
+| single_family (SF, Gainesville, 18,686) | NOT FOUND | NOT FOUND | yes |
+| two_family (RC, Gainesville, 1,000) | NOT FOUND | NOT FOUND | yes |
+| multifamily (RMF-8, Gainesville, 2,469) | no unit count stated, density limits it | NOT FOUND | yes |
+| mixed (U9, Gainesville, 1,541) | no unit count stated, density limits it | NOT FOUND | yes |
+| commercial (OF, Gainesville, 206) | no unit count stated, density limits it | NOT FOUND | yes |
+| agricultural (AGR, Gainesville, 9) | NOT FOUND | 20% | yes |
+| industrial (W, Gainesville, 9) | NOT FOUND | NOT FOUND | yes |
+| other (PD, Gainesville, 5,726) | NOT FOUND | NOT FOUND | NOT FOUND |
+
+The other seven jurisdictions (Archer, Hawthorne, High Springs, La Crosse, Micanopy,
+Newberry, Waldo) and every district that is not the picked row of its class were not
+read: NOT FOUND, no estimate. Where the code is silent or does not give the value:
+
+- Gainesville SF, RC, RMF-8 (Table V-5) print only "Nonresidential building coverage 50%",
+  and OF and W (Table V-8) the same kind of row: no residential coverage. The old 0.5
+  estimate and the 0.5 OF figure are gone (no estimate defaults).
+- Gainesville U9 (Table V-2) prints "Nonresidential building coverage (max)" as four
+  cells: 60%, 80% (merged over U2 to U8), 90%, 100%. U9 is 90%, for nonresidential
+  buildings only.
+- County R-1a and R-2 (Sec. 403.07, 403.09) give density, height and setbacks, no
+  coverage row.
+- Per-lot unit caps for SF, RC, R-1a, RSF-3, County A, AGR and City A: the Use Table
+  or the density row does not state a dwelling count per lot (RC note 1 is per building;
+  County R-1a also permits attached dwellings; the A and AGR figures hold on the
+  minimum lot only).
+- County RP: Table 403.18.1 gives lot sizes and 20% building coverage, no density row;
+  Sec. 403.18 limits residential use in areas the Comprehensive Plan designates
+  nonresidential to an integral part of an office or institutional structure. No
+  district-wide unit rule is stated.
+- Planned developments (County PD, City PD-R, Gainesville PD) are set by each master plan.
+- City of Alachua ILW allows no principal dwelling by right (it allows "Dwelling,
+  live/work"). Gainesville W permits the single-family and multi-family dwelling by right
+  (Table V-7, columns MU-1 MU-2 OR OF CP BUS BA BT BI W I-1 I-2: W = P for both) and
+  states no dwelling count per lot, so its unit cap is NOT FOUND and its by-right
+  answer is yes.
+
+### 11.2 Other NOT FOUND values (unchanged from V12)
+
+| class (district, jurisdiction, parcels) | key | why NOT FOUND | question |
+|---|---|---|---|
+| commercial (CI, City of Alachua, 247) | `height_max_stories` | height is 65 feet by right; no feet per story chosen | How many feet per story should we use? |
+| agricultural (A, Alachua County, 19,510) | `height_max_stories` | residential height is 35 feet | Stories for 35 feet (2 or 3)? |
+| other (PD, all three) | every key | each PD master plan sets its own standards | see question 3 |
+
+### 11.3 Derived values (computed by us from a cited number)
+
+| class (district) | key | value | how derived |
+|---|---|---|---|
+| mixed, commercial, industrial (CBD, CI, ILW, City of Alachua) | `lot_coverage_max` | 1.0 | the Max. Lot Coverage cell reads "None", taken as no maximum |
+
+### 11.4 Questions for the team lead (V11c)
+
+1. "No unit count stated, density limits it" (RMF-8, U9, OF, R-2, CBD, CI): the code states no per-lot unit cap, only density. The engine reads a cited value with no number as NOT FOUND. Recommendation: let the baseline carry "no per-lot cap" as its own value so the envelope's density limit governs; this is an engine change for a later session.
+2. Per-lot unit caps for single-family, agricultural and two-family districts: no section read states a dwelling count per lot. Is there an accepted rule (for example one principal dwelling per lot from the definition of the use) we may cite? Recommendation: find the definition sections in each code before any value is filled.
+3. Planned developments (13,165 County PD parcels, 5,726 Gainesville PD, 414 City PD-R): is there a typical PD density, or a source listing each PD's approved units? Recommendation: keep NOT FOUND and follow each parcel's Future Land Use category.
+4. Gainesville U9, SF, RC, RMF-8, OF: use the nonresidential coverage (90% U9, 50% others) for residential buildings? Recommendation: no; keep NOT FOUND until the Land Development Code or city staff states a residential coverage.
+5. Now that cited rows exist, the class PROXY (D-1.40) fills NOT FOUND rows with the median of cited rows of at least two jurisdictions (today: mixed lot coverage 0.6, agricultural lot coverage 0.2). Accept the labelled PROXY for the jurisdictions not read?
+
+### 11.5 Entries from the earlier review that V11c did not resolve
+
+These come from the earlier reading (2026-10-10) of the one district per class that held the
+most parcels. The baseline now picks one district per jurisdiction and class, so some
+districts differ (Gainesville industrial is now W, not I-1), but the open items below
+were not re-read in V11c and stay open.
+
+#### Earlier 11.1 NOT FOUND values (13)
 
 | class (district, jurisdiction, parcels in district) | key | why NOT FOUND (from the YAML) | question |
 |---|---|---|---|
@@ -503,7 +579,7 @@ How the engine uses each key:
 
 The class `other` matters most: 18,937 parcels (section 10.1).
 
-### 11.2 Estimates (3)
+#### Earlier 11.2 Estimates (3)
 
 | class (district) | key | value | source and note | question |
 |---|---|---|---|---|
@@ -511,7 +587,7 @@ The class `other` matters most: 18,937 parcels (section 10.1).
 | two_family (0103RC, City of Gainesville, 1,000) | `lot_coverage_max` | 0.5 | same estimate and quote | Same for RC. |
 | multifamily (0103RMF8, City of Gainesville, 2,469) | `lot_coverage_max` | 0.5 | same estimate and quote | Same for RMF-8. |
 
-### 11.3 Derived values (7)
+#### Earlier 11.3 Derived values (7)
 
 | class (district) | key | value | how derived (from the YAML) | question |
 |---|---|---|---|---|
@@ -523,7 +599,8 @@ The class `other` matters most: 18,937 parcels (section 10.1).
 | commercial (0101CI) | `lot_coverage_max` | 1.0 | the Max. Lot Coverage column reads None, taken as no maximum | Is there really no coverage limit in CI? |
 | agricultural (0100A) | `min_lot_per_unit_sqft` | 217,800 | 5 x 43,560: "Maximum residential density 1 unit per 5 acres" | Confirm 1 unit per 5 acres for the A district. |
 
-Where: `assumptions/baseline-zoning.yaml`, under `rows:` then the class then the key.
+
+Where: `layers/zoning-rules/rules.yaml` (source), `assumptions/baseline-zoning.yaml` (generated).
 
 ## 12. Take-up priors (Session 06)
 
@@ -792,8 +869,6 @@ for each number so the page can cite it.
 
 | section | key (class) | current value | your value | your source |
 |---|---|---|---|---|
-| 5.1 | `adu_fee_per_unit_usd` | 50,000 | | |
-| 5.2 | `fee_per_unit_default_usd` | 50,000 | | |
 | 5.3 | `operating_expense_share` | 0.3 | | |
 | 5.4 | `vacancy_rate` | 0.05 | | |
 | 5.5 | `demolition_cost_per_sqft` | 0 | | |
@@ -810,9 +885,9 @@ for each number so the page can cite it.
 | 9.2 | `adu_per_lot` | 1 | | |
 | 10.1 | `not_found_as_missing_input` | true | | |
 | 10.2 to 10.4 | `coverage_not_found`, `stories_not_found`, `parking_not_found` | 1.0, 1, 0 | | |
-| 11.1 | 13 NOT FOUND baseline values | NOT FOUND | | |
-| 11.2 | 3 lot coverage estimates | 0.5 | | |
-| 11.3 | 7 derived values | see table | | |
+| 11.1 | 3 keys read from the codes (17 districts) | see table | | |
+| 11.2 | 3 other NOT FOUND values | NOT FOUND | | |
+| 11.3 | derived values | see table | | |
 | 12 | `take_up_rate_adu` p10, p90, value | 0.0048, 0.0070, 0.0058 | | |
 | 12 | `take_up_rate_missing_middle` p10, p90, value | 0.0002, 0.0015, 0.00055 | | |
 | 12 | `take_up_rate_multifamily` p10, p90, value | 0.0041, 0.0245, 0.01 | | |

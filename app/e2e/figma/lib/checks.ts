@@ -4,6 +4,8 @@
 // keyed element (B5), both-axis exemptions, mask keys checked against keys/ and the D5 glyph normalising of type strings. F1 resume 3 added
 // the component verdict with the icon-only anti-aliasing allowance of allowances.json (team lead, 2026-11-06) and its guard. F1 resume
 // run 9 (BUG T) added the per-run text colour against the recorded Figma fill, and the icon guard on icon boxes inside components (2b).
+// Session FU1 tightened three rules: per-frame mask cap ceilings, geometry.h for TEXT keys of non-PENDING masks only, and the
+// geometry-only exempt value.
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { normaliseGlyphs } from "../../../src/kit/glyphIcons.ts";
@@ -85,7 +87,7 @@ export function maskArea(rects: Rect[], w: number, h: number): number {
 }
 
 /** Gate rules for the masks of one frame and theme: approved (not PENDING, dated, with a reason) and within the cap. */
-export function maskGateErrors(entries: MaskEntry[], w: number, h: number, rectsOf: (e: MaskEntry) => Rect[] = (e) => (e.rect ? [e.rect] : [])): string[] {
+export function maskGateErrors(entries: MaskEntry[], w: number, h: number, rectsOf: (e: MaskEntry) => Rect[] = (e) => (e.rect ? [e.rect] : []), cap: number = MASK_CAP_PCT): string[] {
   const errors: string[] = [];
   for (const e of entries) {
     const id = e.id ?? `${e.frame}/${e.theme}/${e.kind}`;
@@ -95,8 +97,50 @@ export function maskGateErrors(entries: MaskEntry[], w: number, h: number, rects
     if (!e.approved_date || !DATE.test(e.approved_date)) errors.push(`mask ${id}: approved_date missing`);
   }
   const pct = maskArea(entries.flatMap(rectsOf), w, h);
-  if (pct > MASK_CAP_PCT && !entries.every((e) => e.large_area)) errors.push(`masks cover ${pct.toFixed(2)}% of the frame, over the ${MASK_CAP_PCT}% cap`);
+  if (pct > cap && !entries.every((e) => e.large_area)) errors.push(`masks cover ${pct.toFixed(2)}% of the frame, over the ${cap}% cap`);
   return errors;
+}
+
+/** F3 run 10, harness fix H4 (lead rulings STATUS "F3 masks" and "F3 masks round 2", 2026-11-09): a mask cap override for one frame and
+ *  theme (allowances.json mask_caps), applied only to that frame and theme and only up to its own cap_pct; a PENDING or undated row is
+ *  never applied (the 5% cap stays) and fails the schema. */
+export type MaskCap = { frame: string; theme: "light" | "dark"; cap_pct: number; reason: string; approved_by: string; approved_date: string | null };
+export const MASK_CAP_OVERRIDE_MAX = 10;
+/** Session FU1 (F3 follow-up 2): the approved ceiling of each frame that may carry a mask_caps override (STATUS "F3 masks", team lead
+ *  2026-11-09: d2 and d2-loading 5.2%, d2b 7.1%; both themes). An override for any other frame, or above its ceiling, is an error and is
+ *  never applied; MASK_CAP_OVERRIDE_MAX stays only as the outer bound. */
+export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1 });
+const capCeiling = (frame: unknown): number | undefined => (typeof frame === "string" && Object.hasOwn(MASK_CAP_CEILINGS, frame) ? MASK_CAP_CEILINGS[frame] : undefined);
+export function validateMaskCaps(file: unknown): string[] {
+  const list = (file as { mask_caps?: unknown }).mask_caps;
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) return ["allowances.json: mask_caps must be an array"];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  list.forEach((c: Record<string, unknown>, i) => {
+    const at = `mask_caps[${i}]${typeof c.frame === "string" ? ` (${c.frame} ${String(c.theme)})` : ""}`;
+    if (typeof c.frame !== "string" || !/^[a-z0-9-]+$/.test(c.frame)) errors.push(`${at}: frame must be a frame slug`);
+    if (c.theme !== "light" && c.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
+    if (typeof c.cap_pct !== "number" || !(c.cap_pct > 0 && c.cap_pct <= MASK_CAP_OVERRIDE_MAX)) errors.push(`${at}: cap_pct must be over 0 and at most ${MASK_CAP_OVERRIDE_MAX}`);
+    const ceiling = capCeiling(c.frame);
+    if (ceiling === undefined) errors.push(`${at}: no approved cap ceiling for frame ${String(c.frame)} (only ${Object.keys(MASK_CAP_CEILINGS).join(", ")})`);
+    else if (typeof c.cap_pct === "number" && c.cap_pct > ceiling) errors.push(`${at}: cap_pct ${c.cap_pct} is over the approved ceiling ${ceiling} for ${String(c.frame)}`);
+    if (typeof c.reason !== "string" || !c.reason.trim()) errors.push(`${at}: reason empty`);
+    if (typeof c.approved_by !== "string" || !c.approved_by.trim()) errors.push(`${at}: approved_by empty`);
+    else if (c.approved_by === "PENDING") errors.push(`${at}: approved_by PENDING (needs the lead's OK)`);
+    if (!(typeof c.approved_date === "string" && DATE.test(c.approved_date))) errors.push(`${at}: approved_date must be YYYY-MM-DD`);
+    const k = `${String(c.frame)}/${String(c.theme)}`;
+    if (seen.has(k)) errors.push(`${at}: ${k} listed twice`);
+    seen.add(k);
+  });
+  return errors;
+}
+/** The mask cap of one frame and theme: its approved mask_caps row's cap_pct, else MASK_CAP_PCT. */
+export function maskCapFor(caps: MaskCap[] | undefined, frame: string, theme: string): number {
+  const c = (caps ?? []).find((x) => x.frame === frame && x.theme === theme);
+  const ceiling = capCeiling(frame);
+  if (!c || ceiling === undefined || c.approved_by === "PENDING" || !c.approved_by?.trim() || !(typeof c.approved_date === "string" && DATE.test(c.approved_date)) || !(c.cap_pct > 0 && c.cap_pct <= MASK_CAP_OVERRIDE_MAX && c.cap_pct <= ceiling)) return MASK_CAP_PCT;
+  return c.cap_pct;
 }
 
 /** The render with every masked rect copied from the truth (the same masking diffImages applies), as a PNG buffer. */
@@ -248,12 +292,32 @@ export function opszMisses(font: { opsz: { min: number; max: number } | null; fi
   return out;
 }
 
-/** Box indices a mask exemption skips: geometry.x -> 0, geometry.y -> 1, both when both are named. */
-export function skipAxes(exempt: Set<string> | undefined): Set<number> {
+/** Box indices a mask exemption skips: geometry.x -> 0, geometry.y -> 1, geometry.h -> 3 (F3 run 10, H3: the BN-3 paragraphs), and
+ *  "geometry" -> all four (session FU1, F2 LOW follow-up 2: a keyed county mask exempt from geometry only, so colour checks 5/5b still
+ *  run). Session FU1 (F3 follow-up 3): geometry.h is skipped only for a TEXT node (`text`), and maskExemptions takes it only from a
+ *  non-PENDING mask, so a height change of any other element still fails. */
+export function skipAxes(exempt: Set<string> | undefined, text = false): Set<number> {
   const s = new Set<number>();
+  if (exempt?.has("geometry")) for (const i of [0, 1, 2, 3]) s.add(i);
   if (exempt?.has("geometry.x")) s.add(0);
   if (exempt?.has("geometry.y")) s.add(1);
+  if (text && exempt?.has("geometry.h")) s.add(3);
   return s;
+}
+/** The exemptions of each key from the frame's masks (the first word of each exempt value; no exempt field means "all"). Session FU1
+ *  (F3 follow-up 3): geometry.h is taken only from a non-PENDING mask. */
+export function maskExemptions(masks: MaskEntry[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const m of masks) for (const k of [...(m.keys ?? []), ...(m.key ? [m.key] : [])]) {
+    const s = out.get(k) ?? new Set<string>();
+    for (const e of m.exempt ?? ["all"]) {
+      const v = e.split(" ")[0];
+      if (v === "geometry.h" && (m.approved_by === "PENDING" || !m.approved_by?.trim())) continue;
+      s.add(v);
+    }
+    out.set(k, s);
+  }
+  return out;
 }
 
 export type DomBox = { key: string; box: Rect; textBox?: Rect | null; lines?: number };
@@ -286,7 +350,7 @@ export function geometryCheck(nodes: FigmaNode[], dom: DomBox[], area: Rect, exe
     const got: Rect = n.type === "TEXT" && el.textBox ? [el.textBox[0], el.box[1], el.textBox[2], el.box[3]] : el.box;
     // Ruling 2: a key with a recorded text delta (x, width) must lie between Figma and Figma + delta, within TEXT_TOL_PX, on those axes.
     const td = textDeltas.get(key);
-    const skip = skipAxes(exempt.get(key));
+    const skip = skipAxes(exempt.get(key), n.type === "TEXT");
     if (td) {
       const band = (want: number, d: number, v: number) => v >= want + Math.min(0, d) - TEXT_TOL_PX && v <= want + Math.max(0, d) + TEXT_TOL_PX;
       if (!band(n.box[0], td.dx, got[0]) || !band(n.box[2], td.dw, got[2])) r.misses.push(`${key}: x,width ${got[0].toFixed(2)},${got[2].toFixed(2)} outside the recorded text delta ${td.dx},${td.dw} of Figma ${n.box[0]},${n.box[2]}`);
@@ -586,7 +650,7 @@ export function stripWidthError([, , w, h]: Rect, delta: number): string | null 
 }
 
 /** A Figma text fill segment: characters drawn in one colour (rgba255 with alpha = paint alpha x paint opacity x node opacities), its token. */
-export type TextFill = { text: string; rgba: Rgba; token: string | null };
+export type TextFill = { text: string; rgba: Rgba; token: string | null; decoration?: "UNDERLINE" | "STRIKETHROUGH" | "NONE" };
 /** A computed colour segment of the build: the text of one text node and the colour it paints (-webkit-text-fill-color, alpha times every
  *  opacity from the text's element up to the specimen or frame root). */
 export type ColourSeg = { text: string; rgba: Rgba; fx?: string[] };
@@ -598,7 +662,10 @@ export type TextWidthRun = { text: string; line: number; figma: Rect; build_w: n
   /** F1 run 11 (gate tightening): the measured build offset of the run's left edge from the Figma box (the earlier runs' width deltas on
    *  its line or row, a centred label's half delta, a half-pixel layout snap) and of its centre y from the Figma box centre (the 17 px
    *  content area of a 20 px line box sits 0.5 px high). The gate holds the run within tol_px of both. */
-  dx: number; dy: number };
+  dx: number; dy: number;
+  /** F3 run 10 (H3): the id of the mask that exempts this run's key with geometry.y (BN-3): its y is free inside the build band (dy is
+   *  the measured offset, not bounded by TEXT_DY_MAX) and its build rows join the text mask; only a run of such a key may carry it. */
+  y_exempt?: string };
 /** A text-width record for one component ("component:<name>") or frame ("frame:<slug>") and theme: runs, edge strips (the columns whose
  *  position follows the text width, masked with the text boxes), frame geometry deltas per key, and the approval. */
 export type TextWidthEntry = {
@@ -632,12 +699,14 @@ export function validateTextWidths(file: unknown): string[] {
       if (typeof r.dx !== "number" || typeof r.dy !== "number") errors.push(`${at}: runs[${j}] needs dx and dy (measured position offsets, run 11)`);
       else {
         if (Math.abs(r.dx) > dxMax + 1e-9) errors.push(`${at}: runs[${j}] dx ${r.dx} is more than the entry's summed width deltas + ${TEXT_DX_SNAP} (${dxMax.toFixed(2)})`);
-        if (Math.abs(r.dy) > TEXT_DY_MAX) errors.push(`${at}: runs[${j}] dy ${r.dy} is more than ${TEXT_DY_MAX}`);
+        if (r.y_exempt !== undefined && (typeof r.y_exempt !== "string" || !r.y_exempt.trim())) errors.push(`${at}: runs[${j}] y_exempt must name the exempting mask id`);
+        else if (r.y_exempt === undefined && Math.abs(r.dy) > TEXT_DY_MAX) errors.push(`${at}: runs[${j}] dy ${r.dy} is more than ${TEXT_DY_MAX}`);
       }
       const fill = r.fill as Array<Record<string, unknown>> | undefined;
       if (!Array.isArray(fill) || !fill.length || !fill.every((f) => typeof f.text === "string" && f.text && Array.isArray(f.rgba) && f.rgba.length === 4 && (f.rgba as unknown[]).every((n) => typeof n === "number") && (f.token === null || typeof f.token === "string")))
         errors.push(`${at}: runs[${j}] needs the Figma fill: [{text, rgba, token}] per colour segment (BUG T)`);
       if (typeof r.fill_src !== "string" || !r.fill_src.trim()) errors.push(`${at}: runs[${j}] fill_src empty (where the Figma fill comes from)`);
+      if (Array.isArray(fill)) for (const f of fill) { const de = textDecorationError(f); if (de) errors.push(`${at}: runs[${j}] ${de}`); }
     });
     if (!Array.isArray(e.strips) || !(e.strips as Array<Record<string, unknown>>).every((s) => isRect(s.rect) && typeof s.delta === "number" && typeof s.why === "string" && s.why)) errors.push(`${at}: strips must be {rect, delta, why}`);
     // Ruling 2 narrowed (F1 gate tightening): a strip covers only the columns the text delta moves, never a radius-wide box.
@@ -680,6 +749,14 @@ export const TEXT_COLOUR_TOL = { rgb: 1, alpha: 0.01 } as const;
 
 const colourChars = (segs: Array<{ text: string; rgba: Rgba }>) =>
   segs.flatMap((s) => [...normaliseGlyphs(s.text).toLowerCase()].filter((ch) => !/\s/.test(ch)).map((ch) => ({ ch, rgba: s.rgba })));
+/** F5r ruling A: Figma textDecoration and the CSS text-decoration-line it paints as. */
+const FIGMA_DECORATION: Record<string, string[]> = { NONE: [], UNDERLINE: ["underline"], STRIKETHROUGH: ["line-through"] };
+const decoChars = (segs: Array<{ text: string; lines: string[] }>) =>
+  segs.flatMap((s) => { const lines = [...new Set(s.lines)].sort().join(" "); return [...normaliseGlyphs(s.text).toLowerCase()].filter((ch) => !/\s/.test(ch)).map((ch) => ({ ch, lines })); });
+/** Schema check of one recorded fill segment's optional decoration (F5r ruling A). */
+export function textDecorationError(f: { decoration?: unknown }): string | null {
+  return f.decoration === undefined || (typeof f.decoration === "string" && f.decoration in FIGMA_DECORATION) ? null : `fill decoration ${String(f.decoration)} must be UNDERLINE, STRIKETHROUGH or NONE`;
+}
 const fmt = (c: Rgba) => `rgba(${c.map((v, i) => (i === 3 ? Number(v.toFixed(3)) : v)).join(",")})`;
 
 /** Painted colour segments of a run: the fill colour with its alpha multiplied by the opacity product (BUG T). */
@@ -694,12 +771,23 @@ export function segColours(segs: Array<{ text: string; fill: string; opacity: nu
 export function textColourMisses(at: string, fill: TextFill[], build: ColourSeg[] | undefined): string[] {
   if (!build?.length) return [`${at}: no computed colour captured for the run`];
   // Checker run 10 (BUG 2a, 7b): the text masks also hid a ::first-letter or ::first-line colour and text paint other than colour. No gated
-  // Figma text has a decoration, a text effect or a per-line style (REST page_11-2, page_45-2716 instances and Spec frames 62:2876 and
-  // 74:8257 read 2026-11-06), so any such effect in the build fails.
-  const fx = [...new Set(build.flatMap((b) => b.fx ?? []))];
+  // Figma text has a text effect or a per-line style (REST page_11-2, page_45-2716 instances and Spec frames 62:2876 and 74:8257 read
+  // 2026-11-06), so any such effect in the build fails. F5r (project lead ruling A, 2026-11-08): the W frames do draw textDecoration
+  // (strings/ base style and range overrides: UNDERLINE on the w3 clause lines, STRIKETHROUGH on the w5 old values and the w3e diff lines),
+  // recorded per fill segment as `decoration`; the computed text-decoration-line of each character must equal it (missing, extra or a
+  // different decoration fails). Every other effect, including a pseudo-element decoration, still fails.
+  const isDeco = (f: string) => f.startsWith("text-decoration-line ");
+  const fx = [...new Set(build.flatMap((b) => (b.fx ?? []).filter((f) => !isDeco(f))))];
   if (fx.length) return [`${at}: text effect ${fx.join("; ")} (Figma draws this text with none)`];
   const want = colourChars(fill), got = colourChars(build);
   if (want.length !== got.length) return [`${at}: colour pairing failed, ${got.length} characters built, ${want.length} in the Figma fill`];
+  const decoWant = decoChars(fill.map((s) => ({ text: s.text, lines: FIGMA_DECORATION[s.decoration ?? "NONE"] ?? [] })));
+  const decoGot = decoChars(build.map((b) => ({ text: b.text, lines: (b.fx ?? []).filter(isDeco).flatMap((f) => f.slice(21).split(/\s+/)).filter((l) => l && l !== "none") })));
+  const decoBad = decoWant.flatMap((w, i) => (w.lines !== decoGot[i].lines ? [{ i, w: w.lines, g: decoGot[i].lines, ch: w.ch }] : []));
+  if (decoBad.length) {
+    const d = decoBad[0];
+    return [`${at}: decoration ${d.g || "none"} at "${d.ch}" (${decoBad.length} of ${decoWant.length} characters), Figma ${d.w || "none"}`];
+  }
   const bad = want.flatMap((w, i) => {
     const g = got[i].rgba;
     const off = [0, 1, 2].some((c) => Math.abs(g[c] - w.rgba[c]) > TEXT_COLOUR_TOL.rgb) || Math.abs(g[3] - w.rgba[3]) > TEXT_COLOUR_TOL.alpha;
@@ -713,7 +801,8 @@ export function textColourMisses(at: string, fill: TextFill[], build: ColourSeg[
 
 /** Ruling 2 check: every build run is recorded and every recorded run is built; size and weight equal Figma's; the width lies between
  *  the Figma width and Figma + recorded delta, widened by tol_px; every character paints its Figma fill colour (BUG T). */
-export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
+export function textRunMisses(entry: TextWidthEntry, dom: TextRun[], yFree: Set<string> = new Set()): string[] {
+  const free = new Set([...yFree].map((t) => runId(t, 0)));
   const out: string[] = [];
   const { pairs, extra, missing } = pairRuns(entry, dom);
   for (const d of extra) out.push(`text "${d.text.slice(0, 40)}" line ${d.line}: not recorded in ${entry.id}`);
@@ -729,8 +818,10 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
     // F1 run 11 (gate tightening): the run's position, so a moved label fails even though its box is masked from the pixel diff.
     const x = d.box[0], wantX = r.figma[0] + (r.dx ?? 0);
     if (Math.abs(x - wantX) > entry.tol_px) out.push(`${at}: x ${x.toFixed(2)} != Figma ${r.figma[0]} + recorded dx ${r.dx ?? 0} (+-${entry.tol_px})`);
+    // F3 run 10 (H3): a run whose key a geometry.y mask exempts (BN-3) and that names the mask is free in y; any other run keeps the check.
+    if (r.y_exempt && !free.has(runId(r.text, r.line))) out.push(`${at}: y_exempt ${r.y_exempt} but no geometry.y mask key holds this run`);
     const cy = d.box[1] + d.box[3] / 2, wantY = r.figma[1] + r.figma[3] / 2 + (r.dy ?? 0);
-    if (Math.abs(cy - wantY) > entry.tol_px) out.push(`${at}: centre y ${cy.toFixed(2)} != Figma ${(r.figma[1] + r.figma[3] / 2).toFixed(2)} + recorded dy ${r.dy ?? 0} (+-${entry.tol_px})`);
+    if (!(r.y_exempt && free.has(runId(r.text, r.line))) && Math.abs(cy - wantY) > entry.tol_px) out.push(`${at}: centre y ${cy.toFixed(2)} != Figma ${(r.figma[1] + r.figma[3] / 2).toFixed(2)} + recorded dy ${r.dy ?? 0} (+-${entry.tol_px})`);
     out.push(...textColourMisses(at, r.fill ?? [], d.colours));
   }
   return out;
@@ -738,15 +829,24 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[]): string[] {
 
 /** Ruling 2 masks, narrowed by the F1 gate tightening: per recorded run the Figma box joined with the box the record expects the build
  *  at (x + dx, width + delta_w), never the build's own box, so a moved or resized run shows in the pixel diff; whole pixels, a
- *  TEXT_MASK_AA_PX side margin (0, measured), Figma line-box rows. Then the recorded strips. `dom` is no longer read (kept for the call sites). */
-export function textMaskRects(entry: TextWidthEntry, _dom: TextRun[] = []): Rect[] {
+ *  TEXT_MASK_AA_PX side margin (0, measured), Figma line-box rows. Then the recorded strips. `dom` is read only for the build rows of a
+ *  y-exempt run (F3 run 10, H3: BN-3, `yFree` holds the texts of the keys a geometry.y mask exempts). */
+export function textMaskRects(entry: TextWidthEntry, dom: TextRun[] = [], yFree: Set<string> = new Set()): Rect[] {
   const rects: Rect[] = entry.runs.map((r) => {
     const bx = r.figma[0] + (r.dx ?? 0);
     const x0 = Math.floor(Math.min(r.figma[0], bx)) - TEXT_MASK_AA_PX, x1 = Math.ceil(Math.max(r.figma[0] + r.figma[2], bx + r.figma[2] + r.delta_w)) + TEXT_MASK_AA_PX;
     const y0 = Math.floor(r.figma[1]), y1 = Math.ceil(r.figma[1] + r.figma[3]);
     return [x0, y0, x1 - x0, y1 - y0];
   });
-  return [...rects, ...entry.strips.map((s) => s.rect)];
+  // F3 run 10 (H3): the build rows of a y-exempt run (BN-3) join the mask, its Figma rows stay masked too; x and width stay the record's.
+  const free = new Set([...yFree].map((t) => runId(t, 0)));
+  const band: Rect[] = free.size ? pairRuns(entry, dom).pairs.filter(([r]) => r.y_exempt && free.has(runId(r.text, r.line))).map(([r, d]) => {
+    const bx = r.figma[0] + (r.dx ?? 0);
+    const x0 = Math.floor(Math.min(r.figma[0], bx)), x1 = Math.ceil(Math.max(r.figma[0] + r.figma[2], bx + r.figma[2] + r.delta_w));
+    const y0 = Math.floor(d.box[1]);
+    return [x0, y0, x1 - x0, Math.ceil(d.box[1] + d.box[3]) - y0];
+  }) : [];
+  return [...rects, ...entry.strips.map((s) => s.rect), ...band];
 }
 
 /** Ink extent [left, right] of a band of an opaque or transparent image: per column the strongest difference from the band's most common
@@ -1080,4 +1180,53 @@ export function rootSizeMisses(root: { w: number; h: number } | null, entry: (Te
   const want = { w: box.w + (box.auto ? entry.runs[0].delta_w : 0), h: box.h };
   const off = Math.abs(root.w - want.w) > entry.tol_px || Math.abs(root.h - want.h) > entry.tol_px;
   return off ? [`component box ${root.w.toFixed(2)}x${root.h.toFixed(2)} != Figma ${box.w}x${box.h}${box.auto ? ` with the recorded text delta ${entry.runs[0].delta_w}` : ""} (+-${entry.tol_px})`] : [];
+}
+
+/** F3 run 10, harness fix H1 (lead ruling "F3 lead rulings", 2026-11-09): a control of the 1.4.10 loss-of-function walk, its role and
+ *  accessible name (the first line of its aria snapshot) and, for a disclosure, whether it was expanded when the walk met it. */
+export type Control = { role: string; name: string; expanded?: boolean };
+/** The role and name of an aria snapshot line such as `link "Why this number"` (the name JSON-quoted, empty when there is none). */
+export function parseControl(line: string): Control {
+  const m = /^([a-z]+)(?: "((?:[^"\\]|\\.)*)")?/.exec(line.trim());
+  if (!m) return { role: line.trim(), name: "" };
+  return { role: m[1], name: (m[2] ?? "").replace(/\\(.)/g, "$1") };
+}
+const ACTIVATION = new Set(["link", "button"]);
+/** The controls the wide walk reached that the 320 px walks do not, as `role "name" (xN)`. Each 320 px control stands in for one wide
+ *  control, in three passes so a looser pass never takes a control an exact one needs: (1) equal role and name; (2) equal name ignoring
+ *  case, where a link and a button are one activation control (the D2 desk "Why this number" link to D9 and the M3 phone button that
+ *  opens M4 do the same job); (3) an expanded disclosure whose visible label carries its state ("Showing: why this number", WCAG 2.5.3
+ *  keeps the label in the name) matches a control of the same role whose name it ends with as whole words. Any other role or name fails. */
+export function unreachableControls(wanted: Control[], got: Control[]): string[] {
+  const free = got.map(() => true);
+  const left = wanted.map(() => true);
+  const lc = (s: string) => s.toLowerCase().trim();
+  const passes: Array<(w: Control, g: Control) => boolean> = [
+    (w, g) => w.role === g.role && w.name === g.name,
+    (w, g) => (w.role === g.role || (ACTIVATION.has(w.role) && ACTIVATION.has(g.role))) && lc(w.name) === lc(g.name),
+    (w, g) => {
+      if (w.role !== g.role || w.expanded !== true || !g.name.trim()) return false;
+      const a = lc(w.name), b = lc(g.name);
+      return a.length > b.length && a.endsWith(b) && /[\s:]/.test(a[a.length - b.length - 1]);
+    },
+  ];
+  for (const same of passes) wanted.forEach((w, i) => {
+    if (!left[i]) return;
+    const j = got.findIndex((g, k) => free[k] && same(w, g));
+    if (j >= 0) { free[j] = false; left[i] = false; }
+  });
+  const miss = new Map<string, number>();
+  wanted.forEach((w, i) => { if (left[i]) { const k = `${w.role}${w.name ? ` "${w.name}"` : ""}`; miss.set(k, (miss.get(k) ?? 0) + 1); } });
+  return [...miss].map(([k, n]) => `${k} (x${n})`);
+}
+
+/** F3 run 10, harness fix H2 (lead ruling "F3 lead rulings", 2026-11-09): the component gate's viewport, the 1280 x 720 default grown to
+ *  the Figma PNG, so a specimen larger than the default (map-florida-counties light, 1000 x 979) is captured whole, never cut. */
+export const SPECIMEN_VIEWPORT = { width: 1280, height: 720 } as const;
+export function specimenViewport(png: { width: number; height: number }): { width: number; height: number } {
+  return { width: Math.max(SPECIMEN_VIEWPORT.width, Math.ceil(png.width)), height: Math.max(SPECIMEN_VIEWPORT.height, Math.ceil(png.height)) };
+}
+/** The pixel size of a PNG from its IHDR chunk (bytes 16 to 23), without decoding the image. */
+export function pngSize(buf: Buffer): { width: number; height: number } {
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }

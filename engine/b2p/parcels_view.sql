@@ -9,6 +9,8 @@
 -- Session V07: sldl and sldu, the parcel's House and Senate district (NULL: none).
 -- Session V12: rents per county from rents-acs, with the new-build premium and reasons;
 -- WP2 adds zoning_code (the picked zoning-verified ZONECODE; jurisdiction prefix, D-1.40).
+-- Session V13 (ARCH-9, D-1.20) removed the single family impact fee total: fees are
+-- resolved per option and parcel by b2p.fees from the impact_fees view itself.
 {create}WITH {empty}
 base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
     a.dor_uc AS use_code, p.lot_area_m2, p.lot_area_m2 * {sqft} AS lot_sqft,
@@ -21,29 +23,6 @@ base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
   LEFT JOIN {parcel_place} AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id
   LEFT JOIN {parcel_districts} AS pd
     ON pd.co_no = p.co_no AND pd.parcel_id = p.parcel_id),
--- Impact fees per county and place: countywide and not_stated rows, unincorporated rows
--- outside every place, city rows of that place; utility service area rows need a map.
--- A place (or the unincorporated area) counts as researched only with a row of its own.
--- Water and sewer rows are utility capital charges, not impact fees: never summed.
-fee_totals AS (SELECT county_fips, place_geoid, count(status) AS n,
-    count(CASE WHEN applies_in IN ('city', 'unincorporated') THEN 1 END) AS n_area,
-    sum(amount) AS total, string_agg(DISTINCT part, '; ' ORDER BY part) AS why
-  FROM (SELECT k.county_fips, k.place_geoid, r.status, r.amount, r.applies_in, CASE
-      WHEN r.applies_in = 'not_stated' THEN r.jurisdiction || ' ' || r.category
-        || ': area not stated'
-      WHEN r.amount IS NULL THEN r.jurisdiction || ' ' || r.category || ': '
-        || r.status || ', no amount'
-      WHEN r.basis IS DISTINCT FROM 'per_unit' THEN r.jurisdiction || ' '
-        || r.category || ': basis ' || coalesce(r.basis, 'none') END AS part
-    FROM (SELECT DISTINCT county_fips, place_geoid FROM base
-      WHERE place_geoid IS NOT NULL) AS k
-    LEFT JOIN impact_fees AS r ON r.housing_type = 'sf'
-      AND r.category NOT IN ('water', 'sewer')
-      AND r.county_fips = k.county_fips
-      AND (r.applies_in IN ('countywide', 'not_stated')
-      OR (r.applies_in = 'unincorporated' AND k.place_geoid = '')
-      OR (r.applies_in = 'city' AND r.place_geoid = k.place_geoid)))
-  GROUP BY county_fips, place_geoid),
 limits AS (SELECT * FROM income_limits WHERE NOT hera_special
   QUALIFY row_number() OVER (PARTITION BY county_fips, category_pct
   ORDER BY income_p4) = 1)
@@ -63,14 +42,6 @@ SELECT b.*,
   coalesce(mt.total_millage, mc.total_millage) AS total_millage,
   CASE WHEN mt.total_millage IS NOT NULL THEN 'tacd'
     WHEN mc.total_millage IS NOT NULL THEN 'county' END AS millage_source,
-  CASE WHEN ft.why IS NULL AND ft.n_area > 0 THEN ft.total END AS impact_fee_total_sf,
-  CASE WHEN b.place_geoid IS NULL
-      THEN 'no place code, so city or unincorporated is unknown'
-    WHEN coalesce(ft.n, 0) = 0 THEN 'no impact fee row for this county or place'
-    WHEN ft.n_area = 0 THEN CASE WHEN b.place_geoid = '' THEN 'unincorporated'
-      ELSE 'city' END || ' impact fees not researched'
-      || coalesce('; not summed: ' || ft.why, '')
-    WHEN ft.why IS NOT NULL THEN 'not summed: ' || ft.why END AS impact_fee_reason,
   bb.ceiling_units_per_year, j.flood_zone, j.sfha,
   CASE WHEN j.flood_zone IS NULL THEN coalesce(j.flood_reason,
     CASE WHEN b.lon IS NULL OR b.lat IS NULL THEN 'no parcel point'
@@ -79,7 +50,7 @@ SELECT b.*,
   j.transit_dist_m, j.transit_within_1mi, j.zoning_class, j.zoning_source,
   j.zoning_confidence, CASE WHEN b.parcel_id IS NULL
     THEN 'no parcel id, so no parcel joins' ELSE j.zoning_reason END AS zoning_reason, j.in_acsc, j.acsc_name,
-  {zoning_code} AS zoning_code
+  {zoning_code} AS zoning_code, {transit_classes}, {lot_shape}
 FROM base AS b
 -- One rents-acs row per county (ACS B25031 bedroom medians, B25111 premium; V12).
 LEFT JOIN (SELECT * FROM rents AS ra QUALIFY row_number() OVER (PARTITION BY
@@ -93,8 +64,6 @@ LEFT JOIN (SELECT * FROM millage WHERE kind = 'tacd'{county_and} QUALIFY row_num
   ON mt.co_no = b.co_no AND mt.tax_auth_cd = trim(b.tax_auth_cd)
 LEFT JOIN (SELECT * FROM millage WHERE kind = 'county'{county_and} QUALIFY row_number() OVER
   (PARTITION BY co_no ORDER BY tax_year DESC) = 1) AS mc ON mc.co_no = b.co_no
-LEFT JOIN fee_totals AS ft
-  ON ft.county_fips = b.county_fips AND ft.place_geoid = b.place_geoid
 LEFT JOIN (SELECT * FROM bebr_projections QUALIFY row_number() OVER
   (PARTITION BY county_fips ORDER BY ceiling_units_per_year) = 1) AS bb
   ON bb.county_fips = b.county_fips

@@ -8,17 +8,21 @@
 // the edge strips that follow the text width from the pixel diff (reported apart from the masks.json cap).
 // F1 run 13: check 1b is the component gate's tile check per frame (tile_baselines frame:<slug>/<theme>, ring corner arcs masked too) and check 5d
 // holds each keyed element's border sides, SVG strokes and corner radii to its own Figma node (the strips hide the edge they move).
+// F3 run 10 (H3): a run whose key an approved mask exempts with geometry.y (BN-3) is free in y and masked at its build rows too.
+// F3 run 10 (H4): allowances.json mask_caps sets an approved per-frame, per-theme mask cap (d2, d2-loading, d2b).
+// Session FU1: mask_caps rows are held to per-frame ceilings, and geometry.h exempts only TEXT keys of non-PENDING masks.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "./fonts.ts";
-import { frameStrokeMisses, ringCornerRects, ringPaintMisses, colourMatches, tileDiffMisses, tileDiffWorst, validateTileBaselines, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { maskCapFor, maskExemptions, validateMaskCaps, type MaskCap, frameStrokeMisses, ringCornerRects, ringPaintMisses, colourMatches, tileDiffMisses, tileDiffWorst, validateTileBaselines, paintMisses, type ComponentPaints, diffImages, geometryCheck, gradientMisses, maskArea, maskGateErrors, maskKeyErrors, normaliseGlyphs, opszMisses, PASS, parseColours, regionsFromMeta, segColours, shadowMisses, textMaskRects, textRunMisses, validateTextWidths, type MaskEntry, type Rect, type Rgba, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { FIGMA_DIR, loadEffects, loadFrameRows, loadKeys, loadMasks, loadMeta, loadNodes, loadRoutes, loadScope, loadStrings, packPresent, pngPath, REPORT, THEMES, tokenNames, type RouteSpec, type Theme } from "./lib/pack.ts";
 import { resolveRoute } from "./lib/scope.ts";
 import { cdpFor, collectDom, loadFonts, openFrame, platformFonts, resolveTokens, runActions } from "./lib/render.ts";
 
 const RESULTS = join(REPORT, "results");
-const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[]; component_paints?: ComponentPaints[]; tile_baselines?: Record<string, number> };
+const allow = JSON.parse(readFileSync(join(FIGMA_DIR, "allowances.json"), "utf8")) as { text_widths: TextWidthEntry[]; component_paints?: ComponentPaints[]; tile_baselines?: Record<string, number>; mask_caps?: MaskCap[] };
+const maskCapErrors = validateMaskCaps(allow);
 const textWidthErrors = [...validateTextWidths(allow), ...validateTileBaselines(allow)];
 const present = packPresent();
 const scope = present ? loadScope() : null;
@@ -52,15 +56,6 @@ function features(v: string): Record<string, number> {
     return m ? [m[1].toLowerCase(), m[2] === undefined || m[2] === "on" ? 1 : m[2] === "off" ? 0 : Number(m[2])] : ["", 0];
   }).filter(([k]) => k));
 }
-function exemptions(masks: MaskEntry[]): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
-  for (const m of masks) for (const k of [...(m.keys ?? []), ...(m.key ? [m.key] : [])]) {
-    const s = out.get(k) ?? new Set<string>();
-    for (const e of m.exempt ?? ["all"]) s.add(e.split(" ")[0]);
-    out.set(k, s);
-  }
-  return out;
-}
 
 test.describe.configure({ mode: "parallel" });
 
@@ -81,7 +76,7 @@ for (const entry of frames) {
       const keys = loadKeys(entry.slug);
       const nodes = loadNodes(entry.slug, theme);
       const frameMasks = loadMasks().filter((m) => m.frame === entry.slug && m.theme === theme);
-      const exempt = exemptions(frameMasks);
+      const exempt = maskExemptions(frameMasks);
       const boxOf = (k: string): number[] | undefined => (theme === "light" ? keys[k]?.light_box : keys[k]?.dark_box);
       const override = STATE_OVERRIDE[entry.slug];
       const { ctx, page } = await openFrame(browser, override ? { ...route, actions: [] } : route, { theme, state: override ?? undefined });
@@ -122,7 +117,8 @@ for (const entry of frames) {
         };
         const [fw, fh] = res.frameSize;
         res.masks = frameMasks.flatMap((m) => rectsOf(m).map((rect) => ({ id: m.id ?? m.kind, rect, area_pct: maskArea(rectsOf(m), fw, fh) })));
-        res.maskErrors = maskGateErrors(frameMasks, fw, fh, rectsOf);
+        // F3 run 10 (H4): an approved allowances.json mask_caps row sets this frame and theme's cap (only up to its cap_pct).
+        res.maskErrors = [...maskCapErrors, ...maskGateErrors(frameMasks, fw, fh, rectsOf, maskCapFor(allow.mask_caps, entry.slug, theme))];
         const pixelMasks = frameMasks.flatMap(rectsOf);
 
         // Ruling 2: the text runs of the keyed TEXT nodes; with a record, the text boxes and edge strips are masked from checks 1 and 2.
@@ -132,9 +128,13 @@ for (const entry of frames) {
           const el = domByKey.get(t.key);
           return el?.textBox ? [{ text: el.text.replace(/\s+/g, " ").trim(), line: 0, box: el.textBox, size: px(el.style["font-size"]) ?? 0, weight: Number(el.style["font-weight"]), colours: segColours(el.segs) }] : [];
         });
-        const textMasks = tw ? textMaskRects(tw, res.texts) : [];
+        // F3 run 10 (H3): the runs of keys an approved mask exempts with geometry.y (BN-3 paragraphs, the BN-2 footer) may sit off their
+        // Figma y when their record names that mask (y_exempt); their build rows join the text mask. Every other run keeps the y check.
+        const yFreeKeys = new Set(frameMasks.filter((m) => m.approved_by !== "PENDING" && (m.exempt ?? []).some((e) => e.split(" ")[0] === "geometry.y")).flatMap((m) => [...(m.keys ?? []), ...(m.key ? [m.key] : [])]));
+        const yFree = new Set(texts.filter((t) => yFreeKeys.has(t.key)).flatMap((t) => { const el = domByKey.get(t.key); return el ? [el.text.replace(/\s+/g, " ").trim()] : []; }));
+        const textMasks = tw ? textMaskRects(tw, res.texts, yFree) : [];
         res.textWidth = tw?.id ?? null;
-        res.textMisses = [...textWidthErrors, ...(tw ? textRunMisses(tw, res.texts) : [])];
+        res.textMisses = [...textWidthErrors, ...(tw ? textRunMisses(tw, res.texts, yFree) : [])];
         res.textMaskPct = maskArea(textMasks, fw, fh);
 
         // Checks 1 and 2.
@@ -176,12 +176,15 @@ for (const entry of frames) {
           const el = byKey.get(t.key)?.[0];
           if (!el) continue;
           const miss = (what: string) => res.typeMisses.push(`${t.key}: ${what}`);
-          if (!exempt.get(t.key)?.has("type.string") && normaliseGlyphs(el.text) !== normaliseGlyphs(t.characters)) miss(`string "${el.text.slice(0, 40)}" != "${t.characters.slice(0, 40)}"`);
+          // Figma textCase UPPER/LOWER is a style on the original characters; the DOM text is the rendered (transformed) string.
+          const wantText = t.style.textCase === "UPPER" ? t.characters.toUpperCase() : t.style.textCase === "LOWER" ? t.characters.toLowerCase() : t.characters;
+          if (!exempt.get(t.key)?.has("type.string") && normaliseGlyphs(el.text) !== normaliseGlyphs(wantText)) miss(`string "${el.text.slice(0, 40)}" != "${wantText.slice(0, 40)}"`);
           const font = FIGMA_FONTS[t.style.fontFamily as FigmaFamily];
           const family = el.style["font-family"].split(",")[0].trim().replace(/^["']|["']$/g, "");
           if (!font) miss(`Figma family ${t.style.fontFamily} not in fonts.ts`);
           else if (family !== font.cssFamily) miss(`family ${family} != ${font.cssFamily}`);
-          if (px(el.style["font-size"]) !== t.style.fontSize) miss(`size ${el.style["font-size"]} != ${t.style.fontSize}px`);
+          // Figma stores sizes as float32 (8.640000343); compare to 0.01 px like line-height.
+          if (Math.abs((px(el.style["font-size"]) ?? -99) - t.style.fontSize) > 0.01) miss(`size ${el.style["font-size"]} != ${t.style.fontSize}px`);
           if (Number(el.style["font-weight"]) !== t.style.fontWeight) miss(`weight ${el.style["font-weight"]} != ${t.style.fontWeight}`);
           if (Math.abs((px(el.style["line-height"]) ?? -99) - t.style.lineHeightPx) > 0.01 || el.style["line-height"] === "normal") miss(`line-height ${el.style["line-height"]} != ${t.style.lineHeightPx}px`);
           if (Math.abs((px(el.style["letter-spacing"]) ?? -99) - (t.style.letterSpacing ?? 0)) > 0.01) miss(`letter-spacing ${el.style["letter-spacing"]} != ${t.style.letterSpacing}px`);
@@ -199,14 +202,23 @@ for (const entry of frames) {
         // Check 5: every computed colour on a keyed element is a token of the active theme (or the FA4 white halo).
         const tokens: Rgba[] = [...(await resolveTokens(page, tokenNames())).flatMap(parseColours), [255, 255, 255, 1]];
         const effects = loadEffects();
+        // F5r (project lead ruling B, 2026-11-08): named check-5 exceptions for Figma paints that no token binds (unbound-paints.json says
+        // "no token -> TEAM NOTE"). Only the listed Figma node, only that exact colour; every other colour of the element is still checked.
+        const UNBOUND_PAINTS: Array<{ node: string; rgba: Rgba; reason: string }> = [
+          { node: "57:2409", rgba: [0, 0, 0, 1], reason: "w3c light Scrim: Figma paint unbound, TEAM NOTE" },
+          { node: "74:7177", rgba: [0, 0, 0, 1], reason: "w3c dark Scrim: Figma paint unbound, TEAM NOTE" },
+        ];
         for (const it of dom.items) {
           if (exempt.get(it.key)?.has("colour") || exempt.get(it.key)?.has("all")) continue;
+          const nodeId = theme === "light" ? keys[it.key]?.light_id : keys[it.key]?.dark_id;
+          const unbound = UNBOUND_PAINTS.filter((u) => u.node === nodeId).map((u) => u.rgba);
           for (const c of it.colours) {
             // WP2: shadows against effects.json (a solid ring against the tokens), gradient stops against the tokens.
             if (c.prop === "box-shadow") { res.colourMisses.push(...shadowMisses(c.value, effects, tokens).map((m) => `${it.key}: ${m}`)); continue; }
             if (c.prop === "background-image") { res.colourMisses.push(...gradientMisses(c.value, tokens).map((m) => `${it.key}: ${m}`)); continue; }
             for (const rgba of parseColours(c.value)) {
             if (rgba[3] === 0) continue;
+            if (unbound.some((u) => u.every((v, i) => v === rgba[i]))) continue;
             if (!colourMatches(rgba, tokens)) res.colourMisses.push(`${it.key}: ${c.prop} rgba(${rgba.join(",")}) is no token`);
             }
           }

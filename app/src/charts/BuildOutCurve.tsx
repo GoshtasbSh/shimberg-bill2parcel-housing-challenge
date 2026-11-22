@@ -1,11 +1,11 @@
 // Build-out curve: median line over years with a light accent band from the 10th to the 90th percentile.
 // Points with a missing number are left out of the drawing; one year of data draws a dot and a vertical interval. Session 09.
-import { ChartFrame, NoData } from "./ChartFrame";
+import { ChartFrame, NoData, type BandBasis } from "./ChartFrame";
 import { compact, fmt, ok, scale, ticks } from "./chartUtil";
 
-type Props = { years: number[]; median: number[]; p10: number[]; p90: number[] };
+type Props = { years: number[]; median: number[]; p10: number[]; p90: number[]; bandBasis?: BandBasis };
 
-export function BuildOutCurve({ years, median, p10, p90 }: Props): React.JSX.Element {
+export function BuildOutCurve({ years, median, p10, p90, bandBasis }: Props): React.JSX.Element {
   const table = {
     columns: ["Year", "Median", "10th percentile", "90th percentile"],
     rows: years.map((y, i) => [String(y), median[i], p10[i], p90[i]]),
@@ -19,7 +19,7 @@ export function BuildOutCurve({ years, median, p10, p90 }: Props): React.JSX.Ele
   const one = idx.length === 1;
   const last = idx[idx.length - 1];
   return (
-    <ChartFrame title="Build-out over time" subtitle="cumulative, with 80% band" table={table}>
+    <ChartFrame title="Build-out over time" subtitle="cumulative, with 80% band" table={table} bandBasis={bandBasis}>
       {idx.length === 0 ? (
         <NoData />
       ) : (

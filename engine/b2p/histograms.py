@@ -8,12 +8,27 @@ Session 05 made it. Session V02b lets build take the parcels table the determini
 run already read, so a chunk reads the store once. Session V07 (B13, D-4.4, ARCH-10)
 added the geo cell to the atom key: county (the stratum's) x House x Senate district,
 plus the place when a run asks for it, so every rollup is an exact sum of cells.
+Session V13 (D-1.12) added the option's fee per parcel (USD, exact, not rounded) as the
+third atom key axis, and reads a scenario's own today.parquet (a fee basis, benchmark
+5) as that scenario's today strata. V13 WP3 (D-1.36) added the parcel's total_millage
+(mills, exact) as an atom key axis, so the draws read each atom's exact cap factor.
+V14a (ARCH-10, B4d, D-1.44) added the valuation path (rent_cap or for_sale, read from
+the option rows' valuation column) as an atom key axis; a for-sale atom's millage is
+0 (its value never reads it), and the effective_millage column (A1-5a row 5, millage
+x just / market) is the millage the draws read when the files carry it.
+V14b (D-1.17, D-1.19, D-1.2) keys each atom by its exact value, hard cost, other cost
+and floor (USD, atom_fin) when the run carries construction financing (run.json
+financing): the draws then read feasibility from financed_g, the residual with the
+drawn margin on the whole cost total and the drawn carry and loan taxes outside it.
+V14b WP2 (D-1.18) adds each atom's capitalised flood and wind insurance (atom_fin
+columns 4 and 5) and keys its value as gross (before insurance): a draw reads value
+r x gross - q x (flood + w x wind), q the atom's cap factor, w the wind multiplier.
 """
 
 import json
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
@@ -25,7 +40,8 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from b2p.assumptions import AssumptionSet
 from b2p.pipeline import RUN_OPTIONS, read_parcels
-from b2p.proforma import CLIP_FLAGS
+from b2p.proforma import CLIP_FLAGS, VALUATIONS
+from b2p.rdev import RDevPath, class_of_options, concat, group_of_options
 from b2p.scenario import setting_values
 from b2p.store import COUNTY_FIPS
 
@@ -151,6 +167,78 @@ class HistogramSettings:
         )
 
 
+@dataclass(frozen=True)
+class FinanceTerms:
+    """The run's construction loan terms (V14b, D-1.17; run.json financing): the
+    deterministic k0 = 1 + builder margin, interest rate and loan-to-cost, the loan
+    taxes per dollar tau, and per option alpha = 0.5 x (months + 2) / 12 and the
+    loan-to-value cap. The draws move k, the rate and the loan-to-cost; the rest is
+    fixed."""
+
+    k0: float
+    rate0: float
+    ltc0: float
+    tau: float
+    alpha: dict[str, float]
+    cap: dict[str, float]
+    # V14b WP2 (D-1.18): the deterministic wind insurance multiplier.
+    w0: float = 1.0
+    # V11e (lead decision "for-sale k0 in histograms"): the deterministic margin
+    # factor of each option valued for sale (run.json financing.for_sale_stack);
+    # every other option takes k0. Read only by the deterministic agreement check;
+    # the draws keep k0 (for-sale stack not in draws yet, V21 WP2).
+    k0_by_option: dict[str, float] = field(default_factory=dict)
+
+    def k0_of(self, option: str) -> float:
+        """Return the deterministic margin factor of option."""
+        return self.k0_by_option.get(option, self.k0)
+
+    @classmethod
+    def from_report(cls, block: dict[str, Any]) -> "FinanceTerms":
+        """Return the terms of a run.json financing block."""
+        opts = block["options"]
+        stack = block.get("for_sale_stack") or {}
+        sale_k = 1.0 + float(stack.get("builder_margin_for_sale", 0.0))
+        return cls(
+            k0=1.0 + float(block["builder_margin"]),
+            rate0=float(block["interest_rate"]),
+            ltc0=float(block["loan_to_cost"]),
+            tau=(
+                float("nan")
+                if block["loan_tax_rate"] is None
+                else float(block["loan_tax_rate"])
+            ),
+            alpha={o: float(v["alpha"]) for o, v in opts.items()},
+            cap={o: float(v["loan_to_value_cap"]) for o, v in opts.items()},
+            w0=float(block.get("wind_insurance_multiplier", 1.0)),
+            k0_by_option={o: sale_k for o in stack.get("options", [])},
+        )
+
+    def of_strata(self, strata: Sequence[Stratum]) -> tuple[Array, Array]:
+        """Return alpha and the loan-to-value cap per stratum (its option's)."""
+        alpha = np.array([self.alpha[s.option] for s in strata], dtype=np.float64)
+        cap = np.array([self.cap[s.option] for s in strata], dtype=np.float64)
+        return alpha, cap
+
+
+# The columns of Histograms.atom_fin (V14b), USD per atom (every parcel of an atom
+# has the same numbers). V14b WP2: value is gross (before insurance); ins_flood and
+# ins_wind are the capitalised annual flood and wind (at multiplier 1) insurance, so
+# the value at the deterministic draw is value - (ins_flood + w0 x ins_wind).
+FIN_COLUMNS: tuple[str, ...] = (
+    "value", "hard", "other", "floor", "ins_flood", "ins_wind"
+)  # fmt: skip
+NFIN = len(FIN_COLUMNS)
+
+
+def fin_rows(fin: Array) -> Array:
+    """Return fin as (n, NFIN) rows; a four-column fin (no insurance) gets zeros."""
+    f = np.asarray(fin, dtype=np.float64)
+    if f.ndim == 2 and f.shape[1] == 4:
+        return np.concatenate([f, np.zeros((f.shape[0], NFIN - 4))], axis=1)
+    return f.reshape(-1, NFIN)
+
+
 @dataclass(frozen=True, eq=False)
 class Histograms:
     """Per-stratum two-dimensional histograms of break-even multipliers.
@@ -160,10 +248,14 @@ class Histograms:
     bin j. Cost bins are [e_i, e_i+1) and rent bins (e_j, e_j+1], so a parcel feasible
     at default cost and rent lies at i >= one_index(edges) and j < one_index(edges).
     affected[s] counts every parcel of the stratum, also those with no multipliers
-    (not computed), which no histogram holds. Today's strata carry scenario TODAY.
+    (not computed), which no histogram holds. Today's strata carry scenario TODAY;
+    a scenario with its own today (a fee basis, V13) has today strata under its name.
 
-    The atoms are every distinct (geo cell, break-even cost, break-even rent) point
-    of a stratum: atom_stratum indexes strata, atom_cell indexes cells (Session V07),
+    The atoms are every distinct (geo cell, fee, break-even cost, break-even rent)
+    point of a stratum (atom_fee: the chosen option's fee per parcel, USD, exact;
+    V13 D-1.12, so parcels with different fees never share an atom; atom_millage:
+    the parcel's total_millage in mills, exact, V13 D-1.36): atom_stratum
+    indexes strata, atom_cell indexes cells (Session V07),
     atom_cost and atom_rent are the multipliers as Session 04 wrote them (clipped ones
     as clipped), atom_parcels and atom_units sum the parcels at that point. They hold
     the same parcels as the bins, sorted by stratum, cell, cost and rent; the draws
@@ -185,12 +277,60 @@ class Histograms:
     cells: list[GeoCell] = field(default_factory=lambda: [NO_CELL])
     atom_cell: Array = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     place_keyed: bool = False
+    atom_fee: Array = field(default_factory=lambda: np.zeros(0))
+    atom_millage: Array = field(default_factory=lambda: np.zeros(0))
+    # V14a (ARCH-10, D-1.44): the valuation path per atom, b2p.proforma.VALUATIONS
+    # code (0 rent_cap, 1 for_sale); a for-sale atom reads value multiplier 1.
+    atom_valuation: Array = field(default_factory=lambda: np.zeros(0, dtype=np.int8))
+    # V14a (D-1.43): the benchmark 4 parcels whose parking depends on r_dev, re-priced
+    # per draw by b2p.rdev (not atoms; the bins hold them at the deterministic r).
+    rdev: RDevPath | None = None
+    # V14b (D-1.17): per atom value, hard, other and floor (USD, FIN_COLUMNS), and the
+    # run's loan terms; empty (0 rows) with finance None reads the Session 04 line rule.
+    atom_fin: Array = field(default_factory=lambda: np.zeros((0, NFIN)))
+    finance: FinanceTerms | None = None
+    # Speed only: millage_groups' result, computed once per Histograms.
+    _groups: dict[str, Any] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    def millage_groups(self) -> tuple[Array, list[Array]]:
+        """Return the distinct atom millages (sorted) and, per value, its atom
+        positions in order (V13 D-1.36); computed once, then reused by every draw
+        pass of this Histograms (simulation, tornado, cap fix log)."""
+        if "millage" not in self._groups:
+            m = np.asarray(self.atom_millage, dtype=np.float64)
+            values, inverse = np.unique(m, return_inverse=True)
+            inverse = inverse.reshape(-1)
+            order = np.argsort(inverse, kind="stable")
+            parts = np.split(order, np.cumsum(np.bincount(inverse))[:-1])
+            self._groups["millage"] = (values, parts)
+        out: tuple[Array, list[Array]] = self._groups["millage"]
+        return out
 
     def __post_init__(self) -> None:
-        # Histograms made without cells (older callers, tests) hold one empty cell.
+        # Histograms made without cells (older callers, tests) hold one empty cell,
+        # and without fees (before V13) a fee of 0 per atom.
         size = np.asarray(self.atom_stratum).size
         if np.asarray(self.atom_cell).size == 0 and size:
             object.__setattr__(self, "atom_cell", np.zeros(size, dtype=np.int64))
+        if np.asarray(self.atom_fee).size == 0 and size:
+            object.__setattr__(self, "atom_fee", np.zeros(size))
+        if np.asarray(self.atom_millage).size == 0 and size:  # before V13 WP3: 0
+            object.__setattr__(self, "atom_millage", np.zeros(size))
+        if np.asarray(self.atom_valuation).size == 0 and size:  # before V14a: rent
+            object.__setattr__(self, "atom_valuation", np.zeros(size, dtype=np.int8))
+        fin = fin_rows(self.atom_fin)
+        object.__setattr__(self, "atom_fin", fin)
+        want = size if self.finance is not None else 0
+        if fin.shape[0] != want:
+            raise ValueError("financed atoms need one value, hard, other and floor "
+                             "row per atom and the run's finance terms")  # fmt: skip
+
+    @property
+    def financed(self) -> bool:
+        """True when the atoms carry V14b financing coefficients."""
+        return self.finance is not None
 
 
 def bin_edges(lo: float, hi: float, bins: int) -> Array:
@@ -258,15 +398,162 @@ def rule_sign(bc: Array) -> Array:
     return np.where(np.asarray(bc) >= 1.0, 1.0, -1.0)
 
 
-_AtomArrays = tuple[Array, Array, Array, Array, Array, Array]
+def financed_g(
+    fin: Array, alpha: Any, cap: Any, tau: float,
+    c: Any, r: Any, k: Any, rate: Any, ltc: Any, q: Any = 1.0, w: Any = 1.0,
+) -> Array:  # fmt: skip
+    """Return the financed residual minus the floor (V14b, D-1.17, D-1.19) of atoms
+    with coefficients fin (..., 4: value, hard, other, floor) at cost multiplier c,
+    value multiplier r, margin factor k = 1 + margin, loan rate and loan-to-cost
+    (all broadcast): residual = r V - k T - phi min(ltc T, cap r V), T = c H + O,
+    phi = alpha rate + tau, written as the larger of its two lines (LTC binding, cap
+    binding), so the point is feasible exactly when the result is >= 0. Every
+    financed verdict of the engine (atoms, brute force, r_dev path, p_profit) uses
+    this one expression, so they round alike. V14b WP2 (D-1.18): with six columns
+    (FIN_COLUMNS) the value is r V - (q I_flood + (q w) I_wind), q the cap factor
+    and w the wind multiplier, the pro forma's value - (flood + w0 wind) at r = q =
+    1, w = w0; with four columns there is no insurance term, with five no wind."""
+    v, h, o, f = fin[..., 0], fin[..., 1], fin[..., 2], fin[..., 3]
+    ins = fin.shape[-1] > 4
+    shape = np.broadcast_shapes(
+        *(np.shape(x) for x in (v, alpha, cap, c, r, k, rate, ltc)),
+        *((np.shape(q), np.shape(w)) if ins else ()),
+    )
+    # In place, two buffers per line; each step is the same IEEE operation as
+    # (rv - (k + phi ltc) T) - F and (rv (1 - phi cap) - k T) - F (a + b == b + a).
+    phi = np.multiply(alpha, rate, out=np.empty(shape))
+    phi += tau
+    total = np.multiply(c, h, out=np.empty(shape))
+    total += o
+    rv = np.multiply(r, v, out=np.empty(shape))
+    a = np.empty(shape)
+    if ins:  # rv - (q I_f + (q w) I_w), the pro forma's order of operations
+        cut = np.multiply(q, fin[..., 4], out=np.empty(shape))
+        if fin.shape[-1] > 5:  # five columns: flood only (no wind term)
+            cut += np.multiply(np.multiply(q, w), fin[..., 5], out=a)
+        rv -= cut
+    np.multiply(phi, ltc, out=a)
+    a += k
+    a *= total
+    np.subtract(rv, a, out=a)
+    a -= f
+    phi *= cap
+    np.subtract(1.0, phi, out=phi)
+    phi *= rv
+    np.multiply(k, total, out=total)
+    phi -= total
+    phi -= f
+    return np.asarray(np.maximum(a, phi, out=a))
+
+
+_AtomArrays = tuple[Array, Array, Array, Array, Array, Array, Array, Array, Array]
+
+
+class FinBox(NamedTuple):
+    """Per-draw products over a box of draws (V14b), each (lo, hi): rent r, c k, k,
+    c ltc rate, ltc rate, c ltc, ltc (lt) and r rate (arrays or floats, broadcast);
+    V14b WP2 the cap factor q, q w, q rate and q w rate (the insurance terms; 1, 1,
+    rate and rate when not given)."""
+
+    r: tuple[Any, Any]
+    ck: tuple[Any, Any]
+    k: tuple[Any, Any]
+    clr: tuple[Any, Any]
+    lr: tuple[Any, Any]
+    cl: tuple[Any, Any]
+    lt: tuple[Any, Any]
+    rr: tuple[Any, Any]
+    q: tuple[Any, Any] = (1.0, 1.0)
+    qw: tuple[Any, Any] = (1.0, 1.0)
+    qr: tuple[Any, Any] | None = None
+    qwr: tuple[Any, Any] | None = None
+
+
+def check_cap_phi(cap: Any, alpha: Any, rate_max: float, tau: float) -> None:
+    """Refuse cap x phi >= 1 at the highest drawn rate (phi = alpha rate + tau): the
+    fin_bounds coefficients need 1 - cap x phi > 0 (V14b gate round 1)."""
+    a = np.asarray(alpha, dtype=np.float64)
+    if a.size == 0:
+        return
+    worst = float(np.max(np.asarray(cap) * (a * rate_max + tau)))
+    if not worst < 1.0:
+        raise ValueError(
+            f"refused: cap x phi = {worst:.6g} >= 1 (phi = alpha x rate + tau at the "
+            "highest drawn interest rate); the loan-to-value cap, construction months "
+            "or rate in the assumption set make carry and loan taxes exceed the value"
+        )
+
+
+def fin_bounds(
+    v: Array, h: Array, o_lo: Array, o_hi: Array, fl: Array, alpha: Any, cap: Any,
+    tau: float, b: FinBox, i_f: Any = None, i_w: Any = None,
+) -> tuple[Array, Array, Array]:  # fmt: skip
+    """Return the lowest and highest financed_g over a box and the bound M of its
+    terms (V14b, D-1.2). With T = c H + O and phi = alpha rate + tau the LTC line is
+    V r - H (c k) - O k - alpha H (c L rate) - alpha O (L rate) - tau H (c L) - tau O L
+    - F and the cap line V (1 - cap tau) r - cap alpha V (r rate) - H (c k) - O k - F:
+    affine in the box's products with fixed-sign coefficients (V, H, O, F, alpha, tau
+    >= 0, cap tau < 1) and decreasing in O, which may itself range over [o_lo, o_hi]
+    (the r_dev path). financed_g is the larger line, so its lowest is the larger
+    lowest and its highest the larger highest: exact bounds of every draw's g,
+    computed within about 1e-15 M. V14b WP2: insurance i_f, i_w (>= 0, None: none)
+    takes I = i_f q + i_w (q w) off the value in both lines: - I on the LTC line,
+    - (1 - cap tau) I + cap alpha (i_f (q rate) + i_w (q w rate)) on the cap line,
+    each product with a fixed-sign coefficient, so the bounds stay valid."""
+    ah, th = alpha * h, tau * h
+
+    def cost(o: Array, i: int) -> Any:
+        return (
+            h * b.ck[i] + o * b.k[i] + ah * b.clr[i] + (alpha * o) * b.lr[i]
+            + th * b.cl[i] + (tau * o) * b.lt[i]
+        )  # fmt: skip
+
+    low_a = v * b.r[0] - cost(o_hi, 1) - fl
+    high_a = v * b.r[1] - cost(o_lo, 0) - fl
+    vb, cv = v * (1.0 - cap * tau), cap * alpha * v
+    low_b = vb * b.r[0] - cv * b.rr[1] - (h * b.ck[1] + o_hi * b.k[1]) - fl
+    high_b = vb * b.r[1] - cv * b.rr[0] - (h * b.ck[0] + o_lo * b.k[0]) - fl
+    rmax = np.maximum(np.abs(b.r[0]), np.abs(b.r[1]))
+    bound = v * rmax + cost(o_hi, 1) + cv * b.rr[1] + fl
+    if i_f is not None and i_w is not None:  # V14b WP2: the insurance deduction
+        if b.qr is None or b.qwr is None:
+            raise ValueError("a FinBox with insurance needs its q rate products")
+        qr, qwr = b.qr, b.qwr
+        i_hi = i_f * b.q[1] + i_w * b.qw[1]
+        i_lo = i_f * b.q[0] + i_w * b.qw[0]
+        ca = cap * alpha
+        keep = 1.0 - cap * tau
+        low_a = low_a - i_hi
+        high_a = high_a - i_lo
+        low_b = low_b - keep * i_hi + ca * (i_f * qr[0] + i_w * qwr[0])
+        high_b = high_b - keep * i_lo + ca * (i_f * qr[1] + i_w * qwr[1])
+        bound = bound + i_hi + ca * (i_f * qr[1] + i_w * qwr[1])
+    return (
+        np.asarray(np.maximum(low_a, low_b)),
+        np.asarray(np.maximum(high_a, high_b)),
+        np.asarray(bound),
+    )
 
 
 def _atoms(
-    stratum: Array, cell: Array, cost: Array, rent: Array, units: Array, count: Array
-) -> _AtomArrays:
-    """Return the distinct (stratum, cell, cost, rent) points, sorted, with summed
-    units and counts: stratum, cost, rent, units, count, cell. Vector work: one sort
-    and one reduce."""
+    stratum: Array,
+    cell: Array,
+    cost: Array,
+    rent: Array,
+    units: Array,
+    count: Array,
+    fee: Array | None = None,
+    millage: Array | None = None,
+    valuation: Array | None = None,
+    fin: Array | None = None,
+) -> tuple[Any, ...]:
+    """Return the distinct (stratum, cell, fee, millage, valuation, cost, rent)
+    points, sorted, with summed units and counts: stratum, cost, rent, units, count,
+    cell, fee (V13 D-1.12), millage (V13 D-1.36; None is 0 for every point, as is a
+    None fee), valuation (V14a ARCH-10; None is 0, rent_cap), then fin (V14b, an
+    (n, 4) key per point, FIN_COLUMNS; None: an (n, 0) array, no key). Vector work:
+    one sort and one reduce."""
+    fz = np.zeros((stratum.size, 0)) if fin is None else np.asarray(fin, np.float64)
     if stratum.size == 0:
         return (
             np.zeros(0, dtype=np.int64),
@@ -275,13 +562,35 @@ def _atoms(
             np.zeros(0),
             np.zeros(0, dtype=np.int64),
             np.zeros(0, dtype=np.int64),
+            np.zeros(0),
+            np.zeros(0),
+            np.zeros(0, dtype=np.int8),
+            np.zeros((0, fz.shape[1])),
         )
-    order = np.lexsort((rent, cost, cell, stratum))
-    s, g, c, r = stratum[order], cell[order], cost[order], rent[order]
+    f = np.zeros(stratum.size) if fee is None else np.asarray(fee, np.float64)
+    m = np.zeros(stratum.size) if millage is None else np.asarray(millage, np.float64)
+    v = (
+        np.zeros(stratum.size, np.int8)
+        if valuation is None
+        else np.asarray(valuation, np.int8)
+    )
+    keys = [fz[:, j] for j in range(fz.shape[1] - 1, -1, -1)]
+    order = np.lexsort((*keys, rent, cost, v, m, f, cell, stratum))
+    s, g, c, r, fo = stratum[order], cell[order], cost[order], rent[order], f[order]
+    mo, vo = m[order], v[order]
     start = np.ones(s.size, dtype=bool)
     start[1:] = (
-        (s[1:] != s[:-1]) | (g[1:] != g[:-1]) | (c[1:] != c[:-1]) | (r[1:] != r[:-1])
+        (s[1:] != s[:-1])
+        | (g[1:] != g[:-1])
+        | (fo[1:] != fo[:-1])
+        | (mo[1:] != mo[:-1])
+        | (vo[1:] != vo[:-1])
+        | (c[1:] != c[:-1])
+        | (r[1:] != r[:-1])
     )
+    if fz.shape[1]:
+        fo2 = fz[order]
+        start[1:] |= (fo2[1:] != fo2[:-1]).any(axis=1)
     first = np.flatnonzero(start)
     return (
         s[first].astype(np.int64),
@@ -290,6 +599,10 @@ def _atoms(
         np.add.reduceat(np.asarray(units, np.float64)[order], first),
         np.add.reduceat(np.asarray(count, np.int64)[order], first),
         g[first].astype(np.int64),
+        fo[first],
+        mo[first],
+        vo[first],
+        fz[order][first],
     )
 
 
@@ -304,11 +617,26 @@ def from_points(
     cells: list[GeoCell] | None = None,
     cell: Array | None = None,
     place_keyed: bool = False,
+    fee: Array | None = None,
+    millage: Array | None = None,
+    atom_mask: Array | None = None,
+    valuation: Array | None = None,
+    fin: Array | None = None,
+    finance: FinanceTerms | None = None,
 ) -> Histograms:
     """Return the histograms of parcels given one by one: stratum[i] indexes strata,
     cost and rent are finite positive break-even multipliers, units each parcel's
-    units, cell[i] indexes cells (sorted; default one empty cell for every parcel).
+    units, cell[i] indexes cells (sorted; default one empty cell for every parcel),
+    fee[i] the parcel's fee (USD, default 0; V13 D-1.12, an atom key), millage[i]
+    its total_millage (mills, at least 0, default 0; V13 D-1.36, an atom key).
     affected defaults to the parcels per stratum. Used by build and by tests.
+    atom_mask (V14a), when given, keeps only those parcels as atoms (the r_dev path
+    parcels are bins, not atoms). valuation[i] (V14a ARCH-10) is the parcel's
+    valuation path code (0 rent_cap, 1 for_sale; default 0), an atom key.
+    fin (V14b, (n, 4) or (n, NFIN) FIN_COLUMNS USD, finite and at least 0; four
+    columns mean no insurance) with finance (the
+    run's loan terms) keys each atom by its financing coefficients: the draws then
+    read financed_g, not the line through (cost, 1) and (1, rent).
     """
     st = np.asarray(stratum, dtype=np.int64)
     c = np.asarray(cost, dtype=np.float64)
@@ -331,7 +659,39 @@ def from_points(
         raise ValueError(f"a cell index lies outside the {len(geo)} cells")
     bin_no = (st * b + cost_bins(c, edges)) * b + rent_bins(r, edges)
     size = n_s * b * b
-    atoms = _atoms(st, g, c, r, u, np.ones(st.size, dtype=np.int64))
+    fe = np.zeros(st.size) if fee is None else np.asarray(fee, np.float64)
+    if fe.shape != st.shape or not np.isfinite(fe).all():
+        raise ValueError("fee must be one finite value per parcel")
+    mi = np.zeros(st.size) if millage is None else np.asarray(millage, np.float64)
+    if mi.shape != st.shape or not np.isfinite(mi).all() or (mi < 0).any():
+        raise ValueError("millage must be one finite value of at least 0 per parcel")
+    va = (
+        np.zeros(st.size, np.int8)
+        if valuation is None
+        else np.asarray(valuation, np.int8)
+    )
+    if va.shape != st.shape or (va.size and (va.min() < 0 or va.max() > 1)):
+        raise ValueError("valuation must be one code 0 or 1 per parcel")
+    if (fin is None) != (finance is None):
+        raise ValueError("fin and finance come together")
+    fi = None
+    if fin is not None:
+        fi = fin_rows(fin)
+        if fi.shape[0] != st.size or not np.isfinite(fi).all() or (fi < 0).any():
+            raise ValueError("fin must be finite values of at least 0 per parcel")
+    keep = slice(None) if atom_mask is None else np.asarray(atom_mask, dtype=bool)
+    atoms = _atoms(
+        st[keep],
+        g[keep],
+        c[keep],
+        r[keep],
+        u[keep],
+        np.ones(st.size, dtype=np.int64)[keep],
+        fe[keep],
+        mi[keep],
+        va[keep],
+        None if fi is None else fi[keep],
+    )
     return Histograms(
         strata=list(strata),
         units=np.bincount(bin_no, weights=u, minlength=size).reshape(n_s, b, b),
@@ -349,7 +709,12 @@ def from_points(
         atom_parcels=atoms[4],
         cells=geo,
         atom_cell=atoms[5],
+        atom_fee=atoms[6],
+        atom_millage=atoms[7],
+        atom_valuation=atoms[8],
         place_keyed=place_keyed,
+        atom_fin=atoms[9] if fi is not None else np.zeros((0, NFIN)),
+        finance=finance,
     )
 
 
@@ -441,6 +806,10 @@ def _choice(
     return best
 
 
+# V14a: the public name b2p.rdev chooses each draw's option with (the same rule).
+option_choice = _choice
+
+
 def choose_option(options: pa.Table, max_surplus: bool) -> pa.Table:
     """Return one row per parcel and side: its option among allowed ones with units.
 
@@ -496,6 +865,9 @@ _SIDE_COLUMNS: dict[str, dict[str, str]] = {
         "clip_cost": "clip_flag_cost_today",
         "clip_rent": "clip_flag_rent_today",
         "feasible": "feasible_today",
+        "fee": "cost_fees_today",
+        "valuation": "valuation_today",
+        "eff_millage": "effective_millage",
     },
     "bill": {
         "allowed": "allowed_under_bill",
@@ -508,6 +880,9 @@ _SIDE_COLUMNS: dict[str, dict[str, str]] = {
         "clip_cost": "clip_flag_cost",
         "clip_rent": "clip_flag_rent",
         "feasible": "feasible_under_bill",
+        "fee": "cost_fees",
+        "valuation": "valuation",
+        "eff_millage": "effective_millage",
     },
 }
 
@@ -524,6 +899,7 @@ class _Parcels:
     cell: Array  # position in cells (Session V07)
     cells: list[GeoCell]
     place_keyed: bool
+    millage: Array  # total_millage, mills (V13 D-1.36); NaN where the store has none
 
 
 def _read_parcels(
@@ -567,7 +943,16 @@ def _read_parcels(
         cell=cell,
         cells=cells,
         place_keyed=place_key,
+        millage=_millage(table),
     )
+
+
+def _millage(table: pa.Table) -> Array:
+    """Return each parcel's total_millage (mills) as float64; NaN where it is NULL."""
+    if "total_millage" not in table.column_names:
+        return np.full(table.num_rows, np.nan)
+    column = pc.cast(table.column("total_millage"), pa.float64())
+    return np.asarray(column.to_numpy(zero_copy_only=False), dtype=np.float64)
 
 
 def _cells(table: pa.Table, place_key: bool) -> tuple[list[GeoCell], Array]:
@@ -599,6 +984,12 @@ def _cells(table: pa.Table, place_key: bool) -> tuple[list[GeoCell], Array]:
 _SEPARATOR = "\x1f"
 
 
+def geo_cells(table: pa.Table, place_key: bool) -> tuple[list[GeoCell], Array]:
+    """Return the sorted distinct geo cells of a parcels table and each parcel's cell
+    (the atom key's geo cell, D-4.4; b2p.atoms reads it, V17 WP2)."""
+    return _cells(table, place_key)
+
+
 _Piece = Histograms  # one file's side; its strata are not yet in sorted order
 
 
@@ -611,14 +1002,39 @@ def _piece(
     edges: Array,
     ties: Any = None,
     defer: Callable[..., None] | None = None,
+    rdev: "_RDevInput | None" = None,
+    finance: FinanceTerms | None = None,
 ) -> _Piece:
     """Return the histograms and atoms of one file's side; ties (b2p.numprint.Ties)
     collects the parcels whose option choice is a near tie (V04 ARCH-5). defer, when
     given, runs that bookkeeping (it is called with the function and its arguments,
-    e.g. on a side thread); without it the ties are found here."""
-    names = _SIDE_COLUMNS[side]
+    e.g. on a side thread); without it the ties are found here. rdev (V14a, benchmark
+    4) moves the parcels whose parking depends on r_dev out of the atoms into an
+    RDevPath, and adds a stratum for every option such a parcel may choose.
+    finance (V14b) adds each atom's value, hard, other and floor (atom_fin)."""
+    names = dict(_SIDE_COLUMNS[side])
     value = "value_today" if side == "today" else "value"
+    sfx0 = "" if side == "bill" else "_today"
+    fin_cols = [value, "cost_hard_soft" + sfx0, "cost_total" + sfx0]
     extra = [value] if ties is not None else []
+    schema = pq.read_schema(path).names
+    # V14b WP2: the capitalised insurance columns (files before WP2 have none: 0).
+    ins_cols = [f"insurance_value_{k}{sfx0}" for k in ("flood", "wind")]
+    has_ins = all(c in schema for c in ins_cols)
+    if finance is not None:
+        want = fin_cols + (ins_cols if has_ins else [])
+        extra = [*extra, *(c for c in want if c not in extra)]
+    if names["fee"] not in schema:
+        del names["fee"]  # a file written without the fee line: fee 0 per atom
+    # V14a: the valuation path per row and the effective millage (A1-5a row 5);
+    # files written before V14a have neither (rent cap, total_millage).
+    if names["valuation"] not in schema:
+        del names["valuation"]
+    if names["eff_millage"] not in schema:
+        del names["eff_millage"]
+    if rdev is not None:
+        have = {*names.values(), *extra}
+        extra = [*extra, *(c for c in _rdev_columns(side, has_ins) if c not in have)]
     table = pq.read_table(
         path, columns=["co_no", "parcel_id", "option", *names.values(), *extra]
     )
@@ -663,6 +1079,26 @@ def _piece(
     clip_cost = _codes(table.column(names["clip_cost"]), CLIP_FLAGS, names["clip_cost"])
     clip_rent = _codes(table.column(names["clip_rent"]), CLIP_FLAGS, names["clip_rent"])
     feasible = _array(table, names["feasible"], bool)[flat]
+    fee = (
+        _array(table, names["fee"], np.float64)[flat]
+        if "fee" in names
+        else np.zeros(flat.size)
+    )
+    if "eff_millage" in names:
+        column = pc.cast(table.column(names["eff_millage"]), pa.float64())
+        eff = np.asarray(
+            column.to_numpy(zero_copy_only=False), dtype=np.float64
+        ).reshape(k, n)[0]
+    else:
+        eff = parcels.millage
+    millage = eff[parcel]
+    if "valuation" in names:
+        sale_rows = _codes(table.column(names["valuation"]), VALUATIONS, "valuation")
+        valuation = sale_rows[flat].astype(np.int8)
+        millage = np.where(valuation == 1, 0.0, millage)  # never read for for-sale
+    else:
+        sale_rows = None
+        valuation = np.zeros(flat.size, dtype=np.int8)
     ok = (
         computed.reshape(-1)[flat]
         & (clip_cost[flat] != _NOT_COMPUTED)
@@ -673,10 +1109,38 @@ def _piece(
         & (rent > 0)
     )
     cost_ok, rent_ok = _agree(path, side, feasible[ok], cost[ok], rent[ok], edges)
+    fin = None
+    if finance is not None:  # V14b: value, hard, other = total - hard, floor
+        rows = flat[ok]
+        v_ = _array(table, fin_cols[0], np.float64)[rows]
+        h_ = _array(table, fin_cols[1], np.float64)[rows]
+        o_ = np.maximum(_array(table, fin_cols[2], np.float64)[rows] - h_, 0.0)
+        f_ = threshold[rows]
+        if has_ins:  # value back to gross: value + (flood + w0 x wind)
+            i_f = _array(table, ins_cols[0], np.float64)[rows]
+            i_w = _array(table, ins_cols[1], np.float64)[rows]
+            v_ = v_ + (i_f + finance.w0 * i_w)
+        else:
+            i_f = i_w = np.zeros(rows.size)
+        fin = _agree_fin(
+            path, side, feasible[ok], np.stack([v_, h_, o_, f_, i_f, i_w], axis=1),
+            finance, RUN_OPTIONS, option[ok],
+        )  # fmt: skip
 
     n_use = len(USE_CLASSES)
     key = (parcels.county[parcel] * k + option) * n_use + parcels.use[parcel]
-    present, inverse = np.unique(key, return_inverse=True)
+    dep = np.zeros(n, dtype=bool)
+    if rdev is None:
+        present, inverse = np.unique(key, return_inverse=True)
+    else:  # V14a: candidate strata of the r_dev parcels join the chosen ones
+        cand = allowed & (units > 0)
+        hi = rdev.high[rdev.cls][:, None]
+        dep = (cand & computed & (rdev.base < hi)).any(axis=0) & (best >= 0)
+        on = np.flatnonzero(dep)
+        opt = np.arange(k)[:, None]
+        cand_key = (parcels.county[on][None, :] * k + opt) * n_use + parcels.use[on]
+        present = np.unique(np.concatenate([key, cand_key[cand[:, on]]]))
+        inverse = np.searchsorted(present, key)
     inverse = inverse.reshape(-1)
     strata = [
         Stratum(
@@ -688,7 +1152,7 @@ def _piece(
         )
         for v in present
     ]
-    return from_points(
+    made = from_points(
         strata,
         inverse[ok],
         cost_ok,
@@ -699,7 +1163,139 @@ def _piece(
         cells=parcels.cells,
         cell=parcels.cell[parcel][ok],
         place_keyed=parcels.place_keyed,
+        fee=fee[ok],
+        millage=millage[ok],
+        atom_mask=None if rdev is None else ~dep[parcel][ok],
+        valuation=valuation[ok],
+        fin=fin,
+        finance=finance,
     )
+    if rdev is None:
+        return made
+    on = np.flatnonzero(dep)
+    in_bins = np.zeros(n, dtype=bool)
+    in_bins[parcel[ok]] = True
+    opt = np.arange(k)[:, None]
+    cand_key = (parcels.county[on][None, :] * k + opt) * n_use + parcels.use[on]
+    cand = (allowed & (units > 0))[:, on]
+    stratum = np.where(cand, np.searchsorted(present, cand_key), -1).astype(np.int64)
+    sfx = "" if side == "bill" else "_today"
+
+    def col(name: str) -> Array:
+        return _array(table, name, np.float64).reshape(k, n)[:, on]
+
+    path_ = RDevPath(
+        side=np.full(on.size, side == "bill"),
+        parcel=on.astype(np.int64),
+        in_bins=in_bins[on],
+        stratum=stratum,
+        cell=parcels.cell[on].astype(np.int64),
+        millage=eff[on],
+        allowed=allowed[:, on],
+        units=units[:, on],
+        computed=computed[:, on],
+        value=col(value),
+        hard=col("cost_hard_soft" + sfx),
+        fees=col("cost_fees" + sfx),
+        review=col("cost_review" + sfx),
+        ins_flood=(
+            col("insurance_value_flood" + sfx) if has_ins else np.zeros((k, on.size))
+        ),
+        ins_wind=(
+            col("insurance_value_wind" + sfx) if has_ins else np.zeros((k, on.size))
+        ),
+        floor=threshold.reshape(k, n)[:, on],
+        base=rdev.base[:, on],
+        cls=rdev.cls,
+        cps=rdev.cps,
+        group=rdev.group,
+        k=rdev.k,
+        lo=rdev.lo,
+        hi=rdev.hi,
+        low=rdev.low,
+        high=rdev.high,
+        q0=rdev.q0,
+        max_surplus=settings.max_surplus,
+        for_sale=(None if sale_rows is None else (sale_rows.reshape(k, n)[:, on] == 1)),
+        **_rdev_finance(finance),
+    )
+    if not (np.isfinite(path_.millage).all() and (path_.millage >= 0).all()):
+        raise ValueError(f"{path}: r_dev parcels need a total_millage of at least 0")
+    return _with_rdev(made, path_)
+
+
+class _RDevInput(NamedTuple):
+    """One file side's r_dev terms (V14a): the local spaces per unit before the
+    floor (options x parcels) and the run constants of <scenario>/rdev.json."""
+
+    base: Array
+    cls: Array
+    cps: Array
+    group: Array
+    k: float
+    lo: float
+    hi: float
+    low: Array
+    high: Array
+    q0: float
+
+
+def _rdev_columns(side: Side, insurance: bool = True) -> list[str]:
+    sfx = "" if side == "bill" else "_today"
+    ins = ("insurance_value_flood", "insurance_value_wind") if insurance else ()
+    return [
+        "value" + sfx,
+        *(f"{c}{sfx}" for c in ("cost_hard_soft", "cost_fees", "cost_review", *ins)),
+    ]
+
+
+def _rdev_finance(finance: FinanceTerms | None) -> dict[str, Any]:
+    """Return the RDevPath financing fields of the run's terms (V14b)."""
+    if finance is None:
+        return {}
+    return {
+        "fin_alpha": np.array([finance.alpha[o] for o in RUN_OPTIONS]),
+        "fin_cap": np.array([finance.cap[o] for o in RUN_OPTIONS]),
+        "fin_tau": finance.tau,
+        "fin_rate0": finance.rate0,
+        "fin_ltc0": finance.ltc0,
+        "fin_w0": finance.w0,
+    }
+
+
+def _with_rdev(h: Histograms, path: RDevPath | None) -> Histograms:
+    return replace(h, rdev=path)
+
+
+def _read_rdev(folder: Path, n: int) -> tuple[_RDevInput, _RDevInput] | None:
+    """Return the (bill, today) r_dev inputs of a scenario folder, or None when it
+    has no rdev.json (every scenario but benchmark 4)."""
+    meta_path = folder / "rdev.json"
+    if not meta_path.is_file():
+        return None
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if list(meta["options"]) != list(RUN_OPTIONS):
+        raise ValueError(f"{meta_path}: options differ from the run's")
+    t = pq.read_table(folder / "rdev.parquet")
+    k = len(RUN_OPTIONS)
+    common: dict[str, Any] = {
+        "cls": class_of_options(RUN_OPTIONS),
+        "cps": np.asarray(meta["cost_per_space"], dtype=np.float64),
+        "group": group_of_options(RUN_OPTIONS),
+        "k": float(meta["k"]),
+        "lo": float(meta["multiplier_min"]),
+        "hi": float(meta["multiplier_max"]),
+        "low": np.asarray(meta["low"], dtype=np.float64),
+        "high": np.asarray(meta["high"], dtype=np.float64),
+        "q0": float(meta["deterministic_quantile"]),
+    }
+    out = []
+    for name in ("parking_min_per_unit", "parking_min_per_unit_today"):
+        base = _array(t, name, np.float64)
+        if base.size != k * n:
+            raise ValueError(f"{folder}/rdev.parquet: rows differ from the run's")
+        out.append(_RDevInput(base=base.reshape(k, n), **common))
+    return out[0], out[1]
 
 
 def _now(fn: Callable[..., None], *args: Any) -> None:
@@ -750,6 +1346,43 @@ def _option_ties(
         [scenario] * near.size,
         fips,
     )
+
+
+def _agree_fin(
+    path: Path, side: str, feasible: Array, fin: Array, finance: FinanceTerms,
+    options: Sequence[str], option: Array,
+) -> Array:  # fmt: skip
+    """Return fin with the floor of rows whose financed_g at the deterministic draw
+    rounding put against Session 04 feasibility moved just past 0 (V14b), so the
+    draws at defaults count what the pro forma did. Raise ValueError when a row
+    disagrees beyond rounding (relative 1e-9 of its terms)."""
+    alpha = np.array([finance.alpha[o] for o in options])[option]
+    cap = np.array([finance.cap[o] for o in options])[option]
+    # V11e: each row's option margin (for-sale options their own; same IEEE result
+    # as the scalar k0 on every other row).
+    k0 = np.array([finance.k0_of(o) for o in options])[option]
+    g = financed_g(fin, alpha, cap, finance.tau, 1.0, 1.0, k0,
+                   finance.rate0, finance.ltc0, 1.0, finance.w0)  # fmt: skip
+    wrong = feasible != (g >= 0.0)
+    if not wrong.any():
+        return fin
+    scale = fin.sum(axis=1) * (1.0 + k0)
+    if (np.abs(g[wrong]) > _ROUNDING * scale[wrong]).any():
+        raise ValueError(
+            f"{path} ({side}): {int(wrong.sum())} rows have a financed residual "
+            "that disagrees with their feasible flag beyond rounding"
+        )
+    out = fin.copy()
+    step = np.abs(g[wrong]) + _NUDGE * scale[wrong]
+    out[wrong, 3] = np.where(
+        feasible[wrong], np.maximum(out[wrong, 3] - step, 0.0), out[wrong, 3] + step
+    )
+    g2 = financed_g(out[wrong], alpha[wrong], cap[wrong], finance.tau, 1.0, 1.0,
+                    k0[wrong], finance.rate0, finance.ltc0, 1.0,
+                    finance.w0)  # fmt: skip
+    if (feasible[wrong] != (g2 >= 0.0)).any():
+        raise ValueError(f"{path} ({side}): financed feasibility at defaults lost")
+    return out
 
 
 def _agree(
@@ -817,7 +1450,12 @@ def _assemble(pieces: list[_Piece], edges: Array) -> Histograms:
         np.concatenate([p.atom_rent for p in pieces]),
         np.concatenate([p.atom_units for p in pieces]),
         np.concatenate([p.atom_parcels for p in pieces]),
+        np.concatenate([p.atom_fee for p in pieces]),
+        np.concatenate([p.atom_millage for p in pieces]),
+        np.concatenate([p.atom_valuation for p in pieces]),
+        _fins([p.atom_fin for p in pieces], [p.finance for p in pieces]),
     )
+    finance = _one_finance([p.finance for p in pieces])
     return Histograms(
         strata=[strata[i] for i in order],
         units=np.concatenate([p.units for p in pieces]).reshape(-1, b, b)[take],
@@ -831,8 +1469,46 @@ def _assemble(pieces: list[_Piece], edges: Array) -> Histograms:
         atom_parcels=atoms[4],
         cells=pieces[0].cells,  # every piece reads the same parcels, so one list
         atom_cell=atoms[5],
+        atom_fee=atoms[6],
+        atom_millage=atoms[7],
+        atom_valuation=atoms[8],
         place_keyed=pieces[0].place_keyed,
+        atom_fin=atoms[9] if finance is not None else np.zeros((0, NFIN)),
+        finance=finance,
+        rdev=concat(
+            [
+                _remap(p.rdev, rank[np.arange(len(p.strata)) + o], None)
+                for p, o in zip(pieces, offsets, strict=False)
+                if p.rdev is not None
+            ]
+        ),
     )
+
+
+def _one_finance(terms: list[FinanceTerms | None]) -> FinanceTerms | None:
+    """Return the one finance terms of pieces or chunks; None entries (pieces with
+    no atoms, e.g. an empty chunk) are skipped, the rest must be equal."""
+    found = [f for f in terms if f is not None]
+    if not found:
+        return None
+    if any(f != found[0] for f in found):
+        raise ValueError("histograms with different finance terms cannot be joined")
+    return found[0]
+
+
+def _fins(fins: list[Array], terms: list[FinanceTerms | None]) -> Array | None:
+    """Return the joined atom_fin rows, or None when no part carries finance (a
+    part without finance and with atoms then fails the Histograms row check)."""
+    if all(f is None for f in terms):
+        return None
+    return np.concatenate([fin_rows(f) for f in fins])
+
+
+def _remap(path: RDevPath, rows: Array, cells: Array | None) -> RDevPath:
+    """Return path with its strata (and cells, when given) renumbered."""
+    st = np.where(path.stratum >= 0, rows[np.maximum(path.stratum, 0)], -1)
+    cell = path.cell if cells is None else cells[path.cell]
+    return path.with_rows(st.astype(np.int64), cell.astype(np.int64))
 
 
 def build(
@@ -872,9 +1548,15 @@ def build(
         store, counties, settings.vacant_use_codes, parcels, place_key
     )
     edges = bin_edges(settings.multiplier_min, settings.multiplier_max, settings.bins)
+    # V14b (D-1.17): a run with financing keys its atoms by their coefficients.
+    block = run.get("financing")
+    finance = None if block is None else FinanceTerms.from_report(block)
     if ties is None:
         return _assemble(
-            _pieces(run_folder, scenarios, parcels_in, settings, edges), edges
+            _pieces(
+                run_folder, scenarios, parcels_in, settings, edges, finance=finance
+            ),  # fmt: skip
+            edges,
         )
     # The option near ties of each file are found on a side thread while the next
     # file is read (review round 1 speed-up); all are joined before returning.
@@ -885,8 +1567,9 @@ def build(
             jobs.append(aside.submit(fn, *args))
 
         pieces = _pieces(
-            run_folder, scenarios, parcels_in, settings, edges, ties, defer
-        )
+            run_folder, scenarios, parcels_in, settings, edges, ties, defer,
+            finance,
+        )  # fmt: skip
         for job in jobs:
             job.result()
     return _assemble(pieces, edges)
@@ -900,6 +1583,7 @@ def _pieces(
     edges: Array,
     ties: Any = None,
     defer: Callable[..., None] | None = None,
+    finance: FinanceTerms | None = None,
 ) -> list[_Piece]:
     """Return today's piece, then each scenario's, of a deterministic run folder."""
     pieces = [
@@ -912,13 +1596,29 @@ def _pieces(
             edges,
             ties,
             defer,
+            finance=finance,
         )
     ]
     for name in scenarios:
         path = run_folder / name / "options.parquet"
+        # V14a D-1.43: benchmark 4's r_dev terms (None for every other scenario).
+        rd = _read_rdev(run_folder / name, len(parcels_in.co_no))
         pieces.append(
-            _piece(path, "bill", name, parcels_in, settings, edges, ties, defer)
-        )
+            _piece(
+                path, "bill", name, parcels_in, settings, edges, ties, defer,
+                None if rd is None else rd[0], finance,
+            )
+        )  # fmt: skip
+        own = run_folder / name / "today.parquet"
+        if own.is_file():  # V13 D-1.20 fee basis, V14a r_dev: the scenario's today
+            pieces.append(
+                _piece(
+                    own, "today", name, parcels_in, settings, edges, ties, defer,
+                    None if rd is None else rd[1], finance,
+                )
+            )  # fmt: skip
+        elif rd is not None:
+            raise ValueError(f"{run_folder / name}: r_dev needs the scenario's today")
     return pieces
 
 
@@ -938,6 +1638,7 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
     affected = np.zeros(len(keys), dtype=np.int64)
     remapped: list[Array] = []
     recelled: list[Array] = []
+    paths: list[RDevPath] = []
     for h in (a, b):
         to = np.array([cell_of[c] for c in h.cells], dtype=np.int64)
         recelled.append(to[h.atom_cell] if h.atom_cell.size else h.atom_cell)
@@ -947,6 +1648,8 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
             parcels[rows] += h.parcels
             affected[rows] += h.affected
         remapped.append(rows[h.atom_stratum] if rows.size else h.atom_stratum)
+        if h.rdev is not None:
+            paths.append(_remap(h.rdev, rows, to))
     atoms = _atoms(
         np.concatenate(remapped),
         np.concatenate(recelled),
@@ -954,7 +1657,12 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
         np.concatenate([a.atom_rent, b.atom_rent]),
         np.concatenate([a.atom_units, b.atom_units]),
         np.concatenate([a.atom_parcels, b.atom_parcels]),
+        np.concatenate([a.atom_fee, b.atom_fee]),
+        np.concatenate([a.atom_millage, b.atom_millage]),
+        np.concatenate([a.atom_valuation, b.atom_valuation]),
+        _fins([a.atom_fin, b.atom_fin], [a.finance, b.finance]),
     )
+    finance = _one_finance([a.finance, b.finance])
     return Histograms(
         strata=keys,
         units=units,
@@ -968,5 +1676,11 @@ def merge(a: Histograms, b: Histograms) -> Histograms:
         atom_parcels=atoms[4],
         cells=cells,
         atom_cell=atoms[5],
+        atom_fee=atoms[6],
+        atom_millage=atoms[7],
+        atom_valuation=atoms[8],
         place_keyed=a.place_keyed,
+        atom_fin=atoms[9] if finance is not None else np.zeros((0, NFIN)),
+        finance=finance,
+        rdev=concat(paths),
     )

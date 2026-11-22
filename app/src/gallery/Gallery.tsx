@@ -7,6 +7,7 @@ import { BuildOutCurve } from "../charts/BuildOutCurve";
 import { DotWhisker } from "../charts/DotWhisker";
 import { Funnel } from "../charts/Funnel";
 import { Tornado } from "../charts/Tornado";
+import { Waterfall } from "../charts/Waterfall";
 import { Button, Segmented, SelectorPill, ThemeToggle } from "../kit/Controls";
 import { DataTable, RangeBar } from "../kit/DataTable";
 import { Icon } from "../kit/Icons";
@@ -129,7 +130,7 @@ function Atlas({ phone, selected, onSelect }: { phone: boolean; selected: string
       </div>
       <div className="g-float g-scale"><ScaleBar /></div>
       <div className="g-float g-segf" data-testid="g-view-seg">
-        <Segmented options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
+        <Segmented label="Show as" options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
       </div>
       <div className="g-float g-cl">
         <Panel>
@@ -192,7 +193,7 @@ function Controls({ view, setView }: { view: string; setView: (v: string) => voi
         <SelectorPill icon="doc" label="Bill" value="Live Local 4.0" />
         <SelectorPill icon="cal" label="Horizon" value="5 years" />
       </div>
-      <Segmented options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
+      <Segmented label="Show as" options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} value={view} onChange={setView} />
       <div className="g-row"><Chip>SB-0 synthetic</Chip><Chip mono>rules v1.2.0</Chip><Chip mono>run S-03</Chip>{statuses.map((s) => <StatusPill key={s} status={s} />)}</div>
       <Callout tone="info" title="Note">Callouts carry a title and a sentence.</Callout>
       <Callout tone="warn" title={vocabLabel("badge", "proxy_zoning")}>Some counties use a proxy for local zoning.</Callout>
@@ -240,7 +241,8 @@ function Content({ phone }: { phone: boolean }): React.JSX.Element {
           <BuildOutCurve {...fx.BUILD_OUT} />
           <DotWhisker rows={fx.DOTS} />
           <Funnel stages={fx.STAGES} />
-          <Tornado bars={fx.TORNADO} />
+          <Tornado source="fixture" bars={fx.TORNADO} />
+          <Waterfall title="Cost per unit" unit="$ per unit" steps={fx.WATERFALL} caveat="no price feedback" />
         </div>
       </Section>
       <Section title="Light and dark side by side" fixture><ThemePair /></Section>

@@ -22,6 +22,9 @@ export B2P_DATA_DIR=".../Shimberg_Competition/bill2parcel/data"
 ```
 
 Without `b2p.duckdb` there, they print `SKIPPED: no data store ...: set B2P_DATA_DIR`.
+`alachua_walknet` needs no store but the county 11 partitions of roads-tiger, transit-ntad and
+parcels-fgio; without one it prints `SKIPPED: no roads-tiger ... data for county 11 under
+B2P_DATA_DIR` (main data gets the walk layers at the V22 merge step).
 With no baseline that is fine; against a baseline that measured them it is exit 6
 (incomplete), never a silent pass. `--cases a,b` limits the run and the gate to the named
 cases (cases not named are not judged; a named case that skips still gives exit 6).
@@ -34,6 +37,7 @@ Selecting `alachua_reproduce` also runs `alachua_simulate_1024`, the run it repr
 | `alachua_simulate_1024` | `b2p run simulate --counties 11 --draws 1024` on real data | run.log timers (chunk stages summed) plus `process wall` |
 | `alachua_reproduce` | `b2p reproduce` on the last run above | `process wall` |
 | `sample_simulate` | the synthetic store of `make reproduce-sample`, simulated | run.log timers plus `process wall` |
+| `alachua_walknet` | `cases/walknet.py` on real Alachua (V22): walk graph build (roads-tiger county 11 partition, 805 m buffer included), snaps and class Dijkstra, the default parcel-joins transit stage (`parcels._transit`, no boundary pass), then the same transit stage on the opt-in D-1.29 boundary path (`B2P_TRANSIT_BOUNDARY=1` in a store build: boundary points read, densified and measured in the one pass per class; its cost is that stage less the default one) | wall per stage timed inside one process per run; `peak_rss_default_mb` (after the default stage) and `peak_rss_mb` (after the opt-in pass), graph nodes, parcels, stops and distinct boundary points as metrics |
 | `arch_store_bench` | `cases/arch/store_bench.py` build, pq, ipc | wall per step, printed MB, ms and RSS as metrics |
 | `arch_fit_bench` | `cases/arch/fit_bench.py` | wall; ns/atom, us/cell, histogram errors as metrics |
 | `arch_qa_sig` | `cases/arch/qa/sig.py` | wall; sigmoid ns/eval as a metric |

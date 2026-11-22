@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample
+.PHONY: geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -53,15 +53,15 @@ lint: guard
 	# NOTICE must equal its render from data.lock (V03; about 0.45 s warm).
 	uv run b2p data notice --check
 	@$(MAKE) --no-print-directory types
-	@git diff --exit-code --stat app/src/api/types.ts \
-		|| { echo "types.ts is stale; run make types and commit it." >&2; exit 1; }
+	@git diff --exit-code --stat app/src/api/types.ts app/src/api/openapi.json \
+		|| { echo "types.ts or openapi.json is stale; run make types and commit them." >&2; exit 1; }
 	# Session V09: the Figure schema, figure.ts, vocab.ts and the glossary are generated too.
 	@git diff --exit-code --stat docs/schemas/figure.v1.json app/src/api/figure.ts \
-		app/src/api/vocab.ts docs/glossary.md \
+		app/src/api/vocab.ts app/src/api/emptyValue.ts docs/glossary.md \
 		app/src/api/validateFigure.gen.js app/src/api/validateFigure.gen.d.ts \
 		|| { echo "figure or vocab files are stale; run make types and commit them." >&2; exit 1; }
 	@untracked=$$(git ls-files --others --exclude-standard docs/schemas/figure.v1.json \
-		app/src/api/figure.ts app/src/api/vocab.ts docs/glossary.md \
+		app/src/api/figure.ts app/src/api/vocab.ts app/src/api/emptyValue.ts docs/glossary.md \
 		app/src/api/validateFigure.gen.js app/src/api/validateFigure.gen.d.ts) && test -z "$$untracked" \
 		|| { echo "figure or vocab files are not committed: $$untracked" >&2; exit 1; }
 	pnpm -C app typecheck
@@ -80,6 +80,10 @@ guard:
 # branch name names the session; FIGMA_ALL=1 checks every frame once every builder has a MERGED row. F1 gate tightening: the design
 # fixtures are regenerated from the pack first (a fresh clone had stale fixtures: spec-focus-states red at 4.19%); with no pack there
 # is nothing to regenerate, and the runner prints its skip notice (or fails under FIGMA_REQUIRED=1).
+test-study:
+	@if [ -d "$${B2P_FIGMA_PACK:-docs/design/figma-v2}/strings" ]; then pnpm -C app fixtures:design; fi
+	pnpm -C app exec playwright test --config playwright.study.config.ts $(STUDY_TEST_ARGS)
+
 figma-diff:
 	@if [ -d "$${B2P_FIGMA_PACK:-docs/design/figma-v2}/strings" ]; then pnpm -C app fixtures:design; fi
 	pnpm -C app e2e:figma
@@ -108,6 +112,13 @@ fetch:
 	uv run b2p data fetch --all
 fetch-sample:
 	uv run b2p data fetch --all --counties 11
+# Session F3 (run 9): the Georgia/Alabama context band of the results maps. One Census
+# file (cb_2025_us_state_500k.zip, 3,245,373 bytes, team lead STATUS row "F3 GA/AL
+# context"); writes app/src/map/flContextData.ts and one lock-only data.lock row (the
+# raw zip is deleted). Run on main after the merge, then b2p data notice.
+geo-context:
+	uv run b2p geo context --state fl
+	uv run b2p data notice
 # Session 05: a simulation run for Alachua (DOR county 11) into workspace/runs, then
 # reproduce of the newest simulation run there (inputs re-hashed, outputs compared).
 # reproduce-sample builds the clearly synthetic store in a temporary folder, runs the
@@ -162,10 +173,12 @@ compiler-eval:
 # docs/schemas (figure.v1.json from b2p.figure), app/src/api/figure.ts from it (the
 # only TS Figure type), and app/src/api/vocab.ts plus docs/glossary.md from vocab.yaml.
 # V09 WP2: and app/src/api/validateFigure.gen.js (+ .d.ts), the ajv standalone validator of figure.v1.json.
+# Session V28 (fix branch): API_PORT (default 8000) lets each worktree's e2e run its own API.
+API_PORT ?= 8000
 api:
 	@if [ -z "$${B2P_WORKSPACE:-}" ] && [ ! -d workspace/sample/projects ]; then \
 		$(MAKE) --no-print-directory api-sample || exit 1; fi
-	uv run python -m b2p_api.app serve --port 8000
+	uv run python -m b2p_api.app serve --port $(API_PORT)
 api-sample:
 	@if [ -n "$${B2P_WORKSPACE:-}" ] || [ -n "$${B2P_DATA_DIR:-}" ]; then \
 		echo "api-sample: builds only workspace/sample with its own data; unset B2P_WORKSPACE and B2P_DATA_DIR." >&2; \
@@ -176,7 +189,8 @@ types:
 	env -u B2P_WORKSPACE -u B2P_DATA_DIR -u B2P_LAYERS_DIR -u B2P_ASSUMPTIONS \
 		-u B2P_API_ORIGINS -u B2P_API_COUNTIES B2P_API_ENV_FILE=/nonexistent \
 		uv run python -m b2p_api.app openapi > "$$tmp/openapi.json" && \
-	pnpm -C app types "$$tmp/openapi.json"
+	pnpm -C app types "$$tmp/openapi.json" && \
+	cp "$$tmp/openapi.json" app/src/api/openapi.json
 	uv run b2p schemas export docs/schemas >/dev/null
 	pnpm -C app types:figure
 	pnpm -C app types:validator

@@ -2,7 +2,7 @@
 # Session 01 made it; the source is synthetic because it restates the competition handbook, not a bill.
 id: parking-benchmark
 title: "Handbook benchmark 4: parking minimums removed"
-version: "1.0.1"
+version: "1.1.0"
 changelog:
   - version: "1.0.0"
     date: "2026-10-03"
@@ -10,6 +10,9 @@ changelog:
   - version: "1.0.1"
     date: "2026-10-04"
     note: "Add verbatim handbook quotes from https://housingchallenge.turnout.rocks/handbook.html fetched 2026-10-04"
+  - version: "1.1.0"
+    date: "2026-11-08"
+    note: "V14a (D-1.43): add the developer-provided parking assumption block (r_dev per class, estimate), applied on both sides of benchmark 4"
 source:
   kind: synthetic
   bill_number: null
@@ -24,6 +27,30 @@ scope:
   thresholds: {}
 scenario_type: benchmark
 baseline: local_zoning
+# Session V14a (D-1.43): the handbook asks for assumptions about developer-provided
+# parking without a mandate (handbook.txt:116-118). Parking per unit is
+# max(local minimum, r_dev[class]) on both sides of this benchmark only. No agency
+# source gives r_dev, so every range is an estimate; one uniform draw moves every class
+# together (comonotone), r = low + u x (high - low), and the deterministic run uses
+# u = deterministic_quantile.
+assumptions:
+  developer_parking:
+    label: estimate
+    source: NOT FOUND
+    citation: "06-DESIGN D-1.43 (PART C close-out G254); competition handbook handbook.txt:116-118, Benchmark Policy Scenarios 4; range from the D-1.22 design range (Terner, estimate)"
+    unit: "spaces per unit"
+    sides: both
+    draw: comonotone_uniform
+    deterministic_quantile: 0.5
+    classes:
+      "1-unit and townhouse": {low: 0.5, high: 1.0}
+      "2": {low: 0.5, high: 1.0}
+      "3-4": {low: 0.5, high: 1.0}
+      "5+": {low: 0.5, high: 1.0}
+      "ADU": {low: 0.0, high: 1.0}
+    figure_text:
+      - "developer-provided parking: one range (`estimate`) for every building type; ADU 0-1.0"
+      - "developer-provided parking: 0.5-1.0 spaces per unit (`estimate`); the bill matters only where the old minimum exceeded this"
 rules:
   - id: parking-min
     kind: parameter

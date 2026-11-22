@@ -1,6 +1,7 @@
-// Inline SVG map of the 67 Florida counties: five teal ramp classes, a "no estimate" fill, proxy hatch, callouts and selection; the scale bar and north arrow are the separate HTML ScaleBar.
+// Inline SVG map of the 67 Florida counties: five teal ramp classes, a "no value" fill, proxy hatch, callouts and selection; the scale bar and north arrow are the separate HTML ScaleBar.
 // Session 09; all values arrive as props and every county is a focusable button with a title.
 import { useId } from "react";
+import { vocabLabel } from "../api/vocab";
 import { context, counties } from "./flMapData";
 
 export type MapClass = 0 | 1 | 2 | 3 | 4 | "none";
@@ -88,7 +89,7 @@ export function FloridaMap({ values, proxy, callouts = [], selected, onSelect, c
             }}
             style={{ cursor: onSelect ? "pointer" : undefined }}
           >
-            <title>{`${c.name}: ${v == null ? "no estimate" : fmt(v)}`}</title>
+            <title>{`${c.name}: ${v == null ? vocabLabel("empty_value", "no_value") : fmt(v)}`}</title>
           </path>
         );
       })}

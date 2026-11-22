@@ -120,7 +120,9 @@ times the base fee","confidence":0.9,"note":null}]}\
 @functools.cache
 def _render(state_name: str) -> str:
     lines = "\n".join(
-        f"{spec.name} | {spec.value_type} | {spec.unit}" for spec in REGISTRY.values()
+        f"{spec.name} | {spec.value_type} | {spec.unit}"
+        for spec in REGISTRY.values()
+        if spec.in_prompt  # V19: fields after extract-v2 stay out (FieldSpec)
     )
     return _TEMPLATE.replace("{{STATE_NAME}}", state_name).replace(
         "{{REGISTRY_LINES}}", lines

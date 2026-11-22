@@ -43,15 +43,16 @@ from b2p.public import (
     BoxIndex,
     ChatRequest,
     DrawFrame,
+    FinanceTerms,
     ParcelResult,
     ProviderError,
     RunManifest,
     assumptions_hash,
     draw_frame,
+    inspect_lot,
     load_assumptions,
     load_config,
     navigator_provider,
-    p_profit,
 )
 from fastapi import APIRouter, Depends, Query
 from pydantic import (
@@ -94,6 +95,20 @@ NOT_COMPUTED = "not computed"
 OUT_OF_RANGE = "engine values out of range"
 ASSUMPTIONS_CHANGED = (
     "the run's assumption set changed or cannot be read, so its draws cannot be rebuilt"
+)
+# V17 WP3 check: a computed row whose margin has no value (hazard.lot_atoms: a number
+# not finite, millage below 0, a redevelopment option with no acquisition above 0, an
+# ADU with no cost above 0); g = RLV / acquisition - 1 (AMENDMENT-A1 A1-5a row 2, team
+# lead 2026-11-11) is undefined at acquisition <= 0, so no share is given.
+NO_ROW_MARGIN = (
+    "the model cannot read this option's margin (g = RLV / acquisition - 1 needs an "
+    "acquisition above 0 and finite numbers)"
+)
+# V17 WP3 (ARCH-11): the inspector reads the financed margin g of the hazard path;
+# a run written before V14b has no financing terms or financed columns to read it.
+NO_MARGIN = (
+    "the run was written before financed margins (V14b), so the inspector cannot "
+    "read its margin; re-run it"
 )
 # Test-only urllib handlers for the summary call (a loopback stub); empty in use.
 SUMMARY_HANDLERS: tuple[urllib.request.BaseHandler, ...] = ()
@@ -431,7 +446,8 @@ def parcel_svg(
     return _svg(parcel_id, shapes, bounds)
 
 
-# Results: options.parquet rows of the parcel and p_profit from the run's own draws.
+# Results: options.parquet rows of the parcel and, per option, the share of the run's
+# own draws with margin g >= 0, read by the hazard inspector (ARCH-11, V17 WP3).
 
 _OPTION_COLUMNS = (
     "option",
@@ -466,22 +482,67 @@ def options_path(folder: Path, scenario: str, county: int) -> Path | None:
     return None
 
 
+# V13 D-1.36: the parcel's total_millage, so the inspector reads its own cap factor;
+# a run written before V13 WP3 has no such column and reads millage 0 (its simulation
+# did).
+_MILLAGE = "total_millage"
+# V14a (A1-5a row 5, D-1.44): the effective millage (x just / market) the draws read
+# and the valuation path; a run written before V14a has neither (millage, rent cap).
+_EFFECTIVE = "effective_millage"
+_VALUATION = "valuation"
+# V14b (D-1.17): the financed residual's terms per row (bill side) and the run's loan
+# terms (run.json financing), so the inspector reads each row as the atoms do.
+_FIN = ("value", "cost_hard_soft", "cost_total", "threshold")
+_FINANCING = "_financing"
+# V14b WP2 (D-1.18): the annual insurance and the capitalised flood and wind parts the
+# value is net of (runs before WP2 have none), and run.json's per option PROXY flags.
+_INS = ("insurance", "insurance_value_flood", "insurance_value_wind")
+_PROXY = "_insurance_proxy"
+
+
 def _option_rows(
     con: duckdb.DuckDBPyConnection, path: Path, county: int, parcel_id: str
 ) -> list[dict[str, Any]]:
-    sql = (
-        f"SELECT {', '.join(_OPTION_COLUMNS)} FROM read_parquet(?) "  # noqa: S608
-        "WHERE co_no = ? AND parcel_id = ?"
-    )
     try:
+        names = {
+            str(r[0])
+            for r in con.execute(
+                "SELECT name FROM parquet_schema(?)", [str(path)]
+            ).fetchall()
+        }
+        extra = (_MILLAGE, _EFFECTIVE, _VALUATION, *_FIN, *_INS)
+        columns = (*_OPTION_COLUMNS, *(c for c in extra if c in names))
+        sql = (
+            f"SELECT {', '.join(columns)} FROM read_parquet(?) "  # noqa: S608
+            "WHERE co_no = ? AND parcel_id = ?"
+        )
         rows = con.execute(sql, [str(path), county, parcel_id]).fetchall()
     except duckdb.Error:
         raise Refusal(
             409, "run_unreadable", "The run's options file is missing or damaged."
         ) from None
     order = {o: i for i, o in enumerate(RUN_OPTIONS)}
-    out = [dict(zip(_OPTION_COLUMNS, row, strict=True)) for row in rows]
+    out = [dict(zip(columns, row, strict=True)) for row in rows]
+    report = _run_report(path.parent.parent / "run.json")
+    block = report.get("financing")
+    if isinstance(block, dict) and all(c in names for c in _FIN):
+        for r in out:
+            r[_FINANCING] = block
+    ins = report.get("insurance")
+    proxy = ins.get("proxy", {}) if isinstance(ins, dict) else {}
+    for r in out:
+        r[_PROXY] = bool(proxy.get(str(r["option"]), False))
     return sorted(out, key=lambda r: order.get(str(r["option"]), len(order)))
+
+
+def _run_report(run_json: Path) -> dict[str, Any]:
+    """Return the deterministic run.json ({} when unreadable): its financing (V14b)
+    and insurance (V14b WP2) blocks are read from it."""
+    try:
+        got = json.loads(run_json.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
 
 
 def _rule_list(value: object) -> list[str]:
@@ -501,6 +562,9 @@ def split_rows(
             reason = str(row["reason"] or "").strip() or NOT_COMPUTED
             missing.append(NotComputed(option=option, reason=reason))
             continue
+        if math.isnan(share):
+            missing.append(NotComputed(option=option, reason=NO_ROW_MARGIN))
+            continue
         try:
             results.append(
                 ParcelResult(
@@ -514,6 +578,12 @@ def split_rows(
                     breakeven_rent_multiplier=row["breakeven_rent_multiplier"],
                     breakeven_cost_multiplier=row["breakeven_cost_multiplier"],
                     causing_rules=_rule_list(row["causing_rules"]),
+                    insurance_annual_usd=(
+                        None
+                        if row.get("insurance") is None
+                        else float(row["insurance"])
+                    ),
+                    insurance_proxy=bool(row.get(_PROXY, False)),
                 )
             )
         except ValidationError:
@@ -564,19 +634,41 @@ def parcel_results(
         row["parcel_id"] = parcel_id
     frame = run_frame(s, m)
     computed = [r for r in rows if r["computed"]]
-    if frame is None and computed:
-        missing = [
-            NotComputed(option=str(r["option"]), reason=ASSUMPTIONS_CHANGED)
-            for r in computed
-        ]
+    if computed and (frame is None or computed[0].get(_FINANCING) is None):
+        why = ASSUMPTIONS_CHANGED if frame is None else NO_MARGIN
+        missing = [NotComputed(option=str(r["option"]), reason=why) for r in computed]
         rest = [r for r in rows if not r["computed"]]
         _, others = split_rows(rest, [math.nan] * len(rest))
         return [], missing + others
     shares = [math.nan] * len(rows)
     if computed and frame is not None:
-        bc = [float(r["breakeven_cost_multiplier"] or math.nan) for r in computed]
-        br = [float(r["breakeven_rent_multiplier"] or math.nan) for r in computed]
-        found = iter(p_profit(np.asarray(bc), np.asarray(br), frame).tolist())
+        terms = FinanceTerms.from_report(computed[0][_FINANCING])
+        w0 = terms.w0
+        names = [str(r["option"]) for r in computed]
+        mills = np.asarray(
+            [float(r.get(_EFFECTIVE, r.get(_MILLAGE)) or 0.0) for r in computed]
+        )
+        sale = np.asarray([r.get(_VALUATION) == "for_sale" for r in computed])
+
+        def ins(r: Mapping[str, Any], k: str) -> float:
+            return float(r.get(f"insurance_value_{k}") or 0.0)
+
+        # The gross value and the flood and wind parts, as b2p.atoms reads a run.
+        fin = np.asarray(
+            [
+                [
+                    float(r["value"]) + (ins(r, "flood") + w0 * ins(r, "wind")),
+                    float(r["cost_hard_soft"]),
+                    max(float(r["cost_total"]) - float(r["cost_hard_soft"]), 0.0),
+                    float(r["threshold"]),
+                    ins(r, "flood"),
+                    ins(r, "wind"),
+                ]
+                for r in computed
+            ],
+            dtype=np.float64,
+        ).reshape(len(computed), 6)
+        found = iter(inspect_lot(frame, terms, names, fin, mills, sale).tolist())
         shares = [next(found) if r["computed"] else math.nan for r in rows]
     return split_rows(rows, shares)
 

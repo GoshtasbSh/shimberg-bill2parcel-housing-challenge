@@ -1,18 +1,21 @@
 // The ARCH-18 byte check on a fresh production build against app/perf-budget.json (interim, pre-V28): first-route JS gzip bytes under
-// the 90 KB cap, and CSS gzip and shipped Inter woff2 bytes no larger than the recorded measurement. Session F1 made it (WP2).
+// the 90 KB cap, and CSS gzip and shipped Inter woff2 bytes no larger than the recorded measurement. Session F1 made it (WP2); F3 run 9
+// added the check that the Georgia/Alabama context geometry never reaches the first route.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { measureDist } from "../scripts/perf-bytes.mjs";
+import { context } from "./map/flContextData";
 
 const APP = join(__dirname, "..");
 const budget = JSON.parse(readFileSync(join(APP, "perf-budget.json"), "utf8"));
 let m: ReturnType<typeof measureDist>;
+let out = "";
 
 beforeAll(() => {
-  const out = mkdtempSync(join(tmpdir(), "b2p-perf-"));
+  out = mkdtempSync(join(tmpdir(), "b2p-perf-"));
   execFileSync(process.execPath, [join(APP, "node_modules/vite/bin/vite.js"), "build", "--mode", "production", "--outDir", out, "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
   m = measureDist(out);
 }, 180_000);
@@ -29,6 +32,15 @@ describe("perf budget (ARCH-18, interim pre-V28)", () => {
   });
   it("the gallery is not in the first-route JS (lazy route)", () => {
     expect(m.firstRouteJs.files.some((f) => /Gallery/.test(f))).toBe(false);
+  });
+  it("the context band geometry (flContextData) is not in the first-route JS (lazy CountyMap chunk only)", () => {
+    const first = m.firstRouteJs.files.map((f) => readFileSync(join(out, f), "utf8")).join("\n");
+    const all = readdirSync(join(out, "assets")).filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(out, "assets", f), "utf8")).join("\n");
+    for (const c of context) {
+      const probe = c.d.slice(0, 40);
+      expect(all).toContain(probe); // the probe is real: the build ships the geometry somewhere
+      expect(first).not.toContain(probe);
+    }
   });
   it("CSS and Inter bytes do not grow past the recorded measurement", () => {
     expect(m.css.gzipBytes).toBeLessThanOrEqual(budget.measured.cssGzipBytes + 64);

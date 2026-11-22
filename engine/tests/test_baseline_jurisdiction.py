@@ -164,11 +164,15 @@ def test_every_value_has_a_source_kind_and_not_found_stays_not_found() -> None:
         name = BASELINE_FIELD[key]
         kinds = r.sources.kind(name)
         assert set(np.unique(kinds)) <= {0, 1, 2}  # citation, PROXY, NOT FOUND
-    # No rules.yaml field gives lot coverage or by-right approval: NOT FOUND, no fill.
+    # V11c read lot coverage and by-right approval for 17 districts; every other row
+    # stays NOT FOUND (flagged, no value), and a cited row has a value.
     for name in ("lot_coverage_max", "approval_by_right"):
-        assert (r.sources.kind(name) == NOT_FOUND).all()
-        assert r.today_not_found[name].all()
-    assert np.isnan(r.today["lot_coverage_max"]).all()
+        kind = r.sources.kind(name)
+        assert (kind == NOT_FOUND).any()
+        assert r.today_not_found[name][kind == NOT_FOUND].all()
+    assert np.isnan(
+        r.today["lot_coverage_max"][r.sources.kind("lot_coverage_max") == NOT_FOUND]
+    ).all()
 
 
 def test_proxy_label_names_the_jurisdiction() -> None:
@@ -886,3 +890,11 @@ def test_class_fixture_file_matches_class_baseline(tmp_path: Path) -> None:
 
     fresh = write_class_baseline(tmp_path / "class-baseline.yaml")
     assert FIXTURE.read_bytes() == fresh.read_bytes()
+
+
+def test_newberry_a_permits_an_adu_in_the_generated_baseline() -> None:
+    # V11e-fix item 3 (checker note): the generated table keeps adu in the only cited
+    # use list (Newberry A, Sec. 4.4.2, 4.4.4 with Sec. 4.2.4.2).
+    rows = [r for r in real().rows if r.permitted_options is not None]
+    assert [(r.jurisdiction, r.district) for r in rows] == [("11-0108", "A")]
+    assert set(rows[0].permitted_options.options) == {"adu", "single_family_detached"}

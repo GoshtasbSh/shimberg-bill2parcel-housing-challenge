@@ -29,7 +29,8 @@
             "baseline",
             "parcels",
             "ceilings",
-            "layer_snapshot"
+            "layer_snapshot",
+            "state_pack"
           ],
           "title": "Role",
           "type": "string"
@@ -141,6 +142,11 @@
           "title": "Approved",
           "type": "array"
         },
+        "by_right": {
+          "default": false,
+          "title": "By Right",
+          "type": "boolean"
+        },
         "not_simulated": {
           "items": {
             "$ref": "#/$defs/RecordedRule"
@@ -161,6 +167,19 @@
   "properties": {
     "assumptions": {
       "$ref": "#/$defs/InputRef"
+    },
+    "cap_fix": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cap Fix"
     },
     "counties": {
       "items": {
@@ -216,6 +235,19 @@
       "default": null,
       "title": "Fingerprint"
     },
+    "frame_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Frame Hash"
+    },
     "geography": {
       "title": "Geography",
       "type": "string"
@@ -231,6 +263,19 @@
         }
       ],
       "title": "Git Commit"
+    },
+    "hard_cost": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hard Cost"
     },
     "horizon_years": {
       "enum": [
@@ -266,6 +311,15 @@
       ],
       "default": null,
       "title": "Lock Sha"
+    },
+    "manifest_version": {
+      "default": 2,
+      "enum": [
+        1,
+        2
+      ],
+      "title": "Manifest Version",
+      "type": "integer"
     },
     "methods": {
       "anyOf": [
@@ -336,7 +390,12 @@
       "type": "object"
     },
     "rules": {
-      "$ref": "#/$defs/InputRef"
+      "items": {
+        "$ref": "#/$defs/InputRef"
+      },
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
     },
     "rules_simulated": {
       "anyOf": [

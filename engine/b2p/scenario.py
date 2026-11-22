@@ -12,11 +12,11 @@ jurisdiction's ordinance, with `unknown` run as a two-arm switch outside the dra
 
 import datetime as dt
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache, cached_property
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 import numpy as np
 import numpy.typing as npt
@@ -27,7 +27,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from b2p import states
 from b2p.assumptions import AssumptionSet, load_assumptions
 from b2p.fields import REGISTRY
+from b2p.options import BUILD_OPTIONS, UNIT_OPTIONS
 from b2p.rules import Rule, RulesFile, Semver, Slug, read_yaml
+
+if TYPE_CHECKING:
+    from b2p.reftables import RefTable
 
 Array = npt.NDArray[Any]
 
@@ -87,6 +91,13 @@ TODAY_COPIES: dict[str, str] = {
 # area (envelope and pro forma); adu_min_lot_sqft makes a smaller lot ADU-ineligible.
 # A rule that allows ADUs (benchmark 1) lifts both on the parcels it covers.
 ADU_LIMIT_FIELDS: tuple[str, ...] = ("adu_max_size_sqft", "adu_min_lot_sqft")
+# V11e: today's setbacks per parcel in ft (BaselineRow.setbacks); no bill rule sets
+# them, so the bill side keeps today's arrays.
+SETBACK_FIELDS: tuple[str, ...] = (
+    "front_setback_ft",
+    "side_setback_ft",
+    "rear_setback_ft",
+)
 
 # D-1.40: ADUs today; `unknown` (no ordinance found) runs as the two arms below.
 ADU_STATUSES: tuple[str, ...] = (
@@ -131,8 +142,13 @@ def proxy_label(jurisdiction: str) -> str:
 
 PRO_FORMA_KEYS: tuple[str, ...] = (
     "hard_cost_per_sqft",
+    "hard_cost_scale_1_to_4_units",
+    "hard_cost_scale_5_plus_units",
     "soft_cost_share",
     "builder_margin",
+    # V11e WP2d: the for-sale stack (options valued for sale; derived, fixed).
+    "soft_cost_share_for_sale",
+    "builder_margin_for_sale",
     "cap_rate",
     "rent_premium_new_build",
     "operating_expense_share",
@@ -145,9 +161,18 @@ PRO_FORMA_KEYS: tuple[str, ...] = (
     "unit_sqft_multi",
     "bedrooms_adu",
     "bedrooms_multi",
-    "fee_per_unit_default_usd",
     "breakeven_multiplier_min",
     "breakeven_multiplier_max",
+    # V14b (D-1.17): construction financing.
+    "interest_rate",
+    "loan_to_cost",
+    "loan_to_value_cap_1_to_4_units",
+    "loan_to_value_cap_5_plus_units",
+    "construction_months_1_unit",
+    "construction_months_2_to_4_units",
+    "construction_months_5_plus_units",
+    # V14b (D-1.18): the wind insurance multiplier (a drawn estimate).
+    "wind_insurance_multiplier",
 )
 
 
@@ -201,11 +226,38 @@ class BaselineValue(BaseModel):
     value: bool | float | None
     source: BaselineSource
     unserved: float | None = None  # the value without public water/sewer (V12)
+    # V11d: "none" = the cited code sets no per-lot dwelling count (max_units_by_right
+    # only): no value, citation kind, and a known "no cap" for the engine (density
+    # governs), never NOT FOUND and never a PROXY.
+    # Left out of dumps when None, so tables without it keep their bytes and hashes.
+    per_lot_cap: Literal["none"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    # V11e WP3a: "none" = the cited code sets no lot coverage maximum
+    # (lot_coverage_max only): no value, citation kind; the engine reads coverage 1
+    # (the setbacks, or the whole lot where they are NOT FOUND, bound the footprint).
+    # Left out of dumps when None.
+    coverage: Literal["none"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    # V11d: on max_units_by_right only, any kind: the cited units-per-building limit
+    # (a multi-unit building option needing more is not allowed). Left out when None.
+    per_building_max: float | None = Field(
+        default=None, gt=0, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def _not_found_has_no_value(self) -> "BaselineValue":
         if self.source.kind == "not_found" and self.value is not None:
             raise ValueError("a NOT FOUND value must be null")
+        if self.per_lot_cap is not None and (
+            self.value is not None or self.source.kind != "citation"
+        ):
+            raise ValueError("per_lot_cap none needs a cited source and no value")
+        if self.coverage is not None and (
+            self.value is not None or self.source.kind != "citation"
+        ):
+            raise ValueError("coverage none needs a cited source and no value")
         if self.unserved is not None and (
             isinstance(self.value, bool)
             or self.value is None
@@ -242,6 +294,97 @@ class AduLimits(BaseModel):
         return self
 
 
+class Setbacks(BaseModel):
+    """The front, side and rear setbacks of a district in ft (V11e, County Sec.
+    407.02(a)); each cited, derived (the smallest value a conditional text states)
+    or with no value. The envelope bounds the footprint only where all three have a
+    value and the parcel is in this district; a missing one is never a PROXY."""
+
+    model_config = _STRICT
+
+    front: BaselineValue
+    side: BaselineValue
+    rear: BaselineValue
+
+    @model_validator(mode="after")
+    def _numbers(self) -> "Setbacks":
+        for name in ("front", "side", "rear"):
+            item = getattr(self, name)
+            if isinstance(item.value, bool) or (
+                item.value is not None and item.value < 0
+            ):
+                raise ValueError(f"{name} setback must be a number of ft, not negative")
+        return self
+
+
+# V11e b1: today's per-parcel bit mask of permitted options (bit OPTION_BITS[o]).
+PERMITTED_FIELD = "permitted_options_mask"
+
+# V11e WP3 rest: development compatibility near listed districts (Gainesville Sec.
+# 30-4.8). The rule's numbers are edited in layers/zoning-rules/rules.yaml
+# (compatibility) and reach the baseline (BaselineTable.compatibility); the store
+# holds each lot's edge-to-edge distance to the nearest listed-district parcel
+# (parcel column compat_dist_m, b2p.parcels), so the distance is edited without a
+# store rebuild. COMPAT_RULE_FIELD is today's index of the rule that applies.
+COMPAT_COLUMN = "compat_dist_m"
+COMPAT_RULE_FIELD = "compat_rule"
+COMPAT_STORY_FIELDS = ("height_max_stories", "mm_max_stories", "transit_max_stories")
+FT_TO_M = 0.3048
+
+
+def compat_text(rule: "CompatibilityRule") -> str:
+    """Return the start of the reason a compatibility rule's refusal gives."""
+    return (
+        f"{rule.source.section}: within {rule.distance_ft:g} ft of "
+        f"{' or '.join(rule.neighbour_codes)} multi-family is at most "
+        f"{rule.units_per_building_max:g} units per building"
+    )
+
+
+def compat_distance(parcels: pa.Table, n: int) -> Array:
+    """Return compat_dist_m in metres (NaN where absent or NULL: an older store, or
+    a lot no rule covers)."""
+    if COMPAT_COLUMN not in parcels.column_names:
+        return np.full(n, np.nan)
+    col = pc.cast(parcels.column(COMPAT_COLUMN), pa.float64())
+    return np.asarray(col.to_numpy(zero_copy_only=False), dtype=np.float64)
+
+
+def option_bits() -> dict[str, int]:
+    """Return each option's bit in a permitted-options mask (b2p.options order)."""
+    from b2p.options import BY_NAME
+
+    return {name: i for i, name in enumerate(BY_NAME)}
+
+
+def permitted_mask(options: Sequence[str]) -> int:
+    """Return the bit mask of the listed options."""
+    bits = option_bits()
+    return sum(1 << bits[o] for o in set(options))
+
+
+class PermittedOptions(BaseModel):
+    """V11e b1 (lead decision 2026-11-16): the unit options a district's quoted use
+    table permits (b2p.options names); every other option is not allowed on the
+    district's own parcels. Cited only; a district without a quoted list has none."""
+
+    model_config = _STRICT
+
+    options: tuple[str, ...] = Field(min_length=1)
+    source: BaselineSource
+
+    @model_validator(mode="after")
+    def _known(self) -> "PermittedOptions":
+        from b2p.options import BY_NAME
+
+        unknown = [o for o in self.options if o not in BY_NAME]
+        if unknown:
+            raise ValueError(f"permitted_options lists unknown options {unknown}")
+        if self.source.kind != "citation":
+            raise ValueError("permitted_options must be cited")
+        return self
+
+
 class BaselineRow(BaseModel):
     """Today's zoning of one jurisdiction and class: the values of one district."""
 
@@ -254,6 +397,10 @@ class BaselineRow(BaseModel):
     zone_codes: tuple[str, ...] = ()
     parcels: int = Field(ge=0)
     pick: str
+    # V11d WP4: set only on a code row (BaselineTable.code_rows): the one full zone
+    # code whose parcels take this row instead of the class pick. Left out of dumps
+    # when None, so tables without code rows keep their bytes and hashes.
+    zone_code: str | None = Field(default=None, exclude_if=lambda v: v is None)
     max_units_by_right: BaselineValue
     min_lot_per_unit_sqft: BaselineValue
     lot_coverage_max: BaselineValue
@@ -265,12 +412,48 @@ class BaselineRow(BaseModel):
     adu_status: AduStatus
     adu_status_source: BaselineSource
     adu_limits: AduLimits | None = None
+    # V11e: left out of dumps when None, so tables without setbacks keep their bytes.
+    setbacks: Setbacks | None = Field(default=None, exclude_if=lambda v: v is None)
+    # V11e WP2b: whether the district permits a single-family dwelling by right (a
+    # quoted use table, or derived from the one-dwelling definition) and its cited
+    # minimum lot area in sq ft; left out of dumps when None.
+    sf_detached_by_right: BaselineValue | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    min_lot_area: BaselineValue | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    # V11e WP2: the jurisdiction's cited surface stall area in sq ft.
+    parking_stall: BaselineValue | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    # V11e WP2c: the aisle share per space (sq ft) for spaces above 4 units.
+    parking_aisle: BaselineValue | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    # V11e b1: the options the district's quoted use table permits.
+    permitted_options: PermittedOptions | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def _value_types_fit(self) -> "BaselineRow":
         if self.zoning_class not in ZONING_CLASSES:
             raise ValueError(f"unknown zoning class {self.zoning_class!r}")
         for key in BASELINE_KEYS:
+            if key != "max_units_by_right" and getattr(self, key).per_building_max:
+                raise ValueError(
+                    f"{self.district} {key}: per_building_max is for "
+                    "max_units_by_right only"
+                )
+            if key != "lot_coverage_max" and getattr(self, key).coverage:
+                raise ValueError(
+                    f"{self.district} {key}: coverage none is for lot_coverage_max only"
+                )
+            if key != "max_units_by_right" and getattr(self, key).per_lot_cap:
+                raise ValueError(
+                    f"{self.district} {key}: per_lot_cap is for max_units_by_right only"
+                )
             value = getattr(self, key).value
             if value is None:
                 continue
@@ -279,6 +462,16 @@ class BaselineRow(BaseModel):
                 raise ValueError(f"{self.district} {key} must be {kind}")
             if not isinstance(value, bool) and value < 0:
                 raise ValueError(f"{self.district} {key} must not be negative")
+        sf = self.sf_detached_by_right
+        if sf is not None and sf.value is not None and not isinstance(sf.value, bool):
+            raise ValueError(
+                f"{self.district} sf_detached_by_right must be true or false"
+            )
+        lot = self.min_lot_area
+        if lot is not None and (isinstance(lot.value, bool) or (lot.value or 0) < 0):
+            raise ValueError(
+                f"{self.district} min_lot_area must be sq ft, not negative"
+            )
         if self.adu_limits is not None and self.adu_status not in (
             "allowed",
             "allowed with limits",
@@ -322,6 +515,40 @@ class Jurisdiction(BaseModel):
         return self
 
 
+class CompatibilityRule(BaseModel):
+    """A cited development-compatibility rule (V11e WP3 rest; Gainesville Sec.
+    30-4.8): lots of the jurisdiction within distance_ft (edge to edge) of a parcel
+    in a neighbour district take multi-family of at most units_per_building_max
+    units per building and at most stories_max stories (height_ft_max recorded).
+    Edited in layers/zoning-rules/rules.yaml, then `python -m b2p.baseline_build`."""
+
+    model_config = _STRICT
+
+    jurisdiction: str  # a baseline jurisdiction id, e.g. 11-0103
+    neighbour_codes: tuple[str, ...] = Field(min_length=1)
+    distance_ft: float = Field(gt=0)
+    units_per_building_max: float = Field(gt=0)
+    stories_max: float = Field(gt=0)
+    height_ft_max: float | None = Field(default=None, gt=0)
+    source: BaselineSource
+
+    @model_validator(mode="after")
+    def _cited(self) -> "CompatibilityRule":
+        if self.source.kind != "citation":
+            raise ValueError("a compatibility rule must be cited")
+        from b2p.parcels import COMPAT_SEARCH_M  # the store's bound (no import cycle)
+
+        if self.distance_ft * FT_TO_M > COMPAT_SEARCH_M:
+            raise ValueError(
+                f"compatibility distance_ft {self.distance_ft:g} is beyond the "
+                f"compat_dist_m search bound of the store ({COMPAT_SEARCH_M:g} m = "
+                f"{COMPAT_SEARCH_M / FT_TO_M:g} ft): lots farther away read NULL, so "
+                "the rule would undercount; raise b2p.parcels.COMPAT_SEARCH_M and "
+                "rebuild the store (uv run b2p data build-store) first"
+            )
+        return self
+
+
 class BaselineTable(BaseModel):
     model_config = _STRICT
 
@@ -333,6 +560,16 @@ class BaselineTable(BaseModel):
     jurisdictions: tuple[Jurisdiction, ...]
     rows: tuple[BaselineRow, ...]
     proxy: dict[str, dict[str, BaselineValue]]
+    # V11d WP4: rows of one exact zone code (a district that is not the class pick but
+    # has its own cited values). A parcel with that code and the row's class takes it;
+    # every other parcel takes its jurisdiction x class row (D-1.40 pick) as before.
+    code_rows: tuple[BaselineRow, ...] = Field(
+        default=(), exclude_if=lambda v: len(v) == 0
+    )
+    # V11e WP3 rest: cited compatibility rules (left out of dumps when none).
+    compatibility: tuple[CompatibilityRule, ...] = Field(
+        default=(), exclude_if=lambda v: len(v) == 0
+    )
 
     @model_validator(mode="after")
     def _keys_fit(self) -> "BaselineTable":
@@ -351,6 +588,22 @@ class BaselineTable(BaseModel):
         unknown = sorted({j for j, _ in cells} - set(ids))
         if unknown:
             raise ValueError(f"rows name unknown jurisdictions: {unknown}")
+        if any(r.zone_code is not None for r in self.rows):
+            raise ValueError("a jurisdiction x class row has no zone_code")
+        own = {j.id: set(j.zone_codes) for j in self.jurisdictions}
+        seen: set[str] = set()
+        for r in self.code_rows:
+            if r.zone_code is None:
+                raise ValueError(f"code row {r.district} needs its zone_code")
+            if r.jurisdiction not in own:
+                raise ValueError(f"code row {r.zone_code}: unknown jurisdiction")
+            if r.zone_code not in own[r.jurisdiction]:
+                raise ValueError(
+                    f"code row {r.zone_code} is not a zone code of {r.jurisdiction}"
+                )
+            if r.zone_code in seen:
+                raise ValueError(f"zone code {r.zone_code} has two code rows")
+            seen.add(r.zone_code)
         if set(self.proxy) != set(ZONING_CLASSES) or any(
             set(v) != set(BASELINE_KEYS) for v in self.proxy.values()
         ):
@@ -380,6 +633,7 @@ class BaselineTable(BaseModel):
         jurisdiction row or baseline key.
         """
         rows = {(r.jurisdiction, r.zoning_class): r for r in self.rows}
+        code = list(self.code_rows)
         proxy = {c: dict(v) for c, v in self.proxy.items()}
         wide = [(k, v) for k, v in overrides.items() if ":" not in k]
         one = [(k, v) for k, v in overrides.items() if ":" in k]
@@ -395,11 +649,15 @@ class BaselineTable(BaseModel):
             cells = [jur] if jur else [j for j, c in rows if c == cls]
             for j in cells:
                 rows[(j, cls)] = _override_row(rows[(j, cls)], values, note)
+            # V11d WP4: a code row of the same jurisdiction and class takes it too.
+            for i, r in enumerate(code):
+                if r.zoning_class == cls and (not jur or r.jurisdiction == jur):
+                    code[i] = _override_row(r, values, note)
             if not jur:
                 for key, value in values.items():
                     proxy[cls][key] = _user_value(proxy[cls][key], value, note)
         data = {name: getattr(self, name) for name in type(self).model_fields}
-        data |= {"rows": tuple(rows.values()), "proxy": proxy}
+        data |= {"rows": tuple(rows.values()), "proxy": proxy, "code_rows": tuple(code)}
         return type(self).model_validate(data)
 
 
@@ -438,12 +696,46 @@ class _Grids:
     cap_greater: Array
     min_lot: Array
     has_limits: bool
+    per_building: Array  # V11d: cited units per building per cell, NaN none
+    setback: Array  # V11e: (3, cells) front, side, rear ft of the cell's row, NaN none
+    coverage_none: Array  # V11e WP3a: the cell's coverage is a cited "none" (bool)
+    sf_by_right: Array  # V11e WP2b: int8 per cell, 1 yes, 0 no, -1 NOT FOUND
+    min_lot_area: Array  # V11e WP2b: cited minimum lot area per cell, sq ft, NaN none
+    parking_stall: Array  # V11e WP2: cited stall area per cell, sq ft, NaN none
+    parking_aisle: Array  # V11e WP2c: aisle share per space per cell, sq ft, NaN none
+    # V11e b1: per cell, the bit mask (OPTION_BITS) of the options its row's quoted
+    # use table permits (NaN: no list) and that row's section text ("" none).
+    permitted: Array
+    permitted_section: tuple[str, ...]
+    # V11d WP4: cells 0 .. base_size - 1 are the (jurisdictions + 1) x (classes + 1)
+    # grid; code rows follow, one cell each. code_set lists their zone codes, and
+    # code_cell, code_jur and code_cls (one extra -1 sentinel at the end) give each
+    # code row's cell, jurisdiction index and class position. code_row maps a listed
+    # zone code's position in `codes` (plus a -1 sentinel) to its code row or -1.
+    base_size: int
+    # V11d WP4 part 2: per cell, whether a row listing zone codes fills it, its district
+    # ("" when none), and the jurisdiction id and class of the cell; pick_cell maps a
+    # listed zone code's position in `codes` (plus a -1 sentinel) to the grid cell of
+    # the class-pick row that lists it, or -1.
+    has_row: Array
+    cell_district: tuple[str, ...]
+    cell_where: tuple[tuple[str, str], ...]
+    pick_cell: Array
+    code_set: pa.Array
+    code_row: Array
+    code_cell: Array
+    code_jur: Array
+    code_cls: Array
     # parcel -> jurisdiction lookups
     codes: pa.Array  # every listed full zone code
     code_county: Array  # [len(codes) + 1, 100] -> jurisdiction index or -1
     uninc_code: Array  # [100] co_no -> unincorporated jurisdiction code
     place_set: pa.Array  # listed place GEOIDs, then ""
     place_lut: Array  # index_in + 1 -> code: -1 unlisted place, "" -> _OUTSIDE
+    # V19 (D-1.26): per listed jurisdiction, True for a municipality, and its
+    # reference-table code (county FIPS for unincorporated land, else place GEOID).
+    muni: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
+    ref_codes: tuple[str, ...] = ()
 
 
 _N_CLASS = len(ZONING_CLASSES) + 1
@@ -465,77 +757,153 @@ def _or_nan(value: float | None) -> float:
 def _build_grids(table: BaselineTable) -> _Grids:
     jurs = table.jurisdictions
     n_j = len(jurs) + 1
-    size = n_j * _N_CLASS
+    base_size = n_j * _N_CLASS
     rows = {(r.jurisdiction, r.zoning_class): r for r in table.rows}
+    # One slot per cell: (jurisdiction index, class position, row or None). The grid
+    # first, in cell order (the last class column, unknown, is never read: its kind
+    # and flags are overwritten by the unknown-class handling); then the code rows.
+    jur_at = {j.id: i for i, j in enumerate(jurs)}
+    slots: list[tuple[int, int, BaselineRow | None]] = []
+    for j in range(n_j):
+        for c, cls in enumerate(ZONING_CLASSES):
+            slots.append((j, c, rows.get((jurs[j].id, cls)) if j < len(jurs) else None))
+        slots.append((j, len(ZONING_CLASSES), None))
+    for r in table.code_rows:
+        slots.append((jur_at[r.jurisdiction], ZONING_CLASSES.index(r.zoning_class), r))
+    size = len(slots)
     values: dict[str, Array] = {}
     not_found: dict[str, Array] = {}
     kind: dict[str, Array] = {}
     unserved: dict[str, Array] = {}
     utility: dict[str, Array] = {}
+    coverage_none = np.zeros(size, dtype=bool)  # V11e WP3a
     for key in BASELINE_KEYS:
         is_bool = key in BOOL_KEYS
         vals = np.zeros(size, dtype=bool) if is_bool else np.full(size, np.nan)
         nf = np.ones(size, dtype=bool)
         kd = np.full(size, NOT_FOUND, dtype=np.int8)
-        for j in range(n_j):
-            for c, cls in enumerate(ZONING_CLASSES):
-                proxy = table.proxy[cls][key]
-                row = rows.get((jurs[j].id, cls)) if j < len(jurs) else None
-                item = proxy if row is None else _cell_value(getattr(row, key), proxy)
-                at = j * _N_CLASS + c
-                kd[at] = _KIND_OF[item.source.kind]
-                # A cited field whose text is not machine-readable keeps its citation
-                # kind (never a PROXY) with no value: NOT FOUND for the engine. A user
-                # or estimate value of None stays "no limit".
-                nf[at] = item.source.kind == "not_found" or (
-                    item.value is None and item.source.kind in ("citation", "derived")
-                )
-                if item.value is not None:
-                    vals[at] = item.value
-                if getattr(item, "unserved", None) is not None:
-                    if key not in unserved:
-                        unserved[key] = vals  # filled with the arm's values below
-                        utility[key] = np.zeros(size, dtype=bool)
-                    utility[key][at] = True
+        for at, (_, c, row) in enumerate(slots):
+            if c == len(ZONING_CLASSES):
+                continue  # unknown class: NOT FOUND
+            proxy = table.proxy[ZONING_CLASSES[c]][key]
+            item = proxy if row is None else _cell_value(getattr(row, key), proxy)
+            kd[at] = _KIND_OF[item.source.kind]
+            # A cited field whose text is not machine-readable keeps its citation
+            # kind (never a PROXY) with no value: NOT FOUND for the engine. A user
+            # or estimate value of None stays "no limit".
+            # V11d: a cited "no per-lot cap" is known (NaN, not NOT FOUND).
+            nf[at] = item.source.kind == "not_found" or (
+                item.value is None
+                and item.source.kind in ("citation", "derived")
+                and item.per_lot_cap is None
+                and item.coverage is None
+            )
+            if item.value is not None:
+                vals[at] = item.value
+            elif item.coverage is not None:  # V11e: no coverage maximum, known
+                vals[at] = 1.0
+                coverage_none[at] = True
+            if getattr(item, "unserved", None) is not None:
+                if key not in unserved:
+                    unserved[key] = vals  # filled with the arm's values below
+                    utility[key] = np.zeros(size, dtype=bool)
+                utility[key][at] = True
         values[key], not_found[key], kind[key] = vals, nf, kd
         if key in utility:
             alt = vals.copy()
-            for j in range(len(jurs)):
-                for c, cls in enumerate(ZONING_CLASSES):
-                    found = rows.get((jurs[j].id, cls))
-                    if found is None:
-                        continue
-                    cell: BaselineValue = getattr(found, key)
-                    if cell.unserved is not None:
-                        alt[j * _N_CLASS + c] = cell.unserved
+            for at, (_, _, found) in enumerate(slots):
+                if found is None:
+                    continue
+                cell: BaselineValue = getattr(found, key)
+                if cell.unserved is not None:
+                    alt[at] = cell.unserved
             unserved[key] = alt
     status = np.full(size, _UNKNOWN, dtype=np.int8)
     user = np.zeros(size, dtype=bool)
     cap_sqft, cap_share, min_lot = (np.full(size, np.nan) for _ in range(3))
     cap_greater = np.zeros(size, dtype=bool)
-    for j, jur in enumerate(jurs):
-        for c, cls in enumerate(ZONING_CLASSES):
-            row = rows.get((jur.id, cls))
-            at = j * _N_CLASS + c
-            if row is None:
-                user[at] = table.proxy[cls]["adu_allowed"].source.kind == "user"
-                continue
-            status[at] = ADU_STATUSES.index(row.adu_status)
-            user[at] = row.adu_allowed.source.kind == "user"
-            lim = row.adu_limits
-            if lim is not None:
-                cap_sqft[at] = _or_nan(lim.max_size_sqft)
-                cap_share[at] = _or_nan(lim.max_size_share)
-                cap_greater[at] = lim.combine == "greater"
-                min_lot[at] = _or_nan(lim.min_lot_sqft)
-    for c, cls in enumerate(ZONING_CLASSES):  # jurisdictions without a row
-        user[(n_j - 1) * _N_CLASS + c] = (
-            table.proxy[cls]["adu_allowed"].source.kind == "user"
-        )
+    per_building = np.full(size, np.nan)
+    setback = np.full((3, size), np.nan)
+    sf_by_right = np.full(size, -1, dtype=np.int8)
+    min_lot_area = np.full(size, np.nan)
+    parking_stall = np.full(size, np.nan)
+    parking_aisle = np.full(size, np.nan)
+    permitted = np.full(size, np.nan)
+    permitted_section = [""] * size
+    for at, (_, _, found) in enumerate(slots):
+        if found is not None and found.permitted_options is not None:
+            permitted[at] = float(permitted_mask(found.permitted_options.options))
+            permitted_section[at] = str(found.permitted_options.source.section or "")
+        if found is not None and found.parking_aisle is not None:
+            aisle_value = found.parking_aisle.value
+            if aisle_value is not None:
+                parking_aisle[at] = float(aisle_value)
+        if found is not None and found.parking_stall is not None:
+            stall_value = found.parking_stall.value
+            if stall_value is not None:
+                parking_stall[at] = float(stall_value)
+        if found is not None and found.sf_detached_by_right is not None:
+            sf_value = found.sf_detached_by_right.value
+            if sf_value is not None:
+                sf_by_right[at] = 1 if sf_value else 0
+        if found is not None and found.min_lot_area is not None:
+            lot_value = found.min_lot_area.value
+            if lot_value is not None:
+                min_lot_area[at] = float(lot_value)
+        if found is not None and found.max_units_by_right.per_building_max:
+            per_building[at] = found.max_units_by_right.per_building_max
+        if found is not None and found.setbacks is not None:
+            for k, name in enumerate(("front", "side", "rear")):
+                value = getattr(found.setbacks, name).value
+                if value is not None:
+                    setback[k, at] = value
+    for at, (_, c, row) in enumerate(slots):
+        if c == len(ZONING_CLASSES):
+            continue
+        cls = ZONING_CLASSES[c]
+        if row is None:
+            user[at] = table.proxy[cls]["adu_allowed"].source.kind == "user"
+            continue
+        status[at] = ADU_STATUSES.index(row.adu_status)
+        user[at] = row.adu_allowed.source.kind == "user"
+        lim = row.adu_limits
+        if lim is not None:
+            cap_sqft[at] = _or_nan(lim.max_size_sqft)
+            cap_share[at] = _or_nan(lim.max_size_share)
+            cap_greater[at] = lim.combine == "greater"
+            min_lot[at] = _or_nan(lim.min_lot_sqft)
     # An unknown class is NOT FOUND whatever the ADU status says.
-    status[_N_CLASS - 1 :: _N_CLASS] = _UNKNOWN
+    status[_N_CLASS - 1 : base_size : _N_CLASS] = _UNKNOWN
+    m = len(table.code_rows)
+    code_cell = np.full(m + 1, -1, dtype=np.intp)
+    code_jur = np.full(m + 1, -1, dtype=np.int32)
+    code_cls = np.full(m + 1, -1, dtype=np.int8)
+    for k, r in enumerate(table.code_rows):
+        code_cell[k] = base_size + k
+        code_jur[k] = jur_at[r.jurisdiction]
+        code_cls[k] = ZONING_CLASSES.index(r.zoning_class)
     codes = sorted({c for j in jurs for c in j.zone_codes})
     code_at = {c: i for i, c in enumerate(codes)}
+    # A row that lists no zone codes (a planted or legacy table) covers its whole cell,
+    # so only rows that list their district's codes can be a pick for other codes.
+    has_row = np.array([r is not None and bool(r.zone_codes) for _, _, r in slots])
+    cell_district = tuple("" if r is None else r.district for _, _, r in slots)
+    cell_where = tuple(
+        (
+            jurs[j].id if j < len(jurs) else "",
+            ZONING_CLASSES[c] if c < len(ZONING_CLASSES) else "",
+        )
+        for j, c, _ in slots
+    )
+    pick_cell = np.full(len(codes) + 1, -1, dtype=np.intp)
+    for at, (_, _, picked) in enumerate(slots[:base_size]):
+        for zc in () if picked is None else picked.zone_codes:
+            if zc in code_at:
+                pick_cell[code_at[zc]] = at
+    code_row = np.full(len(codes) + 1, -1, dtype=np.intp)
+    for k, r in enumerate(table.code_rows):
+        if r.zone_code is not None:  # always set: BaselineTable checks code rows
+            code_row[code_at[r.zone_code]] = k
     code_county = np.full((len(codes) + 1, 100), -1, dtype=np.int32)
     uninc_code = UNLISTED_COUNTY + np.arange(100, dtype=np.int32)
     places: list[str] = []
@@ -564,12 +932,40 @@ def _build_grids(table: BaselineTable) -> _Grids:
         cap_greater=cap_greater,
         min_lot=min_lot,
         has_limits=bool(np.isfinite(cap_sqft).any() or np.isfinite(min_lot).any()),
+        per_building=per_building,
+        setback=setback,
+        coverage_none=coverage_none,
+        sf_by_right=sf_by_right,
+        min_lot_area=min_lot_area,
+        parking_stall=parking_stall,
+        parking_aisle=parking_aisle,
+        permitted=permitted,
+        permitted_section=tuple(permitted_section),
+        base_size=base_size,
+        has_row=has_row,
+        cell_district=cell_district,
+        cell_where=cell_where,
+        pick_cell=pick_cell,
+        code_set=pa.array([r.zone_code for r in table.code_rows], pa.string()),
+        code_row=code_row,
+        code_cell=code_cell,
+        code_jur=code_jur,
+        code_cls=code_cls,
         codes=pa.array(codes, pa.string()),
         code_county=code_county,
         uninc_code=uninc_code,
         place_set=pa.array([*places, ""], pa.string()),
         place_lut=lut,
+        muni=np.array([j.kind != "unincorporated" for j in jurs], dtype=bool),
+        ref_codes=tuple(_ref_code(j) for j in jurs),
     )
+
+
+def _ref_code(jur: Any) -> str:
+    """The reference-table code of a listed jurisdiction (V19, b2p.reftables)."""
+    if jur.kind == "unincorporated":
+        return states.active().county_fips.get(int(jur.co_no), "")
+    return jur.place_geoid or ""
 
 
 # Jurisdiction codes of parcels without a row of their own; listed jurisdictions are
@@ -591,6 +987,10 @@ class ParcelIndex:
     cls: Array  # int8 class position; len(ZONING_CLASSES) is unknown
     cell: Array  # intp flat grid position
     place_geoid: pa.ChunkedArray | None  # for the label of an unlisted place
+    # V11d WP4 part 2: True where the parcel's values come from the D-1.40 class pick
+    # (a row of its jurisdiction and class that is not its own district: another or
+    # no zone code); its cited values are then PROXY for this parcel.
+    fallback: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
 
     def name(self, names: tuple[str, ...], i: int) -> str:
         """Return the jurisdiction name of parcel i."""
@@ -665,10 +1065,25 @@ def index_parcels(table: BaselineTable, parcels: pa.Table) -> ParcelIndex:
         code_at = _ints(pc.index_in(code, value_set=g.codes), -1)
         by_code = g.code_county[code_at, co_no]
         jur = np.where(by_code >= 0, by_code, jur)
+    else:
+        code_at = np.full(n, -1, dtype=np.intp)
     row = np.where((jur >= 0) & (jur < len(g.ids)), jur, len(g.ids)).astype(np.intp)
     cell = row * _N_CLASS + cls
+    if len(g.code_set):
+        # V11d WP4: the parcel's own zone code row, when its jurisdiction and class
+        # match; else the class pick above. -1 reads the sentinel (never matches).
+        # Reuses the zone code hash pass above (no second index_in).
+        k = g.code_row[code_at]
+        own = (g.code_jur[k] == jur) & (g.code_cls[k] == cls)
+        cell = np.where(own, g.code_cell[k], cell)
+    fallback = (cell < g.base_size) & g.has_row[cell] & (g.pick_cell[code_at] != cell)
     return ParcelIndex(
-        ids=g.ids, jurisdiction=jur, cls=cls, cell=cell, place_geoid=place
+        ids=g.ids,
+        jurisdiction=jur,
+        cls=cls,
+        cell=cell,
+        place_geoid=place,
+        fallback=fallback,
     )
 
 
@@ -681,23 +1096,85 @@ class TodaySources:
     index: ParcelIndex
     names: tuple[str, ...]
     kinds: dict[str, Array]
+    districts: tuple[str, ...] = ()  # per grid cell: its row's district ("" none)
+    where: tuple[tuple[str, str], ...] = ()  # per grid cell: jurisdiction id, class
+    base_size: int = 0
     utility: dict[str, Array] = field(default_factory=dict)  # field -> cell flags
     utility_arm: str = "served"
+    permitted_section: tuple[str, ...] = ()  # V11e b1: per cell, the use table section
+    # V11e WP3 rest: per compatibility rule, the reason text its refusals start with.
+    compat_texts: tuple[str, ...] = ()
 
     def kind(self, name: str) -> Array:
-        """Return SOURCE_KINDS codes (int8) of field name for every parcel."""
-        return self.kinds[name][self.index.cell]
+        """Return SOURCE_KINDS codes (int8) of field name for every parcel; a cited
+        value a parcel takes from the class pick (not its own district) is PROXY."""
+        k = self.kinds[name][self.index.cell]
+        return np.where(self.index.fallback & (k == CITATION), np.int8(PROXY), k)
 
     def label(self, name: str, i: int) -> str:
         """Return the source kind text of field name on parcel i."""
         cell = self.index.cell[i]
         k = int(self.kinds[name][cell])
+        if k == CITATION and bool(self.index.fallback[i]):
+            jur, cls = self.where[cell]
+            return (
+                f"PROXY: class pick {self.districts[cell]} row ({jur} {cls}, D-1.40), "
+                "not the parcel's own district"
+            )
         if k == PROXY:
             return proxy_label(self.index.name(self.names, i))
         flags = self.utility.get(name)
         if flags is not None and flags[cell]:
             return f"{SOURCE_KINDS[k]} ({UTILITY_LABEL}: {self.utility_arm} value)"
         return SOURCE_KINDS[k]
+
+    def pick_summary(self) -> list[dict[str, Any]]:
+        """Return pick_summary of this side's parcels (see the module function)."""
+        return _pick_summary(self.index, self.districts, self.where, self.base_size)
+
+
+def pick_summary(table: "BaselineTable", index: ParcelIndex) -> list[dict[str, Any]]:
+    """Return, per jurisdiction and class with a row that lists zone codes, the
+    parcels on their own district (the pick's own codes), on their own code rows, and
+    on the D-1.40 class pick (their cited values labelled PROXY), naming the picked
+    district (V11d WP4 part 2; written to run.json)."""
+    g = table.grids
+    return _pick_summary(index, g.cell_district, g.cell_where, g.base_size)
+
+
+def _pick_summary(
+    index: ParcelIndex,
+    districts: tuple[str, ...],
+    where: tuple[tuple[str, str], ...],
+    base: int,
+) -> list[dict[str, Any]]:
+    cell = index.cell
+    home = {w: at for at, w in enumerate(where[:base])}
+    to_home = np.array([home.get(w, -1) for w in where], dtype=np.intp)
+    at = to_home[cell]
+    size = base + 1
+    keyed = np.where(at >= 0, at, base)
+    on_code = cell >= base
+    fall = index.fallback
+    own = np.bincount(keyed[~on_code & ~fall], minlength=size)
+    codes = np.bincount(keyed[on_code], minlength=size)
+    pick = np.bincount(keyed[fall], minlength=size)
+    out = []
+    for c in np.flatnonzero((own + codes + pick)[:base]):
+        if not districts[c]:
+            continue
+        jur, cls = where[c]
+        out.append(
+            {
+                "jurisdiction": jur,
+                "zoning_class": cls,
+                "picked_district": districts[c],
+                "own_district": int(own[c]),
+                "own_code_rows": int(codes[c]),
+                "class_pick_proxy": int(pick[c]),
+            }
+        )
+    return out
 
 
 @dataclass
@@ -724,6 +1201,14 @@ class Resolved:
     adu_arm: str = ADU_ARMS[0]
     sources: TodaySources | None = None
     utility_arm: str = UTILITY_ARMS[0]
+    # V19 (D-1.26, D-1.27): per reference rule the "<code>: <flag>" texts of the
+    # jurisdictions its parcels read NOT FOUND (2023 vintage or whole row), and per
+    # rule the parcel column it needed but the parcels table lacks.
+    reference_flags: dict[str, list[str]] = field(default_factory=dict)
+    missing_columns: dict[str, str] = field(default_factory=dict)
+    # V19 (checker LOWs): per field the named rule conflicts resolve met (a second
+    # parking share rule, an at_least bound above an at_most bound), never silent.
+    rule_conflicts: dict[str, list[str]] = field(default_factory=dict)
 
 
 BASELINE_CACHE_SUFFIX = ".json"
@@ -785,20 +1270,15 @@ def pro_forma_params(s: AssumptionSet) -> dict[str, float]:
 
 
 DEFAULT_ASSUMPTIONS = Path(__file__).resolve().parents[2] / "assumptions/fl-2026q3.yaml"
-SETTING_OPTIONS: tuple[str, ...] = (
-    "adu",
-    "duplex",
-    "triplex_fourplex",
-    "small_apartments",
-    "transit_multifamily",
-)
-_UNIT_SETTING_OPTIONS = SETTING_OPTIONS[1:]
+SETTING_OPTIONS: tuple[str, ...] = BUILD_OPTIONS  # the registry (V13, b2p.options)
+_UNIT_SETTING_OPTIONS = UNIT_OPTIONS
 # Every provisional default of the eligibility, envelope and pro forma settings, by
 # kind: use_codes (a list of DOR codes 0 to 99), count (a whole number >= 0), number
 # (>= 0) or flag (true or false). The values live only in the assumption set.
 SETTING_KEYS: dict[str, str] = {
     **{f"base_use_codes_{o}": "use_codes" for o in SETTING_OPTIONS},
     "vacant_use_codes": "use_codes",
+    "residential_use_codes": "use_codes",  # per-1,000 map denominator (V29 AR9)
     **{f"min_units_{o}": "count" for o in _UNIT_SETTING_OPTIONS},
     **{f"max_units_{o}": "count" for o in _UNIT_SETTING_OPTIONS},
     "coverage_not_found": "number",
@@ -807,7 +1287,6 @@ SETTING_KEYS: dict[str, str] = {
     "adu_per_lot": "count",
     "parking_not_found": "number",
     **{f"structured_parking_{o}": "flag" for o in SETTING_OPTIONS},
-    "adu_fee_per_unit_usd": "number",
     "not_found_as_missing_input": "flag",
 }
 SettingValue = bool | float | tuple[str, ...]
@@ -876,7 +1355,7 @@ def _adu_grids(g: _Grids, arm: str) -> dict[str, Array]:
     if arm not in ADU_ARMS:
         raise ValueError(f"unknown ADU arm {arm!r}; one of {list(ADU_ARMS)}")
     fill = (g.adu_status == _UNKNOWN) & ~g.adu_user
-    fill[_N_CLASS - 1 :: _N_CLASS] = False  # an unknown class stays NOT FOUND
+    fill[_N_CLASS - 1 : g.base_size : _N_CLASS] = False  # unknown class: NOT FOUND
     out: dict[str, Array] = {}
     for key in _ADU_KEYS:
         vals = g.values[key].copy()
@@ -941,6 +1420,58 @@ def _today(
                 today["adu_allowed"] = today["adu_allowed"] & ~small
     today["adu_max_size_sqft"] = cap
     today["adu_min_lot_sqft"] = lot_min
+    today["max_units_per_building"] = g.per_building[cell]
+    # V11e WP3 rest (lead decision "V11e WP3 rest"): the baseline's cited
+    # compatibility rules (Gainesville Sec. 30-4.8: within 100 ft of SF or U1,
+    # multi-family "small-scale (2-4 units per building)" and "3 stories and 36'"),
+    # values from layers/zoning-rules/rules.yaml. A cited story limit is known there
+    # even where the district's own height is NOT FOUND, and lowers a taller one.
+    today[COMPAT_RULE_FIELD] = np.full(n, np.nan)
+    if table.compatibility:
+        dist = compat_distance(parcels, n)
+        jur = np.array([w[0] for w in g.cell_where], dtype=object)[cell]
+        for k, rule in enumerate(table.compatibility):
+            with np.errstate(invalid="ignore"):
+                near = (jur == rule.jurisdiction) & (dist <= rule.distance_ft * FT_TO_M)
+            if not near.any():
+                continue
+            today[COMPAT_RULE_FIELD] = np.where(
+                near, float(k), today[COMPAT_RULE_FIELD]
+            )
+            limit = today["max_units_per_building"]
+            today["max_units_per_building"] = np.where(
+                near, np.fmin(limit, rule.units_per_building_max), limit
+            )
+            for name in COMPAT_STORY_FIELDS:
+                today[name] = np.where(
+                    near, np.fmin(today[name], rule.stories_max), today[name]
+                )
+                not_found[name] = not_found[name] & ~near
+    # V11e: a parcel takes setbacks only from its own district's row (never the class
+    # pick of another district, never a PROXY); NaN elsewhere (b2p.envelope).
+    # V11e WP3a: True where today's lot coverage is a cited "none" (read as 1).
+    today["coverage_none"] = g.coverage_none[cell]
+    # V11e WP2b: the cell row's by-right single-family answer (the class pick's for a
+    # fallback parcel, labelled PROXY like every other value) and minimum lot area
+    # (own district only, like the setbacks).
+    sf_code = g.sf_by_right[cell]
+    today["sf_detached_by_right"] = sf_code == 1
+    not_found["sf_detached_by_right"] = sf_code < 0
+    own = ~index.fallback if len(index.fallback) == n else np.ones(n, dtype=bool)
+    for k, name in enumerate(SETBACK_FIELDS):
+        today[name] = np.where(own, g.setback[k][cell], np.nan)
+    today["min_lot_area_sqft"] = np.where(own, g.min_lot_area[cell], np.nan)
+    # V11e WP2: jurisdiction-wide, so the cell row's value (pick or own) applies.
+    today["parking_stall_sqft"] = g.parking_stall[cell]
+    today["parking_aisle_sqft"] = g.parking_aisle[cell]
+    # V11e b1: the options the parcel's own district's quoted use table permits
+    # (OPTION_BITS mask; NaN: no list, nothing refused); own district only.
+    today[PERMITTED_FIELD] = np.where(own, g.permitted[cell], np.nan)
+    # V11e WP2c: the surface-parking bound applies only where the parking minimum is
+    # the parcel's own district's cited value (not an estimate sweep, not a PROXY).
+    today["parking_min_cited"] = own & (
+        g.kind["parking_min_per_unit"][cell] == CITATION
+    )
     for name, spec in REGISTRY.items():
         if name in today or spec.value_type in ("date", "text"):
             continue
@@ -994,6 +1525,7 @@ def resolve(
     adu_arm: str = ADU_ARMS[0],
     index: ParcelIndex | None = None,
     utility_arm: str = UTILITY_ARMS[0],
+    references: "Mapping[str, RefTable] | None" = None,
 ) -> Resolved:
     """Return per-parcel field values today and under the rules file's approved rules.
 
@@ -1004,6 +1536,12 @@ def resolve(
     index is index_parcels(baseline, parcels), computed here when not given (a run
     computes it once for today and every scenario). Bill arrays a rule does not touch
     are today's arrays themselves (not copies); callers never write into them.
+
+    V19 (D-1.26): a rule's op sets how it meets the current value (Rule.op); a
+    reference op reads references[rule.reference] (b2p.reftables) and, without that
+    table, is listed in lookup_rules and not applied. jurisdiction_kind and
+    unincorporated limit a rule to municipal or county land. The D-1.27 parking-cut
+    fields are folded into parking_min_per_unit after every other rule (_parking).
     """
     if index is None or index.ids != baseline.grids.ids:
         index = index_parcels(baseline, parcels)
@@ -1025,6 +1563,11 @@ def resolve(
             kinds=_kinds(g),
             utility={BASELINE_FIELD[k]: v for k, v in g.utility.items()},
             utility_arm=utility_arm,
+            districts=g.cell_district,
+            where=g.cell_where,
+            base_size=g.base_size,
+            permitted_section=g.permitted_section,
+            compat_texts=tuple(compat_text(r) for r in baseline.compatibility),
         ),
         utility_arm=utility_arm,
     )
@@ -1033,13 +1576,52 @@ def resolve(
     bill, bill_nf = out.bill, out.bill_not_found
     idx = index.cls
     out.unknown_fields = sorted({r.field for r in rf.rules if r.field not in REGISTRY})
+    kinds: tuple[Array, Array] | None = None
+    parking: list[Rule] = []
+    bounds: dict[str, list[tuple[str, str, Any, Array]]] = {}
     for rule in rf.rules:
         if rule.status not in ("approved", "edited") or rule.field not in bill:
             continue
-        if rule.value is None:
+        if rule.field in PARKING_RULE_FIELDS:
+            parking.append(rule)
+            continue
+        table = None
+        if rule.op in _REFERENCE_OPS:
+            table = (references or {}).get(rule.reference or "")
+            if table is None:
+                out.lookup_rules.append(rule.id)
+                continue
+        elif rule.value is None:
             out.lookup_rules.append(rule.id)
             continue
         mask = _rule_mask(rule, idx, parcels, out.unknown_classes)
+        if rule.jurisdiction_kind is not None:
+            kinds = kinds or _jurisdiction_kinds(index, g)
+            mask = _and(mask, _kind_mask(rule, kinds))
+        if rule.op != "set":
+            on = np.ones(len(idx), dtype=bool) if mask is None else mask
+            operand: Any = rule.value
+            if table is not None:
+                ref, flags = _reference_operand(
+                    table, index, g, on, rule.reference_vintage
+                )
+                if flags:
+                    out.reference_flags[rule.id] = flags
+                if rule.op == "scale_of_reference":
+                    operand = float(rule.value) * ref  # type: ignore[arg-type]
+                elif isinstance(rule.value, int | float) and not isinstance(
+                    rule.value, bool
+                ):
+                    operand = np.fmax(ref, float(rule.value))
+                else:
+                    operand = ref
+            op = "at_most" if rule.op == "at_most" else "at_least"
+            _bound(bill, bill_nf, today, today_nf, rule.field, on, operand, op)
+            bounds.setdefault(rule.field, []).append((rule.id, op, operand, on))
+            out.causing_rules.setdefault(rule.field, []).append(rule.id)
+            if table is not None and rule.field == DENSITY_FLOOR_FIELD:
+                _lift_per_building(out, today, rule.id, on)
+            continue
         target = slice(None) if mask is None else mask
         _write(bill, today, rule.field, target, rule.value)
         if rule.field in bill_nf:
@@ -1049,6 +1631,11 @@ def resolve(
             for name in ADU_LIMIT_FIELDS:
                 _write(bill, today, name, target, np.nan)
         out.causing_rules.setdefault(rule.field, []).append(rule.id)
+    for name, items in bounds.items():
+        _crossing(out, name, items, len(idx))
+    if parking:
+        kinds = kinds or _jurisdiction_kinds(index, g)
+        _parking(out, today, today_nf, parking, parcels, idx, kinds)
     by_right = bill["adu_allowed_by_right"]
     if (
         "adu_allowed_by_right" in out.causing_rules
@@ -1060,6 +1647,399 @@ def resolve(
             out.causing_rules["adu_allowed_by_right"]
         )
     return out
+
+
+# V19 (D-1.27): the Live Local parking-cut fields resolve folds into
+# parking_min_per_unit. parking_cut_transit_m reads its rule's distance_column; the
+# 600 ft rule reads AVAILABLE_PARKING_COLUMN and the TOD rules TOD_AREA_COLUMN, parcel
+# columns no layer builds yet (V22/V27a): without them nothing is cut and the rule id
+# is listed in Resolved.missing_columns.
+PARKING_RULE_FIELDS = frozenset(
+    {
+        "parking_reduction_share",
+        "parking_cut_transit_m",
+        "parking_reduction_available_parking_distance_ft",
+        "parking_eliminated_tod_mixed_use",
+        "tod_requires_mixed_use",
+    }
+)
+AVAILABLE_PARKING_COLUMN = "available_parking_dist_m"
+TOD_AREA_COLUMN = "in_tod_area"
+FOOT_M = 0.3048  # international foot, exact (b2p.transit_classes.FOOT_M)
+# Parcel columns a V19 rule reads that no layer builds yet (data NOT FOUND); a test
+# pins them against b2p.parcels, so the set shrinks when a session builds one.
+UNBUILT_COLUMNS = frozenset({AVAILABLE_PARKING_COLUMN, TOD_AREA_COLUMN})
+_RULES_DIR = Path(__file__).resolve().parents[2] / "rules"
+
+
+def rule_data_gaps(rule: Rule, rules_dir: Path = _RULES_DIR) -> list[str]:
+    """Return what input data an applied rule needs and does not have (each text
+    reads after "data NOT FOUND: "): a reference or lookup table with no file, a
+    reference table whose 2023-07-01 vintage is NOT FOUND on every row, an unbuilt
+    parcel column, or the set-aside utility allowance (V19, honest ledger labels)."""
+    gaps: list[str] = []
+    table = rule.reference or (rule.lookup_table if rule.kind == "principle" else None)
+    if table:
+        path = rules_dir / f"{table}.yaml"
+        if not path.is_file():
+            gaps.append(f"table {table}")
+        elif rule.op in _REFERENCE_OPS:
+            rows = read_yaml(path).get("rows") or []
+            if (
+                isinstance(rows, list)
+                and rows
+                and all(
+                    isinstance(r, Mapping) and r.get("value_2023_07_01") is None
+                    for r in rows
+                )
+            ):
+                gaps.append(f"table {table} 2023-07-01 vintage (current value used)")
+    if rule.field == "parking_reduction_available_parking_distance_ft":
+        column: str | None = AVAILABLE_PARKING_COLUMN
+    elif rule.field in ("parking_eliminated_tod_mixed_use", "tod_requires_mixed_use"):
+        column = TOD_AREA_COLUMN
+    else:
+        column = None
+    if column in UNBUILT_COLUMNS:
+        gaps.append(f"column {column}")
+    if rule.field == "affordability_share":
+        gaps.append("utility allowance (0 used, the upper bound of the cap rent)")
+    return gaps
+
+
+_REFERENCE_OPS = ("reference", "scale_of_reference")
+# V27a (lead decision 2026-11-15, V11d follow-up): the Live Local density floor
+# preempts a local units-per-building count on the land it covers. s.166.04151(7)(b)
+# and s.125.01055(7)(b), F.S. 2026 (rules/livelocal-max-density.yaml): "A municipality
+# [county] may not restrict the density of a proposed development authorized under
+# this subsection below the highest currently allowed, or allowed on July 1, 2023,
+# density". Only a reference-op rule on this field (the statutory "highest currently
+# allowed" floor, with its table) lifts it; a benchmark that sets a density value does
+# not, so non-Live-Local scenarios keep every byte.
+DENSITY_FLOOR_FIELD = "max_density_du_per_acre"
+PER_BUILDING_FIELD = "max_units_per_building"
+
+
+def _lift_per_building(
+    out: Resolved, today: dict[str, Array], rid: str, on: Array
+) -> None:
+    """Drop the per-building unit limit (NaN: no limit) on the parcels a density floor
+    rule covers, and name the rule as its cause where a limit was lifted."""
+    limit = out.bill.get(PER_BUILDING_FIELD)
+    if limit is None:
+        return
+    hit = on & ~np.isnan(limit)
+    if hit.any():
+        _write(out.bill, today, PER_BUILDING_FIELD, hit, np.nan)
+        causes = out.causing_rules.setdefault(PER_BUILDING_FIELD, [])
+        if rid not in causes:
+            causes.append(rid)
+
+
+# The parcel columns a rule may name as its distance_column (Rule.distance_column),
+# the only extra columns a run reads for a scenario (b2p.pipeline, V27a).
+RULE_PARCEL_COLUMNS = frozenset(
+    get_args(
+        next(
+            a
+            for a in get_args(Rule.model_fields["distance_column"].annotation)
+            if a is not type(None)
+        )
+    )
+)
+
+
+def rule_parcel_columns(rf: RulesFile) -> tuple[str, ...]:
+    """Return, sorted, the parcel distance columns the file's applied
+    parking_cut_transit_m rules read (D-1.27, V22 walking-network columns), so a run
+    reads them from the store only for the scenarios that need them (V27a)."""
+    return tuple(
+        sorted(
+            {
+                r.distance_column
+                for r in rf.rules
+                if r.status in ("approved", "edited")
+                and r.field == "parking_cut_transit_m"
+                and r.distance_column is not None
+            }
+        )
+    )
+
+
+def _and(a: Array | None, b: Array) -> Array:
+    return b if a is None else a & b
+
+
+def _jurisdiction_kinds(index: ParcelIndex, g: _Grids) -> tuple[Array, Array]:
+    """Per parcel (municipal land, unincorporated county land); a parcel with no
+    point is neither."""
+    jur = index.jurisdiction
+    listed = (jur >= 0) & (jur < len(g.ids))
+    is_muni = np.zeros(len(jur), dtype=bool)
+    if len(g.ids):
+        at = np.where(listed, jur, 0)
+        is_muni = listed & g.muni[at]
+    muni = is_muni | (jur == UNLISTED_PLACE)
+    county = (listed & ~is_muni) | (jur >= UNLISTED_COUNTY)
+    return muni, county
+
+
+def _kind_mask(rule: Rule, kinds: tuple[Array, Array]) -> Array:
+    muni, county = kinds
+    if rule.jurisdiction_kind == "municipality":
+        return muni
+    return county if rule.unincorporated else muni | county
+
+
+def _reference_operand(
+    table: "RefTable",
+    index: ParcelIndex,
+    g: _Grids,
+    on: Array,
+    vintage: str = "higher_of_both",
+) -> tuple[Array, list[str]]:
+    """Per parcel the larger of the reference table's two vintages (NaN: NOT FOUND)
+    and the sorted flag texts of the jurisdictions the selected parcels read."""
+    from b2p.reftables import NOT_FOUND
+
+    found = table.lookup(vintage)
+    jur = index.jurisdiction
+    n = len(jur)
+    out = np.full(n, np.nan)
+    flags: set[str] = set()
+
+    def look_quiet(found: dict[str, tuple[float, str | None]], code: str) -> float:
+        return found.get(code, (np.nan, NOT_FOUND))[0]
+
+    def look(code: str) -> float:
+        value, flag = found.get(code, (np.nan, NOT_FOUND))
+        if flag is not None and code:
+            flags.add(f"{code}: {flag}")
+        return value
+
+    listed = on & (jur >= 0) & (jur < len(g.ids))
+    if listed.any():
+        vals = np.array([look_quiet(found, c) for c in g.ref_codes], dtype=np.float64)
+        at = jur[listed]
+        out[listed] = vals[at]
+        for j in np.unique(at):
+            look(g.ref_codes[int(j)])
+    county = on & (jur >= UNLISTED_COUNTY)
+    if county.any():
+        fips = states.active().county_fips
+        codes = [fips.get(c, "") for c in range(100)]
+        vals = np.array([look_quiet(found, c) for c in codes], dtype=np.float64)
+        at = (jur[county] - UNLISTED_COUNTY).clip(0, 99)
+        out[county] = vals[at]
+        for c in np.unique(at):
+            look(codes[int(c)])
+    place = on & (jur == UNLISTED_PLACE)
+    if place.any() and index.place_geoid is not None:
+        keys = sorted(found)
+        names = pc.filter(index.place_geoid, pa.array(place))
+        hit = pc.index_in(names, value_set=pa.array(keys, pa.string()))
+        pos = np.asarray(pc.fill_null(hit, len(keys)).to_numpy(), dtype=np.intp)
+        vals = np.array([found[k][0] for k in keys] + [np.nan], dtype=np.float64)
+        out[place] = vals[pos]
+        for code in pc.unique(names).to_pylist():
+            if code is not None:
+                look(str(code))
+    return out, sorted(flags)
+
+
+def _bound(
+    side: dict[str, Array],
+    side_nf: dict[str, Array],
+    base: dict[str, Array],
+    base_nf: dict[str, Array],
+    name: str,
+    on: Array,
+    operand: Any,
+    op: str,
+) -> None:
+    """at_least: the larger of the current value and the operand, where the current
+    value is NOT FOUND the operand, where it is no limit (NaN, found) no limit;
+    at_most: the smaller, where the current value is NaN the operand. A NaN operand
+    (reference NOT FOUND) leaves the parcel as it is."""
+    cur = np.asarray(side[name], dtype=np.float64)
+    v = np.broadcast_to(np.asarray(operand, dtype=np.float64), cur.shape)
+    nf = side_nf.get(name)
+    cur_nf = np.zeros(len(cur), dtype=bool) if nf is None else nf
+    sel = on & ~np.isnan(v)
+    if not sel.any():
+        return
+    blank = np.isnan(cur)
+    if op == "at_least":
+        new = np.where(blank, np.where(cur_nf, v, np.nan), np.fmax(cur, v))
+    else:
+        new = np.where(blank, v, np.fmin(cur, v))
+    _write(side, base, name, sel, new[sel])
+    if nf is not None:
+        _write(side_nf, base_nf, name, sel, cur_nf[sel] & np.isnan(new[sel]))
+
+
+def _crossing(
+    out: Resolved, name: str, items: list[tuple[str, str, Any, Array]], n: int
+) -> None:
+    """Name the conflict where an at_least bound is above an at_most bound of the
+    same field on some parcel: the result then depends on rule order (the later
+    rule wins), so it is never silent."""
+    lows = [i for i in items if i[1] == "at_least"]
+    highs = [i for i in items if i[1] == "at_most"]
+    for lo_id, _, lo_v, lo_on in lows:
+        lo = np.broadcast_to(np.asarray(lo_v, dtype=np.float64), (n,))
+        for hi_id, _, hi_v, hi_on in highs:
+            hi = np.broadcast_to(np.asarray(hi_v, dtype=np.float64), (n,))
+            with np.errstate(invalid="ignore"):
+                cross = lo_on & hi_on & (lo > hi)
+            k = int(cross.sum())
+            if k:
+                text = (
+                    f"at_least {lo_id} ({_show(lo[cross])}) above at_most {hi_id} "
+                    f"({_show(hi[cross])}) on {k} parcels; the later rule wins"
+                )
+                out.rule_conflicts.setdefault(name, []).append(text)
+
+
+def _show(values: Array) -> str:
+    """One value as the rule wrote it, or the range over the parcels."""
+    a, b = float(np.min(values)), float(np.max(values))
+
+    def one(x: float) -> str:
+        return str(int(x)) if x.is_integer() else f"{x:g}"
+
+    return one(a) if a == b else f"{one(a)} to {one(b)}"
+
+
+def _number_or_nan(parcels: pa.Table, name: str) -> Array | None:
+    if name not in parcels.column_names:
+        return None
+    col = parcels.column(name)
+    return np.asarray(pc.fill_null(pc.cast(col, pa.float64()), np.nan).to_numpy())
+
+
+def _parking(
+    out: Resolved,
+    today: dict[str, Array],
+    today_nf: dict[str, Array],
+    rules: list[Rule],
+    parcels: pa.Table,
+    idx: Array,
+    kinds: tuple[Array, Array],
+) -> None:
+    """Fold the D-1.27 parking rules into parcels' parking_min_per_unit: a cut of the
+    share rule's value ((7)(f)1., "upon request": the applicant always asks) where any
+    condition holds ((f)1.a.-c.), and 0 ((f)2.) where the parcel lies in a TOD area
+    and both the elimination and the (h) mixed-use rule apply; (f)2. wins."""
+    n = len(idx)
+
+    def scope(rule: Rule) -> Array:
+        mask = _rule_mask(rule, idx, parcels, out.unknown_classes)
+        if rule.jurisdiction_kind is not None:
+            mask = _and(mask, _kind_mask(rule, kinds))
+        return np.ones(n, dtype=bool) if mask is None else mask
+
+    def number(rule: Rule) -> float | None:
+        v = rule.value
+        if isinstance(v, bool) or not isinstance(v, int | float):
+            return None
+        return float(v)
+
+    share = [r for r in rules if r.field == "parking_reduction_share"]
+    share = [r for r in share if (number(r) or 0.0) > 0.0]
+    # Condition rules: per rule its land (scope) and where it holds (near).
+    conds: list[tuple[str, Array, Array]] = []
+    for rule in rules:
+        if rule.field == "parking_cut_transit_m":
+            column: str = rule.distance_column or ""
+            limit = number(rule)
+        elif rule.field == "parking_reduction_available_parking_distance_ft":
+            column, limit = AVAILABLE_PARKING_COLUMN, number(rule)
+            limit = None if limit is None else limit * FOOT_M
+        else:
+            continue
+        if limit is None:
+            continue
+        land = scope(rule)
+        dist = _number_or_nan(parcels, column)
+        if dist is None:
+            out.missing_columns[rule.id] = column
+            near = np.zeros(
+                n, dtype=bool
+            )  # a condition that cannot be read holds nowhere
+        else:
+            with np.errstate(invalid="ignore"):
+                near = (dist <= limit) & land
+        conds.append((rule.id, land, near))
+    bill, bill_nf = out.bill, out.bill_not_found
+    name = "parking_min_per_unit"
+    ids: list[str] = []
+    taken = np.zeros(n, dtype=bool)  # parcels a share rule already covers
+    keep = np.ones(n)
+    lands: list[tuple[str, Array]] = []  # the share rules seen so far, in order
+    for rule in share:
+        land = scope(rule)
+        twice = land & taken
+        if twice.any():  # never silent (checker LOW): the earlier rule applies
+            # V27a (V19 L3, lead WP1b): name only the earlier rules whose land
+            # overlaps this one, and where.
+            hit_ids = [rid for rid, other in lands if (other & land).any()]
+            names = ", ".join(hit_ids)
+            who = names if len(hit_ids) == 1 else f"the first of {names}"
+            k = int(twice.sum())
+            out.rule_conflicts.setdefault("parking_reduction_share", []).append(
+                f"share rule {rule.id} overlaps {names} on {k} "
+                f"parcel{'' if k == 1 else 's'}; {who} applies there"
+            )
+        lands.append((rule.id, land))
+        mine = land & ~taken
+        taken |= land
+        if rule.conditions == "all":  # every condition on the parcel's land holds
+            some = np.zeros(n, dtype=bool)
+            ok = mine.copy()
+            for _, c_land, c_near in conds:
+                some |= c_land
+                ok &= c_near | ~c_land
+            hit = ok & some
+        else:
+            hit = np.zeros(n, dtype=bool)
+            for _, _land, c_near in conds:
+                hit |= c_near
+            hit &= mine
+        if hit.any():
+            keep[hit] = 1.0 - float(number(rule))  # type: ignore[arg-type]
+            ids.append(rule.id)
+            ids.extend(cid for cid, _, c_near in conds if (c_near & hit).any())
+    cut = keep < 1.0
+    if cut.any():
+        _write(bill, today, name, cut, bill[name][cut] * keep[cut])
+    elim = [
+        r
+        for r in rules
+        if r.field == "parking_eliminated_tod_mixed_use" and r.value is True
+    ]
+    mixed = [
+        r for r in rules if r.field == "tod_requires_mixed_use" and r.value is True
+    ]
+    if elim and mixed:
+        area = _number_or_nan(parcels, TOD_AREA_COLUMN)
+        if area is None:
+            out.missing_columns[elim[0].id] = TOD_AREA_COLUMN
+        else:
+            e_land = np.zeros(n, dtype=bool)
+            for r in elim:
+                e_land |= scope(r)
+            m_land = np.zeros(n, dtype=bool)
+            for r in mixed:
+                m_land |= scope(r)
+            tod = (area == 1.0) & e_land & m_land
+            if tod.any():
+                _write(bill, today, name, tod, 0.0)
+                _write(bill_nf, today_nf, name, tod, False)
+                ids += [r.id for r in elim if (scope(r) & tod).any()]
+                ids += [r.id for r in mixed if (scope(r) & tod).any()]
+    if ids:
+        out.causing_rules.setdefault(name, []).extend(ids)
 
 
 def _write(

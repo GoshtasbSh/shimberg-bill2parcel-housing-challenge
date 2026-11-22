@@ -1,9 +1,9 @@
 [
   {
     "bill": {
-      "median": 0.0,
-      "p10": 0.0,
-      "p90": 0.630976121703
+      "median": 0.600307006639,
+      "p10": 0.430608515456,
+      "p90": 0.749508921541
     },
     "buildout": [
       {
@@ -51,7 +51,7 @@
         "name": "option base"
       },
       {
-        "count": 34,
+        "count": 37,
         "name": "eligible"
       },
       {
@@ -59,7 +59,7 @@
         "name": "fits"
       },
       {
-        "count": 0,
+        "count": 34,
         "name": "feasible"
       },
       {
@@ -71,7 +71,7 @@
         "name": "no estimate"
       },
       {
-        "count": 0,
+        "count": 1,
         "name": "permits_authorized_median"
       }
     ],
@@ -80,9 +80,9 @@
     "p90": 0.0,
     "scenario": "adu-benchmark",
     "today": {
-      "median": 0.0,
-      "p10": 0.0,
-      "p90": 0.630976121703
+      "median": 0.600307006639,
+      "p10": 0.430608515456,
+      "p90": 0.749508921541
     },
     "top_driver": null,
     "tornado": [
@@ -102,7 +102,22 @@
         "low": 0.0
       },
       {
+        "assumption_key": "hard_cost_scale_1_to_4_units",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "hard_cost_scale_5_plus_units",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
         "assumption_key": "interest_rate",
+        "high": 0.0,
+        "low": 0.0
+      },
+      {
+        "assumption_key": "loan_to_cost",
         "high": 0.0,
         "low": 0.0
       },
@@ -135,44 +150,49 @@
         "assumption_key": "take_up_rate_multifamily",
         "high": 0.0,
         "low": 0.0
+      },
+      {
+        "assumption_key": "wind_insurance_multiplier",
+        "high": 0.0,
+        "low": 0.0
       }
     ]
   },
   {
     "bill": {
-      "median": 0.561428204093,
+      "median": 0.488915209872,
       "p10": 0.0,
-      "p90": 0.72690944071
+      "p90": 0.725385022775
     },
     "buildout": [
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.0381583033317,
+        "p90": 0.0404640412041,
         "year": 1
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.133554061661,
+        "p90": 0.141624144214,
         "year": 2
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.286187274988,
+        "p90": 0.30348030903,
         "year": 3
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.476978791647,
+        "p90": 0.505800515051,
         "year": 4
       },
       {
         "median": 0.0,
         "p10": 0.0,
-        "p90": 0.667770308306,
+        "p90": 0.708120721071,
         "year": 5
       }
     ],
@@ -190,7 +210,7 @@
         "name": "option base"
       },
       {
-        "count": 34,
+        "count": 37,
         "name": "eligible"
       },
       {
@@ -210,25 +230,25 @@
         "name": "no estimate"
       },
       {
-        "count": 1,
+        "count": 0,
         "name": "permits_authorized_median"
       }
     ],
     "median": 0.0,
     "p10": 0.0,
-    "p90": 0.667770308306,
+    "p90": 0.708120721071,
     "scenario": "fees-benchmark",
     "today": {
       "median": 0.0,
       "p10": 0.0,
-      "p90": 0.630976121703
+      "p90": 0.616318314179
     },
     "top_driver": "cap_rate",
     "tornado": [
       {
         "assumption_key": "cap_rate",
-        "high": 0.0,
-        "low": 0.292146155203
+        "high": 0.328664424604,
+        "low": 0.620810579807
       },
       {
         "assumption_key": "rent_premium_new_build",
@@ -256,7 +276,22 @@
         "low": 0.0
       },
       {
+        "assumption_key": "hard_cost_scale_1_to_4_units",
+        "high": 0.620810579807,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "hard_cost_scale_5_plus_units",
+        "high": 0.620810579807,
+        "low": 0.620810579807
+      },
+      {
         "assumption_key": "interest_rate",
+        "high": 0.620810579807,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "loan_to_cost",
         "high": 0.620810579807,
         "low": 0.620810579807
       },
@@ -272,6 +307,11 @@
       },
       {
         "assumption_key": "take_up_rate_multifamily",
+        "high": 0.620810579807,
+        "low": 0.620810579807
+      },
+      {
+        "assumption_key": "wind_insurance_multiplier",
         "high": 0.620810579807,
         "low": 0.620810579807
       }

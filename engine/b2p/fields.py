@@ -20,6 +20,10 @@ class FieldSpec(BaseModel):
     unit: str
     step: Step
     description: str
+    # Session V19: False for fields added after the compiler prompt extract-v2, so
+    # that prompt (and its committed NaviGator recordings) stays byte-identical; the
+    # compiler proposes these fields only after a prompt version bump.
+    in_prompt: bool = True
 
 
 def _spec(
@@ -206,8 +210,59 @@ _SPECS = [
         "scope",
         "Date the rule stops applying.",
     ),
+    # D-1.27 (Session V19): the Live Local parking cut. resolve folds these into
+    # parking_min_per_unit; the pro forma never reads them. Not in the extract-v2
+    # prompt (FieldSpec.in_prompt).
+    _spec(
+        "parking_reduction_share",
+        "number",
+        "ratio",
+        "pro_forma",
+        "Share cut from the parking minimum on request where a cut condition holds.",
+    ),
+    _spec(
+        "parking_cut_transit_m",
+        "number",
+        "m",
+        "pro_forma",
+        "Walking distance to a transit stop or hub within which the parking cut holds.",
+    ),
+    _spec(
+        "parking_reduction_available_parking_distance_ft",
+        "number",
+        "ft",
+        "pro_forma",
+        "Distance to available parking within which the parking cut holds.",
+    ),
+    _spec(
+        "parking_eliminated_tod_mixed_use",
+        "bool",
+        "none",
+        "pro_forma",
+        "Parking minimums are eliminated for mixed-use residential in a TOD area.",
+    ),
+    _spec(
+        "tod_requires_mixed_use",
+        "bool",
+        "none",
+        "pro_forma",
+        "A development in a transit-oriented area must be mixed-use residential.",
+    ),
 ]
 
+_ENGINE_ONLY = frozenset(
+    {
+        "parking_reduction_share",
+        "parking_cut_transit_m",
+        "parking_reduction_available_parking_distance_ft",
+        "parking_eliminated_tod_mixed_use",
+        "tod_requires_mixed_use",
+    }
+)
+_SPECS = [
+    s.model_copy(update={"in_prompt": False}) if s.name in _ENGINE_ONLY else s
+    for s in _SPECS
+]
 REGISTRY: dict[str, FieldSpec] = {spec.name: spec for spec in _SPECS}
 
 

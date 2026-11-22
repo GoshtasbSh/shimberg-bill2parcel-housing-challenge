@@ -29,7 +29,10 @@
 # 1: buchler_lutz_2024_zurich is a check only (its 0.123 is a semi-elasticity per one-step
 # zoning-code change, no capacity denominator), so the real library has 0 qualifying reforms
 # and the case is "c: estimate sweep"; any spelling of NOT FOUND is read as NOT FOUND.
-version: 1.1.0
+# 1.2.0 (Session V20 WP3c FIX3, 2026-11-16, STATUS "e_prior registered"):
+# buchler_lutz_2024_zurich re-opened and re-cited (printed = PDF page); elasticity 0.3075 at the
+# mean story index (0.123 x 2.50), derived, tag estimate, stock; still a check only.
+version: 1.2.0
 
 studies:
   - id: ca_adu_2016_2025
@@ -424,24 +427,28 @@ studies:
     years: 1995-2020
     reform_type: broad_upzoning
     measured_effect: >-
-      ERES 2022 working paper (revision 14 March 2022), Table 3 column (1), changes on changes
-      on 100 m raster cells: the lead 5-year log change in square meters of living space on the
-      change in zoning has coefficient 0.123 (SE 0.034, clustered by municipality, p < 0.01,
-      99,929 observations); the text reads it as a 10% increase in zoning giving a 1.2% increase
-      in housing supply in the next five years. The journal abstract (IDEAS/RePEc) reports
-      living space and housing units up about 9% five to ten years after upzoning.
-    derived: false
+      ERES 2022 working paper (revision 14 March 2022), Table 3 column (1), printed p.31 (PDF
+      p.31), changes on changes on 100 m raster cells: the lead 5-year log change in square
+      meters of living space on the change in the story-count zoning index has coefficient
+      0.123 (SE 0.034, clustered by municipality, p < 0.01, 99,929 observations). Table 1,
+      printed p.18 (PDF p.18): Zoning mean 2.50 (SD 0.92, min 0, max 7.25). The journal
+      abstract (IDEAS/RePEc) reports living space and housing units up about 9% five to ten
+      years after upzoning, with no capacity size.
+    derived: true
     informs: []
-    confidence: medium
+    confidence: low
     url: https://eres.architexturez.net/system/files/P_20220506172947_8912.pdf
-    opened: 2026-11-07
-    tag: verified
+    opened: 2026-11-16
+    tag: estimate
     research_ref: "research-notes/09-econometric-evidence-verified.md table row Buchler & Lutz 2024 JUE"
     note: >-
       Journal version not opened: ScienceDirect (pii S0094119024000597) returned 403 and IDEAS
       lists the full text as subscriber only; the numbers are from the working paper, which may
       differ from the journal article. The journal abstract was read at
-      https://ideas.repec.org/a/eee/juecon/v143y2024ics0094119024000597.html.
+      https://ideas.repec.org/a/eee/juecon/v143y2024ics0094119024000597.html. Derived and an
+      estimate since V20 WP3c FIX3 (STATUS "e_prior registered", lead 2026-11-16): the
+      elasticity at the mean index is our own arithmetic. The working paper was re-opened on
+      2026-11-16 and every cite checked (printed page = PDF page).
     beta_row:
       reform_id: zurich_zoning_1995_2020
       mixture_candidate: false
@@ -449,34 +456,38 @@ studies:
       design_tier: NOT FOUND
       numerator: >-
         lead 5-year log change in square meters of living space per 100 m raster cell (housing
-        floor space in place, not a count of housing units)
+        floor space in place, a proxy for housing units)
       numerator_type: stock
-      denominator: NOT FOUND
-      elasticity: NOT FOUND
+      denominator: >-
+        percent change in the story-count zoning index (allowed stories, Appendix A.1), evaluated
+        at its mean 2.50 (Table 1); derived, not stated in the source
+      elasticity: 0.3075
       se: NOT FOUND
       se_tag: stated
       horizon_years: 5.0
       time_path: false
-      page: working paper p. 26 (eq. 20), p. 17 (Table 1), p. 30 (text) and p. 31 (Table 3, column 1)
+      page: >-
+        working paper printed p.31 (PDF p.31) Table 3 column (1); printed p.18 (PDF p.18) Table 1;
+        printed p.38 (PDF p.38) Appendix A.1; printed p.30 (PDF p.30) the authors' reading
       journal_version_opened: >-
         no: ScienceDirect returned 403 (subscriber only); journal abstract only, values from the
         ERES 2022 working paper revision of 14 March 2022
       note: >-
-        Check only, not a D-1.4 mixture candidate. Reported coefficient 0.123 (SE 0.034,
-        clustered by municipality) is a semi-elasticity per one-step zoning-code change (working
-        paper p. 31, Table 3, column 1): the regressor is the change in the LEVEL of an ordinal
-        zoning code in stories (p. 26, eq. 20; Table 1, p. 17: code 0.75 to 7.25, mean 2.50, SD
-        0.92) and the outcome is a log change of living space, so 0.123 is about +12.3% living
-        space per one-step code increase, not percent per percent. The authors' reading on
-        p. 30 (10% more zoning, 1.2% more housing supply) is not a stated elasticity, and we do
-        not convert it at the mean (that would be our own arithmetic, derived). elasticity and
-        se are NOT FOUND (no elasticity or its SE is stated); denominator NOT FOUND (the
-        allowed-capacity percent change is not stated); the numerator is living space, not
-        housing units. design_tier NOT FOUND: Table 3 column 1 is a changes-on-changes
-        regression with no fixed effects (section 7.1.1), not the staggered DiD; the headline
-        staggered DiD (Figure 4, about 5% in years 0 to 4 and about 13% in years 5 to 9) has
-        no tabulated coefficient in the opened source.
-
+        Check only, not a D-1.4 mixture candidate (one study; our own arithmetic). Reported
+        coefficient 0.123 (SE 0.034, clustered by municipality; Table 3 column (1), printed p.31,
+        PDF p.31) is a semi-elasticity per one-step zoning-code change: the regressor is the
+        change in the LEVEL of an ordinal zoning code in stories (Appendix A.1, printed p.38, PDF
+        p.38: 0.75 low-density one-story single-family to 7.25 high-density seven-story +
+        apartment building; Table 1, printed p.18, PDF p.18: mean 2.50, SD 0.92) and the outcome
+        is a log change of living space. The elasticity at the mean index is 0.123 x 2.50 =
+        0.3075 (derived); its 95% interval at the mean is [0.0564, 0.18964] x 2.50 = [0.141,
+        0.4741] (derived), the upper end of the registered e_prior (validation/protocol.yaml).
+        The authors' reading on p.30 (10% more zoning, 1.2% more housing supply) is not a stated
+        elasticity. se NOT FOUND for the elasticity (only the coefficient SE 0.034 is stated).
+        design_tier NOT FOUND: Table 3 column (1) is a changes-on-changes regression with no fixed
+        effects (section 7.1.1), not the staggered DiD; the headline staggered DiD (Figure 4,
+        about 5% in years 0 to 4 and about 13% in years 5 to 9) has no tabulated coefficient in
+        the opened source.
   - id: freemark_2020_chicago
     title: Freemark, Upzoning Chicago, Impacts of a Zoning Reform on Property Values and Housing Construction, Urban Affairs Review (OnlineFirst 2019)
     place: Chicago, Illinois

@@ -42,18 +42,40 @@ describe("headline", () => {
     expect(screen.getByText("Statewide impact")).toBeInTheDocument();
   });
 
-  it("zero renders as 0 not +0", () => {
-    const { container } = render(<Headline {...headlineProps} value={0} p10={0} p90={0} />);
-    expect(bigText(container)).toBe("0");
+  it("a homes median that rounds to zero never reads as 0 homes (ARCH-21, DM3-9; V30 B4); the count formatter still prints 0", () => {
+    for (const v of [0, 0.4, -0.3]) {
+      const { container, unmount } = render(<Headline {...headlineProps} value={v} p10={0} p90={2} />);
+      expect(bigText(container)).toBe("under 1");
+      expect(bigText(container)).not.toMatch(/^[+-]?0$/);
+      expect(container.textContent).not.toMatch(/\b0 homes?\b/);
+      unmount();
+    }
     expect(formatCount(0)).toBe("0");
   });
 
-  it("null renders as No estimate never zero", () => {
+  it("the zero-median headline gives the chance of any homes when it is known (DM3-9; V30 B4)", () => {
+    const { container, rerender } = render(<Headline {...headlineProps} value={0} p10={0} p90={2} chanceAny={0.34} />);
+    expect(container.textContent).toContain("Chance of any homes: 3 in 10");
+    rerender(<Headline {...headlineProps} value={0} p10={0} p90={2} />);
+    expect(container.textContent).not.toContain("Chance of any homes");
+    rerender(<Headline {...headlineProps} value={31000} chanceAny={0.99} />);
+    expect(container.textContent).not.toContain("Chance of any homes");
+  });
+
+  it("a chance of any homes that rounds to 0 in 10 but is above zero reads under 1 in 10 (V30 B4)", () => {
+    const { container, rerender } = render(<Headline {...headlineProps} value={0} p10={0} p90={2} chanceAny={0.04} />);
+    expect(container.textContent).toContain("Chance of any homes: under 1 in 10");
+    expect(container.textContent).not.toContain("0 in 10");
+    rerender(<Headline {...headlineProps} value={0} p10={0} p90={2} chanceAny={0} />);
+    expect(container.textContent).toContain("Chance of any homes: 0 in 10");
+  });
+
+  it("null renders as No value never zero", () => {
     const { container } = render(<Headline {...headlineProps} value={null} p10={null} p90={null} />);
-    expect(bigText(container)).toBe("No estimate");
+    expect(bigText(container)).toBe("No value");
     expect(container.textContent).not.toMatch(/NaN|\b0\b/);
-    expect(formatCount(null)).toBe("No estimate");
-    expect(formatCount(Number.NaN)).toBe("No estimate");
+    expect(formatCount(null)).toBe("No value");
+    expect(formatCount(Number.NaN)).toBe("No value");
   });
 
   it("negative values keep a minus sign", () => {
@@ -134,11 +156,11 @@ describe("legend and list rows", () => {
     expect(screen.getByText("5,000 or more")).toBeInTheDocument();
   });
 
-  it("legend shows both the hatch and the no estimate fill when both are set", () => {
+  it("legend shows both the hatch and the no value fill when both are set", () => {
     const { container } = render(<Legend title="t" classes={classes} proxyCount={60} noEstimate />);
     expect(container.querySelector(".sw2.hatch")).not.toBeNull();
     expect(container.querySelector(".sw2.none")).not.toBeNull();
-    expect(screen.getByText("No estimate")).toBeInTheDocument();
+    expect(screen.getByText("No value")).toBeInTheDocument();
   });
 
   it("legend omits the hatch when there are no proxy counties", () => {
@@ -156,7 +178,7 @@ describe("legend and list rows", () => {
     expect(container.querySelector("svg")).not.toBeNull();
   });
 
-  it("list row calls onSelect and shows 0 and No estimate correctly", () => {
+  it("list row calls onSelect and shows 0 and No value correctly", () => {
     const seen: string[] = [];
     render(
       <List>
@@ -166,7 +188,7 @@ describe("legend and list rows", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Zero/ }));
     expect(seen).toEqual(["z"]);
-    expect(screen.getByText("Empty").parentElement).toHaveTextContent("No estimate");
+    expect(screen.getByText("Empty").parentElement).toHaveTextContent("No value");
     expect(screen.getByText("Zero").parentElement).not.toHaveTextContent("+0");
   });
 
@@ -193,7 +215,7 @@ describe("table and range bars", () => {
     expect(getComputedStyle(th).fontSize).toBe("12px");
     expect(getComputedStyle(container.querySelector("td") as HTMLElement).height).toBe("44px");
     expect(screen.getByText("3,100")).toHaveClass("num");
-    expect(screen.getByText("No estimate")).toBeInTheDocument();
+    expect(screen.getByText("No value")).toBeInTheDocument();
   });
 
   it("table keeps a caption for screen readers", () => {

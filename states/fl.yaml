@@ -10,6 +10,10 @@ name: Florida
 # Source: EPSG Geodetic Parameter Dataset, https://epsg.org/crs_6439/ (accessed
 # 2026-11-07); pyproj 3.8.0 names it "NAD83(2011) / Florida GDL Albers".
 metric_crs: EPSG:6439
+# NAD83 / Conus Albers, the equal-area CRS of the published 1 km grid (ARCH-19, FA6;
+# lead decision 2026-11-16, V27 PREP Q2). Source: EPSG Geodetic Parameter Dataset,
+# https://epsg.org/crs_5070/ (accessed 2026-11-16).
+grid_crs: EPSG:5070
 # Hosts a bill or statute URL may be read from (compiler ingest; https only, no port or
 # user). Moved unchanged from b2p.compiler.ingest.ALLOWED_HOSTS (session S08 list):
 # the Florida Senate (flsenate.gov) and Online Sunshine (leg.state.fl.us).
@@ -99,6 +103,47 @@ counties:
   - {co_no: 75, fips: "12129", name: "Wakulla"}
   - {co_no: 76, fips: "12131", name: "Walton"}
   - {co_no: 77, fips: "12133", name: "Washington"}
+# Regional planning council districts (Session V13, D-1.11 hard-cost fallback (ii)):
+# each county belongs to exactly one. Source: Florida Statutes 2026, s.186.512(1)
+# "Designation of regional planning councils", ten districts listed by county name,
+# http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0186/Sections/0186.512.html
+# (opened 2026-11-08; history s. 11, ch. 2015-30). Names were mapped to the codes of
+# the counties list above; a test checks every county appears once.
+regional_planning_councils:
+  - {id: west-florida, number: 1, name: "West Florida", counties: ["12005", "12033", "12059", "12091", "12113", "12131", "12133"]}
+  - {id: apalachee, number: 2, name: "Apalachee", counties: ["12013", "12037", "12039", "12045", "12063", "12065", "12073", "12077", "12129"]}
+  - {id: north-central-florida, number: 3, name: "North Central Florida", counties: ["12001", "12007", "12023", "12029", "12041", "12047", "12067", "12075", "12079", "12083", "12121", "12123", "12125"]}
+  - {id: northeast-florida, number: 4, name: "Northeast Florida", counties: ["12003", "12019", "12031", "12035", "12089", "12107", "12109"]}
+  - {id: east-central-florida, number: 5, name: "East Central Florida", counties: ["12009", "12069", "12095", "12097", "12117", "12119", "12127"]}
+  - {id: central-florida, number: 6, name: "Central Florida", counties: ["12027", "12049", "12055", "12093", "12105"]}
+  - {id: tampa-bay, number: 7, name: "Tampa Bay", counties: ["12017", "12053", "12057", "12081", "12101", "12103"]}
+  - {id: southwest-florida, number: 8, name: "Southwest Florida", counties: ["12015", "12021", "12043", "12051", "12071", "12115"]}
+  - {id: treasure-coast, number: 9, name: "Treasure Coast", counties: ["12061", "12085", "12099", "12111"]}
+  - {id: south-florida, number: 10, name: "South Florida", counties: ["12011", "12086", "12087"]}
+# Documentary stamp tax on deeds (Session V13, D-1.16 acquisition floor): "on each
+# $100 of the consideration therefor the tax shall be 70 cents", Florida Statutes 2026,
+# s.201.02(1)(a), history last ch. 2019-42,
+# https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0200-0299/0201/Sections/0201.02.html
+# (opened 2026-11-08). county_rows override the base rate per county. Miami-Dade:
+# s.201.031 lets it levy a discretionary surtax on transfers other than single-family
+# homes (authority opened by the financial analyst 2026-10-16); its base rate and
+# surtax amount are NOT VERIFIED, so the row is not_found (no rate is applied there,
+# the floor is not computed) until the statute text is opened (D-1.16 TEAM NOTE).
+deed_stamp_tax:
+  rate_per_100_usd: 0.70
+  source: "s.201.02(1)(a) F.S. (2026), https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0200-0299/0201/Sections/0201.02.html, opened 2026-11-08"
+  county_rows:
+    - {fips: "12086", name: "Miami-Dade", status: not_found, note: "s.201.031 discretionary surtax and the Miami-Dade base rate NOT VERIFIED (D-1.16)"}
+# Session V14b (D-1.17): taxes paid once on the construction loan, per dollar of loan.
+loan_taxes:
+  # Documentary stamp tax on the recorded mortgage: 35 cents per $100, no cap (the
+  # $2,450 cap of (1)(a) is for unsecured notes only). The "or fraction thereof"
+  # rounding up to the next $100 is not modeled (at most 35 cents per loan).
+  mortgage_stamp_rate_per_100_usd: 0.35
+  mortgage_stamp_source: "s.201.08(1)(b) F.S. (2026), https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0200-0299/0201/Sections/0201.08.html, opened 2026-11-09"
+  # One-time nonrecurring intangible tax of 2 mills on notes secured by a mortgage.
+  intangible_tax_mills: 2.0
+  intangible_tax_source: "s.199.133(1) F.S. (2026), https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0199/Sections/0199.133.html, opened 2026-11-09"
 geo:
   # Census licence text, the same text as the counties-census layer manifest, so the
   # V03 reviewed allow-list classes it permissive. Census statement: "Copyright
@@ -141,6 +186,21 @@ geo:
         url: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldu_500k.zip
         id_field: SLDUST
         name_field: NAMELSAD
+    # Session F3 (run 9): the Georgia and Alabama context band the results maps draw
+    # north of Florida (Figma D2, D2c, D2-loading, M3, M10, M16 draw it; nothing else
+    # of another state reaches the 1000 x 979 viewBox). Team lead approval: STATUS row
+    # "F3 GA/AL context" (main 9a63a5f), state geometry only, display only, no county
+    # rows. Same cb series and 500k scale as the county layer, so the borders come
+    # from one generalisation. Census cartographic boundary files page:
+    # https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html
+    # (accessed 2026-11-09). STATEFP 01 Alabama, 13 Georgia (ANSI state codes,
+    # https://www.census.gov/library/reference/code-lists/ansi.html, accessed 2026-11-09).
+    context:
+      source: geo-cb-state-500k
+      url: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_state_500k.zip
+      id_field: STATEFP
+      name_field: NAME
+      states: ["01", "13"]
   # Point join only (TIGER/Line full resolution); never drawn.
   point_join:
     counties:

@@ -2,8 +2,9 @@
 // never starts or calls the API. Projects: "gate" (pixel gate, fonts, banner, no-API, a11y, component gate) and "axe" (report only).
 // Session F1 made it (WP3); `pnpm e2e:figma` (run.ts) and `make figma-diff` drive the gate project, `pnpm e2e:axe` the axe project.
 import { defineConfig, devices } from "@playwright/test";
+import { ports } from "./e2e/ports";
 
-const port = 4393;
+const port = ports().figma; // B2P_E2E_FIGMA_PORT, default 4393 (Session V28 fix branch)
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({

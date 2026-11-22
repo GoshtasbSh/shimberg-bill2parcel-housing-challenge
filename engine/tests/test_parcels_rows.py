@@ -7,6 +7,8 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from b2p.fees import fee_context, read_fee_rows, resolve
+from b2p.pipeline import read_parcels
 from b2p.store import build_store, connect
 from synth_parcels import COUNTY_A_RENTS, NO_POINT, write_new_layers
 from synth_store import (
@@ -157,7 +159,7 @@ def test_duplicate_projection_rows_take_the_lowest_ceiling(doubled: Path) -> Non
     assert rows(doubled, sql) == [(1389.2,)]
 
 
-def test_impact_fee_reason_lists_its_parts_in_one_fixed_order(data: Path) -> None:
+def test_impact_fee_missing_parts_are_listed_in_one_fixed_order(data: Path) -> None:
     write_polygons(data)
     write_polygon_part(data, NO_POINT[0], [(NO_POINT[1], None, None)])  # type: ignore[list-item]
     write_attributes(data)
@@ -173,10 +175,19 @@ def test_impact_fee_reason_lists_its_parts_in_one_fixed_order(data: Path) -> Non
         pa.concat_tables([table, pa.Table.from_pylist(copies, table.schema)]), path
     )
     build_store(data)
-    [(why,)] = rows(data, "SELECT impact_fee_reason FROM parcels "
-                    "WHERE parcel_id = 'SYN-11036'")  # fmt: skip
-    expected = [f"{name} school: not_found, no amount" for name in sorted(names)]
-    assert why == "not summed: " + "; ".join(expected)
+    # V13: the resolver (b2p.fees) lists the missing parts, sf standing in for one.
+    con = connect(data)
+    try:
+        fee_rows = read_fee_rows(con, ["12001"])
+    finally:
+        con.close()
+    parcels = read_parcels(data, [11])
+    i = parcels.column("parcel_id").to_pylist().index("SYN-11036")
+    got = resolve(
+        fee_context(parcels, fee_rows, fee_types={"duplex": "sf"}), "duplex", 1500.0
+    )
+    expected = [f"{name} school: not_found" for name in sorted(names)]
+    assert got.missing_texts[got.missing[i]] == "; ".join(expected)
 
 
 def test_a_parcel_with_two_assessment_years_shows_the_newest_year(data: Path) -> None:
@@ -200,6 +211,5 @@ def test_polygon_row_without_a_parcel_id_has_no_place_code_and_says_so(
 ) -> None:
     write_sample(data)  # the row without an id sits inside Synthetic City A
     build_store(data)
-    sql = "SELECT place_geoid, impact_fee_reason FROM parcels WHERE parcel_id IS NULL"
-    why = "no place code, so city or unincorporated is unknown"
-    assert rows(data, sql) == [(None, why)]
+    sql = "SELECT place_geoid FROM parcels WHERE parcel_id IS NULL"
+    assert rows(data, sql) == [(None,)]

@@ -33,7 +33,7 @@ GRAPH_TAGS = {
     "fl_missing_middle_certs": "verified",
     "ca_sb35_sb423": "verified",
     # Session V07 rows: tagged from the source opened on 2026-11-07, not from the graph.
-    "buchler_lutz_2024_zurich": "verified",
+    "buchler_lutz_2024_zurich": "estimate",  # WP3c FIX3: elasticity derived
     "freemark_2020_chicago": "verified",
     "burge_ihlanfeldt_2006": "estimate",
 }

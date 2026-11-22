@@ -94,10 +94,16 @@ describe("buttons and selectors", () => {
 
   it("segmented control reports the chosen option", () => {
     const seen: string[] = [];
-    render(<Segmented options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} value="a" onChange={(v) => seen.push(v)} />);
+    render(<Segmented label="Choice" options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} value="a" onChange={(v) => seen.push(v)} />);
     fireEvent.click(screen.getByRole("button", { name: "B" }));
     expect(seen).toEqual(["b"]);
     expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  // V31 WP1 (RUNBOOK-v2 V31 "Revised: Controls.tsx:41"): a role="group" needs an accessible name (WCAG 1.3.1, 4.1.2).
+  it("segmented control is a group named by its label", () => {
+    render(<Segmented label="Show as" options={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} />);
+    expect(screen.getByRole("group", { name: "Show as" })).toBeInTheDocument();
   });
 
   it("every icon name renders an svg", () => {
@@ -149,7 +155,7 @@ describe("theme toggle and focus", () => {
         <Button variant="primary">P</Button>
         <SelectorPill icon="pin" label="Region" value="Florida" />
         <ThemeToggle />
-        <Segmented options={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} />
+        <Segmented label="Choice" options={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} />
       </>,
     );
     const rules = allStyleRules();

@@ -1,7 +1,10 @@
 """This module writes clearly synthetic Session 03 layers next to the store test sample.
 
 Rents, limits, millage, fees, projections, flood zones, stops, zoning and ACSC areas are
-shaped like the real layer files but hold made-up values. Session 03 made it.
+shaped like the real layer files but hold made-up values. Session 03 made it. Session
+V13 adds construction-cost-bps rows: SAMPLE_BPS_PER_UNIT per unit in every county, class
+and year, so a unit option's BPS hard cost equals the old 200 USD per sqft x 1,000 sqft
+and the synthetic results stay as they were.
 """
 
 from pathlib import Path
@@ -237,9 +240,39 @@ def write_acsc(data: Path) -> None:
     )
 
 
+# Synthetic BPS value per unit (never real): 200 USD per sqft x unit_sqft_multi 1,000.
+SAMPLE_BPS_PER_UNIT = 200_000
+SAMPLE_BPS_COUNTIES = ("12001", "12003", "12005")
+SAMPLE_BPS_YEARS = range(2021, 2026)
+
+
+def write_bps(data: Path) -> None:
+    """Write synthetic construction-cost-bps rows (every county, class and year)."""
+    rows = [
+        (y, c, s)
+        for y in SAMPLE_BPS_YEARS
+        for c in SAMPLE_BPS_COUNTIES
+        for s in ("1-unit", "2-units", "3-4 units", "5+ units")
+    ]
+    write_statewide(
+        data,
+        "construction-cost-bps",
+        {
+            "year": pa.array([r[0] for r in rows], pa.int16()),
+            "county_fips": [r[1] for r in rows],
+            "structure": [r[2] for r in rows],
+            "bldgs": [10] * len(rows),
+            "units": [10] * len(rows),
+            "value_usd": [10 * SAMPLE_BPS_PER_UNIT] * len(rows),
+            "value_per_unit": [float(SAMPLE_BPS_PER_UNIT)] * len(rows),
+        },
+    )
+
+
 def write_new_layers(data: Path) -> None:
     """Write every synthetic Session 03 layer and the varied county 11 NAL rows."""
     write_nal_with_zips(data)
+    write_bps(data)
     for writer in (write_rents, write_limits, write_millage, write_fees, write_bebr):
         writer(data)
     for writer in (write_flood, write_stops, write_zoning, write_flu, write_acsc):

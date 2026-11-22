@@ -3,6 +3,13 @@
 # b2p data add and b2p data remove keep this list in step with the layer folders.
 # Session 03 added its twelve layers, names and steps copied from their manifests.
 # Session V12 replaced the HUD rents layer (retired, D-1.15) with rents-acs.
+# Session V14a added sdf-dor (DOR sales data file, D-1.16 and D-1.44).
+# Session V14b added nfip-policies (OpenFEMA NFIP policies) and oir-premiums (OIR, fetch-only), D-1.18.
+# Session V22 added roads-tiger and transit-ntad for the walk network distance (D-1.29).
+# Session V11b added parcels-fgio-rest, the REST pbf parcel fetch (D-2.2), used by no step yet.
+# Session V11b added parcels-mapdata-dor and databook-dor, the backtest vintage inputs (D-1.38).
+# Session V15 added census-vintages, the ACS and BPS vintage inputs of the backtest (D-1.38).
+# Session V15 added nal-prior-dor, the prior-year NAL roll 2023F, Alachua rows (D-1.38).
 layers:
   - id: counties-census
     name: Census county boundaries, TIGER/Line 2025
@@ -37,6 +44,15 @@ layers:
   - id: transit-gtfs
     name: Transit stops from GTFS feeds
     consumer_steps: [eligibility, map]
+  - id: sdf-dor
+    name: Florida DOR sales data file (SDF) sale rows
+    consumer_steps: [pro_forma]
+  - id: nfip-policies
+    name: OpenFEMA FIMA NFIP Redacted Policies v3, policy cost rows per county
+    consumer_steps: [pro_forma]
+  - id: oir-premiums
+    name: Florida OIR Property Insurance Stability Report, average premiums charged per county
+    consumer_steps: [pro_forma]
   - id: millage-dor
     name: Florida DOR millage rates by county and by taxing authority code, 2025
     consumer_steps: [pro_forma]
@@ -58,3 +74,33 @@ layers:
   - id: acsc-boundaries
     name: Areas of Critical State Concern, FDEP Map Direct
     consumer_steps: [map, eligibility]
+  - id: roads-tiger
+    name: Walkable roads, Census TIGER/Line 2025 county roads (MTFCC S1100 and S1630 dropped)
+    consumer_steps: [eligibility]
+  - id: transit-ntad
+    name: Transit stops, BTS NTAD National Transit Map Stops
+    consumer_steps: [eligibility, map]
+  - id: parcels-fgio-rest
+    name: FGIO statewide parcel polygons, REST FeatureServer (pbf)
+    consumer_steps: []
+  - id: parcels-mapdata-dor
+    name: Florida DOR Map Data parcel polygons (PIN), vintages 2014F to 2024F
+    consumer_steps: []
+  - id: databook-dor
+    name: Florida DOR Data Book Alachua rows (just value, millage, new construction), 2014 to 2024
+    consumer_steps: []
+  - id: census-vintages
+    name: Census vintage inputs of the backtest origins 2020 to 2025 (ACS 5-year B25031 and B25111 Alachua lines ending t-2, BPS county file t-1, 11-month or annual for origins 2020 to 2022)
+    consumer_steps: []
+  - id: nal-prior-dor
+    name: Florida DOR NAL prior-year roll 2023F, Alachua rows (backtest origin 2024)
+    consumer_steps: []
+  - id: fit-vintages
+    name: Fit-year vintage inputs of the backtest origins 2020 to 2025 (H.15 bank prime November t-1, NFIP policies in force at December 31 of t-1), Alachua
+    consumer_steps: []
+  - id: census-seq-vintages
+    name: ACS 5-year B25031 and B25111 Alachua lines 2018 to 2020 from the sequence-based summary files (backtest origins 2020 to 2022)
+    consumer_steps: []
+  - id: housing-units-pep
+    name: Census PEP county housing-unit estimates (July 1), Alachua 2014 to 2024 (H0 of the stock-row numerator match)
+    consumer_steps: []

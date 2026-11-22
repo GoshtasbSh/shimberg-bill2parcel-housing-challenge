@@ -24,6 +24,7 @@ from pydantic import (
 )
 
 from b2p.fields import REGISTRY, ValueType, is_known_field
+from b2p.options import BUILD_OPTIONS, R_DEV_CLASSES
 
 MAX_YAML_BYTES = 1_048_576
 MAX_YAML_DEPTH = 100
@@ -219,6 +220,25 @@ class Scope(BaseModel):
     # whole county for a bill (a state bill naming counties) or a synthetic file.
     # The compiler flags it for review. Only a county scope may set it.
     county_area: Literal["unincorporated", "whole_county"] | None = None
+    # V27a-FIX (lead decision 2026-11-16): the building options the file's rules
+    # reach, an allow-list (b2p.options names, checked when a run loads the file).
+    # Every other option keeps today's rules under the bill. None: every option
+    # (every file before V27a-FIX). options_note quotes why. Both are left out of
+    # dumps when None, so other files keep their bytes and hashes.
+    # V27a-FIX (lead check): the names are the registry's build options, an enum in
+    # the JSON Schema, so a misspelling is refused when the file is read.
+    options: list[Literal[BUILD_OPTIONS]] | None = Field(  # type: ignore[valid-type]
+        default=None, min_length=1, exclude_if=lambda v: v is None
+    )
+    options_note: str | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _options_note_needs_options(self) -> "Scope":
+        if self.options_note is not None and self.options is None:
+            raise ValueError("scope.options_note needs scope.options")
+        if self.options is not None and len(set(self.options)) != len(self.options):
+            raise ValueError("scope.options lists an option twice")
+        return self
 
     @model_validator(mode="after")
     def _county_area_only_for_counties(self) -> "Scope":
@@ -299,9 +319,63 @@ class Rule(BaseModel):
     status: Literal["pending", "approved", "edited", "rejected"]
     reviewer: str | None = None
     reviewed_at: dt.datetime | None = None
-    lookup_table: str | None = None
+    # V27a (V19 LOW): a table name is a Slug, never a path (rules/<name>.yaml).
+    lookup_table: Slug | None = None
     basis: Literal["source", "assumption"] = "source"
     note: str | None = None
+    # D-1.26 (Session V19, B11a): how resolve combines the rule with today's value.
+    # "set" writes the value (every file before V19). "at_least" and "at_most" keep
+    # today's value when it is already above (below) the bound; "reference" floors at
+    # the larger of the reference table's two vintages (current, 2023-07-01) and the
+    # value when one is given ("or three stories, whichever is higher");
+    # "scale_of_reference" floors at value x that reference (150 % FAR).
+    op: Literal["set", "at_least", "at_most", "reference", "scale_of_reference"] = "set"
+    reference: Slug | None = None  # rules/<id>.yaml lookup table of a reference op
+    # D-1.26: s.166.04151 rules apply in municipalities, s.125.01055 rules in counties;
+    # unincorporated (s.125.01055 (7)(b), (c) "on any unincorporated land") limits a
+    # county rule to land outside every municipality. None: every parcel (old files).
+    jurisdiction_kind: Literal["municipality", "county"] | None = None
+    unincorporated: bool = False
+    # D-1.27: the parcel walking-distance column a parking_cut_transit_m rule reads
+    # (b2p.transit_classes.LIVE_LOCAL_DISTANCE_COLUMNS).
+    distance_column: (
+        Literal["walk_dist_m", "hub_dist_m", "hub_listed_dist_m", "tod_major_dist_m"]
+        | None
+    ) = None
+    # V19 WP2 (dated rule files): on the parking_reduction_share rule, whether any
+    # condition rule qualifies a parcel ((7)(f)1. of 2025, "or") or every one must
+    # ((7)(f)2.a. and b. of 2024, county text "; and").
+    conditions: Literal["any", "all"] = "any"
+    # V19 WP2: which vintage a reference op reads. "higher_of_both": the larger of
+    # the current and the 2023-07-01 value (2025 law, "highest currently allowed, or
+    # allowed on July 1, 2023"); "as_of_2023_07_01": the 2023-07-01 value, read as the
+    # local maximum in force when a 2023-2024 project was built (2023 and 2024 law say
+    # "highest currently allowed" only); without it the current value, flagged.
+    reference_vintage: Literal["higher_of_both", "as_of_2023_07_01"] = "higher_of_both"
+
+    @model_validator(mode="after")
+    def _op_fields_agree(self) -> "Rule":
+        if self.op in ("reference", "scale_of_reference") and not self.reference:
+            raise ValueError(f"rule {self.id}: op {self.op} needs a reference table")
+        if self.op == "scale_of_reference" and not isinstance(self.value, int | float):
+            raise ValueError(f"rule {self.id}: scale_of_reference needs a number")
+        if self.op in ("at_least", "at_most") and (
+            isinstance(self.value, bool) or not isinstance(self.value, int | float)
+        ):
+            raise ValueError(f"rule {self.id}: op {self.op} needs a number value")
+        if self.reference and self.op not in ("reference", "scale_of_reference"):
+            raise ValueError(f"rule {self.id}: a reference table needs a reference op")
+        if self.unincorporated and self.jurisdiction_kind != "county":
+            raise ValueError(f"rule {self.id}: unincorporated applies to county rules")
+        if self.conditions != "any" and self.field != "parking_reduction_share":
+            raise ValueError(f"rule {self.id}: conditions goes with the share rule")
+        if self.reference_vintage != "higher_of_both" and not self.reference:
+            raise ValueError(f"rule {self.id}: reference_vintage needs a reference")
+        if (self.distance_column is None) != (self.field != "parking_cut_transit_m"):
+            raise ValueError(
+                f"rule {self.id}: distance_column goes with parking_cut_transit_m only"
+            )
+        return self
 
     @field_validator("value", mode="before")
     @classmethod
@@ -329,6 +403,60 @@ class TranslationRow(BaseModel):
     note: str | None = None
 
 
+class ParkingRange(BaseModel):
+    """One r_dev class's swept range, spaces per unit (D-1.43)."""
+
+    model_config = _STRICT
+
+    low: float = Field(ge=0.0)
+    high: float = Field(ge=0.0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "ParkingRange":
+        if self.low > self.high:
+            raise ValueError(f"low {self.low} exceeds high {self.high}")
+        return self
+
+
+class DeveloperParking(BaseModel):
+    """Session V14a (D-1.43): spaces per unit builders provide without a mandate,
+    r_dev per class over b2p.options.R_DEV_CLASSES. No agency source gives it, so the
+    block is labelled estimate with source NOT FOUND. One uniform u moves every class
+    (comonotone): r = low + u x (high - low); the deterministic run takes u =
+    deterministic_quantile. It applies on both sides of the scenario."""
+
+    model_config = _STRICT
+
+    label: Literal["estimate"]
+    source: Literal["NOT FOUND"]
+    citation: str = Field(min_length=1)
+    unit: Literal["spaces per unit"]
+    sides: Literal["both"]
+    draw: Literal["comonotone_uniform"]
+    deterministic_quantile: float = Field(ge=0.0, le=1.0)
+    classes: dict[str, ParkingRange]
+    figure_text: list[Annotated[str, StringConstraints(min_length=1)]] = Field(
+        min_length=1
+    )
+
+    @model_validator(mode="after")
+    def _every_class(self) -> "DeveloperParking":
+        if set(self.classes) != set(R_DEV_CLASSES):
+            raise ValueError(
+                f"developer_parking classes must be exactly {list(R_DEV_CLASSES)}: "
+                f"{sorted(self.classes)}"
+            )
+        return self
+
+
+class ScenarioAssumptions(BaseModel):
+    """A scenario's own labelled assumptions (Session V14a: benchmark 4 only)."""
+
+    model_config = _STRICT
+
+    developer_parking: DeveloperParking
+
+
 class RulesFile(BaseModel):
     model_config = _STRICT
 
@@ -341,6 +469,9 @@ class RulesFile(BaseModel):
     scenario_type: Literal["benchmark", "bill", "hypothetical_mandate"]
     baseline: Literal["local_zoning"] = "local_zoning"
     translation_table: list[TranslationRow] | None = None
+    # Session V14a (D-1.43): labelled scenario assumptions; None in every file but
+    # benchmark 4, and then left out of rules_hash so older hashes hold.
+    assumptions: ScenarioAssumptions | None = None
     rules: list[Rule] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -384,7 +515,26 @@ def rules_hash(rf: RulesFile) -> str:
     for name in ("provider_host", "provider_model"):
         if source.get(name) is None:
             source.pop(name, None)
+    # Session V14a: an unset assumption block is left out too.
+    if data.get("assumptions") is None:
+        data.pop("assumptions", None)
+    # Session V19 (D-1.26): the new rule fields at their defaults are left out too.
+    for rule in data["rules"]:
+        for name, default in _V19_RULE_DEFAULTS.items():
+            if rule.get(name, default) == default:
+                rule.pop(name, None)
     return content_hash(data)
+
+
+_V19_RULE_DEFAULTS: dict[str, object] = {
+    "op": "set",
+    "reference": None,
+    "jurisdiction_kind": None,
+    "unincorporated": False,
+    "distance_column": None,
+    "conditions": "any",
+    "reference_vintage": "higher_of_both",
+}
 
 
 def effective_county_area(rf: RulesFile) -> str:
@@ -398,8 +548,16 @@ def effective_county_area(rf: RulesFile) -> str:
 
 
 def unconsumed_fields(rf: RulesFile) -> list[str]:
-    """Return the sorted rule field names that the field registry does not know."""
-    return sorted({rule.field for rule in rf.rules if not is_known_field(rule.field)})
+    """Return the sorted field names of the not-rejected rules that the field
+    registry does not know (V19, Pilot A PA-19: a rejected rule's field is not a
+    field the draft asks the engine to read)."""
+    return sorted(
+        {
+            rule.field
+            for rule in rf.rules
+            if rule.status != "rejected" and not is_known_field(rule.field)
+        }
+    )
 
 
 def value_fits(value: Scalar, value_type: ValueType) -> bool:
@@ -426,8 +584,10 @@ def value_problems(rule: Rule) -> list[str]:
         return []
     problems = []
     if rule.value is None:
-        # A principle rule takes its value from a lookup table (Session 07 ruling).
-        if not (rule.kind == "principle" and rule.lookup_table):
+        # A principle rule takes its value from a lookup table (Session 07 ruling);
+        # so does an op "reference" rule from its reference table (V19, D-1.26).
+        by_table = rule.kind == "principle" and rule.lookup_table
+        if not (by_table or (rule.op == "reference" and rule.reference)):
             problems.append(f"rule {rule.id} has no value for {rule.field}")
     elif not value_fits(rule.value, spec.value_type):
         problems.append(

@@ -90,6 +90,18 @@ describe("futures strip, range bar", () => {
     expect(container.querySelectorAll(".f-dot")).toHaveLength(20);
     expect(container.querySelector("[role='img']")?.getAttribute("aria-label")).toMatch(/20 futures/);
   });
+  it("a scaled strip sets the labels 1 px lower (F2r: Chrome's whole-pixel baseline at 8.64 and 10.32 px), an unscaled strip none", () => {
+    const labels = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>("[data-figma-key]")].filter((e) => /\/(0|T|8 in 10 futures)\[0\]$/.test(e.dataset.figmaKey ?? ""));
+    for (const scale of [0.72, 0.86]) {
+      const { container, unmount } = render(<FuturesStrip figmaKey="f/Futures strip (20 dots)[0]" scale={scale} />);
+      const ls = labels(container);
+      expect(ls).toHaveLength(3);
+      for (const l of ls) expect(l.style.paddingTop).toBe("1px");
+      unmount();
+    }
+    const { container } = render(<FuturesStrip figmaKey="f/Futures strip (20 dots)[0]" />);
+    for (const l of labels(container)) expect(l.style.paddingTop).toBe("");
+  });
   it("range bar draws track, p10 to p90 bar and median from tokens only", () => {
     const { container } = render(<RangeBar min={0} p10={20} median={43} p90={75} max={100} width={240} height={16} />);
     const svg = container.querySelector("svg.rb") as SVGElement;

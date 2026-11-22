@@ -13,6 +13,7 @@ import datetime as dt
 import functools
 import hashlib
 import json
+import logging
 import os
 import re
 import threading
@@ -35,11 +36,15 @@ from b2p.public import (
     ChatRequest,
     CompileLog,
     IngestError,
+    ProviderConfig,
     ProviderError,
     RulesFile,
     Target,
+    chat_provider,
+    check_base_url,
     check_url,
     compile_bill,
+    default_sampling,
     fake_provider,
     fetch_url,
     ingest,
@@ -52,19 +57,26 @@ from b2p.public import (
 )
 from fastapi import APIRouter, Depends, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from b2p_api import store, supervisor
 from b2p_api.app import (
     INGEST_MEM_MB,
+    KEY_HEADER,
+    KEY_MAX,
+    KEY_MIN,
     ApiError,
     Refusal,
     Settings,
+    redact,
     register_secret,
+    request_secret,
     settings_of,
 )
-from b2p_api.jobs import Job, JobContext, JobRunner, JobStep, RunnerDep
+from b2p_api.jobs import Job, JobCancelled, JobContext, JobRunner, JobStep, RunnerDep
 from b2p_api.store import BillInfo, DraftInfo, Project, ProjectSettings
+
+log = logging.getLogger("b2p_api.projects")
 
 TITLE_MAX = 120
 # Bidi embeddings, overrides and isolates can make a title display other than it reads.
@@ -76,6 +88,15 @@ URL_HANDLERS: tuple[urllib.request.BaseHandler, ...] = ()
 PROVIDER_HANDLERS: tuple[urllib.request.BaseHandler, ...] = ()
 NAME_MAX = 200
 FAKE_MODEL = "fake provider replaying recordings"
+NO_KEY = (
+    "This model host needs your key: send it in the X-B2P-LLM-Key header of the "
+    "compile request. It is used for that compile only and never stored."
+)
+BAD_KEY = "The X-B2P-LLM-Key header is too long or holds characters a key cannot."
+SHORT_KEY = (
+    f"The X-B2P-LLM-Key header is too short: a model key needs at least {KEY_MIN} "
+    "characters."
+)
 NO_MODEL = (
     "no model configured; add .env with B2P_LLM_BASE_URL, B2P_LLM_API_KEY and "
     "B2P_LLM_MODEL. Only the fixture bills can be compiled without one."
@@ -231,12 +252,26 @@ class BillUrl(BaseModel):
     url: str = Field(max_length=2048)
 
 
+class ProviderChoice(BaseModel):
+    """A1-2 (Session V05c): the model a compile calls, chosen per request. base_url
+    must pass check_base_url (llm_hosts.yaml, or a loopback model in local mode); the
+    key is never in the body, only in the X-B2P-LLM-Key header of that request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_url: str = Field(max_length=200)
+    model: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:/@-]+$")
+
+
 class CompileRequest(BaseModel):
-    """The body of POST /compile; subsection limits a statute compile to one part."""
+    """The body of POST /compile; subsection limits a statute compile to one part.
+    provider (V05c) picks the model host and id; without it the env file's
+    NaviGator settings or the fixture replay are used, as before."""
 
     model_config = ConfigDict(extra="forbid")
 
     subsection: str | None = Field(default=None, pattern=r"^\(?[0-9A-Za-z]{1,8}\)?$")
+    provider: ProviderChoice | None = None
 
 
 def _sentence(text: str) -> str:
@@ -482,7 +517,7 @@ def provider_for(s: Settings, bill_sha256: str) -> tuple[Ask, str, str, str | No
         config = load_config(env_file=s.env_file)
     except ProviderError as exc:
         if not str(exc).startswith("provider not configured"):
-            reason = f"The NaviGator model settings cannot be used: {exc}."
+            reason = f"The model settings (B2P_LLM_*) cannot be used: {exc}."
             raise Refusal(409, "model_config", reason) from None
     else:
         register_secret(config.api_key.get_secret_value())
@@ -492,6 +527,14 @@ def provider_for(s: Settings, bill_sha256: str) -> tuple[Ask, str, str, str | No
     if fake is None:
         raise Refusal(409, "no_model", NO_MODEL)
     return fake
+
+
+def env_host(s: Settings) -> str | None:
+    """The host of the env file's B2P_LLM_BASE_URL (checked), or None without one."""
+    try:
+        return check_base_url(load_config(env_file=s.env_file).base_url).host
+    except ProviderError:
+        return None
 
 
 def fixture_provider(
@@ -546,13 +589,51 @@ def _failure(error: str | None) -> tuple[str, str]:
     return code, reason
 
 
-def compile_target(provider: str, model: str) -> Target:
-    """The target the compile keys its requests for (key v2, D-4.3): NaviGator with
-    the configured model (load_config allows only the NaviGator host), or the target
-    the fixture recordings were made with for a replay."""
-    if provider == "navigator":
+def compile_target(provider: str, model: str, host: str | None = None) -> Target:
+    """The target the compile keys its requests for (key v2, D-4.3): the chosen host
+    (NaviGator by default) with the model and that host's sampling, or the target the
+    fixture recordings were made with for a replay."""
+    if provider == "navigator" and host in (None, NAVIGATOR_HOST):
         return Target(host=NAVIGATOR_HOST, model=model, sampling=NAVIGATOR_SAMPLING)
+    if provider == "navigator" and host is not None:
+        return Target(host=host, model=model, sampling=default_sampling(host))
     return RECORDED_TARGET
+
+
+def chosen_provider(
+    choice: ProviderChoice, key: str | None
+) -> tuple[Ask, str, str, str]:
+    """Build the ask for a per-request provider choice (A1-2) and return it with the
+    provider name, the model id and the host. The key lives only in the ask's
+    ProviderConfig (a SecretStr) and is dropped with it when the job ends."""
+    try:
+        endpoint = check_base_url(choice.base_url)
+    except ProviderError as exc:
+        raise Refusal(409, "model_config", _sentence(str(exc))) from None
+    if not endpoint.local and not key:
+        raise Refusal(409, "no_key", NO_KEY)
+    try:
+        config = ProviderConfig(
+            base_url=choice.base_url, model=choice.model, api_key=SecretStr(key or "")
+        )
+        ask = chat_provider(config, handlers=PROVIDER_HANDLERS)
+    except ProviderError as exc:
+        raise Refusal(409, "model_config", _sentence(str(exc))) from None
+    return ask, "navigator", choice.model, endpoint.host
+
+
+def request_key(request: Request) -> str | None:
+    """The user's model key from this request's X-B2P-LLM-Key header, or None; a
+    value too long, too short (V05d: under KEY_MIN) or not printable ASCII is refused
+    without being echoed."""
+    value = request.headers.get(KEY_HEADER)
+    if value is None or value == "":
+        return None
+    if len(value) > KEY_MAX or not all("!" <= c <= "~" for c in value):
+        raise Refusal(400, "bad_key", BAD_KEY)
+    if len(value) < KEY_MIN:
+        raise Refusal(400, "bad_key", SHORT_KEY)
+    return value
 
 
 def _bill_matches(s: Settings, project_id: str, sha256: str) -> bool:
@@ -570,8 +651,52 @@ def _compile_work(
     provider: str,
     model: str,
     subsection: str | None,
+    host: str | None = None,
+    secret: SecretStr | None = None,
 ) -> dict[str, str]:
-    """The compile job: compile into temp files, then rename them under the lock."""
+    """The compile job: compile into temp files, then rename them under the lock. A
+    per-request key (secret) is redacted from every log record while the job runs."""
+    failure: str | None = None
+    with contextlib.ExitStack() as scope:
+        if secret is not None:
+            scope.enter_context(request_secret(secret.get_secret_value()))
+        try:
+            return _compile_steps(
+                ctx,
+                s=s,
+                project=project,
+                bill=bill,
+                ask=ask,
+                provider=provider,
+                model=model,
+                subsection=subsection,
+                host=host,
+            )
+        except (Refusal, JobCancelled):
+            raise  # their text is built here and never holds a key
+        except Exception as exc:
+            if secret is None:
+                raise
+            # The runner logs a crash after this scope ends, when the key is no
+            # longer redacted, so the traceback is logged here, redacted, and a
+            # plain error with no context goes up.
+            log.exception("compile job %s crashed", ctx.job_id)
+            failure = f"{type(exc).__name__}: {redact(str(exc))}"[:500]
+    raise RuntimeError(f"the compile crashed ({failure})")
+
+
+def _compile_steps(
+    ctx: JobContext,
+    *,
+    s: Settings,
+    project: Project,
+    bill: BillInfo,
+    ask: Ask,
+    provider: str,
+    model: str,
+    subsection: str | None,
+    host: str | None,
+) -> dict[str, str]:
     pid, sha = project.id, bill.sha256
     folder = store.project_dir(s, pid)
     drafts = folder / "drafts"
@@ -594,7 +719,7 @@ def _compile_work(
                 counted,
                 provider=provider,
                 model=model,
-                target=compile_target(provider, model),
+                target=compile_target(provider, model, host),
                 rules_id=pid,
                 title=project.title,
                 out=tmp_out,
@@ -648,18 +773,43 @@ def _compile_work(
 @router.post("/projects/{project_id}/compile", status_code=202)
 def compile_project(
     project_id: str,
+    request: Request,
     s: SettingsDep,
     runner: RunnerDep,
     body: CompileRequest | None = None,
 ) -> Job:
-    """Queue a compile of the project's bill; refused first with no_bill or no_model."""
-    project = store.read_project(s, project_id)
-    if project.bill is None or not STORED_RE.match(project.bill.stored_name):
-        raise Refusal(409, "no_bill", NO_BILL)
-    ask, provider, model, subsection = provider_for(s, project.bill.sha256)
-    if provider == "navigator":
-        subsection = body.subsection if body else None
-    return submit_compile(s, runner, project, (ask, provider, model, subsection))
+    """Queue a compile of the project's bill; refused first with no_bill or no_model.
+    With body.provider (A1-2) the chosen host is called with the key of the
+    X-B2P-LLM-Key header, used for this compile only and never written anywhere."""
+    key = request_key(request)
+    with contextlib.ExitStack() as scope:
+        if key is not None:
+            scope.enter_context(request_secret(key))
+        project = store.read_project(s, project_id)
+        if project.bill is None or not STORED_RE.match(project.bill.stored_name):
+            raise Refusal(409, "no_bill", NO_BILL)
+        host: str | None = None
+        if body is not None and body.provider is not None:
+            ask, provider, model, host = chosen_provider(body.provider, key)
+            subsection = body.subsection
+        else:
+            ask, provider, model, subsection = provider_for(s, project.bill.sha256)
+            if provider == "navigator":
+                subsection = body.subsection if body else None
+                # The env file may name any allowlisted host since A1-2 (V05c).
+                host = env_host(s)
+        # From here only SecretStr objects in memory hold the key: the ask's config
+        # and the job's redaction scope. The Job record and its file never see it.
+        secret = None if key is None else SecretStr(key)
+        del key
+        return submit_compile(
+            s,
+            runner,
+            project,
+            (ask, provider, model, subsection),
+            host=host,
+            secret=secret,
+        )
 
 
 def submit_compile(
@@ -667,8 +817,13 @@ def submit_compile(
     runner: JobRunner,
     project: Project,
     chosen: tuple[Ask, str, str, str | None],
+    *,
+    host: str | None = None,
+    secret: SecretStr | None = None,
 ) -> Job:
-    """Queue the compile job of a project with a bill and a provider tuple."""
+    """Queue the compile job of a project with a bill and a provider tuple; host
+    names a per-request provider (None: NaviGator or the fixture replay) and secret
+    its key, redacted from every log line while the job runs, then forgotten."""
     if project.bill is None:
         raise Refusal(409, "no_bill", NO_BILL)
     ask, provider, model, subsection = chosen
@@ -681,6 +836,8 @@ def submit_compile(
         provider=provider,
         model=model,
         subsection=subsection,
+        host=host,
+        secret=secret,
     )
     return runner.submit("compile", project.id, work)
 

@@ -1,0 +1,81 @@
+"""Tests of the How it works sources (D6; V17 WP3, lead decision "V17 app feature
+gate" option (a)): app/src/content/model-sources.ts is generated from b2p.hazard
+EQUATIONS and the b2p.methods registry and never edited by hand.
+
+They check that the committed file equals the generator's output, that every
+registry entry has one row with its own id, version, status and citation, and that
+every equation cites a source or carries the design-choice label. Session V17 made them.
+"""
+
+import importlib.util
+from pathlib import Path
+from types import ModuleType
+
+from b2p import hazard, methods
+
+ROOT = Path(__file__).resolve().parents[2]
+TARGET = ROOT / "app" / "src" / "content" / "model-sources.ts"
+
+
+def tool() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "how_sources_tool", ROOT / "tools" / "how_sources.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_committed_app_source_equals_the_generator_output() -> None:
+    assert TARGET.read_text(encoding="utf-8") == tool().render(), (
+        "app/src/content/model-sources.ts is stale: run "
+        "`uv run python -I tools/how_sources.py`"
+    )
+
+
+def test_the_check_mode_fails_on_a_stale_file(tmp_path: Path) -> None:
+    t = tool()
+    stale = tmp_path / "model-sources.ts"
+    stale.write_text("// stale\n", encoding="utf-8")
+    assert t.main(["--check", str(stale)]) == 1
+    assert t.main([str(stale)]) == 0
+    assert t.main(["--check", str(stale)]) == 0
+
+
+def test_one_row_per_registry_entry_with_its_own_numbers() -> None:
+    rows = hazard.how_sources()["methods"]
+    want = [(s, i) for s, d in methods.REGISTRY.items() for i in d]
+    assert [(r["slot"], r["method"]) for r in rows] == want
+    defaults = methods.default_methods()
+    for r in rows:
+        spec = methods.REGISTRY[r["slot"]][r["method"]]
+        assert r["version"] == spec.version
+        assert r["default"] == (defaults[r["slot"]] == f"{spec.id}@{spec.version}")
+        assert r["formula"] == spec.formula and r["gloss"] == spec.gloss
+        if spec.citation_ids == methods.DESIGN_CHOICE:
+            assert r["status"] == methods.DESIGN_CHOICE and r["citation"] == ""
+        else:
+            assert r["status"] == "sourced"
+            assert r["citation"] == "; ".join(
+                methods.CITATIONS[c] for c in spec.citation_ids
+            )
+        assert r["backtested"] is False  # no pass_rule in protocol.yaml until V26
+
+
+def test_every_equation_cites_a_source_or_the_design_choice_label() -> None:
+    eqs = hazard.how_sources()["equations"]
+    assert len(eqs) == len(hazard.EQUATIONS) == 5
+    for e in eqs:
+        assert e["title"] and e["formula"] and e["body"] and e["source"]
+    text = " ".join(e["formula"] for e in eqs)
+    # The model's own forms (D-1.1, team lead 2026-11-11), never the retired ones.
+    assert "RLV / acquisition - 1" in text
+    assert "logistic(alpha[county, class] + shock + beta x g)" in text
+    assert "(1 - (1 - P)^5)" in text
+    assert "(RLV - acq" not in text and "take_up" not in text
+
+
+def test_no_em_dash_in_the_sources() -> None:
+    blob = repr(hazard.how_sources())
+    assert "\u2014" not in blob and "\u2013" not in blob

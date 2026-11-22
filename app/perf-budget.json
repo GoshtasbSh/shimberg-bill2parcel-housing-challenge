@@ -26,18 +26,19 @@
  "measured": {
   "date": "2026-11-07",
   "machine": "cloud machine, not the bench machine; re-measure locally before merge",
-  "firstRouteJsGzipBytes": 81203,
+  "firstRouteJsGzipBytes": 91550,
   "firstRouteJsFiles": [
-   "assets/index-C-ey3t-Z.js"
+   "assets/index-BnJdgPKt.js",
+   "assets/rolldown-runtime-CbXtAM7H.js"
   ],
-  "cssGzipBytes": 20269,
+  "cssGzipBytes": 22097,
   "fonts": {
    "preloaded": [
     "assets/inter-latin-wght-normal-Dx4kXJAl.woff2"
    ],
-   "interWoff2Bytes": 218512,
+   "interWoff2Bytes": 220832,
    "monoWoff2Bytes": 77060,
-   "files": 15
+   "files": 16
   },
   "lcpGallery": {
    "1440x900": {
@@ -65,11 +66,22 @@
   },
   "validator": {
    "_about": "Session V09 (WP2): the ARCH-17 runtime validator (src/api/validate.ts with the ajv standalone validateFigure.gen.js) built alone, Vite production minify (re-measured 2026-11-08 after the cross-field rules of the engine Figure were mirrored, +497 B gz); src/api/validator-bundle.test.ts fails when its gzip bytes grow more than 64 bytes past this. No route imports it yet, so it is not in firstRouteJsGzipBytes; once F2's DataSource loads it on the first route, firstRouteJsGzipBytes plus about this much must stay under the 90 KB cap.",
-   "machine": "cloud machine, not the bench machine (bytes are machine-independent)",
-   "date": "2026-11-08",
-   "rawBytes": 90714,
-   "gzipBytes": 13239
-  }
+   "machine": "local machine (the bench Mac; the bytes of this deterministic build do not depend on the machine)",
+   "tools": {"node": "v22.22.3", "vite": "8.3.2", "zlib": "1.3.1-e00f703"},
+   "date": "2026-11-16",
+   "rawBytes": 95958,
+   "gzipBytes": 14250,
+   "v29_vocab_map": "Session V29 (lead request 2026-11-16: every map wording editable in one place): vocab.yaml gains group map (10 entries with glosses); validate.ts bundles the whole VOCAB, so the validator build grows 13240 -> 13712 B gz (+472; HEAD vocab.ts vs this one, same Mac, same build). In the app the vocab chunk is lazy (vocab-*.js), so firstRouteJsGzipBytes does not carry it.",
+   "v29_checker_fixes": "Session V29 (checker fixes and the outcome legend, 2026-11-16, same Mac): map group gains no_outcome_colour, range_to, range_and_over, range_and_under; validator build 13712 -> 13891 B gz (+179). Lazy in the app, not on the first route.",
+   "v30_threshold_rule": "Session V30 (LEAD DECISION 2026-11-16, team lead may override): every Figure carries its run's own meaningful-effect rule (threshold_rule: share and min_homes from validation/protocol.yaml, one shared $defs ThresholdRule) so the chance line's words follow the run's rule, never a copy; plus V30's other Figure and vocab fields since 13891. Validator build 13891 -> 14250 B gz (+359), measured on this local machine with the tools above (make's node; node v22.16.0 with zlib 1.3.0.1-motley gives the same 14250). Lazy in the app; the first route stays 92063 B gz."
+  },
+  "f2_wp1": "Session F2 (WP1, 2026-11-08, cloud machine): \"/\" is the D1/M1 home page. firstRouteJsGzipBytes 81203 -> 90829 (+9626: the public shell, PageState, the DataSource and FixtureSource; the V09 validator 13239 B, the page body HomeBody about 3.3 KB and the synthetic run file load lazily after first paint). cssGzipBytes 20269 -> 21922 (+1653: public-shell.css and home.css, the D1/M1 layout). Re-measure locally before merge.",
+  "f2_wp2": "Session F2 (WP2 and review round 1, 2026-11-09, cloud machine): firstRouteJsGzipBytes 90829 -> 91317 (+488: the three lazy route stubs for /how-it-works, /fl/:bill/:run/reproduce and /ut/:bill/:run with their Suspense fallback and the longer chunk map, the BottomNav even and PublicPhoneShell flow props, and the theme button aria-pressed state). The page bodies load as their own chunks (HowItWorks about 1.5 KB, Reproduce about 3.2 KB, Utah about 1.2 KB, shared public-pages about 2.1 KB gz). cssGzipBytes unchanged (21920; the WP2 styles are in the lazy public-pages.css). Re-measure locally before merge.",
+  "f2_end": "Session F2 (lead a11y fix, 2026-11-09, cloud machine): firstRouteJsGzipBytes 91317 -> 91333 (+16: the pending and unknown-run page states now render in a main landmark, WCAG 1.3.1 and 2.4.1). Re-measure locally before merge.",
+  "f2r_wpb": "Session F2r (WP-B, 2026-11-08, this machine, measured base and change on one machine): WCAG 1.4.10 at 320 px. firstRouteJsGzipBytes 91337 -> 91550 (+213: the phone top bar section menu, a disclosure with the D1 sections and theme button). cssGzipBytes 21972 -> 22097 (+125: the menu button hidden until keyboard focus and its panel, public-shell.css). M1Rest (the D1 cards below the M1 fold) is in the lazy HomeBody chunk.",
+  "f3_run10": "Session F3 (run 10, lead ruling 'F3 lead rulings' 2026-11-09, this machine, base and change measured on one machine): U+2192 added to Inter as its own 2,320 B woff2 (src/kit/fonts/, unicode-range U+2192, loaded on demand, never inlined: vite.config.ts assetsInlineLimit). interWoff2Bytes 218512 -> 220832 (+2320), files 15 -> 16; cssGzipBytes 22097 -> 22116 (+19, the @font-face rule; the recorded 22097 stays); firstRouteJsGzipBytes 91709 -> 91711 (build noise); the preloaded latin file is unchanged.",
+  "v28_bn1": "Session V28 (BN-1, 2026-11-16, bench Mac under shared load, builder timings not judged; bytes are machine-independent): base and change built on one machine from main c8467e40. firstRouteJsGzipBytes 92057 -> 92122 (+65: the lazy RouteTitle import and its Suspense in App.tsx, plus the PageState focus call; RouteTitle, its question labels (content/titles.ts) and matchPath are their own chunk). Cap 92160 holds (38 B left).",
+  "v28_bn_end": "Session V28 (BN checker fix, 2026-11-16, same Mac, bytes are machine-independent): BN-2 to BN-5 lazy-load; the focus call left PageState (ce2c32c1), so the v28_bn1 +65 B is the lazy RouteTitle import and its Suspense only. The checker fix adds the home route focus hook (HomeRoute, every PageState state). firstRouteJsGzipBytes 92057 (main c8467e40) -> 91926 (-131). Cap 92160 holds (234 B left)."
  },
  "machine": "this machine: the bench Mac (16 GB M2), project lead F1 merge gate 2026-11-07, abm310 paused, Spotlight indexing off, 1-minute load under 3.5 at start, 3.17 at end"
 }

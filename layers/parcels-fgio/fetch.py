@@ -382,6 +382,10 @@ def _parcels(
     return _convert(co_no, ids, lambda rows: wkb[rows], crs, chunk, excluded)
 
 
+# Session V20 WP3b: b2p.fit_year turns the Map Data {y-1}F PIN polygons into the
+# fit-year parcels-fgio table with this same rule (one row per id, area, point).
+parcels_table = _parcels
+
 Kept = tuple[str, list[Any], dict[int, np.ndarray]]
 
 

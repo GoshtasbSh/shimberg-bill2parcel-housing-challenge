@@ -1,0 +1,98 @@
+/* The county page (D3 desktop, M5 phone) and the "Why this number" views (D3 sheet, M4): the frame boxes in flow layout, tokens only.
+   Session F3 made it (WP2). At 1024 px and up the body is the 1032 px fixed shell of the D3 frame (the sheet scrolls inside it);
+   below that every block wraps into one column, so nothing scrolls the page sideways (WCAG 1.4.10). No text box has a fixed height. */
+.cy-body p,.cy-body h1,.cy-body h2,.cy-body h3,.cy-ph p,.cy-ph h1,.cy-ph h2,.cy-ph h3{margin:0}
+.cy-body{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:flex-start;gap:24px;padding:0 28px}
+.cy-main{box-sizing:border-box;display:flex;flex-direction:column;gap:20px;flex:1 1 640px;min-width:0;max-width:920px}
+.cy-sec{color:var(--text-secondary)}
+.cy-ter{color:var(--text-tertiary)}
+.cy-acc{color:var(--accent-text)}
+.cy-fill{flex:1 1 auto}
+.cy-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.cy-head-l{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:517.5px;max-width:100%}
+.cy-h1{color:var(--text-primary)}
+.cy-chips{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;width:517.5px;max-width:100%}
+.cy-figs{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px}
+.cy-figs .df-desk{max-width:100%}
+.cy-card{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:12px;border:1px solid var(--line-default);border-radius:16px;background:var(--bg-surface);box-shadow:var(--elevation-1-card)}
+.cy-today{width:420px;max-width:100%;padding:22px 21px 22px 22px}
+.cy-today .rb{fill:var(--bg-inset)}
+.cy-today-t{width:376px;max-width:100%;color:var(--text-primary)}
+.cy-today .rb{max-width:100%}
+.cy-bt{box-sizing:border-box;display:flex;flex-direction:column;gap:6px;width:376px;max-width:100%;padding:12px;border-radius:10px;background:var(--bg-surface-2)}
+.cy-bt-foot{width:350px;max-width:100%}
+.cy-bt-cols{display:flex;align-self:flex-start;gap:10px;margin:0;padding:0;list-style:none}
+.cy-bt-cols li{display:flex;flex-direction:column;align-items:center;gap:4px;width:44px}
+.cy-bt-cols li svg{flex:none}
+.cy-bt-cols li.in svg{color:var(--status-good-text)}
+.cy-bt-cols li.out svg{color:var(--status-bad-text)}
+.cy-bt-bar{position:relative;display:block;width:44px;height:46px}
+.cy-bt-bar i{position:absolute;left:17px;top:8px;width:10px;height:30px;border-radius:5px;background:var(--data-seq-5)}
+.cy-bt-bar b{position:absolute;left:11px;top:20px;width:22px;height:2.5px;background:var(--text-primary)}
+.cy-bt-cols li.out .cy-bt-bar b{top:2px;background:var(--status-bad-text)}
+
+.cy-inputs{box-sizing:border-box;width:100%;border:1px solid var(--line-default);border-radius:16px;background:var(--bg-surface);box-shadow:var(--elevation-1-card);overflow:hidden}
+.cy-in-head{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:56px;padding:16px 22px}
+.cy-in-head svg{flex:none;color:var(--text-secondary)}
+.cy-in-rows{margin:0;padding:0;list-style:none}
+.cy-in-row{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:16px;min-height:55.5px;padding:8px 22px;border-top:1px solid var(--line-default)}
+.cy-in-l{flex:0 0 170px;max-width:100%;color:var(--text-primary)}
+.cy-in-s{flex:1 1 200px;min-width:0}
+.cy-in-n{flex:0 0 150px;max-width:100%}
+.cy-link{display:inline-flex;align-items:center;gap:6px;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;color:var(--accent-text)}
+.cy-link svg,.cy-in-head .cy-link svg{flex:none;color:inherit}
+
+/* The why sheet (D3) */
+.cy-sheet{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:16px;flex:0 0 440px;max-width:100%;padding:24px 22px 24px 24px;border:1px solid var(--line-strong);border-radius:16px;background:var(--bg-surface);box-shadow:var(--elevation-3-sheet)}
+/* min-height, never a fixed height: injected text spacing (WCAG 1.4.12) grows the page instead of overlapping the footer. */
+/* Run 10: Figma's Body frame clips its content (clipsContent), so the sheet's drop shadow stops at the body's bottom edge and never falls on
+   the provenance footer; only the bottom edge is clipped, so no focus ring at the sides or top is cut. */
+@media (min-width:1024px){.cy-body{flex-wrap:nowrap;min-height:1032px;clip-path:inset(-100vmax -100vmax 0 -100vmax)}.cy-sheet{height:1032px;overflow:auto}}
+.cy-sheet-head{display:flex;align-items:center;gap:8px;width:390px;max-width:100%}
+.cy-sheet-head>svg{flex:none;color:var(--accent-text)}
+.cy-close{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:30px;height:30px;padding:0;border:1px solid var(--line-default);border-radius:8px;background:var(--bg-surface);color:var(--text-secondary);cursor:pointer}
+.cy-close svg{color:var(--text-secondary)}
+.cy-close:focus-visible,.cy-ph-close:focus-visible,.cy-back:focus-visible{outline:2px solid var(--mark-core);outline-offset:2px}
+.cy-steps{display:flex;flex-direction:column;align-items:flex-start;gap:16px;margin:0;padding:0;list-style:none}
+.cy-step{display:flex;align-self:flex-start;align-items:flex-start;gap:12px;max-width:100%}
+.cy-step-n{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;border-radius:50%;background:var(--bg-inverse);color:var(--text-inverse)}
+.cy-step-c{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:340px;max-width:100%}
+.cy-top{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;width:340px;max-width:100%;padding:12px;border-radius:10px;background:var(--bg-surface-2)}
+.cy-top-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cy-top-t{display:flex;flex-direction:column;flex:1 1 auto;min-width:0}
+.cy-top>.cy-link{align-self:flex-start}
+.cy-rule{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:237px;max-width:100%;padding:6px 10px;border:1px solid var(--line-default);border-radius:8px}
+.cy-rule .t-label-default{flex:0 1 178px;color:var(--text-primary)}
+.cy-rule .t-mono-small{flex:none;white-space:nowrap}
+.cy-cc{box-sizing:border-box;width:100%;padding:12px;border-radius:12px;background:var(--status-warn-bg)}
+/* The frame box of the D3 could-not-check card is 226 px; real cannot_say lists grow it (min-height, never a fixed height). */
+.cy-cc.desk{width:392px;max-width:100%;min-height:226px;padding:14px}
+.cy-cc-in{display:flex;flex-direction:column;gap:6px}
+.cy-cc-head{display:flex;align-items:center;gap:8px;color:var(--status-warn-text)}
+.cy-cc-head svg{flex:none}
+.cy-cc-list{display:flex;flex-direction:column;gap:6px;color:var(--text-primary)}
+.cy-cc.desk .cy-cc-list{gap:12px}
+.cy-sheet-foot{display:flex;align-items:center;gap:12px;width:390px;max-width:100%;margin-top:17px}
+
+/* Phone (M5, M4) */
+.cy-ph-main{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:16px}
+.cy-ph-main>*{max-width:100%}
+.cy-back{display:inline-flex;align-items:center;gap:4px;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;color:var(--accent-text);text-decoration:none}
+.cy-back svg{flex:none;transform:scaleX(-1)}
+.cy-ph-h1{width:358px;color:var(--text-primary)}
+.cy-ph-chips{display:flex;flex-direction:column;align-self:stretch;align-items:flex-start;gap:6px}
+.cy-today.phone{width:100%;gap:8px;padding:16px}
+.cy-today-t.phone{width:326px}
+.cy-inputs.phone .cy-in-head{min-height:48px;padding:12px 16px}
+.cy-inputs.phone .cy-in-row{justify-content:space-between;min-height:51.5px;padding:8px 16px}
+.cy-inputs.phone .cy-in-l{flex:1 1 200px}
+.cy-ph-whyhead{display:flex;align-items:center;gap:8px;width:358px}
+.cy-ph-whyhead>svg{flex:none;color:var(--accent-text)}
+.cy-ph-close{position:relative;display:inline-flex;padding:0;border:0;background:none;color:var(--text-secondary);cursor:pointer}
+.cy-ph-close::after{content:"";position:absolute;inset:-12px}
+.cy-steps.phone{gap:14px}
+.cy-steps.phone .cy-step{gap:10px}
+.cy-step-c.phone{gap:2px;width:320px}
+.cy-ph-main .clause{box-sizing:border-box;width:358px}
+.cy-h1:focus,.cy-h1:focus-visible,.cy-ph-h1:focus,.cy-ph-h1:focus-visible,.cy-ph-whyhead h1:focus,.cy-ph-whyhead h1:focus-visible{outline:none;box-shadow:none}
+.cy-inputs.phone .cy-in-head{width:fit-content}

@@ -17,6 +17,7 @@ import argparse
 import functools
 import hashlib
 import json
+import math
 import re
 import statistics
 from collections import defaultdict
@@ -330,7 +331,9 @@ def _lot_per_unit(fields: Mapping[str, Any], cls: str, label: str) -> Any:
     found = _density(density, cls)
     if found is not None:
         number, how = found
-        value = round(SQFT_PER_ACRE / number, 4)
+        # Full precision (V11d fix): a 4 dp round up (14 du/acre: 3111.4286) made an
+        # exact whole-unit product (14 on 1 acre) floor to 13 in the envelope.
+        value = SQFT_PER_ACRE / number
         note = f"43,560 sq ft per acre / {number:g} units/acre"
         return _derived(value, density, label, f"{note}; {how}" if how else note)
     if cls == "single_family":
@@ -358,10 +361,16 @@ _STORIES = re.compile(r"^(\d+(?:\.\d+)?)(?:\s|$)")
 _IN_FEET = re.compile(r"\((\d+)(?:/\d+)? stories\)")
 
 
-def stories(rule: Any, label: str) -> Any:
-    """height_max_stories: a height cited in stories (the by-right number first), or
-    a height in feet whose cited text states its stories. A height cited in feet alone
-    stays cited with no value (no sourced feet per story; never a PROXY)."""
+# V11e WP3 rest: (feet per story, sensitivity feet per story) of the labelled estimate,
+# read from layers/zoning-rules/rules.yaml story_height_ft; None: not converted.
+StoryHeight = tuple[float, float] | None
+
+
+def stories(rule: Any, label: str, story: StoryHeight = None) -> Any:
+    """height_max_stories: a height cited in stories (the by-right number first), a
+    height in feet whose cited text states its stories, or (V11e WP3 rest) a height in
+    feet converted by the story estimate story (rules.yaml story_height_ft). Without
+    it, a height cited in feet alone stays cited with no value (never a PROXY)."""
     if rule.status != "cited":
         return _not_found(_why(rule, "max_height"), label)
     if rule.unit == "stories":
@@ -374,9 +383,38 @@ def stories(rule: Any, label: str) -> Any:
         if found:
             note = "stories stated in the cited text (by-right number first)"
             return _cited(float(found.group(1)), rule, label, note)
-        why = f"cited in feet ({rule.value}) and no sourced feet-per-story factor"
+        feet = _numbers(_PAREN.sub(" ", str(rule.value)))
+        if feet and story is not None:  # the by-right feet, by the labelled estimate
+            return _feet_to_stories(feet[0], rule, label, story)
+        why = f"cited in feet ({rule.value}) and no feet-per-story estimate given"
         return _unreadable(rule, "max_height", label, why)
     return _unreadable(rule, "max_height", label)
+
+
+def _feet_to_stories(
+    feet: float, rule: Any, label: str, story: tuple[float, float]
+) -> Any:
+    """Return stories = floor(feet / per story), at least 1, as an estimate whose
+    sweep runs from the sensitivity result to the value result."""
+    per, sensitivity = story
+
+    def floor_at(height: float) -> float:
+        return max(1.0, float(math.floor(feet / height)))
+
+    value = floor_at(per)
+    note = (
+        f"estimate: {per:g} ft per residential story (assumed), sensitivity "
+        f"{sensitivity:g} ft (layers/zoning-rules/rules.yaml story_height_ft): cited "
+        f"{feet:g} ft by right ({rule.value}) -> floor({feet:g} / {per:g}) = "
+        f"{value:g} stories"
+    )
+    low = floor_at(sensitivity)
+    return {
+        "value": value,
+        "source": {"kind": "estimate"}
+        | _source(rule, label, note)
+        | {"low": min(low, value), "high": max(low, value)},
+    }
 
 
 _PER_UNIT = re.compile(r"^(\d+(?:\.\d+)?) per unit(?: space)?$")
@@ -558,11 +596,157 @@ def adu_limits(status: Any, limits: Any, label: str) -> dict[str, Any] | None:
     return out
 
 
+def _v11c(fields: Mapping[str, Any], key: str, what: str, label: str) -> Any:
+    """Return one of the three V11c keys (max_units_by_right, lot_coverage_max,
+    approval_by_right) from its rules.yaml field: cited or derived (a note starting
+    "derived:"), a cited text with no number (no per-lot cap stated: citation-kind with
+    no value, NOT FOUND for the engine, never a PROXY), or NOT FOUND with the reason."""
+    rule = fields.get(key)
+    if rule is None:
+        return _not_found(f"{what}: rules.yaml has no {key} field", label)
+    building = getattr(rule, "per_building_max", None)
+    extra = {} if building is None else {"per_building_max": building}
+    if rule.status == "NOT FOUND":
+        return _not_found(f"{what}: {rule.reason}", label) | extra
+    if getattr(rule, "per_lot_cap", None) == "none":
+        # V11d: the quote shows the district sets no dwelling count per lot.
+        quote = f"no per-lot cap; quote: {rule.value}"
+        text = f"{quote}; {rule.note}" if rule.note else quote
+        return (
+            {"value": None, "per_lot_cap": "none"}
+            | extra
+            | {"source": {"kind": "citation"} | _source(rule, label, text)}
+        )
+    if getattr(rule, "coverage", None) == "none":
+        # V11e WP3a: the quote shows the district sets no lot coverage maximum.
+        quote = f"no lot coverage maximum; quote: {rule.value}"
+        text = f"{quote}; {rule.note}" if rule.note else quote
+        return {"value": None, "coverage": "none"} | {
+            "source": {"kind": "citation"} | _source(rule, label, text)
+        }
+    note = rule.note or None
+    if key == "approval_by_right":
+        return _cited(rule.value == "true", rule, label, note)
+    if rule.number is None:
+        return _unreadable(rule, key, label, f"{rule.value}; {rule.note}")
+    if note and note.startswith("derived:"):
+        out = _derived(rule.number, rule, label, note.removeprefix("derived:").strip())
+    else:
+        out = _cited(rule.number, rule, label, note)
+    return out | extra
+
+
+SETBACK_SIDES: tuple[str, ...] = ("front", "side", "rear")
+SMALLEST = (
+    "smallest value stated (most permissive; the stated condition, such as lot size, "
+    "alley, arterial or building type, is not read per parcel)"
+)
+
+
+def setback_value(rule: Any, which: str, label: str) -> Any:
+    """Return one setback in ft (V11e): the cited number; else, for a cited text, the
+    smallest number it states outside parentheses, with 0 for a stated "none"
+    (derived, so the bound never takes more area than the code); a text measured from
+    the curb, not the lot line, or with no number is citation-kind with no value; NOT
+    FOUND stays."""
+    if rule.status == "NOT FOUND":
+        return _not_found(f"{which} setback: {rule.reason}", label)
+    note = rule.note or None
+    if rule.number is not None:
+        return _cited(rule.number, rule, label, note)
+    text = str(rule.value).lower()
+    if "curb" in text:
+        why = f"measured from the curb, not the lot line: {rule.value}"
+        return _unreadable(rule, f"{which}_setback", label, why)
+    # Numbers inside a parenthesis state the condition ("lot 1 acre or more"), not a
+    # setback; a stated "none" anywhere is a setback of 0.
+    nums = _numbers(_PAREN.sub(" ", text))
+    nums += [0.0] if re.search(r"\bnone\b", text) else []
+    if not nums:
+        return _unreadable(rule, f"{which}_setback", label)
+    told = f"{SMALLEST}; cited text: {rule.value}"
+    return _derived(min(nums), rule, label, f"{told}; {note}" if note else told)
+
+
+def setbacks(fields: Mapping[str, Any], label: str) -> dict[str, Any]:
+    """Return the front, side and rear setbacks of a district (V11e)."""
+    out = {}
+    for which in SETBACK_SIDES:
+        rule = fields.get(f"{which}_setback")
+        if rule is None:
+            out[which] = _not_found(f"rules.yaml has no {which}_setback field", label)
+        else:
+            out[which] = setback_value(rule, which, label)
+    return out
+
+
+def sf_detached_by_right(fields: Mapping[str, Any], label: str) -> Any:
+    """Return whether the district permits a single-family dwelling by right (V11e
+    WP2b): the quoted use table (optional rules field sf_detached_by_right); else
+    derived true where the per-lot cap is a cited 1 read from the code's
+    single-family definition (the V11d one-dwelling quotes); else NOT FOUND."""
+    rule = fields.get("sf_detached_by_right")
+    if rule is not None:
+        if rule.status != "cited":
+            return _not_found(f"sf_detached_by_right: {rule.reason}", label)
+        return _cited(rule.value == "true", rule, label, rule.note or None)
+    cap = fields.get("max_units_by_right")
+    note = str(getattr(cap, "note", "") or "")
+    if (
+        cap is not None
+        and cap.status == "cited"
+        and cap.number == 1
+        and '"' in note
+        and "single-family" in note.lower()
+    ):
+        why = (
+            "the per-lot cap of 1 is read from the code's single-family dwelling "
+            "definition (V11d one-dwelling quote), so a single-family dwelling is the "
+            "by-right use"
+        )
+        return _derived(True, cap, label, why)
+    return _not_found(
+        "sf_detached_by_right: no quoted use table or single-family definition read",
+        label,
+    )
+
+
+def permitted_options(fields: Mapping[str, Any], label: str) -> Any:
+    """Return the options a district's quoted use table permits (V11e b1, lead
+    decision 2026-11-16): {"options": sorted names, "source": cited}, or None where
+    rules.yaml holds no cited permitted_options (no list: nothing is refused)."""
+    rule = fields.get("permitted_options")
+    if rule is None or rule.status != "cited":
+        return None
+    names = sorted({s.strip() for s in str(rule.value).split(",")})
+    return {
+        "options": names,
+        "source": {"kind": "citation"} | _source(rule, label, rule.note or None),
+    }
+
+
+def min_lot_area(fields: Mapping[str, Any], label: str) -> Any:
+    """Return the cited minimum lot area in sq ft (V11e WP2b): a number in sq ft or
+    acres; any other text has no value (cited, NOT FOUND for the engine)."""
+    rule = fields.get("min_lot_size")
+    if rule is None or rule.status != "cited":
+        why = "rules.yaml has no min_lot_size" if rule is None else rule.reason
+        return _not_found(f"min lot area: {why}", label)
+    unit = str(rule.unit or "").lower()
+    if rule.number is not None and unit in ("sq ft", "sqft", "square feet"):
+        return _cited(rule.number, rule, label, rule.note or None)
+    if rule.number is not None and unit in ("acre", "acres"):
+        note = f"derived: {rule.number:g} acres x 43,560 sq ft per acre"
+        return _derived(rule.number * SQFT_PER_ACRE, rule, label, note)
+    return _unreadable(rule, "min_lot_size", label)
+
+
 def district_values(
-    district: Any, cls: str, floor: float | None = None
+    district: Any, cls: str, floor: float | None = None, story: StoryHeight = None
 ) -> dict[str, Any]:
     """Return the eight baseline keys and the ADU fields of one district and class;
-    floor is the lowest cited per-unit parking rate of its jurisdiction's code."""
+    floor is the lowest cited per-unit parking rate of its jurisdiction's code, story
+    the feet-per-story estimate (rules.yaml story_height_ft; V11e WP3 rest)."""
     label = f"{district.jurisdiction} {district.district}"
     f = district.fields
     status = f["adu_status"]
@@ -573,15 +757,20 @@ def district_values(
         status_source = _not_found(f"adu_status ({status.reason}); unknown", label)[
             "source"
         ]
-    no_field = "rules.yaml (V11a) has no field for it"
     values: dict[str, Any] = {
-        "max_units_by_right": _not_found(f"per-lot unit cap: {no_field}", label),
+        "max_units_by_right": _v11c(f, "max_units_by_right", "per-lot unit cap", label),
         "min_lot_per_unit_sqft": lot_per_unit(f, cls, label),
-        "lot_coverage_max": _not_found(f"lot coverage: {no_field}", label),
-        "height_max_stories": stories(f["max_height"], label),
+        "lot_coverage_max": _v11c(f, "lot_coverage_max", "lot coverage", label),
+        "height_max_stories": stories(f["max_height"], label, story),
         "parking_min_per_unit": parking(f, cls, label, floor),
-        "approval_by_right": _not_found(f"by-right approval: {no_field}", label),
+        "approval_by_right": _v11c(f, "approval_by_right", "by-right approval", label),
+        "setbacks": setbacks(f, label),
+        "sf_detached_by_right": sf_detached_by_right(f, label),
+        "min_lot_area": min_lot_area(f, label),
     }
+    listed = permitted_options(f, label)  # V11e b1: only where a list was quoted
+    if listed is not None:
+        values["permitted_options"] = listed
     if word in ("allowed", "allowed with limits"):
         note = f"adu_status {word!r}: the ordinance allows the ADU"
         values["adu_allowed"] = _derived(True, status, label, note)
@@ -616,7 +805,11 @@ def classes_of(district: Any, classes: Mapping[str, str]) -> list[str]:
 def _cited_count(values: Mapping[str, Any]) -> int:
     return sum(
         values[k]["source"]["kind"] in ("citation", "derived")
-        and values[k]["value"] is not None
+        and (
+            values[k]["value"] is not None
+            or "per_lot_cap" in values[k]
+            or "coverage" in values[k]
+        )
         for k in BASELINE_KEYS
     )
 
@@ -625,6 +818,7 @@ def pick_rows(
     districts: Iterable[Any],
     classes: Mapping[str, str],
     counts: Mapping[str, int] | None,
+    story: StoryHeight = None,
 ) -> list[dict[str, Any]]:
     """Return one row per jurisdiction and class: the district holding the most
     verified parcels of that class (Session 04 rule); ties, or no counts, go to the
@@ -641,7 +835,7 @@ def pick_rows(
                 for c in d.zone_codes
                 if classes[d.jurisdiction + c] == cls
             )
-            values = district_values(d, cls, floors.get(d.jurisdiction))
+            values = district_values(d, cls, floors.get(d.jurisdiction), story)
             cells[(d.jurisdiction, cls)].append(
                 (n, _cited_count(values), d.district, d, values)
             )
@@ -667,6 +861,55 @@ def pick_rows(
     order = {c: i for i, c in enumerate(ZONING_CLASSES)}
     rows.sort(key=lambda r: (r["jurisdiction"], order[r["zoning_class"]]))
     return rows
+
+
+def code_rows(
+    districts: Iterable[Any],
+    classes: Mapping[str, str],
+    counts: Mapping[str, int] | None,
+    picked: Iterable[Mapping[str, Any]],
+    story: StoryHeight = None,
+) -> list[dict[str, Any]]:
+    """Return one row per zone code of every district that is not its class pick but
+    was read for its own unit answer: a cited per-lot unit cap (a number, or
+    per_lot_cap none with a quote) or a cited by-right answer (V11d WP4; Gainesville
+    U2 cites by-right use and a per-building, not per-lot, count). Its parcels then
+    take their own district's values, not the pick's; a NOT FOUND value in it still
+    falls to the class PROXY (D-1.40 order), never to the pick."""
+    taken = {(r["jurisdiction"], r["zoning_class"], r["district"]) for r in picked}
+    districts = list(districts)
+    floors = parking_floors(districts)
+    out = []
+    for d in districts:
+        cap = d.fields["max_units_by_right"]
+        if cap.status != "cited" and d.fields["approval_by_right"].status != "cited":
+            continue
+        for cls in classes_of(d, classes):
+            jur = f"{ALACHUA:02d}-{d.jurisdiction}"
+            if (jur, cls, d.district) in taken:
+                continue
+            values = district_values(d, cls, floors.get(d.jurisdiction), story)
+            for c in d.zone_codes:
+                code = d.jurisdiction + c
+                if classes.get(code) != cls:
+                    continue
+                out.append(
+                    {
+                        "jurisdiction": jur,
+                        "zoning_class": cls,
+                        "district": d.district,
+                        "district_name": d.name,
+                        "zone_codes": [code],
+                        "parcels": (counts or {}).get(code, 0),
+                        "pick": "own zone code row (V11d WP4): this district cites "
+                        "its own per-lot unit cap, so its parcels do not take the "
+                        "class pick",
+                        "zone_code": code,
+                        **values,
+                    }
+                )
+    out.sort(key=lambda r: r["zone_code"])
+    return out
 
 
 def proxies(
@@ -768,6 +1011,8 @@ def build(
 ) -> dict[str, Any]:
     """Return the baseline table as data (validated by BaselineTable)."""
     table = layer_rule("zoning-rules").read_table(rules)
+    est = table.story_height_ft  # V11e WP3 rest: the labelled feet-per-story estimate
+    story: StoryHeight = None if est is None else (est.value, est.sensitivity)
     codes: Any = read_yaml(CLASSES)["codes"]
     classes = {str(k): str(v[0]) for k, v in codes.items()}
     jurisdictions = []
@@ -794,7 +1039,7 @@ def build(
             }
         item["zone_codes"] = own
         jurisdictions.append(item)
-    data = {
+    data: dict[str, Any] = {
         "id": "baseline-zoning",
         "version": "2.0.0",
         "title": "Baseline local zoning per jurisdiction and class, Alachua County",
@@ -802,11 +1047,84 @@ def build(
         "source": "layers/zoning-rules/rules.yaml (V11a, checked "
         f"{table.checked_on.isoformat()}) and layers/zoning-verified/classes.yaml",
         "jurisdictions": jurisdictions,
-        "rows": pick_rows(table.districts, classes, counts),
+        "rows": pick_rows(table.districts, classes, counts, story),
         "proxy": proxies(table.districts, classes),
     }
+    by_code = code_rows(table.districts, classes, counts, data["rows"], story)
+    if by_code:
+        data["code_rows"] = by_code
+    add_parking_stalls([*data["rows"], *by_code], table.parking_stalls)
+    if table.compatibility:  # V11e WP3 rest: cited rules, values as in rules.yaml
+        data["compatibility"] = [compatibility(c) for c in table.compatibility]
     BaselineTable.model_validate(data)
     return data
+
+
+def compatibility(rule: Any) -> dict[str, Any]:
+    """Return one rules.yaml compatibility rule as a baseline block (V11e WP3 rest),
+    its numbers unchanged and its quote kept as the source note."""
+    label = f"{ALACHUA:02d}-{rule.jurisdiction}"
+    return {
+        "jurisdiction": label,
+        "neighbour_codes": list(rule.neighbour_codes),
+        "distance_ft": float(rule.distance_ft),
+        "units_per_building_max": float(rule.units_per_building_max),
+        "stories_max": float(rule.stories_max),
+        "height_ft_max": None
+        if rule.height_ft_max is None
+        else float(rule.height_ft_max),
+        "source": {
+            "kind": "citation",
+            "url": rule.url,
+            "section": rule.section,
+            "read_date": rule.access_date.isoformat(),
+            "district": label,
+            "note": f"quote: {rule.quote}",
+        },
+    }
+
+
+def add_parking_stalls(rows: list[dict[str, Any]], stalls: Iterable[Any]) -> None:
+    """Give every row of a jurisdiction with a cited stall size its stall area in sq
+    ft (V11e WP2): width x depth, derived from the cited section; rows of other
+    jurisdictions get none (NOT FOUND for the engine, no surface-parking bound)."""
+    by_jur = {f"{ALACHUA:02d}-{s.jurisdiction}": s for s in stalls}
+    for row in rows:
+        stall = by_jur.get(row["jurisdiction"])
+        if stall is None:
+            continue
+        note = (
+            f"derived: {stall.width_ft:g} ft x {stall.depth_ft:g} ft minimum stall "
+            f"(stall only, no aisle: 1 to 4 unit driveway parking; estimate); quote: "
+            f"{stall.quote}"
+        )
+        if stall.aisle_ft is not None:
+            row["parking_aisle"] = {
+                "value": stall.width_ft * stall.aisle_ft / 2.0,
+                "source": {
+                    "kind": "derived",
+                    "url": stall.url,
+                    "section": stall.section,
+                    "read_date": stall.access_date.isoformat(),
+                    "district": f"{row['jurisdiction']} {row['district']}",
+                    "note": (
+                        f"derived: {stall.width_ft:g} ft stall x {stall.aisle_ft:g} ft "
+                        "two-way aisle / 2 (a double-loaded aisle serves two rows; "
+                        "estimate), for spaces above 4 units (V11e WP2c)"
+                    ),
+                },
+            }
+        row["parking_stall"] = {
+            "value": stall.width_ft * stall.depth_ft,
+            "source": {
+                "kind": "derived",
+                "url": stall.url,
+                "section": stall.section,
+                "read_date": stall.access_date.isoformat(),
+                "district": f"{row['jurisdiction']} {row['district']}",
+                "note": note,
+            },
+        }
 
 
 class _Dumper(yaml.SafeDumper):

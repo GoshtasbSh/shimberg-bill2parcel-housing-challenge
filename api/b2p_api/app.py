@@ -4,7 +4,9 @@ Session 08 made it. `create_app` points the engine folder variables at the setti
 adds the host, cross-site and CORS checks, mounts the routers under /api and holds the
 workspace lock while the app runs. It also caps request bodies per route and keeps the
 model key out of every log line. Session V09 registers the engine's Figure schema
-(figure.v1.json) as the openapi Figure component.
+(figure.v1.json) as the openapi Figure component. Session V05c (A1-2) takes a user's
+own model key per request in the X-B2P-LLM-Key header (request_secret scopes its
+redaction to that request) and puts the redaction filter on every logger's handlers.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import re
 import shutil
 import socket
 import sys
+import threading
 import time
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -26,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from b2p.public import (
+    MIN_KEY_CHARS,
     RUN_SHARE_BYTES,
     ProviderError,
     figure_schema,
@@ -45,7 +49,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from b2p_api import supervisor
+from b2p_api import exposure, supervisor
 
 if TYPE_CHECKING:
     from b2p_api.jobs import Job, JobRunner
@@ -72,7 +76,16 @@ SEED_DRAWS, SEED_SEED = 16, 3
 SEED_JOB_TIMEOUT_S = 900.0
 REAL_LABEL = "Alachua sample"
 DEFAULT_ORIGINS = ("http://localhost:5173",)
+# Session V27 (ARCH-24 (e)): the default host list; B2P_API_TRUSTED_HOSTS replaces it.
 TRUSTED_HOSTS = ("127.0.0.1", "localhost")
+LOOPBACK_BIND = "127.0.0.1"
+# Session V27 (ARCH-24 (d), lead decision 2026-11-16 Q4): per-minute limits and the
+# login session length. All three are `estimate`s with no source, set in config
+# (B2P_API_LOGIN_PER_MIN, B2P_API_EVALUATE_PER_MIN, B2P_API_SESSION_HOURS) and declared
+# before any launch.
+LOGIN_PER_MIN = 5  # estimate
+EVALUATE_PER_MIN = 60  # estimate
+SESSION_HOURS = 8  # estimate
 CLIENT_HEADER = "x-b2p-client"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 LOCK_HELD = "Another API server is already using this workspace."
@@ -111,6 +124,12 @@ MEM_MB_MIN = 64  # a lower cap cannot start Python with the engine loaded
 # cover weeks of use; set by B2P_JOB_RECORDS_MAX.
 JOB_RECORDS_MAX = 500
 LOGGERS_WITH_HANDLERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
+# A1-2 (Session V05c): a user's own model key arrives per request in this header, is
+# used in that request only and is never stored; a key longer than this is refused.
+KEY_HEADER = "X-B2P-LLM-Key"
+KEY_MAX = 512  # estimate: provider keys seen are under 200 characters
+# V05d: a shorter key is refused (b2p MIN_KEY_CHARS, an estimate; see provider.py).
+KEY_MIN = MIN_KEY_CHARS
 
 
 class ApiError(BaseModel):
@@ -151,6 +170,16 @@ class Settings:
     ingest_mem_mb: int = INGEST_MEM_MB
     seed_mem_mb: int = SEED_MEM_MB
     job_records_max: int = JOB_RECORDS_MAX
+    # Session V27 (ARCH-24): where the server binds and who may reach it.
+    bind_host: str = LOOPBACK_BIND
+    trusted_hosts: tuple[str, ...] = TRUSTED_HOSTS
+    credentials: Path | None = None
+    tls_cert: Path | None = None
+    tls_key: Path | None = None
+    public_origin: str | None = None
+    login_per_min: int = LOGIN_PER_MIN
+    evaluate_per_min: int = EVALUATE_PER_MIN
+    session_hours: int = SESSION_HOURS
 
 
 def _path(value: str) -> Path:
@@ -213,6 +242,12 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     )
     origins = tuple(o for o in origins if o)
     _check_origins(origins)
+    trusted_hosts = tuple(
+        h.strip()
+        for h in get("B2P_API_TRUSTED_HOSTS", ",".join(TRUSTED_HOSTS)).split(",")
+    )
+    trusted_hosts = tuple(h for h in trusted_hosts if h)
+    exposure.check_hosts(trusted_hosts)
     env_file = Path(get("B2P_API_ENV_FILE") or str(REPO / ".env")).expanduser()
     if not env_file.is_absolute():
         raise ValueError("B2P_API_ENV_FILE must be an absolute path.")
@@ -258,7 +293,29 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         job_records_max=_whole(
             get("B2P_JOB_RECORDS_MAX"), "B2P_JOB_RECORDS_MAX", JOB_RECORDS_MAX, 1
         ),
+        bind_host=get("B2P_API_HOST", LOOPBACK_BIND),
+        trusted_hosts=trusted_hosts,
+        credentials=_optional_path(get("B2P_API_CREDENTIALS")),
+        tls_cert=_optional_path(get("B2P_API_TLS_CERT")),
+        tls_key=_optional_path(get("B2P_API_TLS_KEY")),
+        public_origin=get("B2P_API_PUBLIC_ORIGIN"),
+        login_per_min=_whole(
+            get("B2P_API_LOGIN_PER_MIN"), "B2P_API_LOGIN_PER_MIN", LOGIN_PER_MIN, 1
+        ),
+        evaluate_per_min=_whole(
+            get("B2P_API_EVALUATE_PER_MIN"),
+            "B2P_API_EVALUATE_PER_MIN",
+            EVALUATE_PER_MIN,
+            1,
+        ),
+        session_hours=_whole(
+            get("B2P_API_SESSION_HOURS"), "B2P_API_SESSION_HOURS", SESSION_HOURS, 1, 24
+        ),
     )
+
+
+def _optional_path(value: str | None) -> Path | None:
+    return None if value is None else _path(value)
 
 
 def copy_layers(src: Path, dst: Path) -> None:
@@ -534,12 +591,40 @@ class BodyLimitMiddleware:
 
 
 _SECRETS: set[str] = set()
+# Request-scoped keys: how many open scopes hold each; the env key never leaves.
+_SCOPED: dict[str, int] = {}
+_PERMANENT: set[str] = set()
+_SECRETS_LOCK = threading.Lock()
 
 
 def register_secret(value: str | None) -> None:
     """Add a value (the model key) that KeyRedactionFilter removes from log records."""
-    if value and len(value) >= 4:
+    # V05d: the shared minimum; a shorter key is refused wherever it enters.
+    if value and len(value) >= MIN_KEY_CHARS:
+        with _SECRETS_LOCK:
+            _PERMANENT.add(value)
+            _SECRETS.add(value)
+
+
+@contextlib.contextmanager
+def request_secret(value: str) -> Iterator[None]:
+    """Redact a per-request key from every log record while the scope is open, then
+    forget it (a key also held by the env file stays registered)."""
+    if len(value) < MIN_KEY_CHARS:  # refused before a scope opens (request_key)
+        yield
+        return
+    with _SECRETS_LOCK:
+        _SCOPED[value] = _SCOPED.get(value, 0) + 1
         _SECRETS.add(value)
+    try:
+        yield
+    finally:
+        with _SECRETS_LOCK:
+            left = _SCOPED.pop(value, 1) - 1
+            if left > 0:
+                _SCOPED[value] = left
+            elif value not in _PERMANENT:
+                _SECRETS.discard(value)
 
 
 def redact(text: str) -> str:
@@ -599,10 +684,61 @@ def add_redaction(handler: logging.Handler) -> None:
         handler.addFilter(KeyRedactionFilter(handler))
 
 
+_FACTORY_LOCK = threading.Lock()
+_FACTORY_INSTALLED = False
+
+
+def _redact_at_creation(record: logging.LogRecord) -> None:
+    """Redact a new record's msg, args, traceback and stack text in place. The
+    traceback goes to exc_text (and exc_info is cleared) only when it held a key."""
+    record.msg = _clean(record.msg)
+    if isinstance(record.args, tuple):
+        record.args = tuple(_clean(a) for a in record.args)
+    elif isinstance(record.args, Mapping):
+        record.args = {k: _clean(v) for k, v in record.args.items()}
+    if record.exc_info and record.exc_info[0] is not None:
+        text = logging.Formatter().formatException(record.exc_info)
+        clean = redact(text)
+        if clean != text:
+            record.exc_text, record.exc_info = clean, None
+    if record.stack_info:
+        record.stack_info = redact(record.stack_info)
+
+
+def install_record_redaction() -> None:
+    """Wrap the logging record factory once (chaining the one before it), so every
+    record of every logger and handler, made before or after startup, is redacted at
+    creation (Session V05d gate note); a no-op test of a set while no key is held."""
+    global _FACTORY_INSTALLED
+    with _FACTORY_LOCK:
+        if _FACTORY_INSTALLED:
+            return
+        previous = logging.getLogRecordFactory()
+
+        def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+            record = previous(*args, **kwargs)
+            if _SECRETS:
+                _redact_at_creation(record)
+            return record
+
+        logging.setLogRecordFactory(factory)
+        _FACTORY_INSTALLED = True
+
+
 def attach_redaction() -> None:
-    """Filter every handler on the root and uvicorn loggers (they do not propagate)."""
-    for name in LOGGERS_WITH_HANDLERS:
-        for handler in logging.getLogger(name).handlers:
+    """Filter every handler of every logger: the root and uvicorn loggers (they do not
+    propagate) and any other logger that has its own handler (Session V05c). The
+    record factory covers loggers and handlers made later; the handler filters stay
+    as defence in depth for a record built without the factory (Session V05d)."""
+    install_record_redaction()
+    loggers = [logging.getLogger(name) for name in LOGGERS_WITH_HANDLERS]
+    loggers += [
+        lg
+        for lg in list(logging.Logger.manager.loggerDict.values())
+        if isinstance(lg, logging.Logger)
+    ]
+    for logger in loggers:
+        for handler in list(logger.handlers):
             add_redaction(handler)
 
 
@@ -710,19 +846,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             finally:
                 runner.stop()
 
+    # Session V27 (ARCH-24): refuse an unsafe exposure before anything starts.
+    exposure.check_exposure(s)
+    origins = exposure.served_origins(s)
+    exposed = not exposure.is_loopback(s.bind_host)
+    sessions = (
+        None
+        if s.credentials is None
+        else exposure.Sessions(exposure.load_users(s.credentials), s.session_hours)
+    )
     app = FastAPI(title="Bill2Parcel API", version=ENGINE_VERSION, lifespan=lifespan)
     app.state.settings = s
     # add_middleware puts each new one outside the last, so the host check runs first
     # and the body limit last, inside CORS, so a 413 still carries the CORS headers.
+    # V27 (ARCH-24): inside CORS (so refusals carry CORS headers) the login check runs
+    # before the rate limits, which key live evaluate on the logged-in user; outside
+    # CORS the exposed-route 403 runs right after the host check.
     app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=list(s.origins),
-        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-B2P-Client"],
+        exposure.RateLimit,
+        login=exposure.SlidingWindow(s.login_per_min),
+        evaluate=exposure.SlidingWindow(s.evaluate_per_min),
     )
-    app.add_middleware(CrossSiteGuard, origins=s.origins)
-    app.add_middleware(HostGuard, allowed_hosts=list(TRUSTED_HOSTS), www_redirect=False)
+    app.add_middleware(exposure.AuthGuard, sessions=sessions)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(origins),
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "X-B2P-Client", KEY_HEADER],
+    )
+    app.add_middleware(CrossSiteGuard, origins=origins)
+    app.add_middleware(
+        exposure.ExposureGuard,
+        exposed=exposed,
+        open_loopback=not exposed and sessions is None,
+    )
+    app.add_middleware(
+        HostGuard, allowed_hosts=list(s.trusted_hosts), www_redirect=False
+    )
+    if sessions is not None:
+        login, logout = exposure.login_handlers(sessions, s.session_hours)
+        app.add_api_route(
+            exposure.LOGIN_PATH, login, methods=["POST"], include_in_schema=False
+        )
+        app.add_api_route(
+            "/api/logout", logout, methods=["POST"], include_in_schema=False
+        )
     _add_error_handlers(app)
 
     @app.get("/api/health")
@@ -776,12 +945,13 @@ def _register_figure_schema(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
-def port_free(port: int) -> bool:
-    """Tell whether 127.0.0.1:port can be bound the way uvicorn binds it."""
-    with socket.socket() as probe:
+def port_free(port: int, host: str = LOOPBACK_BIND) -> bool:
+    """Tell whether host:port can be bound the way uvicorn binds it."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family) as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            probe.bind(("127.0.0.1", port))
+            probe.bind((host, port))
         except OSError:
             return False
     return True
@@ -789,7 +959,7 @@ def port_free(port: int) -> bool:
 
 def _serve_problem(s: Settings, port: int) -> str | None:
     """Return why serve cannot start (port in use, workspace held), else None."""
-    if not port_free(port):
+    if not port_free(port, s.bind_host):
         return f"port {port} is in use; stop the other server or pick another --port."
     try:
         with workspace_lock(s.workspace):
@@ -799,11 +969,14 @@ def _serve_problem(s: Settings, port: int) -> str | None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run `serve` (uvicorn on 127.0.0.1, one worker, no reload), `seed-sample` or
+    """Run `serve` (uvicorn on B2P_API_HOST, default 127.0.0.1, one worker, no reload;
+    TLS when a non-loopback bind has its files, ARCH-24), `seed-sample` or
     `openapi`; a refusal prints one plain line and returns non-zero."""
     parser = argparse.ArgumentParser(prog="b2p-api")
     sub = parser.add_subparsers(dest="command", required=True)
-    serve = sub.add_parser("serve", help="serve the API on 127.0.0.1")
+    serve = sub.add_parser(
+        "serve", help="serve the API (127.0.0.1 unless B2P_API_HOST)"
+    )
     serve.add_argument("--port", type=int, default=8000)
     seed = sub.add_parser("seed-sample", help="build the synthetic sample workspace")
     seed.add_argument("--force", action="store_true", help="rebuild it from scratch")
@@ -834,7 +1007,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1, reload=False)
+    tls: dict[str, Any] = {}
+    if settings.tls_cert is not None and settings.tls_key is not None:
+        tls = {
+            "ssl_certfile": str(settings.tls_cert),
+            "ssl_keyfile": str(settings.tls_key),
+        }
+    uvicorn.run(
+        app, host=settings.bind_host, port=args.port, workers=1, reload=False, **tls
+    )
     return 0
 
 

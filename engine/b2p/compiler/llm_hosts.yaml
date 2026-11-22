@@ -1,0 +1,27 @@
+# The hosts a language model call may reach (Amendment A1-2): exact hostnames, https,
+# port 443, each with the request shape it speaks. Session V05c made it from the team
+# lead's decision "V05c A1-b allowlist" (2026-11-09); only the team lead adds a host.
+# A local loopback model (127.0.0.1 or localhost) is never listed here: it is allowed
+# only when B2P_LOCAL_MODE=1 (check_base_url in provider.py).
+hosts:
+  - id: navigator
+    label: UF NaviGator (default)
+    host: api.ai.it.ufl.edu
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    docs: https://docs.ai.it.ufl.edu/docs/navigator_toolkit/integrations/pi/
+  - id: anthropic
+    label: Anthropic Claude
+    host: api.anthropic.com
+    scheme: https
+    port: 443
+    adapter: anthropic_messages
+    docs: https://platform.claude.com/docs/en/api/messages/create
+  - id: openai
+    label: OpenAI
+    host: api.openai.com
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    docs: https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create

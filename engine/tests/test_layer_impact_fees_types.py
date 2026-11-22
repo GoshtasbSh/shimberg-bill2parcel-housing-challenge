@@ -90,7 +90,15 @@ def test_the_committed_table_keeps_zero_only_where_a_source_says_none_is_levied(
 ):
     groups = fetch_module().read_table(REAL_LAYERS / LAYER / "fees.yaml")[1]
     zeros = {g.jurisdiction for g in groups if g.status == "none_levied"}
-    assert zeros == {"City of Gainesville", "City of St. Petersburg", "Leon County"}
+    # V11e WP2c (lead decision "Alachua fees decided"): the school row, from the
+    # county's official list of its impact fees.
+    school = "School Board of Alachua County (Alachua County Public Schools)"
+    assert zeros == {
+        "City of Gainesville",
+        "City of St. Petersburg",
+        "Leon County",
+        school,
+    }
 
 
 def test_the_committed_table_holds_no_amount_on_a_not_found_row() -> None:

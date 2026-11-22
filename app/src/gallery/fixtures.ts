@@ -99,3 +99,10 @@ export const TORNADO = [
   { label: "Construction cost", low: 22000, high: 38000, base: 31000 },
   { label: "Lot size filter", low: 27000, high: 34000, base: 31000 },
 ];
+
+// V30 (WP2): a $/unit waterfall, five synthetic draws per step (the chart takes the median of per-draw running totals).
+export const WATERFALL = [
+  { label: "Hard cost", draws: [180000, 172000, 190000, 176000, 184000] },
+  { label: "Impact fee cut", draws: [-9000, -12000, -8000, -11000, -10000] },
+  { label: "Builder margin on the cut", draws: [-1100, -1500, -900, -1400, -1200] },
+];

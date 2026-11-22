@@ -1,0 +1,555 @@
+{
+  "scenario": "parking-benchmark",
+  "bill": {
+    "all": [
+      {
+        "name": "all parcels",
+        "count": 40
+      },
+      {
+        "name": "in scope",
+        "count": 40
+      },
+      {
+        "name": "option base",
+        "count": 39
+      },
+      {
+        "name": "eligible",
+        "count": 37
+      },
+      {
+        "name": "fits",
+        "count": 34
+      },
+      {
+        "name": "feasible",
+        "count": 34
+      },
+      {
+        "name": "missing inputs",
+        "count": 5
+      },
+      {
+        "name": "no estimate",
+        "count": 0
+      }
+    ],
+    "by_option": {
+      "adu": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 34
+        },
+        {
+          "name": "fits",
+          "count": 34
+        },
+        {
+          "name": "feasible",
+          "count": 34
+        },
+        {
+          "name": "missing inputs",
+          "count": 1
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "duplex": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 0
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 5
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "triplex_fourplex": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 3
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 2
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "small_apartments": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 3
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 2
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "transit_multifamily": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 3
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 2
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "townhouse": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 34
+        },
+        {
+          "name": "fits",
+          "count": 34
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 5
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "single_family_detached": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 0
+        },
+        {
+          "name": "eligible",
+          "count": 0
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 1
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ]
+    }
+  },
+  "today": {
+    "all": [
+      {
+        "name": "all parcels",
+        "count": 40
+      },
+      {
+        "name": "in scope",
+        "count": 40
+      },
+      {
+        "name": "option base",
+        "count": 39
+      },
+      {
+        "name": "eligible",
+        "count": 37
+      },
+      {
+        "name": "fits",
+        "count": 34
+      },
+      {
+        "name": "feasible",
+        "count": 34
+      },
+      {
+        "name": "missing inputs",
+        "count": 5
+      },
+      {
+        "name": "no estimate",
+        "count": 0
+      }
+    ],
+    "by_option": {
+      "adu": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 34
+        },
+        {
+          "name": "fits",
+          "count": 34
+        },
+        {
+          "name": "feasible",
+          "count": 34
+        },
+        {
+          "name": "missing inputs",
+          "count": 1
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "duplex": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 0
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 5
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "triplex_fourplex": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 3
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 2
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "small_apartments": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 3
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 2
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "transit_multifamily": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 3
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 2
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "townhouse": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 39
+        },
+        {
+          "name": "eligible",
+          "count": 34
+        },
+        {
+          "name": "fits",
+          "count": 34
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 5
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ],
+      "single_family_detached": [
+        {
+          "name": "all parcels",
+          "count": 40
+        },
+        {
+          "name": "in scope",
+          "count": 40
+        },
+        {
+          "name": "option base",
+          "count": 0
+        },
+        {
+          "name": "eligible",
+          "count": 0
+        },
+        {
+          "name": "fits",
+          "count": 0
+        },
+        {
+          "name": "feasible",
+          "count": 0
+        },
+        {
+          "name": "missing inputs",
+          "count": 1
+        },
+        {
+          "name": "no estimate",
+          "count": 0
+        }
+      ]
+    }
+  }
+}

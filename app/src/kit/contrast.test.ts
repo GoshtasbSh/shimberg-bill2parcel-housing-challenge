@@ -131,6 +131,26 @@ describe("ARCH-21 token-pair contrast", () => {
     }
   });
 
+  it("chart data ink clears 3:1 on the chart surfaces in both themes (ARCH-21, V30 WP3)", () => {
+    // Every "var(--x)" the chart code draws with, except text colours and the hollow-mark fill, is data ink: >= 3:1 (WCAG 1.4.11) on
+    // --bg-surface (the chart panel) and --bg-canvas, light and dark. Aliases (--ramp-5 -> --data-seq-5) resolve through tokens.css.
+    const NOT_INK = new Set(["--accent-on", "--text-2", "--surface"]);
+    const alias = new Map([...css.matchAll(/(--[a-z0-9-]+):var\((--[a-z0-9-]+)\)/g)].map((m) => [m[1], m[2]]));
+    const resolve = (name: string): string => (alias.has(name) ? resolve(alias.get(name) as string) : name);
+    const dir = join(APP, "src/charts");
+    const files = execFileSync("ls", [dir], { encoding: "utf8" }).split("\n").filter((f) => f.endsWith(".tsx") && !f.includes(".test."));
+    const ink = new Set(files.flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/"var\((--[a-z0-9-]+)\)"/g)].map((m) => m[1])).filter((n) => !NOT_INK.has(n)));
+    expect(ink.size).toBeGreaterThan(0);
+    const low: string[] = [];
+    for (const theme of ["light", "dark"] as const)
+      for (const n of ink)
+        for (const surface of ["--bg-surface", "--bg-canvas"]) {
+          const r = ratio(value(resolve(n), theme), value(surface, theme));
+          if (r < MIN.graphic) low.push(`${theme} ${n} on ${surface} ${shown(r)}`);
+        }
+    expect(low).toEqual([]);
+  });
+
   it("the FA4 focus ring clears 3:1 on every surface in both themes", () => {
     for (const r of rows.filter((x) => x.role === "focus")) expect(r.pass, key(r)).toBe(true);
   });
@@ -152,6 +172,68 @@ describe("ARCH-21 token-pair contrast", () => {
 
   it("records the tier-fill adjacency item for F7 WP2 / V29 / V31 without gating it", () => {
     expect(doc.recorded_not_gated.some((n) => n.a.startsWith("--tier-") && n.owner.includes("F7 WP2"))).toBe(true);
+  });
+
+  // County outline (--map-border) against adjacent map fills: no single colour clears 3:1 against every fill (measured best 1.34 light,
+  // 1.16 dark; the fills include mid-luminance classes). LEAD DECISION (c) 2026-11-16 keeps the F3 outline: WCAG 1.4.11 is met by the
+  // text alternative (each county's class and value in the listbox name and the table; outcomeLegend.test.tsx checks it). See the
+  // TEAM LEAD REVIEW row r2 in docs/reports/v2/session-V29.md (SC 1.4.11 cited there: the outline is not "required to understand the content").
+  // ARCH-20 (a), (d) pattern pair test, added by session V29 (WP2a). Each status pattern (PROXY, not passed, no estimate), the county
+  // outline and the focus ring is a two-layer stroke: core --mark-core plus the fixed FA4 white halo (FFFFFF). The BETTER layer must clear 3:1
+  // against every fill a mark can sit on or next to, light and dark. A failing mark pair is never fixed here by changing a token (F1/V30
+  // scope): it is listed in MARK_RECORDED with its measured ratio, and any new failing pair fails the test.
+  describe("ARCH-20 mark pairs (better layer of --mark-core and halo >= 3:1 on every map fill)", () => {
+    const MARKS = ["pattern-proxy", "pattern-not-passed", "pattern-no-estimate", "county-outline", "focus-ring"] as const;
+    const FILLS = [
+      "--tier-1", "--tier-2", "--tier-3", "--tier-excluded",
+      "--data-seq-1", "--data-seq-2", "--data-seq-3", "--data-seq-4", "--data-seq-5", "--data-seq-6", "--data-seq-7",
+      "--data-gain-1", "--data-gain-2", "--data-gain-3", "--data-loss-1", "--data-loss-2", "--data-loss-3", "--data-zero",
+      "--bg-surface", "--bg-surface-2", "--bg-inset", "--bg-canvas", "--map-water",
+    ];
+    /** Measured failures recorded for the TEAM NOTE (theme|fill -> better-layer ratio, floored to 2 decimals). Empty means all pass. */
+    const MARK_RECORDED: Record<string, number> = {};
+    const better = (fill: string, theme: Theme): number => Math.max(ratio(value("--mark-core", theme), value(fill, theme)), ratio(value("fa4-halo", theme), value(fill, theme)));
+    const markRows = (["light", "dark"] as const).flatMap((theme) => FILLS.map((fill) => ({ theme, fill, r: better(fill, theme) })));
+
+    it("every fill exists in both themes and the core is theme-invariant", () => {
+      for (const { theme, fill } of markRows) expect(value(fill, theme), `${fill} (${theme})`).toMatch(/^#[0-9A-F]{6}$/i);
+      expect(value("--mark-core", "dark")).toBe(value("--mark-core", "light"));
+    });
+
+    it("--mark-core is declared exactly once, in the plain :root block, so no dark block (OS-dark @media, data-theme, scope) overrides it", () => {
+      expect(gen).not.toMatch(/--mark-core\s*:/);
+      const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      expect([...code.matchAll(/--mark-core\s*:/g)].length).toBe(1);
+      const home = [...code.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => /--mark-core\s*:/.test(m[2] ?? ""));
+      expect((home?.[1] ?? "").trim()).toBe(":root");
+    });
+
+    it("no visible text sits on a tier or ramp fill: map text (the gallery callouts, the county map scale label) sits on a surface chip", () => {
+      const src = (f: string) => readFileSync(join(APP, f), "utf8");
+      for (const f of ["src/workbench/TierMap.tsx", "src/pages/home/MiniMap.tsx"]) expect(src(f), f).not.toMatch(/<text\b/);
+      // CountyMap's one text is the V29 scale bar label, inside g.rs-scale after its --bg-surface chip (.rs-scale-chip) and filled
+      // --text-secondary (text-secondary on bg-surface is a gated text pair, light and dark).
+      const cm = src("src/pages/results/CountyMap.tsx");
+      expect([...cm.matchAll(/<text\b/g)].length).toBe(1);
+      expect(cm).toMatch(/className="rs-scale-chip" \/>[\s\S]{0,200}<text [^>]*className="rs-scale-t"/);
+      expect(cm).toContain(".rs-scale-chip{fill:var(--bg-surface)}");
+      expect(cm).toContain(".rs-scale-t{fill:var(--text-secondary)}");
+      const fm = src("src/map/FloridaMap.tsx");
+      const pill = /<rect[^>]*fill="var\(--surface\)"[^>]*\/>\s*<text[^>]*>\{label\}<\/text>\s*<text/.exec(fm);
+      expect(pill, "callout text on its surface chip").not.toBeNull();
+      expect([...fm.matchAll(/<text\b/g)].length).toBe(2);
+    });
+
+    it("prints every mark ratio", () => {
+      console.log(`ARCH-20 mark pairs (better layer, same for ${MARKS.join(", ")}):\n${markRows.map((x) => `${x.theme.padEnd(5)} on ${x.fill.padEnd(16)} ${shown(x.r).toFixed(2).padStart(6)} ${x.r >= 3 ? "pass" : "FAIL"}`).join("\n")}`);
+      expect(markRows.length).toBe(FILLS.length * 2);
+    });
+
+    it("no failing mark pair is unlisted; every listed pair still fails with its measured ratio", () => {
+      const failing = markRows.filter((x) => x.r < 3);
+      expect(failing.filter((x) => !(`${x.theme}|${x.fill}` in MARK_RECORDED)).map((x) => `${x.theme}|${x.fill} ${shown(x.r)}`)).toEqual([]);
+      for (const [k, v] of Object.entries(MARK_RECORDED)) expect(shown(failing.find((x) => `${x.theme}|${x.fill}` === k)?.r ?? Number.NaN), k).toBe(v);
+    });
   });
 
   it.skipIf(!HAS_PACK)("contrast-pairs.json equals the output of scripts/contrast-pairs.mjs", () => {

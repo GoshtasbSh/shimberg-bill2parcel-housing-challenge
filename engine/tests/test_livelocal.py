@@ -93,24 +93,43 @@ def test_no_rule_cites_section_196_1978() -> None:
     assert [r.id for r in draft().rules if "196.1978" in r.citation.clause] == []
 
 
-def test_every_draft_rule_is_pending_or_rejected_by_the_verifier() -> None:
-    assert {r.status for r in draft().rules} <= {"pending", "rejected"}
+def test_every_rule_is_approved_or_rejected_after_l0b() -> None:
+    # L0b (V19, lead decision c07c711): no rule is left pending or edited
+    assert {r.status for r in draft().rules} == {"approved", "rejected"}
 
 
 def test_every_rejected_rule_says_why_in_its_note() -> None:
+    # The verifier's rejections start "rejected: "; a reviewer's (V19 WP3, L0a and
+    # D-1.27) name their source and "reject:" with the reason.
     rejected = [r for r in draft().rules if r.status == "rejected"]
-    assert [r.id for r in rejected if not (r.note or "").startswith("rejected: ")] == []
+    assert rejected
+    bad = [
+        r.id
+        for r in rejected
+        if not ((r.note or "").startswith("rejected: ") or "reject: " in (r.note or ""))
+    ]
+    assert bad == []
 
 
-def test_no_draft_rule_names_a_reviewer() -> None:
-    assert [r.id for r in draft().rules if r.reviewer is not None] == []
+def test_only_approved_rules_name_a_reviewer() -> None:
+    # L0b (V19, lead decision c07c711): approved rules name the lead; no rejected
+    # or pending rule names one
+    assert [
+        r.id
+        for r in draft().rules
+        if (r.reviewer is not None) != (r.status == "approved")
+    ] == []
 
 
 def test_principle_rules_with_a_lookup_keep_registry_field_and_carry_a_table() -> None:
+    # V19 WP3 (L0a): the optional local height caps r037/r070 and r042/r075 are
+    # recorded on non-registry fields; every principle on a registry field reads a
+    # table, and every principle names one.
     principles = [r for r in kept() if r.kind == "principle" and r.value is None]
     assert principles
-    bad = [r.id for r in principles if r.field not in REGISTRY or not r.lookup_table]
-    assert bad == []
+    assert [r.id for r in principles if not r.lookup_table] == []
+    registry = [r for r in principles if r.field in REGISTRY]
+    assert registry and all(r.op == "reference" and r.reference for r in registry)
 
 
 def test_the_lookup_file_has_a_coverage_line_counting_its_rows() -> None:

@@ -1,0 +1,29 @@
+# Layer manifest for FGIO parcel polygons fetched from the FGIO REST FeatureServer with f=pbf.
+# Session V11b made it (06-DESIGN D-2.2); no engine step reads it yet.
+id: parcels-fgio-rest
+name: FGIO statewide parcel polygons, REST FeatureServer (pbf)
+source_url: https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0
+license: public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
+fetch_command: b2p data fetch parcels-fgio-rest --counties 11
+join_key: co_no + parcel_id
+fields:
+- objectid
+- co_no
+- parcel_id
+- geometry
+consumer_steps: []
+refresh_cadence: when FGIO edits the FeatureServer layer (its lastEditDate)
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2026-10-23'
+  sha256: 33695fbdcb9238976b57a08f912d931289c0c971cc7d41ce0768f2036b77b142
+  rows: 118535
+known_limits:
+- The layer is CADASTRAL_DOR of the FGIO item Florida Statewide Parcels (ArcGIS Online item efa909d6b1c841d298b0a649e7f71cf2, owner FloridaGIO), read 2026-11-08; the item page is https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about.
+- One row per FeatureServer feature (one source polygon row); rows sharing a PARCEL_ID are not merged here, unlike parcels-fgio. objectid is the layer's OBJECTID.
+- Only OBJECTID, CO_NO and PARCEL_ID are asked for (outFields allowlist); an answer carrying any other field, such as owner names or addresses, is refused.
+- Geometry is asked in EPSG:6439 (outSR 6439), quantized upperLeft at 0.0001 m, the layer's own grid; a pbf fetch differed from an unquantized JSON fetch by at most the number measured in the V11b report.
+- Shapes are stored as answered, as MultiPolygon WKB without Z or M; rings are grouped by orientation (Esri outer rings run clockwise) and are not repaired.
+- The snapshot date is the FeatureServer layer's lastEditDate (UTC), not a publication date.
+- The fetch pages by OBJECTID ranges planned from returnIdsOnly; it resumes from a checkpoint in data/tmp/arcgis-pbf after a stop. Other counties need B2P_STATEWIDE=1 on the statewide server (rule A3).

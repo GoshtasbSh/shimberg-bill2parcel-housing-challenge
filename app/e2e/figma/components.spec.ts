@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { allowedOverflow, overflowMisses, rootSizeMisses, tileDiffMisses, tileDiffWorst, validateTileBaselines, componentVerdict, inkSpan, paintMisses, radiusMisses, strokeMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
+import { pngSize, allowedOverflow, overflowMisses, rootSizeMisses, tileDiffMisses, tileDiffWorst, validateTileBaselines, componentVerdict, inkSpan, paintMisses, radiusMisses, strokeMisses, validateComponentPaints, type ComponentPaints, validateComponentIcons, type ComponentIcon, maskArea, maskGateErrors, maskRects, textMaskRects, textRunMisses, validateAllowancesFile, validateMasksFile, validateTextWidths, type AaAllowance, type Rect, type TextRun, type TextWidthEntry } from "./lib/checks.ts";
 import { captureSpecimen, type Comp } from "./lib/capture.ts";
 import { FIGMA_DIR, loadMasks, PACK, packPresent, REPORT, THEMES } from "./lib/pack.ts";
 
@@ -39,7 +39,8 @@ for (const c of reg.components) for (const theme of THEMES) {
     test.skip(!packPresent(), "figma-diff: docs/design/figma-v2/ absent; component gate skipped");
     test.skip(!c.selector, `component ${c.name}: selector pending (WP2 builds it); not a pass`);
     test.skip(!existsSync(png), `component ${c.name}: no ${theme} PNG in the pack`);
-    const { actual, pre, at, runs: raw, paints, radii } = await captureSpecimen(browser, c, theme);
+    // F3 run 10 (H2): the viewport is sized to the Figma PNG (lib/checks.ts specimenViewport).
+    const { actual, pre, at, runs: raw, paints, radii } = await captureSpecimen(browser, c, theme, undefined, pngSize(readFileSync(png)));
     expect(allowErrors, "allowances.json schema").toEqual([]);
     expect(maskErrors, "masks.json schema").toEqual([]);
     const tw = allow.text_widths.find((e) => e.target === `component:${c.name}` && e.theme === theme);

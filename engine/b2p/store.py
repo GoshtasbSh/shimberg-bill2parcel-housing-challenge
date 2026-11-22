@@ -61,6 +61,11 @@ LAYER_VIEWS = {
     "zoning_proxy": "zoning-proxy",
     "bebr_projections": "bebr-projections",
     "acsc_areas": "acsc-boundaries",
+    "sales": "sdf-dor",  # V14a: DOR SDF sale rows (D-1.16, D-1.44; b2p.sales)
+    # V14b (D-1.18, b2p.insurance): NFIP policy rows (flood) and the OIR county
+    # premium table (wind, fetch-only).
+    "nfip_policies": "nfip-policies",
+    "oir_premiums": "oir-premiums",
 }
 _PARTITION = re.compile(r"co_no=(\d{2})")
 _GLOB = re.compile(r"[*?\[\]{}]")

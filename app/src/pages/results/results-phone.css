@@ -1,0 +1,93 @@
+/* The phone Florida results pages (M2, M3 viewport frames; M9, M10, M16 full-page frames), tokens only, at the frame geometry with
+   flow layout. Session F3 made it (WP1, phone build). The sheet is page markup; its handle is a real button whose 5 px bar keeps the
+   frame box while a transparent pseudo-element gives it a 44 px touch target. No text box has a fixed height. */
+.rs-ph p,.rs-ph h1,.rs-ph h2{margin:0}
+.rs-ph .ps-phone>.ps-pscroll{position:relative;margin-bottom:0}
+.rs-ph .ps-bnav{position:relative;z-index:1}
+.rs-ph.flow .ps-phone{height:auto;min-height:100vh;min-height:100dvh}
+.rs-ph.flow .ps-phone>.ps-pscroll{flex:1 0 auto;overflow:visible}
+.rs-ph.flow .ps-bnav{padding-left:8px;padding-right:8px}
+.rs-ph.flow .ps-bnav>.ps-bnav-item{flex:1 1 0;width:auto;min-width:0}
+
+/* M2 / M3: the map fills the region between the bars; the sheet floats over it and the region scrolls when the sheet is taller. */
+.rs-ph-view{position:relative;min-height:100%}
+.rs-ph-vmap{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;background:var(--map-water)}
+.rs-ph-view.half .rs-ph-vmap{height:300px}
+.rs-pm-box{position:absolute}
+.rs-pm-box.rs-dim{opacity:.25}
+.rs-pm-box .rs-map{left:0;top:0}
+/* V31 WP1: the outcome and pattern legends paint above the absolutely placed map and start below the tier pill (no overlap, 1.4.12). */
+.rs-ph-vmap>:is(.rs-ol,.rs-pat-legend){position:relative;width:fit-content;margin-left:16px;margin-right:16px}
+.rs-ph-pill+:is(.rs-ol,.rs-pat-legend){margin-top:56px}
+.rs-ph-pill{position:absolute;left:16px;top:16px;box-sizing:border-box;display:flex;align-items:center;gap:8px;margin:0;padding:6px 10px;list-style:none;border:1px solid var(--line-default);border-radius:999px;background:var(--bg-surface);box-shadow:var(--elevation-1-card)}
+.rs-ph-pill li{display:flex;align-items:center;gap:8px;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.rs-ph-pill i{box-sizing:border-box;display:block;flex:none;width:10px;height:10px;border-radius:2px}
+.rs-ph-pill i.tier-1{background:var(--tier-1)}.rs-ph-pill i.tier-2{background:var(--tier-2)}.rs-ph-pill i.tier-3{background:var(--tier-3)}
+.rs-ph-pill i.excluded{border-radius:0;border:1px dashed var(--line-control);background:var(--tier-excluded)}
+
+/* The sheet */
+.rs-sheet{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:10px 20px 16px;border-radius:20px 20px 0 0;background:var(--bg-surface);box-shadow:var(--elevation-3-sheet)}
+.rs-sheet.gap8{gap:8px}.rs-sheet.gap10{gap:10px}.rs-sheet.gap12{gap:12px}
+.rs-sheet.abs{position:absolute;left:0}
+.rs-sheet.abs.peek{bottom:0}
+.rs-sheet.abs.half{top:228.5px}
+.rs-sheet>*{max-width:100%}
+.rs-handle{position:relative;display:flex;justify-content:center;align-self:stretch;height:5px;padding:0;border:0;background:none;cursor:pointer}
+.rs-handle::before{content:"";position:absolute;left:0;right:0;top:-20px;bottom:-19px}
+.rs-handle i{display:block;width:40px;height:5px;border-radius:3px;background:var(--line-strong)}
+.rs-handle:focus-visible{outline:2px solid var(--accent-default);outline-offset:4px}
+.rs-ph .rs-over{color:var(--accent-text)}
+.rs-ph-w{width:350px}
+.rs-ph-w2{width:358px}
+.rs-ph-title,.rs-ph-answer{width:350px;color:var(--text-primary)}
+.rs-ph-act{align-self:flex-start}
+.rs-ph-act.tall .rs-act{min-height:44px}
+.rs-ph-ans{display:flex;align-items:flex-start;gap:6px}
+.rs-ph-ans .t-heading-h2{width:320px;color:var(--text-primary)}
+.rs-ph-say{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;align-self:stretch;padding:16px;border-radius:12px;background:var(--accent-soft)}
+.rs-ph-say.half{gap:8px;width:350px;padding:14px}
+.rs-ph-say>p{color:var(--text-primary)}
+.rs-ph-say .rs-actions{align-self:stretch}
+.rs-ph-copy{align-self:flex-start}
+.rs-ph-links{display:flex;flex-wrap:wrap;gap:16px}
+
+/* M9: the Map/Table switch, the table in its 350 x 382.5 scroll region */
+.rs-ph-toggle{position:static}
+.rs-ph-toggle .rs-tg{padding:13px 12px}
+.rs-ph-scroll{display:flex;width:350px;height:382.5px;overflow:hidden}
+.rs-ph-scroll .rs-table-wrap{width:100%;height:100%;overflow:auto}
+.rs-ph-scroll .rs-change{min-height:36px}
+.rs-ph-scroll .rs-rng{padding-top:0;line-height:16px}
+.rs-ph-scroll .rs-mono{display:block}
+.rs-ph-scroll .rs-table tbody tr:last-child th,.rs-ph-scroll .rs-table tbody tr:last-child td{border-bottom:0}
+
+/* M10 / M16: the map block in flow */
+.rs-ph-flow{display:flex;flex-direction:column}
+.rs-ph-map{position:relative;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;background:var(--map-water)}
+.rs-ph-map.passed{gap:6px;padding:8px 16px}
+.rs-ph-map.pending{gap:10px;padding:12px 16px}
+.rs-ph-map h1{color:var(--text-primary)}
+.rs-ph-map h1:focus{outline:none}
+.rs-ph-mapslot{position:relative;width:358px;max-width:100%}
+.rs-ph-legend{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;align-self:stretch;padding:16px;border:1px solid var(--line-default);border-radius:14px;background:var(--bg-surface);box-shadow:var(--elevation-2-floating)}
+.rs-ph-legend .rs-ramp-labels{width:auto}
+.rs-ph-dot{position:absolute;left:250px;top:79px;box-sizing:border-box;display:block;width:10px;height:10px;border:2px solid var(--text-primary);border-radius:50%;background:var(--bg-surface)}
+.rs-callout.rs-ph-callout{left:47px;top:68px}
+.rs-sheet.flow.gap8 .stamp,.rs-sheet.flow.gap8 .seal{align-self:stretch}
+.rs-sheet.flow.gap8 .seal-text{flex:1 1 0}
+.rs-sheet.flow.gap8 .stamp>span{flex:1 1 0}
+
+/* WCAG 1.4.10 at 320 px: the frame widths are maxima; the map scales down inside its box. */
+.rs-pm-box{max-width:100%}
+.rs-pm-box .rs-map{max-width:100%;height:auto}
+.rs-ph-w,.rs-ph-w2,.rs-ph-title,.rs-ph-answer,.rs-ph-scroll,.rs-ph-say.half{max-width:100%}
+.rs-ph-ans{max-width:100%}
+.rs-ph-ans .t-heading-h2{max-width:calc(100% - 24px)}
+.rs-ph-map{max-width:100%}
+.rs-ph .rs-sk{max-width:100%}
+.rs-ph-scroll .rs-table .rs-mono{top:0}
+.rs-ph-links.clip{position:fixed;left:16px;top:64px;z-index:45;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.rs-ph-links.clip:focus-within{width:auto;height:auto;max-width:calc(100vw - 32px);padding:8px 12px;clip-path:none;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-surface)}
+.rs-ph-src{display:inline-flex;flex:none;padding:0;border:0;background:none;cursor:pointer;position:relative}
+.rs-ph-src::after{content:"";position:absolute;inset:-13px}
+.rs-ph-src:focus-visible{outline:2px solid var(--mark-core);outline-offset:2px;border-radius:50%}

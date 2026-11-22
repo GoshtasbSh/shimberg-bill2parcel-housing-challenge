@@ -1,0 +1,223 @@
+"""This script fetches one prior-year Florida DOR NAL roll, 2023F, for Alachua only:
+it downloads the statewide 2023F.zip once from the portal's Public Records staging
+folder and keeps the Alachua (CO_NO 11) CSV rows. Session V15 made it under the team
+lead's written OK of 2026-11-09 (STATUS Decisions "V15 prior NAL": one statewide
+download, this one file); b2p data fetch nal-prior-dor --counties 11 runs it.
+
+The zip is checked (b2p.zip_guard) and the Alachua member is read straight from it,
+so no other county's file is ever unpacked to disk; the zip is deleted as soon as the
+Alachua rows are read. Only the columns the backtest needs are read, so owner and
+fiduciary names and addresses never leave the zip (D-2.3). The catalogue (b2p.vintage,
+kind nal-roll) records the URL, the raw zip sha256 and bytes, the as-of (the zip
+member date of the Alachua CSV, the earliest date the file itself gives) and the HTTP
+Last-Modified, so the registry writes one data.lock row for the vintage object.
+"""
+
+import datetime as dt
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.compute as pc  # type: ignore[import-untyped]
+import pyarrow.csv as pcsv  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from b2p import dor_portal as portal
+from b2p.download import DownloadError, check_zip, snapshot_of
+from b2p.io import atomic_path
+from b2p.manifests import Snapshot
+from b2p.vintage import (
+    PRIOR_NAL,
+    Catalogue,
+    SkippedVintage,
+    VintageInput,
+    locked_sha,
+    with_catalogue,
+)
+
+LAYER = PRIOR_NAL
+FOLDER = f"{portal.ROOT}/~Public Records/~NAL-Temp/NAL"
+# Team lead written OK, 2026-11-09: this one vintage only (other years wait for the
+# statewide server, A3). The listing gave 872,655,425 bytes on 2026-11-09; the cap is
+# raised for this one fetch only, and a listed size other than that is refused.
+VINTAGES = ("2023F",)
+LISTED_BYTES = {"2023F": 872_655_425}
+CAP = 900_000_000
+MAX_UNZIPPED = 20_000_000_000  # chosen: 67 county CSVs, Alachua's 52 MB, Broward 353 MB
+ALACHUA, FIPS = 11, "12001"
+# The columns read (the 2023 layout has EXEMPTIONS "code;value" pairs, no EXMPT_01);
+# OWN_*, FIDU_*, S_LEGAL and the addresses are never read (D-2.3).
+SOURCE = (
+    "CO_NO", "PARCEL_ID", "ASMNT_YR", "DOR_UC", "JV", "LND_VAL", "LND_SQFOOT",
+    "TOT_LVG_AREA", "ACT_YR_BLT", "EFF_YR_BLT", "NO_RES_UNTS", "NO_BULDNG",
+    "TAX_AUTH_CD", "JV_HMSTD", "EXEMPTIONS",
+)  # fmt: skip
+NUMBERS = (
+    "CO_NO", "ASMNT_YR", "JV", "LND_VAL", "LND_SQFOOT", "TOT_LVG_AREA", "ACT_YR_BLT",
+    "EFF_YR_BLT", "NO_RES_UNTS", "NO_BULDNG", "JV_HMSTD",
+)  # fmt: skip
+SCHEMA = pa.schema(
+    [
+        ("co_no", pa.int16()), ("vintage", pa.string()), ("parcel_id", pa.string()),
+        ("asmnt_yr", pa.int64()), ("roll", pa.string()), ("dor_uc", pa.string()),
+        ("jv", pa.int64()), ("lnd_val", pa.int64()), ("lnd_sqfoot", pa.int64()),
+        ("tot_lvg_area", pa.int64()), ("act_yr_blt", pa.int64()),
+        ("eff_yr_blt", pa.int64()), ("no_res_unts", pa.int64()),
+        ("no_buldng", pa.int64()), ("homestead", pa.bool_()),
+        ("tax_auth_cd", pa.string()), ("jv_hmstd", pa.int64()),
+        ("exemptions", pa.string()),
+    ]
+)  # fmt: skip
+# homestead: an EXEMPTIONS pair with code 01 (the homestead exemption, first $25,000,
+# s. 196.031(1)(a), as EXMPT_01 in the 2026 layout) and a value above 0. EXEMPTIONS is
+# "code;value;code;value..." (read from the 2023F Alachua rows, e.g. "01;25000;02;
+# 25000"); the code is matched at a pair start only. estimate: the 2023 users guide is
+# not opened. On the 2023F Alachua rows it gives 53,439 homesteads.
+HOMESTEAD = r"^([0-9]+;[0-9]+;)*0?1;0*[1-9]"
+
+
+def _warn(text: str) -> None:
+    print(f"{LAYER}: {text}", file=sys.stderr)
+
+
+def member_pattern(vintage: str) -> re.Pattern[str]:
+    """Return the name of the Alachua CSV in a statewide zip, as listed on 2026-11-09
+    (2023F\\NAL_2023_11Alachua_F.csv); the folder part is optional."""
+    year, roll = vintage[:4], vintage[4:]
+    return re.compile(
+        rf"(?:{year}{roll}[\\/])?NAL_{year}_11Alachua_{roll}\.csv", re.IGNORECASE
+    )
+
+
+def _number(table: pa.Table, column: str) -> pa.Array:
+    text = pc.fill_null(pc.utf8_trim_whitespace(table[column]), "")
+    try:
+        return pc.cast(pc.if_else(pc.equal(text, ""), None, text), pa.int64())
+    except pa.ArrowInvalid as exc:
+        raise ValueError(f"{LAYER}: {column} is not a whole number: {exc}") from exc
+
+
+def alachua_rows(path: Path, vintage: str) -> tuple[pa.Table, zipfile.ZipInfo]:
+    """Return the Alachua rows of a checked statewide NAL zip and its CSV member; the
+    member is read from the zip, never unpacked to disk."""
+    names = check_zip(path, MAX_UNZIPPED)
+    want = member_pattern(vintage)
+    hits = [n for n in names if want.fullmatch(n)]
+    if len(hits) != 1:
+        raise DownloadError(f"{path.name}: {len(hits)} Alachua CSV members, not one")
+    options = pcsv.ConvertOptions(
+        include_columns=list(SOURCE),
+        column_types=dict.fromkeys(SOURCE, pa.string()),
+        null_values=[""],
+        strings_can_be_null=True,
+    )
+    with zipfile.ZipFile(path) as archive:
+        info = archive.getinfo(hits[0])
+        with archive.open(info) as raw:
+            table = pcsv.read_csv(
+                raw,
+                read_options=pcsv.ReadOptions(encoding="latin-1"),
+                convert_options=options,
+            )
+    numbers = {c: _number(table, c) for c in NUMBERS}
+    if set(numbers["CO_NO"].to_pylist()) != {ALACHUA}:
+        raise ValueError(f"{hits[0]}: CO_NO is not 11 on every row")
+    exempt = pc.fill_null(table["EXEMPTIONS"], "")
+    n = table.num_rows
+    out = {
+        "co_no": pa.array([ALACHUA] * n, pa.int16()),
+        "vintage": pa.array([vintage] * n, pa.string()),
+        "parcel_id": table["PARCEL_ID"],
+        "roll": pa.array(["final" if vintage.endswith("F") else "other"] * n),
+        "dor_uc": table["DOR_UC"],
+        "homestead": pc.match_substring_regex(exempt, HOMESTEAD),
+        "tax_auth_cd": table["TAX_AUTH_CD"],
+        "exemptions": table["EXEMPTIONS"],
+    }
+    for col in NUMBERS[1:]:
+        out[col.lower()] = numbers[col]
+    return pa.table({f.name: out[f.name] for f in SCHEMA}, schema=SCHEMA), info
+
+
+def asof_of(info: zipfile.ZipInfo) -> dt.date:
+    """Return the as-of of the vintage: the zip member date of the Alachua CSV."""
+    return dt.datetime(*info.date_time).date()
+
+
+def _check(counties: list[int] | None) -> None:
+    if counties is None or sorted(set(counties)) != [ALACHUA]:
+        raise ValueError(
+            f"{LAYER} keeps Alachua only (--counties 11); the statewide zip is read "
+            "once for its Alachua rows under the team lead's OK of 2026-11-09"
+        )
+
+
+def _one(vintage: str, tmp: str) -> tuple[pa.Table, VintageInput] | SkippedVintage:
+    hits = [
+        e for e in portal.listing(FOLDER, "Files", LAYER) if e.name == f"{vintage}.zip"
+    ]
+    if len(hits) != 1:
+        return SkippedVintage(
+            layer=LAYER, vintage=vintage, file="nal", url=None, bytes=None,
+            reason=f"NOT FOUND: {len(hits)} {vintage}.zip entries in {FOLDER}",
+        )  # fmt: skip
+    item = hits[0]
+    url = portal.public_url(item.url_path)
+    if item.size != LISTED_BYTES[vintage]:
+        raise DownloadError(
+            f"{vintage}.zip is listed at {item.size} bytes, not the "
+            f"{LISTED_BYTES[vintage]:,} the team lead approved; refused"
+        )
+    iid = f"{LAYER}-{vintage.lower()}"
+    got = portal.download(item, f"{tmp}/{vintage}.zip", CAP, locked_sha(iid))
+    try:
+        if got.bytes != item.size:
+            raise DownloadError(f"{vintage}.zip: {got.bytes} bytes, listed {item.size}")
+        table, info = alachua_rows(got.path, vintage)
+    finally:
+        got.path.unlink(missing_ok=True)
+    asof = asof_of(info)
+    stamp = dt.datetime(*info.date_time).isoformat(sep=" ")
+    evidence = (
+        f"zip member {info.filename} dated {stamp} (used: the earliest date the file "
+        f"gives); HTTP Last-Modified {portal.http_date(got) or 'none'}; portal "
+        f"TimeLastModified {item.modified}; the DOR posting date of the 2023 Final "
+        "roll before this re-post is NOT FOUND, so the as-of is not before 2024-01-01"
+    )
+    ids = int(pc.count_distinct(table["parcel_id"], mode="only_valid").as_py())
+    _warn(
+        f"{vintage}: {table.num_rows:,} Alachua rows, {got.bytes:,} bytes, as-of {asof}"
+    )
+    entry = VintageInput(
+        input_id=iid, layer=LAYER, kind="nal-roll", vintage=vintage,
+        roll_year=int(vintage[:4]), file="nal", url=url, bytes=got.bytes,
+        sha256=got.sha256, asof=asof, asof_evidence=evidence, rows=table.num_rows,
+        distinct_ids=ids, portal_modified=item.modified,
+        http_last_modified=portal.http_date(got),
+        details={"member": info.filename, "member_bytes": info.file_size,
+                 "columns_read": list(SOURCE), "homestead_rule": HOMESTEAD},
+    )  # fmt: skip
+    return table, entry
+
+
+def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
+    """Write out_dir/co_no=11/part.parquet with the Alachua rows of each vintage."""
+    _check(counties)
+    tables, done, skipped = [], [], []
+    for vintage in VINTAGES:
+        got = _one(vintage, LAYER)
+        if isinstance(got, SkippedVintage):
+            skipped.append(got)
+            continue
+        tables.append(got[0])
+        done.append(got[1])
+    if not done:
+        raise DownloadError(f"no {LAYER} vintage was fetched: {skipped}")
+    schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=skipped))
+    part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
+    part.parent.mkdir(parents=True)
+    with atomic_path(part) as dest:
+        pq.write_table(pa.concat_tables(tables).cast(schema), dest, compression="zstd")
+    dates = [v.asof for v in done if isinstance(v.asof, dt.date)]
+    return snapshot_of(out_dir, max(dates))

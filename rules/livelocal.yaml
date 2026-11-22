@@ -1,55 +1,77 @@
-# Draft Live Local rules file compiled from subsection (7) of ss. 166.04151 and 125.01055, F.S. 2026.
+# Live Local rules file compiled from subsection (7) of ss. 166.04151 and 125.01055, F.S. 2026.
 # Session 07 made it with b2p compile; the NaviGator-only change (2026-10-13) recompiled it with UF NaviGator
-# gemma-4-31b-it (prompt extract-v2). Every rule is pending until the user reviews it (verifier rejections
-# stay as rejected). Read rules/livelocal-review.md for the review sheet and the open questions.
+# gemma-4-31b-it (prompt extract-v2). V19 WP3 edited it and L0b (2026-11-15) approved every rule not rejected
+# (rejected rules keep the reason in their note). Session V27a wired it as the forecast today rules and
+# the Live Local bill scenario. Read rules/livelocal-review.md for the review sheet and the open questions.
 id: livelocal
 title: Live Local Act, ss. 125.01055(7) and 166.04151(7), F.S. 2026
-version: 0.3.0
+version: 0.5.2
 changelog:
 - version: 0.1.0
   date: '2026-10-04'
-  note: 'Draft compiled by b2p compile with prompt extract-v1 and the fake provider
-    replaying Claude subagent recordings; every rule is pending review. Source text is
-    subsection (7) of ss. 166.04151 and 125.01055, Florida Statutes 2026, as created by
-    ch. 2023-17 (CS/SB 102, 2023) and amended by ch. 2024-188 (CS/CS/SB 328, 2024),
-    ch. 2025-172 (CS/CS/SB 1730, 2025), ch. 2026-14 (SB 104, 2026), ch. 2026-163
-    (SB 962, 2026) and ch. 2026-179 (CS/CS/HB 1389, 2026). Source block and lookup
-    table names hand-edited in Session 07; sunset_date left empty until the reviewer
-    confirms paragraph (p).'
+  note: Draft compiled by b2p compile with prompt extract-v1 and the fake provider replaying Claude subagent
+    recordings; every rule is pending review. Source text is subsection (7) of ss. 166.04151 and 125.01055,
+    Florida Statutes 2026, as created by ch. 2023-17 (CS/SB 102, 2023) and amended by ch. 2024-188 (CS/CS/SB
+    328, 2024), ch. 2025-172 (CS/CS/SB 1730, 2025), ch. 2026-14 (SB 104, 2026), ch. 2026-163 (SB 962,
+    2026) and ch. 2026-179 (CS/CS/HB 1389, 2026). Source block and lookup table names hand-edited in Session
+    07; sunset_date left empty until the reviewer confirms paragraph (p).
 - version: 0.1.1
   date: '2026-10-13'
-  note: 'Re-compiled with the same command after verifier fix C1 (2026-10-11): fraction
-    words and dates read whole; 8 false value_not_in_quote flags removed, their confidence
-    restored and their 5 threshold fields added to scope.thresholds. Every rule stays
-    pending; source block and lookup table names keep the Session 07 hand edits.'
+  note: 'Re-compiled with the same command after verifier fix C1 (2026-10-11): fraction words and dates
+    read whole; 8 false value_not_in_quote flags removed, their confidence restored and their 5 threshold
+    fields added to scope.thresholds. Every rule stays pending; source block and lookup table names keep
+    the Session 07 hand edits.'
 - version: 0.2.0
   date: '2026-10-13'
-  note: '0.2.0, 2026-10-13: recompiled with UF NaviGator llama-3.3-70b-instruct, prompt
-    extract-v2 (json_schema response format, 76 of 76 clauses), by the project decision
-    that every language model call goes to UF NaviGator; the Claude subagent recordings
-    behind 0.1.x were deleted. Rule ids are new. Every rule is pending review or rejected
-    by the verifier. Hand edits as in Session 07: this header, the source block
-    (bill_number, status enacted, sunset_date left empty until the reviewer confirms
-    paragraph (p)) and lookup table names with the livelocal- prefix (max-density to
-    livelocal-max-density, max-height to livelocal-max-height, floor-area-ratio to
-    livelocal-max-far).'
+  note: '0.2.0, 2026-10-13: recompiled with UF NaviGator llama-3.3-70b-instruct, prompt extract-v2 (json_schema
+    response format, 76 of 76 clauses), by the project decision that every language model call goes to
+    UF NaviGator; the Claude subagent recordings behind 0.1.x were deleted. Rule ids are new. Every rule
+    is pending review or rejected by the verifier. Hand edits as in Session 07: this header, the source
+    block (bill_number, status enacted, sunset_date left empty until the reviewer confirms paragraph (p))
+    and lookup table names with the livelocal- prefix (max-density to livelocal-max-density, max-height
+    to livelocal-max-height, floor-area-ratio to livelocal-max-far).'
 - version: 0.3.0
   date: '2026-10-13'
-  note: '0.3.0, 2026-10-13: recompiled with UF NaviGator gemma-4-31b-it, chosen over
-    llama-3.3-70b-instruct after a Live Local model comparison (prompt extract-v2,
-    json_schema response format, 76 of 76 clauses); the llama recordings behind 0.2.0
-    were replaced. Rule ids are new. Every rule is pending review or rejected by the
-    verifier. Hand edits as before: this header, the source block (bill_number,
-    status enacted, sunset_date left empty until the reviewer confirms paragraph (p))
-    and lookup table names with the livelocal- prefix (max-density to
-    livelocal-max-density, and the same prefix on every other name).'
+  note: '0.3.0, 2026-10-13: recompiled with UF NaviGator gemma-4-31b-it, chosen over llama-3.3-70b-instruct
+    after a Live Local model comparison (prompt extract-v2, json_schema response format, 76 of 76 clauses);
+    the llama recordings behind 0.2.0 were replaced. Rule ids are new. Every rule is pending review or
+    rejected by the verifier. Hand edits as before: this header, the source block (bill_number, status
+    enacted, sunset_date left empty until the reviewer confirms paragraph (p)) and lookup table names
+    with the livelocal- prefix (max-density to livelocal-max-density, and the same prefix on every other
+    name).'
+- version: 0.4.0
+  date: '2026-11-15'
+  note: 'V19 WP3 (tools/v19_livelocal_edits.py): D-1.27 edits (3-story floors as op at_least; r004 military
+    buffer off transit_distance_m; r005/r006/r019/r020 write parking_cut_transit_m; r008/r095 600 ft and
+    r009/r023 with r011/r026 TOD wired; (f)1. exactly 15 percent; (f)2. TOD eliminates minimums), the
+    L0a TEAM NOTEs (LEAD DECISION 2026-11-15; X5 back-dating dropped per lead decision W1-10), every rule
+    scoped to zoning classes commercial, industrial and mixed ((7)(a)), jurisdiction_kind on every rule
+    (D-1.26), source.sunset_date 2033-10-01 (Q4). Every rule stays pending until L0b; L0a rejects are
+    rejected with the reason in the note.'
+- version: 0.5.0
+  date: '2026-11-15'
+  note: 'L0b (lead, 2026-11-15, LEAD DECISION delegated by the team lead): edits 1-4 (r041/r074 historic
+    listing date, the (d)1. and (d)3. lookup radii, no zoning narrowing on public and religious land,
+    stale draft notes refreshed), then every rule not rejected approved (STATUS.md L0b row, main c07c711,
+    2026-11-15T09:49:08-05:00).'
+- version: 0.5.1
+  date: '2026-11-15'
+  note: 'V27a (B11b, D-1.30): source.effective_date null -> 2026-07-01 and session_year 2026, the s. 13 date
+    of ch. 2026-179 (CS/CS/HB 1389), "This act shall take effect July 1, 2026." (laws.flrules.org/2026/179,
+    p. 11, opened 2026-11-09, rules/livelocal-session-laws.yaml law ch2026-179); header comment refreshed. No
+    rule changed.'
+- version: 0.5.2
+  date: '2026-11-16'
+  note: 'V27a-FIX (LEAD DECISION 2026-11-16): scope.options allow-list (triplex_fourplex, small_apartments, transit_multifamily)
+    and scope.options_note with the (7)(a)1. scope words; every other option keeps today''s rules under
+    the bill. No rule changed.'
 source:
   kind: bill
   bill_number: SB 102 (2023) as amended through HB 1389 (2026)
-  session_year: null
+  session_year: 2026
   status: enacted
-  effective_date: null
-  sunset_date: null
+  effective_date: '2026-07-01'
+  sunset_date: '2033-10-01'
   text_hash: 5105dc31a1dec04519a3621e1f1498c28400ce9a8f9a7b145ccbe1e06c117c77
 scope:
   applies_to: state
@@ -60,6 +82,27 @@ scope:
     parking_reduction_distance: 600
     commercial_industrial_land_share: 0.2
     parcel_separation_max: 15
+  options:
+  - triplex_fourplex
+  - small_apartments
+  - transit_multifamily
+  options_note: 'V27a-FIX (LEAD DECISIONS 2026-11-16, STATUS "V27a scope fix"): s.166.04151(7)(a)1., F.S.
+    2026: "A municipality must authorize multifamily and mixed-use residential as allowable uses"
+    (s.125.01055(7)(a)1.: "A county must authorize multifamily and mixed-use residential as allowable
+    uses"), with the set-aside "if at least 40 percent of the residential units in a proposed multifamily
+    development are rental units that, for a period of at least 30 years, are affordable as defined in
+    s. 420.0004". Neither section, nor s. 420.0004 or s. 420.503 (flsenate.gov 2026, read 2026-11-16),
+    defines "multifamily" or "mixed-use residential". The house-type line is from the Florida Building
+    Code, Residential, 8th Edition (2023), R101.2 Scope: the residential code covers "detached one- and
+    two-family dwellings and townhouses" (codes.iccsafe.org/content/FLRC2023P1, Jul 2023 version, read
+    2026-11-16; the same words in the current version in effect on 2026-11-16, 2023 FBC Residential 8th
+    Edition, Version Mar 2026, effective Dec 31, 2023, codes.iccsafe.org/content/FLRC2023P2, read
+    2026-11-16). In
+    scope: triplex_fourplex (statute silent; FBC R101.2 treats 3+ units as multiple-family; counsel may
+    differ), small_apartments, transit_multifamily. Out of scope: adu, duplex, townhouse and any other
+    option (V11e single_family_detached): not multifamily per statute text; counsel may differ (FBC
+    R101.2 puts them in the residential code of one- and two-family dwellings and townhouses). They
+    keep today''s rules under the bill. Encoding only: no rule value changed.'
 scenario_type: bill
 baseline: local_zoning
 translation_table: null
@@ -70,126 +113,163 @@ rules:
   value: multifamily and mixed-use residential
   unit: none
   narrowing:
-    use_codes:
+    use_codes: []
+    zoning_classes:
     - commercial
     - industrial
-    - mixed use
-    zoning_classes: []
+    - mixed
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: A municipality must authorize multifamily and mixed-use residential
-    as allowable uses in any area zoned for commercial, industrial, or mixed use
+  evidence_quote: A municipality must authorize multifamily and mixed-use residential as allowable uses
+    in any area zoned for commercial, industrial, or mixed use
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: scope rule;  Draft narrowing use words: commercial, industrial, mixed use. Engine:
+    not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r002
   kind: parameter
   field: affordability_share
   value: 0.4
   unit: ratio
   narrowing:
-    use_codes:
-    - multifamily development
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: at least 40 percent of the residential units in a proposed multifamily
-    development are rental units
+  evidence_quote: at least 40 percent of the residential units in a proposed multifamily development are
+    rental units
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; model note: Applies to specific property types including
-    those owned by religious institutions meeting criteria.'
+  note: 'REVIEW FIRST: threshold; model note: Applies to specific property types including those owned
+    by religious institutions meeting criteria. Draft narrowing use words: multifamily development. Engine:
+    registry field affordability_share (read when approved).'
+  jurisdiction_kind: municipality
 - id: r003
-  kind: scope
-  field: adjacent_single_family_development
-  value: at least 25 contiguous single-family homes
-  unit: none
-  narrowing: null
+  kind: parameter
+  field: adjacent_sf_min_contiguous_homes
+  value: 25
+  unit: homes
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)2.
     line_start: 99
     line_end: 99
-  evidence_quote: within a single-family residential development with at least 25
-    contiguous single-family homes
+  evidence_quote: within a single-family residential development with at least 25 contiguous single-family
+    homes
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine; model note: Condition
-    for the municipality to restrict height.'
+  note: 'REVIEW FIRST: scope rule; model note: Condition for the municipality to restrict height. V19
+    WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): the adjacency
+    condition as a count. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r004
   kind: scope
-  field: transit_distance_m
-  value: 402.336
-  unit: m
-  narrowing: null
+  field: exempt_admin_approval_military_distance_mi
+  value: 0.25
+  unit: mi
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(e)1.
     line_start: 101
     line_end: 101
   evidence_quote: within one-quarter mile of a military installation
   confidence: 0.5
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: value_not_in_quote; model note: One-quarter
-    mile converted to meters; rule prohibits administrative approval for developments
-    in this area.'
+  note: 'L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): the draft note was stale and is replaced.
+    V19 WP3 edit, D-1.27 (06-DESIGN): military buffer moved off transit_distance_m: removes administrative
+    approval only (not modelled; no s. 163.3175(2) installation in Alachua per L0a r078). Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r005
   kind: scope
-  field: transit_distance_m
+  field: parking_cut_transit_m
   value: 402.336
   unit: m
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(f)1.a.
     line_start: 105
     line_end: 105
   evidence_quote: within one-quarter mile of a transit stop
   confidence: 0.5
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: value_not_in_quote; model note: Converted
-    one-quarter mile to meters; the statute specifies the distance as a condition
-    for the parking reduction.'
+  note: 'REVIEW FIRST: scope rule; value_not_in_quote; model note: Converted one-quarter mile to meters;
+    the statute specifies the distance as a condition for the parking reduction. V19 WP3 edit, D-1.27
+    (06-DESIGN): (f)1.a. one-quarter mile of a transit stop writes parking_cut_transit_m (walking distance,
+    V22 walk_dist_m). Engine: registry field parking_cut_transit_m (read when approved).'
+  jurisdiction_kind: municipality
+  distance_column: walk_dist_m
 - id: r006
-  kind: parameter
-  field: transit_distance_m
-  value: 804.67
+  kind: scope
+  field: parking_cut_transit_m
+  value: 804.672
   unit: m
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(f)1.b.
     line_start: 106
     line_end: 106
   evidence_quote: within one-half mile
   confidence: 0.5
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, short_quote; model note:
-    Converted one-half mile to meters; the text states one-half mile.'
+  note: 'REVIEW FIRST: threshold; value_not_in_quote, short_quote; model note: Converted one-half mile
+    to meters; the text states one-half mile. V19 WP3 edit, D-1.27 (06-DESIGN): (f)1.b. one-half mile
+    of a major transportation hub writes parking_cut_transit_m (804.672 m exact; V22 hub_dist_m). Engine:
+    registry field parking_cut_transit_m (read when approved).'
+  jurisdiction_kind: municipality
+  distance_column: hub_dist_m
 - id: r007
   kind: scope
   field: transit_hub_proximity
@@ -202,107 +282,148 @@ rules:
     line_end: 106
   evidence_quote: located within one-half mile of a major transportation hub
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: duplicates
+    r006 (same clause, no value); the hub definition is D-1.29. REVIEW FIRST: scope rule;'
+  jurisdiction_kind: municipality
 - id: r008
-  kind: parameter
-  field: parking_reduction_distance
+  kind: scope
+  field: parking_reduction_available_parking_distance_ft
   value: 600
-  unit: feet
-  narrowing: null
+  unit: ft
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(f)1.c.
     line_start: 107
     line_end: 107
   evidence_quote: within 600 feet of the proposed development
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: threshold;  V19 WP3 edit, D-1.27 (06-DESIGN): (f)1.c. 600 ft available parking
+    wired (reads parcel column available_parking_dist_m; data NOT FOUND, lead decision W1-6). Engine:
+    registry field parking_reduction_available_parking_distance_ft (read when approved).'
+  jurisdiction_kind: municipality
 - id: r009
-  kind: scope
-  field: transit_oriented_development
-  value: transit-oriented development or area
+  kind: parameter
+  field: parking_eliminated_tod_mixed_use
+  value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(f)2.
     line_start: 108
     line_end: 108
-  evidence_quote: within an area recognized by the municipality as a transit-oriented
-    development or area
+  evidence_quote: within an area recognized by the municipality as a transit-oriented development or area
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: scope rule;  V19 WP3 edit, D-1.27 (06-DESIGN): (f)2. TOD eliminates parking minimums,
+    wired with (h) r011 (reads parcel column in_tod_area; data NOT FOUND). Engine: registry field parking_eliminated_tod_mixed_use
+    (read when approved).'
+  jurisdiction_kind: municipality
 - id: r010
   kind: scope
-  field: commercial_industrial_land_share
+  field: mixed_use_only_below_commercial_industrial_land_share
   value: 0.2
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(g)
     line_start: 110
     line_end: 110
-  evidence_quote: less than 20 percent of the land area within its jurisdiction for
-    commercial or industrial use
+  evidence_quote: less than 20 percent of the land area within its jurisdiction for commercial or industrial
+    use
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine; model note: Condition
-    for the municipality to apply the mixed-use requirement.'
+  note: 'REVIEW FIRST: scope rule; model note: Condition for the municipality to apply the mixed-use requirement.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): (g) condition,
+    not an exemption; per-municipality land share NOT FOUND. Engine: not consumed (no registry field);
+    recorded for review.'
+  jurisdiction_kind: municipality
 - id: r011
   kind: scope
-  field: transit_oriented_development
+  field: tod_requires_mixed_use
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(h)
     line_start: 111
     line_end: 111
   evidence_quote: located within a transit-oriented development or area
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: scope rule;  V19 WP3 edit, D-1.27 (06-DESIGN): (h) a TOD-area project must be mixed-use
+    residential, so (f)2. applies to it (lead decision W1-6). Engine: registry field tod_requires_mixed_use
+    (read when approved).'
+  jurisdiction_kind: municipality
 - id: r012
-  kind: scope
-  field: approval_by_right
+  kind: parameter
+  field: bonus_approval_by_right
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(j)2.
     line_start: 114
     line_end: 114
-  evidence_quote: the bonus must be administratively approved by the municipality
-    and no further action by the governing body of the municipality is required
+  evidence_quote: the bonus must be administratively approved by the municipality and no further action
+    by the governing body of the municipality is required
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; model note: Applies to the administrative approval
-    of density, height, or floor area ratio bonuses.'
+  note: 'REVIEW FIRST: scope rule; model note: Applies to the administrative approval of density, height,
+    or floor area ratio bonuses. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) X3: bonus approval, kept apart from approval_by_right. Engine: not consumed (no registry
+    field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r013
   kind: scope
   field: municipality
@@ -315,80 +436,95 @@ rules:
     line_end: 115
   evidence_quote: a municipality may allow
   confidence: 0.81
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: no rule content
+    (''a municipality may allow''); (k) is permissive. REVIEW FIRST: scope rule;'
+  jurisdiction_kind: municipality
 - id: r014
   kind: scope
   field: allowable_uses
   value: multifamily and mixed-use residential
   unit: none
   narrowing:
-    use_codes:
+    use_codes: []
+    zoning_classes:
     - commercial
     - industrial
-    - mixed use
-    zoning_classes: []
+    - mixed
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: authorize multifamily and mixed-use residential as allowable uses
-    in any area zoned for commercial, industrial, or mixed use
+  evidence_quote: authorize multifamily and mixed-use residential as allowable uses in any area zoned
+    for commercial, industrial, or mixed use
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: scope rule;  Draft narrowing use words: commercial, industrial, mixed use. Engine:
+    not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r015
   kind: parameter
   field: affordability_share
   value: 0.4
   unit: ratio
   narrowing:
-    use_codes:
-    - multifamily development
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: at least 40 percent of the residential units in a proposed multifamily
-    development are rental units
+  evidence_quote: at least 40 percent of the residential units in a proposed multifamily development are
+    rental units
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold'
+  note: 'REVIEW FIRST: threshold Draft narrowing use words: multifamily development. Engine: registry
+    field affordability_share (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r016
   kind: parameter
-  field: parcel_separation_max
+  field: assemblage_max_separation_ft
   value: 15
-  unit: feet
+  unit: ft
   narrowing:
-    use_codes:
-    - multifamily
-    - mixed-use residential
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(a)2.
     line_start: 95
     line_end: 95
   evidence_quote: separated by no more than 15 feet of land
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: threshold;  Draft narrowing use words: multifamily, mixed-use residential. V19
+    WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): field renamed.
+    Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r017
   kind: scope
   field: jurisdiction
@@ -401,73 +537,101 @@ rules:
     line_end: 98
   evidence_quote: A county
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine, short_quote'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: ''A county''
+    is not a rule (short_quote). REVIEW FIRST: scope rule; short_quote'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r018
-  kind: scope
-  field: adjacent_single_family_development
-  value: at least 25 contiguous single-family homes
-  unit: none
+  kind: parameter
+  field: adjacent_sf_min_contiguous_homes
+  value: 25
+  unit: homes
   narrowing:
-    use_codes:
-    - single-family residential
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)2.
     line_start: 99
     line_end: 99
-  evidence_quote: within a single-family residential development with at least 25
-    contiguous single-family homes
+  evidence_quote: within a single-family residential development with at least 25 contiguous single-family
+    homes
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine; model note: Condition
-    for the county to restrict height.'
+  note: 'REVIEW FIRST: scope rule; model note: Condition for the county to restrict height. Draft narrowing
+    use words: single-family residential. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION): the adjacency condition as a count. Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r019
-  kind: parameter
-  field: transit_distance_m
+  kind: scope
+  field: parking_cut_transit_m
   value: 402.336
   unit: m
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(f)1.a.
     line_start: 105
     line_end: 105
   evidence_quote: one-quarter mile
   confidence: 0.5
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: value_not_in_quote, short_quote; model note:
-    Converted one-quarter mile to meters; the text states one-quarter mile.'
+  note: 'REVIEW FIRST: threshold; value_not_in_quote, short_quote; model note: Converted one-quarter mile
+    to meters; the text states one-quarter mile. V19 WP3 edit, D-1.27 (06-DESIGN): (f)1.a. one-quarter
+    mile of a transit stop writes parking_cut_transit_m (walking distance, V22 walk_dist_m). Engine: registry
+    field parking_cut_transit_m (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  distance_column: walk_dist_m
 - id: r020
   kind: scope
-  field: transit_distance_m
-  value: 804.67
+  field: parking_cut_transit_m
+  value: 804.672
   unit: m
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(f)1.b.
     line_start: 106
     line_end: 106
   evidence_quote: located within one-half mile of a major transportation hub
   confidence: 0.5
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: value_not_in_quote; model note: Converted
-    one-half mile to meters.'
+  note: 'REVIEW FIRST: scope rule; value_not_in_quote; model note: Converted one-half mile to meters.
+    V19 WP3 edit, D-1.27 (06-DESIGN): (f)1.b. one-half mile of a major transportation hub writes parking_cut_transit_m
+    (804.672 m exact; V22 hub_dist_m). Engine: registry field parking_cut_transit_m (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  distance_column: hub_dist_m
 - id: r021
   kind: scope
   field: jurisdiction_level
@@ -480,12 +644,15 @@ rules:
     line_end: 108
   evidence_quote: A county
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine, short_quote'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: ''A county''
+    is not a rule (short_quote). REVIEW FIRST: scope rule; short_quote'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r022
   kind: scope
   field: land_use
@@ -498,31 +665,41 @@ rules:
     line_end: 108
   evidence_quote: mixed-use residential development
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine, short_quote'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: duplicates
+    the mixed-use condition of r026 and r081. REVIEW FIRST: scope rule; short_quote'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r023
-  kind: scope
-  field: area_type
-  value: transit-oriented development or area
+  kind: parameter
+  field: parking_eliminated_tod_mixed_use
+  value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(f)2.
     line_start: 108
     line_end: 108
-  evidence_quote: area recognized by the county as a transit-oriented development
-    or area
+  evidence_quote: area recognized by the county as a transit-oriented development or area
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: scope rule;  V19 WP3 edit, D-1.27 (06-DESIGN) and L0a r023: county twin of r009.
+    Engine: registry field parking_eliminated_tod_mixed_use (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r024
   kind: scope
   field: land_use
@@ -535,50 +712,71 @@ rules:
     line_end: 110
   evidence_quote: zoned for commercial or industrial use
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: only the narrowing
+    of r025. REVIEW FIRST: scope rule;'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r025
-  kind: parameter
-  field: commercial_industrial_land_share
+  kind: scope
+  field: mixed_use_only_below_commercial_industrial_land_share
   value: 0.2
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(g)
     line_start: 110
     line_end: 110
-  evidence_quote: less than 20 percent of the land area within such district is designated
-    for commercial or industrial use
+  evidence_quote: less than 20 percent of the land area within such district is designated for commercial
+    or industrial use
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: threshold; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: threshold;  V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION): (g) condition inside a multicounty independent special district without ad valorem
+    power (the share is of the district). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r026
   kind: scope
-  field: transit_oriented_development
-  value: mixed-use residential
+  field: tod_requires_mixed_use
+  value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(h)
     line_start: 111
     line_end: 111
-  evidence_quote: located within a transit-oriented development or area, as recognized
-    by the county, must be mixed-use residential
+  evidence_quote: located within a transit-oriented development or area, as recognized by the county,
+    must be mixed-use residential
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'REVIEW FIRST: scope rule;  V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION): county (h), twin of r011. Engine: registry field tod_requires_mixed_use (read when
+    approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r027
   kind: scope
   field: jurisdiction_level
@@ -591,104 +789,123 @@ rules:
     line_end: 115
   evidence_quote: a county may allow
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'REVIEW FIRST: scope rule; flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: as r013. REVIEW
+    FIRST: scope rule;'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r028
   kind: parameter
   field: affordability_term_years
   value: 30
   unit: years
   narrowing:
-    use_codes:
-    - multifamily development
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
   evidence_quote: for a period of at least 30 years
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Draft narrowing use words: multifamily development. Engine: registry field affordability_term_years
+    (read when approved).'
+  jurisdiction_kind: municipality
 - id: r029
   kind: parameter
-  field: approval_by_right
+  field: zoning_change_not_required
   value: true
   unit: none
   narrowing:
-    use_codes:
-    - multifamily development
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: a municipality may not require a proposed multifamily development
-    to obtain a zoning or land use change, special exception, conditional use approval,
-    variance, transfer of density or development units, amendment to a development
-    of regional impact, amendment to a municipal charter, or comprehensive plan amendment
+  evidence_quote: a municipality may not require a proposed multifamily development to obtain a zoning
+    or land use change, special exception, conditional use approval, variance, transfer of density or
+    development units, amendment to a development of regional impact, amendment to a municipal charter,
+    or comprehensive plan amendment
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Draft narrowing use words: multifamily development. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) X3: field renamed. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r030
   kind: parameter
-  field: residential_sqft_share
+  field: mixed_use_min_residential_share
   value: 0.65
   unit: ratio
   narrowing:
-    use_codes:
-    - mixed-use residential projects
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: at least 65 percent of the total square footage must be used for
-    residential purposes
+  evidence_quote: at least 65 percent of the total square footage must be used for residential purposes
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Draft narrowing use words: mixed-use residential projects. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) Q7: field renamed. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r031
   kind: parameter
-  field: nonresidential_sqft_share
+  field: mixed_use_max_required_nonresidential_share
   value: 0.1
   unit: ratio
   narrowing:
-    use_codes:
-    - mixed-use residential projects
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: not require that more than 10 percent of the total square footage
-    of such mixed-use residential projects be used for nonresidential purposes
+  evidence_quote: not require that more than 10 percent of the total square footage of such mixed-use
+    residential projects be used for nonresidential purposes
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Draft narrowing use words: mixed-use residential projects. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) Q7: it caps what the government may require. Engine: not consumed (no registry field);
+    recorded for review.'
+  jurisdiction_kind: municipality
 - id: r032
   kind: date
-  field: sunset_date
+  field: assemblage_rule_expiration_date
   value: '2030-07-01'
   unit: none
   narrowing: null
@@ -698,289 +915,403 @@ rules:
     line_end: 95
   evidence_quote: expires July 1, 2030
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q4: a
+    subparagraph expiry, not the file sunset. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r033
   kind: principle
   field: max_density_du_per_acre
   value: null
   unit: du per acre
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(b)
     line_start: 96
     line_end: 96
-  evidence_quote: highest currently allowed, or allowed on July 1, 2023, density on
-    any land in the municipality where residential development is allowed
+  evidence_quote: highest currently allowed, or allowed on July 1, 2023, density on any land in the municipality
+    where residential development is allowed
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: livelocal-max-density
   basis: source
-  note: 'model note: The rule refers to the least restrictive density between the
-    current and July 1, 2023 values.'
+  note: 'model note: The rule refers to the least restrictive density between the current and July 1,
+    2023 values. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    and D-1.26: two-vintage density floor (op reference). Engine: registry field max_density_du_per_acre
+    (read when approved).'
+  jurisdiction_kind: municipality
+  op: reference
+  reference: livelocal-max-density
 - id: r034
-  kind: parameter
-  field: floor_area_ratio
+  kind: principle
+  field: far_floor_multiplier
   value: 1.5
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(c)
     line_start: 97
     line_end: 97
   evidence_quote: 150 percent of the highest currently allowed
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: livelocal-max-far
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: The rule prohibits restricting
-    the FAR below this multiplier of the highest currently allowed FAR.'
+  note: 'flags: model note: The rule prohibits restricting the FAR below this multiplier of the highest
+    currently allowed FAR. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD
+    DECISION) and D-1.26: 150 percent FAR floor (table NOT FOUND). Engine: not consumed (no registry field);
+    recorded for review.'
+  jurisdiction_kind: municipality
+  op: scale_of_reference
+  reference: livelocal-max-far
 - id: r035
   kind: principle
   field: height_max_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)1.
     line_start: 98
     line_end: 98
-  evidence_quote: highest currently allowed, or allowed on July 1, 2023, height for
-    a commercial or residential building located in its jurisdiction within 1 mile
-    of the proposed development
+  evidence_quote: highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential
+    building located in its jurisdiction within 1 mile of the proposed development
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-highest-allowed-height
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: livelocal-max-height
   basis: source
-  note: null
+  note: 'V19 WP3 edit, D-1.27 (06-DESIGN) and L0a Q3: height floor reference: op reference on livelocal-max-height
+    (the tallest local height within 1 mile; table NOT FOUND, so listed, not applied; radius not modelled,
+    lead decision W2-3). Engine: registry field height_max_stories (read when approved).'
+  jurisdiction_kind: municipality
+  op: reference
+  reference: livelocal-max-height
 - id: r036
   kind: parameter
   field: height_max_stories
   value: 3
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)1.
     line_start: 98
     line_end: 98
   evidence_quote: three stories
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote'
+  note: 'flags: short_quote V19 WP3 edit, D-1.27 (06-DESIGN): floors-as-caps fixed: the 3 stories are
+    a floor (op at_least), never a cap that lowers a taller district. Engine: registry field height_max_stories
+    (read when approved).'
+  jurisdiction_kind: municipality
+  op: at_least
 - id: r037
   kind: principle
-  field: height_max_stories
+  field: height_adjacent_sf_property_max_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: the highest currently allowed
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-max-density
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: livelocal-max-height
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q3: one
+    term of the optional local cap next to single-family homes (applies only when r003/r018 hold). Engine:
+    not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r038
   kind: parameter
   field: height_max_stories
   value: 3
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: three stories
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote'
+  note: 'flags: short_quote V19 WP3 edit, D-1.27 (06-DESIGN): floors-as-caps fixed: the 3 stories are
+    a floor (op at_least), never a cap that lowers a taller district. Engine: registry field height_max_stories
+    (read when approved).'
+  jurisdiction_kind: municipality
+  op: at_least
 - id: r039
   kind: parameter
-  field: height_max_stories
+  field: height_adjacent_sf_cap_stories
   value: 10
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: not to exceed 10 stories
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q8: optional
+    local cap next to single-family homes, never a general cap. Engine: not consumed (no registry field);
+    recorded for review.'
+  jurisdiction_kind: municipality
 - id: r040
   kind: parameter
-  field: story_height_max
+  field: story_max_height_ft
   value: 10
-  unit: feet
-  narrowing: null
+  unit: ft
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: A story may not exceed 10 feet in height
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q2: applies only inside an area of critical state concern (design choice; counsel O2). Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r041
-  kind: exemption
-  field: exempt_historic
+  kind: scope
+  field: historic_nrhp_parcel
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)3.
     line_start: 100
     line_end: 100
-  evidence_quote: on a parcel with a contributing structure or building within a historic
-    district which was listed in the National Register of Historic Places before January
-    1, 2000, or is on a parcel with a structure or building individually listed in
-    the National Register of Historic Places
+  evidence_quote: on a parcel with a contributing structure or building within a historic district which
+    was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with
+    a structure or building individually listed in the National Register of Historic Places
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: The clause describes conditions under which the municipality
-    may restrict height, effectively treating these as historic exemptions/restrictions.'
+  note: 'model note: The clause describes conditions under which the municipality may restrict height,
+    effectively treating these as historic exemptions/restrictions. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION): not an exemption: the historic condition of the optional (d)3. height cap. Engine:
+    not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r042
   kind: principle
-  field: height_max_stories
+  field: historic_height_cap_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)3.
     line_start: 100
     line_end: 100
-  evidence_quote: highest currently allowed, or allowed on July 1, 2023, height for
-    a commercial or residential building located in its jurisdiction within three-fourths
-    of a mile of the proposed development
+  evidence_quote: highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential
+    building located in its jurisdiction within three-fourths of a mile of the proposed development
   confidence: 0.8
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-highest-allowed-height
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: livelocal-max-height
   basis: source
-  note: 'model note: Reference to the highest allowed height in the jurisdiction within
-    a specific radius.'
+  note: 'model note: Reference to the highest allowed height in the jurisdiction within a specific radius.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q3: optional
+    local historic height cap (radius 0.75 mi not modelled; includes conditional heights). Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r043
   kind: parameter
   field: height_max_stories
   value: 3
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)3.
     line_start: 100
     line_end: 100
   evidence_quote: three stories
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote; model note: Alternative height limit if higher than the
-    local jurisdiction''s allowed height.'
+  note: 'flags: short_quote; model note: Alternative height limit if higher than the local jurisdiction''s
+    allowed height. V19 WP3 edit, D-1.27 (06-DESIGN): floors-as-caps fixed: the 3 stories are a floor
+    (op at_least), never a cap that lowers a taller district. Engine: registry field height_max_stories
+    (read when approved).'
+  jurisdiction_kind: municipality
+  op: at_least
 - id: r044
   kind: parameter
   field: approval_by_right
   value: true
   unit: none
   narrowing:
-    use_codes:
-    - multifamily developments
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(e)1.
     line_start: 101
     line_end: 101
-  evidence_quote: must be administratively approved without further action by the
-    governing body of the municipality or any quasi-judicial or administrative board
-    or reviewing body
+  evidence_quote: must be administratively approved without further action by the governing body of the
+    municipality or any quasi-judicial or administrative board or reviewing body
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: Conditional on satisfying land development regulations and comprehensive
-    plan consistency, excluding density, FAR, height, and land use.'
+  note: 'model note: Conditional on satisfying land development regulations and comprehensive plan consistency,
+    excluding density, FAR, height, and land use. Draft narrowing use words: multifamily developments.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X3: the only
+    approval_by_right rule; the military quarter mile (r004/r078) is not modelled. Engine: registry field
+    approval_by_right (read when approved).'
+  jurisdiction_kind: municipality
 - id: r045
   kind: parameter
-  field: approval_by_right
+  field: demolition_approval_by_right
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(e)2.
     line_start: 102
     line_end: 102
-  evidence_quote: The municipality must administratively approve the demolition of
-    an existing structure associated with a proposed development under this subsection,
-    without further action by the governing body of the municipality or any quasi-judicial
-    or administrative board or reviewing body
+  evidence_quote: The municipality must administratively approve the demolition of an existing structure
+    associated with a proposed development under this subsection, without further action by the governing
+    body of the municipality or any quasi-judicial or administrative board or reviewing body
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X3: field
+    renamed. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r046
-  kind: exemption
-  field: exempt_historic
+  kind: parameter
+  field: historic_architectural_design_rules_allowed
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(e)3.
     line_start: 103
     line_end: 103
-  evidence_quote: on a parcel with a contributing structure or building within a historic
-    district which was listed in the National Register of Historic Places before January
-    1, 2000, or is on a parcel with a structure or building individually listed in
-    the National Register of Historic Places
+  evidence_quote: on a parcel with a contributing structure or building within a historic district which
+    was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with
+    a structure or building individually listed in the National Register of Historic Places
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): not an
+    exemption: design rules only, no envelope effect. Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: municipality
 - id: r047
   kind: parameter
   field: parking_min_per_unit
@@ -993,13 +1324,15 @@ rules:
     line_end: 108
   evidence_quote: eliminate parking requirements
   confidence: 0.5
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: value_not_in_quote, short_quote; model note: Applies to mixed-use
-    residential development in transit-oriented development areas.'
+  note: 'D-1.27 (06-DESIGN): reject: duplicates r009/r023; parking_min_per_unit 0 would eliminate parking
+    on every Live Local parcel, not only in a TOD area. flags: value_not_in_quote, short_quote; model
+    note: Applies to mixed-use residential development in transit-oriented development areas.'
+  jurisdiction_kind: municipality
 - id: r048
   kind: parameter
   field: approval_by_right
@@ -1015,17 +1348,19 @@ rules:
     clause: 166.04151(7)(g)
     line_start: 110
     line_end: 110
-  evidence_quote: must authorize a proposed multifamily development as provided in
-    this subsection in areas zoned for commercial or industrial use only if the proposed
-    multifamily development is mixed-use residential
+  evidence_quote: must authorize a proposed multifamily development as provided in this subsection in
+    areas zoned for commercial or industrial use only if the proposed multifamily development is mixed-use
+    residential
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'model note: Authorization is conditional upon the development being mixed-use
-    residential.'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: approval_by_right
+    False contradicts (e)1.; r010 carries (g). model note: Authorization is conditional upon the development
+    being mixed-use residential.'
+  jurisdiction_kind: municipality
 - id: r049
   kind: parameter
   field: land_use
@@ -1038,12 +1373,14 @@ rules:
     line_end: 111
   evidence_quote: must be mixed-use residential
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) r049: reject: duplicates
+    r011 (same (h) clause). flags:'
+  jurisdiction_kind: municipality
 - id: r050
   kind: parameter
   field: adjacent_parcel_inclusion
@@ -1057,15 +1394,16 @@ rules:
     clause: 166.04151(7)(k)
     line_start: 115
     line_end: 115
-  evidence_quote: may allow an adjacent parcel of land to be included within a proposed
-    multifamily development
+  evidence_quote: may allow an adjacent parcel of land to be included within a proposed multifamily development
   confidence: 0.81
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: (k) is permissive,
+    local discretion, no parcel rule. flags:'
+  jurisdiction_kind: municipality
 - id: r051
   kind: parameter
   field: attorney_fees_max_usd
@@ -1078,123 +1416,150 @@ rules:
     line_end: 117
   evidence_quote: may not exceed $250,000
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: a litigation
+    fee cap has no parcel effect. flags:'
+  jurisdiction_kind: municipality
 - id: r052
   kind: exemption
-  field: exempt_airport_zone
+  field: exempt_airport_impacted_area
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(o)1.
     line_start: 124
     line_end: 124
   evidence_quote: Airport-impacted areas
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine, short_quote'
+  note: 'flags: short_quote V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD
+    DECISION): airport-impacted area layer NOT FOUND (O6). Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: municipality
 - id: r053
   kind: exemption
-  field: exempt_waterfront_industrial
+  field: exempt_working_waterfront_industrial
   value: true
   unit: none
   narrowing:
-    use_codes:
-    - recreational and commercial working waterfront
+    use_codes: []
     zoning_classes:
     - industrial
   citation:
     clause: 166.04151(7)(o)2.
     line_start: 125
     line_end: 125
-  evidence_quote: Property defined as recreational and commercial working waterfront
-    in s. 342.201(2)(b) in any area zoned as industrial
+  evidence_quote: Property defined as recreational and commercial working waterfront in s. 342.201(2)(b)
+    in any area zoned as industrial
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Draft narrowing use words: recreational and commercial working waterfront. V19 WP3 edit,
+    L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): field renamed. Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r054
   kind: exemption
-  field: exempt_critical_state_concern
+  field: exempt_wekiva_study_area
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(o)3.
     line_start: 126
     line_end: 126
   evidence_quote: The Wekiva Study Area
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X4: field
+    renamed. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r055
   kind: exemption
-  field: exempt_critical_state_concern
+  field: exempt_everglades_protection_area
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(o)4.
     line_start: 127
     line_end: 127
   evidence_quote: The Everglades Protection Area
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: Exemption based on the parent context stating ''This subsection
-    does not apply to''.'
+  note: 'model note: Exemption based on the parent context stating ''This subsection does not apply to''.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X4: field renamed.
+    Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r056
   kind: exemption
-  field: exempt_critical_state_concern
+  field: exempt_open_space_districts
   value: true
   unit: none
   narrowing:
     use_codes: []
     zoning_classes:
-    - open space districts
-    - open space recreation districts
-    - open use estate districts
-    - open use rural districts
-    - park and open space districts
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(o)5.
     line_start: 128
     line_end: 128
-  evidence_quote: Areas subject to land development regulations, as defined in s.
-    163.3164, which are in existence before July 1, 2026, and are intended to retain
-    the open character of land, including, but not limited to, open space districts,
-    open space recreation districts, open use estate districts, open use rural districts,
-    and park and open space districts.
+  evidence_quote: Areas subject to land development regulations, as defined in s. 163.3164, which are
+    in existence before July 1, 2026, and are intended to retain the open character of land, including,
+    but not limited to, open space districts, open space recreation districts, open use estate districts,
+    open use rural districts, and park and open space districts.
   confidence: 0.8
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: The clause defines areas where the subsection does not apply
-    based on land development regulations intended to retain open character.'
+  note: 'model note: The clause defines areas where the subsection does not apply based on land development
+    regulations intended to retain open character. Draft narrowing words: open space districts, open space
+    recreation districts, open use estate districts, open use rural districts, park and open space districts.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X4: open-space
+    districts (O4 counsel). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r057
   kind: date
-  field: effective_date
+  field: open_space_ldr_in_existence_before_date
   value: '2026-07-01'
   unit: none
   narrowing: null
@@ -1204,49 +1569,63 @@ rules:
     line_end: 128
   evidence_quote: July 1, 2026
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote'
+  note: 'flags: short_quote V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD
+    DECISION) Q4: a date condition of (o)5., not an effective date. Engine: not consumed (no registry
+    field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r058
   kind: exemption
   field: exempt_critical_state_concern
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(o)6.
     line_start: 129
     line_end: 129
   evidence_quote: Any area of critical state concern
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Engine: registry field exempt_critical_state_concern (read when approved).'
+  jurisdiction_kind: municipality
 - id: r059
   kind: exemption
   field: exempt_conservation_easement
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(o)7.
     line_start: 130
     line_end: 130
-  evidence_quote: Any portion of a property encumbered by a recorded conservation
-    easement
+  evidence_quote: Any portion of a property encumbered by a recorded conservation easement
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r060
   kind: date
   field: sunset_date
@@ -1259,104 +1638,124 @@ rules:
     line_end: 131
   evidence_quote: expires October 1, 2033
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Engine: registry field sunset_date (read when approved).'
+  jurisdiction_kind: municipality
 - id: r061
   kind: parameter
   field: affordability_term_years
   value: 30
   unit: years
   narrowing:
-    use_codes:
-    - multifamily development
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
   evidence_quote: for a period of at least 30 years
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Draft narrowing use words: multifamily development. Engine: registry field affordability_term_years
+    (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r062
   kind: parameter
-  field: approval_by_right
+  field: zoning_change_not_required
   value: true
   unit: none
   narrowing:
-    use_codes:
-    - multifamily development
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: a county may not require a proposed multifamily development to obtain
-    a zoning or land use change, special exception, conditional use approval, variance,
-    transfer of density or development units, amendment to a development of regional
-    impact, or comprehensive plan amendment
+  evidence_quote: a county may not require a proposed multifamily development to obtain a zoning or land
+    use change, special exception, conditional use approval, variance, transfer of density or development
+    units, amendment to a development of regional impact, or comprehensive plan amendment
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Draft narrowing use words: multifamily development. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) X3: field renamed. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r063
   kind: parameter
-  field: residential_sqft_share
+  field: mixed_use_min_residential_share
   value: 0.65
   unit: ratio
   narrowing:
-    use_codes:
-    - mixed-use residential projects
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: at least 65 percent of the total square footage must be used for
-    residential purposes
+  evidence_quote: at least 65 percent of the total square footage must be used for residential purposes
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Draft narrowing use words: mixed-use residential projects. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) Q7: field renamed. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r064
   kind: parameter
-  field: nonresidential_sqft_share
+  field: mixed_use_max_required_nonresidential_share
   value: 0.1
   unit: ratio
   narrowing:
-    use_codes:
-    - mixed-use residential projects
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(a)1.
     line_start: 94
     line_end: 94
-  evidence_quote: not require that more than 10 percent of the total square footage
-    of such mixed-use residential projects be used for nonresidential purposes
+  evidence_quote: not require that more than 10 percent of the total square footage of such mixed-use
+    residential projects be used for nonresidential purposes
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Draft narrowing use words: mixed-use residential projects. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) Q7: it caps what the government may require. Engine: not consumed (no registry field);
+    recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r065
   kind: date
-  field: sunset_date
+  field: assemblage_rule_expiration_date
   value: '2030-07-01'
   unit: none
   narrowing:
@@ -1370,12 +1769,15 @@ rules:
     line_end: 95
   evidence_quote: expires July 1, 2030
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q4: a
+    subparagraph expiry, not the file sunset. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r066
   kind: principle
   field: max_density_du_per_acre
@@ -1383,298 +1785,429 @@ rules:
   unit: du per acre
   narrowing:
     use_codes: []
-    zoning_classes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(b)
     line_start: 96
     line_end: 96
-  evidence_quote: highest currently allowed, or allowed on July 1, 2023, density on
-    any unincorporated land in the county where residential development is allowed
+  evidence_quote: highest currently allowed, or allowed on July 1, 2023, density on any unincorporated
+    land in the county where residential development is allowed
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: livelocal-max-density
   basis: source
-  note: 'model note: The rule applies to the least restrictive density between the
-    current and July 1, 2023 levels.'
+  note: 'model note: The rule applies to the least restrictive density between the current and July 1,
+    2023 levels. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    and D-1.26: two-vintage density floor (op reference). Engine: registry field max_density_du_per_acre
+    (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  op: reference
+  reference: livelocal-max-density
 - id: r067
-  kind: parameter
-  field: floor_area_ratio
+  kind: principle
+  field: far_floor_multiplier
   value: 1.5
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(c)
     line_start: 97
     line_end: 97
   evidence_quote: 150 percent of the highest currently allowed
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: livelocal-max-far
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: The rule prevents restriction
-    below 150% of the highest currently allowed FAR.'
+  note: 'flags: model note: The rule prevents restriction below 150% of the highest currently allowed
+    FAR. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) and D-1.26:
+    150 percent FAR floor (table NOT FOUND). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+  op: scale_of_reference
+  reference: livelocal-max-far
 - id: r068
   kind: principle
   field: height_max_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)1.
     line_start: 98
     line_end: 98
-  evidence_quote: highest currently allowed, or allowed on July 1, 2023, height for
-    a commercial or residential building located in its jurisdiction within 1 mile
-    of the proposed development
+  evidence_quote: highest currently allowed, or allowed on July 1, 2023, height for a commercial or residential
+    building located in its jurisdiction within 1 mile of the proposed development
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-highest-allowed-height
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: livelocal-max-height
   basis: source
-  note: 'model note: Refers to the highest allowed height within 1 mile.'
+  note: 'model note: Refers to the highest allowed height within 1 mile. V19 WP3 edit, D-1.27 (06-DESIGN)
+    and L0a Q3: height floor reference: op reference on livelocal-max-height (the tallest local height
+    within 1 mile; table NOT FOUND, so listed, not applied; radius not modelled, lead decision W2-3).
+    Engine: registry field height_max_stories (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  op: reference
+  reference: livelocal-max-height
 - id: r069
   kind: parameter
   field: height_max_stories
   value: 3
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)1.
     line_start: 98
     line_end: 98
   evidence_quote: three stories
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote; model note: Minimum height floor regardless of comparable
-    buildings.'
+  note: 'flags: short_quote; model note: Minimum height floor regardless of comparable buildings. V19
+    WP3 edit, D-1.27 (06-DESIGN): floors-as-caps fixed: the 3 stories are a floor (op at_least), never
+    a cap that lowers a taller district. Engine: registry field height_max_stories (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  op: at_least
 - id: r070
   kind: principle
-  field: height_max_stories
+  field: height_adjacent_sf_property_max_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: the highest currently allowed
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: livelocal-max-height
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q3: one
+    term of the optional local cap next to single-family homes (applies only when r003/r018 hold). Engine:
+    not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r071
   kind: parameter
   field: height_max_stories
   value: 3
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: three stories
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote'
+  note: 'flags: short_quote V19 WP3 edit, D-1.27 (06-DESIGN): floors-as-caps fixed: the 3 stories are
+    a floor (op at_least), never a cap that lowers a taller district. Engine: registry field height_max_stories
+    (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  op: at_least
 - id: r072
   kind: parameter
-  field: height_max_stories
+  field: height_adjacent_sf_cap_stories
   value: 10
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)2.
     line_start: 99
     line_end: 99
   evidence_quote: not to exceed 10 stories
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: Absolute maximum cap.'
+  note: 'model note: Absolute maximum cap. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) Q8: optional local cap next to single-family homes, never a general cap. Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r073
   kind: parameter
-  field: height_multiplier
+  field: height_adjacent_sf_tallest_multiplier
   value: 1.5
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)2.
     line_start: 99
     line_end: 99
-  evidence_quote: 150 percent of the tallest building on any property adjacent to
-    the proposed development
+  evidence_quote: 150 percent of the tallest building on any property adjacent to the proposed development
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-adjacent-building-height
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: livelocal-tallest-adjacent-building
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION):
+    150 percent of the tallest adjacent building (heights NOT FOUND); r092 revived from the verifier''s
+    wrong_type/wrong_unit rejection. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r074
-  kind: exemption
-  field: exempt_historic
+  kind: scope
+  field: historic_nrhp_parcel
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)3.
     line_start: 100
     line_end: 100
-  evidence_quote: on a parcel with a contributing structure or building within a historic
-    district which was listed in the National Register of Historic Places before January
-    1, 2000, or is on a parcel with a structure or building individually listed in
-    the National Register of Historic Places
+  evidence_quote: on a parcel with a contributing structure or building within a historic district which
+    was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with
+    a structure or building individually listed in the National Register of Historic Places
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): not an
+    exemption: the historic condition of the optional (d)3. height cap. Engine: not consumed (no registry
+    field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r075
   kind: principle
-  field: height_max_stories
+  field: historic_height_cap_stories
   value: null
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)3.
     line_start: 100
     line_end: 100
-  evidence_quote: the highest currently allowed, or allowed on July 1, 2023, height
-    for a commercial or residential building located in its jurisdiction within three-fourths
-    of a mile of the proposed development
+  evidence_quote: the highest currently allowed, or allowed on July 1, 2023, height for a commercial or
+    residential building located in its jurisdiction within three-fourths of a mile of the proposed development
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
-  lookup_table: livelocal-highest-allowed-height
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: livelocal-max-height
   basis: source
-  note: null
+  note: 'V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) Q3: optional
+    local historic height cap (radius 0.75 mi not modelled; includes conditional heights). Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r076
   kind: parameter
   field: height_max_stories
   value: 3
   unit: stories
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(d)3.
     line_start: 100
     line_end: 100
   evidence_quote: three stories
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: short_quote'
+  note: 'flags: short_quote V19 WP3 edit, D-1.27 (06-DESIGN): floors-as-caps fixed: the 3 stories are
+    a floor (op at_least), never a cap that lowers a taller district. Engine: registry field height_max_stories
+    (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+  op: at_least
 - id: r077
   kind: parameter
   field: approval_by_right
   value: true
   unit: none
   narrowing:
-    use_codes:
-    - multifamily developments
-    zoning_classes: []
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(e)1.
     line_start: 101
     line_end: 101
-  evidence_quote: must be administratively approved without further action by the
-    board of county commissioners or any quasi-judicial or administrative board or
-    reviewing body
+  evidence_quote: must be administratively approved without further action by the board of county commissioners
+    or any quasi-judicial or administrative board or reviewing body
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: Applies if development satisfies land development regulations
-    and is consistent with the comprehensive plan, except for density, FAR, height,
-    and land use.'
+  note: 'model note: Applies if development satisfies land development regulations and is consistent with
+    the comprehensive plan, except for density, FAR, height, and land use. Draft narrowing use words:
+    multifamily developments. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) X3: the only approval_by_right rule; the military quarter mile (r004/r078) is not modelled.
+    Engine: registry field approval_by_right (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r078
-  kind: exemption
-  field: exempt_military_installation_buffer
-  value: true
-  unit: none
-  narrowing: null
+  kind: scope
+  field: exempt_admin_approval_military_distance_mi
+  value: 0.25
+  unit: mi
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(e)1.
     line_start: 101
     line_end: 101
-  evidence_quote: A proposed development located within one-quarter mile of a military
-    installation identified in s. 163.3175(2) may not be administratively approved
+  evidence_quote: A proposed development located within one-quarter mile of a military installation identified
+    in s. 163.3175(2) may not be administratively approved
   confidence: 0.81
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine; model note: Exempts developments within 0.25
-    miles of specific military installations from administrative approval.'
+  note: 'flags: model note: Exempts developments within 0.25 miles of specific military installations
+    from administrative approval. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION): removes administrative approval only, not an exclusion. Engine: not consumed (no registry
+    field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r079
   kind: parameter
-  field: approval_by_right
+  field: demolition_approval_by_right
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(e)2.
     line_start: 102
     line_end: 102
-  evidence_quote: The county must administratively approve the demolition of an existing
-    structure associated with a proposed development under this subsection
+  evidence_quote: The county must administratively approve the demolition of an existing structure associated
+    with a proposed development under this subsection
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: Applies to demolition of existing structures associated with
-    proposed developments.'
+  note: 'model note: Applies to demolition of existing structures associated with proposed developments.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X3: field renamed.
+    Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r080
-  kind: exemption
-  field: exempt_historic
+  kind: parameter
+  field: historic_architectural_design_rules_allowed
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(e)3.
     line_start: 103
     line_end: 103
-  evidence_quote: on a parcel with a contributing structure or building within a historic
-    district which was listed in the National Register of Historic Places before January
-    1, 2000, or is on a parcel with a structure or building individually listed in
-    the National Register of Historic Places
+  evidence_quote: on a parcel with a contributing structure or building within a historic district which
+    was listed in the National Register of Historic Places before January 1, 2000, or is on a parcel with
+    a structure or building individually listed in the National Register of Historic Places
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: The clause describes conditions under which the county may require
-    compliance with architectural design regulations.'
+  note: 'model note: The clause describes conditions under which the county may require compliance with
+    architectural design regulations. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION): not an exemption: design rules only, no envelope effect. Engine: not consumed (no
+    registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r081
   kind: parameter
   field: parking_min_per_unit
@@ -1687,13 +2220,16 @@ rules:
     line_end: 108
   evidence_quote: eliminate parking requirements
   confidence: 0.5
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: value_not_in_quote, short_quote; model note: Eliminating requirements
-    is interpreted as setting the minimum to 0.'
+  note: 'D-1.27 (06-DESIGN): reject: duplicates r009/r023; parking_min_per_unit 0 would eliminate parking
+    on every Live Local parcel, not only in a TOD area. flags: value_not_in_quote, short_quote; model
+    note: Eliminating requirements is interpreted as setting the minimum to 0.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r082
   kind: parameter
   field: approval_by_right
@@ -1707,15 +2243,17 @@ rules:
     clause: 125.01055(7)(g)
     line_start: 110
     line_end: 110
-  evidence_quote: a county must authorize, as provided in this subsection, such development
-    only if the development is mixed-use residential
+  evidence_quote: a county must authorize, as provided in this subsection, such development only if the
+    development is mixed-use residential
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: null
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: as r048.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r083
   kind: parameter
   field: attorney_fees_max_usd
@@ -1728,148 +2266,200 @@ rules:
     line_end: 117
   evidence_quote: may not exceed $250,000
   confidence: 0.9
-  status: pending
+  status: rejected
   reviewer: null
   reviewed_at: null
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): reject: as r051. flags:'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r084
   kind: exemption
-  field: exempt_airport_zone
+  field: exempt_airport_impacted_area
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(o)1.
     line_start: 124
     line_end: 124
   evidence_quote: Airport-impacted areas
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine, short_quote'
+  note: 'flags: short_quote V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD
+    DECISION): airport-impacted area layer NOT FOUND (O6). Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r085
   kind: exemption
-  field: exempt_waterfront_industrial
+  field: exempt_working_waterfront_industrial
   value: true
   unit: none
   narrowing:
-    use_codes:
-    - recreational and commercial working waterfront
+    use_codes: []
     zoning_classes:
     - industrial
   citation:
     clause: 125.01055(7)(o)2.
     line_start: 125
     line_end: 125
-  evidence_quote: Property defined as recreational and commercial working waterfront
-    in s. 342.201(2)(b) in any area zoned as industrial
+  evidence_quote: Property defined as recreational and commercial working waterfront in s. 342.201(2)(b)
+    in any area zoned as industrial
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Draft narrowing use words: recreational and commercial working waterfront. V19 WP3 edit,
+    L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): field renamed. Engine: not
+    consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r086
   kind: exemption
-  field: exempt_critical_state_concern
+  field: exempt_wekiva_study_area
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(o)3.
     line_start: 126
     line_end: 126
   evidence_quote: The Wekiva Study Area
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: The parent context indicates this is an exception to the subsection.'
+  note: 'model note: The parent context indicates this is an exception to the subsection. V19 WP3 edit,
+    L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X4: field renamed. Engine:
+    not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r087
   kind: exemption
-  field: exempt_critical_state_concern
+  field: exempt_everglades_protection_area
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(o)4.
     line_start: 127
     line_end: 127
   evidence_quote: The Everglades Protection Area
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: Exemption based on the parent context ''This subsection does
-    not apply to:'''
+  note: 'model note: Exemption based on the parent context ''This subsection does not apply to:'' V19
+    WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION) X4: field renamed.
+    Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r088
   kind: exemption
-  field: exempt_critical_state_concern
+  field: exempt_open_space_districts
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(o)5.
     line_start: 128
     line_end: 128
-  evidence_quote: Areas subject to land development regulations, as defined in s.
-    163.3164, which are in existence before July 1, 2026, and are intended to retain
-    the open character of land
+  evidence_quote: Areas subject to land development regulations, as defined in s. 163.3164, which are
+    in existence before July 1, 2026, and are intended to retain the open character of land
   confidence: 0.7
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'model note: The clause defines areas where the subsection does not apply
-    based on land development regulations intended to retain open character.'
+  note: 'model note: The clause defines areas where the subsection does not apply based on land development
+    regulations intended to retain open character. V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md,
+    LEAD DECISION) X4: open-space districts (O4 counsel). Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r089
   kind: exemption
   field: exempt_critical_state_concern
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(o)6.
     line_start: 129
     line_end: 129
   evidence_quote: Any area of critical state concern
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Engine: registry field exempt_critical_state_concern (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r090
   kind: exemption
   field: exempt_conservation_easement
   value: true
   unit: none
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(o)7.
     line_start: 130
     line_end: 130
-  evidence_quote: Any portion of a property encumbered by a recorded conservation
-    easement
+  evidence_quote: Any portion of a property encumbered by a recorded conservation easement
   confidence: 0.9
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'flags: not_consumed_by_engine'
+  note: 'flags:  Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r091
   kind: date
   field: sunset_date
@@ -1882,83 +2472,942 @@ rules:
     line_end: 131
   evidence_quote: expires October 1, 2033
   confidence: 1.0
-  status: pending
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: null
+  note: 'Engine: registry field sunset_date (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r092
-  kind: principle
-  field: height_max_stories
+  kind: parameter
+  field: height_adjacent_sf_tallest_multiplier
   value: 1.5
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(d)2.
     line_start: 99
     line_end: 99
-  evidence_quote: 150 percent of the tallest building on any property adjacent to
-    the proposed development
+  evidence_quote: 150 percent of the tallest building on any property adjacent to the proposed development
   confidence: 0.0
-  status: rejected
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: livelocal-tallest-adjacent-building
   basis: source
-  note: 'rejected: wrong_type, wrong_unit'
+  note: 'L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): the draft note was stale and is replaced.
+    V19 WP3 edit, L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION): 150 percent
+    of the tallest adjacent building (heights NOT FOUND); r092 revived from the verifier''s wrong_type/wrong_unit
+    rejection. Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
 - id: r093
   kind: parameter
-  field: parking_min_per_unit
-  value: 0.85
+  field: parking_reduction_share
+  value: 0.15
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 166.04151(7)(f)1.
     line_start: 104
     line_end: 104
-  evidence_quote: reduce parking requirements for a proposed development authorized
-    under this subsection by 15 percent
+  evidence_quote: reduce parking requirements for a proposed development authorized under this subsection
+    by 15 percent
   confidence: 0.0
-  status: rejected
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'rejected: wrong_unit'
+  note: 'L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): the draft note was stale and is replaced.
+    V19 WP3 edit, D-1.27 (06-DESIGN): (f)1. is exactly a 15 percent cut on request (always requested);
+    revived from the verifier''s wrong_unit rejection. Engine: registry field parking_reduction_share
+    (read when approved).'
+  jurisdiction_kind: municipality
 - id: r094
   kind: parameter
-  field: parking_min_per_unit
+  field: parking_reduction_share
   value: 0.15
   unit: ratio
-  narrowing: null
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(f)1.
     line_start: 104
     line_end: 104
   evidence_quote: reduce parking requirements by 15 percent
   confidence: 0.0
-  status: rejected
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'rejected: wrong_unit'
+  note: 'L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): the draft note was stale and is replaced.
+    V19 WP3 edit, D-1.27 (06-DESIGN): (f)1. is exactly a 15 percent cut on request (always requested);
+    revived from the verifier''s wrong_unit rejection. Engine: registry field parking_reduction_share
+    (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
 - id: r095
-  kind: parameter
-  field: transit_distance_m
+  kind: scope
+  field: parking_reduction_available_parking_distance_ft
   value: 600
-  unit: feet
-  narrowing: null
+  unit: ft
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
   citation:
     clause: 125.01055(7)(f)1.c.
     line_start: 107
     line_end: 107
   evidence_quote: within 600 feet
   confidence: 0.0
-  status: rejected
-  reviewer: null
-  reviewed_at: null
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
   lookup_table: null
   basis: source
-  note: 'rejected: wrong_unit'
+  note: 'L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): the draft note was stale and is replaced.
+    V19 WP3 edit, D-1.27 (06-DESIGN) and L0a r095: county twin of r008, revived from the verifier''s wrong_unit
+    rejection with the right field and unit. Engine: registry field parking_reduction_available_parking_distance_ft
+    (read when approved).'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r096
+  kind: scope
+  field: far_includes_lot_coverage
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(c)
+    line_start: 97
+  evidence_quote: includes floor lot ratio and lot coverage
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 97 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r097
+  kind: scope
+  field: far_includes_lot_coverage
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(c)
+    line_start: 97
+  evidence_quote: includes floor lot ratio and lot coverage
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 97 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r098
+  kind: scope
+  field: eligible_public_owned_land
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+  evidence_quote: on property owned by a county, municipality, or school district
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q9 (not an engine zoning class: not modelled). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151,
+    line 94 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review. L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): no zoning narrowing; the clause reads "regardless
+    of the underlying zoning" ((7)(a)1.); not modelled (no engine land class).'
+  jurisdiction_kind: municipality
+- id: r099
+  kind: scope
+  field: eligible_public_owned_land
+  value: true
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(a)1.
+    line_start: 94
+  evidence_quote: on property owned by a county, municipality, or school district
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q9 (not an engine zoning class: not modelled). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055,
+    line 94 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review. L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): no zoning narrowing; the clause reads "regardless
+    of the underlying zoning" ((7)(a)1.); not modelled (no engine land class).'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r100
+  kind: scope
+  field: religious_site_min_acres
+  value: 3
+  unit: acres
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+  evidence_quote: more than 3 acres in size and owned by a religious institution
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q9 (strict: more than 3 acres; not modelled). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151,
+    line 94 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review. L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): no zoning narrowing; the clause reads "regardless
+    of the underlying zoning" ((7)(a)1.); not modelled (no engine land class).'
+  jurisdiction_kind: municipality
+- id: r101
+  kind: scope
+  field: religious_site_min_acres
+  value: 3
+  unit: acres
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(a)1.
+    line_start: 94
+  evidence_quote: more than 3 acres in size and owned by a religious institution
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q9 (strict: more than 3 acres; not modelled). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055,
+    line 94 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review. L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): no zoning narrowing; the clause reads "regardless
+    of the underlying zoning" ((7)(a)1.); not modelled (no engine land class).'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r102
+  kind: scope
+  field: religious_worship_min_years
+  value: 10
+  unit: years
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(a)1.
+    line_start: 94
+  evidence_quote: which has contained a house of public worship for at least 10 years
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q9 (10 years of worship NOT FOUND; not modelled). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151,
+    line 94 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review. L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): no zoning narrowing; the clause reads "regardless
+    of the underlying zoning" ((7)(a)1.); not modelled (no engine land class).'
+  jurisdiction_kind: municipality
+- id: r103
+  kind: scope
+  field: religious_worship_min_years
+  value: 10
+  unit: years
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(a)1.
+    line_start: 94
+  evidence_quote: which has contained a house of public worship for at least 10 years
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    Q9 (10 years of worship NOT FOUND; not modelled). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055,
+    line 94 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review. L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE): no zoning narrowing; the clause reads "regardless
+    of the underlying zoning" ((7)(a)1.); not modelled (no engine land class).'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r104
+  kind: scope
+  field: commercial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)1.
+    line_start: 119
+  evidence_quote: is considered commercial use for the purposes of this section
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 119 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r105
+  kind: scope
+  field: commercial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)1.
+    line_start: 119
+  evidence_quote: is considered commercial use for the purposes of this section
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 119 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r106
+  kind: scope
+  field: industrial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)2.
+    line_start: 120
+  evidence_quote: is considered industrial use for the purposes of this section
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 120 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r107
+  kind: scope
+  field: industrial_use_by_right_zoning_counts
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)2.
+    line_start: 120
+  evidence_quote: is considered industrial use for the purposes of this section
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 120 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r108
+  kind: scope
+  field: farms_not_commercial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)1.
+    line_start: 119
+  evidence_quote: raised on the premises, are not commercial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 119 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r109
+  kind: scope
+  field: farms_not_commercial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)1.
+    line_start: 119
+  evidence_quote: raised on the premises, are not commercial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 119 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r110
+  kind: scope
+  field: farms_not_industrial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)2.
+    line_start: 120
+  evidence_quote: raised on the premises, are not industrial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 120 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r111
+  kind: scope
+  field: farms_not_industrial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)2.
+    line_start: 120
+  evidence_quote: raised on the premises, are not industrial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 120 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r112
+  kind: scope
+  field: farms_not_mixed_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)3.
+    line_start: 121
+  evidence_quote: The term does not include farms or farm operations as defined in s. 823.14(3)
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 121 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r113
+  kind: scope
+  field: farms_not_mixed_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)3.
+    line_start: 121
+  evidence_quote: The term does not include farms or farm operations as defined in s. 823.14(3)
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 121 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r114
+  kind: scope
+  field: residential_recreational_not_commercial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)1.
+    line_start: 119
+  evidence_quote: within an area designated for residential use are not commercial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 119 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r115
+  kind: scope
+  field: residential_recreational_not_commercial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)1.
+    line_start: 119
+  evidence_quote: within an area designated for residential use are not commercial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 119 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r116
+  kind: scope
+  field: residential_recreational_not_industrial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)2.
+    line_start: 120
+  evidence_quote: within an area designated for residential use are not industrial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 120 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r117
+  kind: scope
+  field: residential_recreational_not_industrial_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)2.
+    line_start: 120
+  evidence_quote: within an area designated for residential use are not industrial use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 120 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r118
+  kind: scope
+  field: residential_recreational_not_mixed_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(n)3.
+    line_start: 121
+  evidence_quote: within an area designated for residential use are not mixed use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 121 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r119
+  kind: scope
+  field: residential_recreational_not_mixed_use
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(n)3.
+    line_start: 121
+  evidence_quote: within an area designated for residential use are not mixed use
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5. Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 121 of the 2026
+    text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r120
+  kind: parameter
+  field: assemblage_max_separation_ft
+  value: 15
+  unit: ft
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(a)2.
+    line_start: 95
+  evidence_quote: separated by no more than 15 feet of land
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5 (city twin of r016). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151,
+    line 95 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for
+    review.'
+  jurisdiction_kind: municipality
+- id: r121
+  kind: scope
+  field: bonus_approval_by_right
+  value: true
+  unit: none
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(j)2.
+    line_start: 114
+  evidence_quote: the bonus must be administratively approved by the county
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    X5 (county twin of r012). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055,
+    line 114 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r122
+  kind: date
+  field: open_space_ldr_in_existence_before_date
+  value: '2026-07-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(o)5.
+    line_start: 128
+  evidence_quote: which are in existence before July 1, 2026
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0a (panel/run-2026-10-29-v3/L0a-LEAD-REVIEW-20261115.md, LEAD DECISION)
+    r088 (county twin of r057). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055,
+    line 128 of the 2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded
+    for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r123
+  kind: date
+  field: historic_district_listed_before_date
+  value: '2000-01-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+  evidence_quote: listed in the National Register of Historic Places before January 1, 2000
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE) item 1 (L0a r041/r074
+    date). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 100 of the
+    2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: municipality
+- id: r124
+  kind: date
+  field: historic_district_listed_before_date
+  value: '2000-01-01'
+  unit: none
+  narrowing: null
+  citation:
+    clause: 125.01055(7)(d)3.
+    line_start: 100
+  evidence_quote: listed in the National Register of Historic Places before January 1, 2000
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE) item 1 (L0a r041/r074
+    date). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 100 of the
+    2026 text (opened 2026-11-15). Engine: not consumed (no registry field); recorded for review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r125
+  kind: parameter
+  field: height_lookup_radius_mi
+  value: 1
+  unit: mi
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(d)1.
+    line_start: 98
+  evidence_quote: within 1 mile of the proposed development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE) item 2 (radius of
+    r035/r068). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 98 of
+    the 2026 text (opened 2026-11-15). The lookup table livelocal-max-height is NOT FOUND (lead decision
+    W2-3): the radius is recorded, not applied. Engine: not consumed (no registry field); recorded for
+    review.'
+  jurisdiction_kind: municipality
+- id: r126
+  kind: parameter
+  field: height_lookup_radius_mi
+  value: 1
+  unit: mi
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(d)1.
+    line_start: 98
+  evidence_quote: within 1 mile of the proposed development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE) item 2 (radius of
+    r035/r068). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 98 of
+    the 2026 text (opened 2026-11-15). The lookup table livelocal-max-height is NOT FOUND (lead decision
+    W2-3): the radius is recorded, not applied. Engine: not consumed (no registry field); recorded for
+    review.'
+  jurisdiction_kind: county
+  unincorporated: true
+- id: r127
+  kind: parameter
+  field: historic_height_lookup_radius_mi
+  value: 0.75
+  unit: mi
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 166.04151(7)(d)3.
+    line_start: 100
+  evidence_quote: within three-fourths of a mile of the proposed development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE) item 2 (radius of
+    r042/r075). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/166.04151, line 100 of
+    the 2026 text (opened 2026-11-15). The lookup table livelocal-max-height is NOT FOUND (lead decision
+    W2-3): the radius is recorded, not applied. Engine: not consumed (no registry field); recorded for
+    review.'
+  jurisdiction_kind: municipality
+- id: r128
+  kind: parameter
+  field: historic_height_lookup_radius_mi
+  value: 0.75
+  unit: mi
+  narrowing:
+    use_codes: []
+    zoning_classes:
+    - commercial
+    - industrial
+    - mixed
+  citation:
+    clause: 125.01055(7)(d)3.
+    line_start: 100
+  evidence_quote: within three-fourths of a mile of the proposed development
+  confidence: 1.0
+  status: approved
+  reviewer: project lead (delegated by team lead 2026-11-15)
+  reviewed_at: '2026-11-15T09:49:08-05:00'
+  lookup_table: null
+  basis: source
+  note: 'Added in V19 WP3 by hand: L0b (LEAD DECISION 2026-11-15, EDIT then APPROVE) item 2 (radius of
+    r042/r075). Quote verbatim from https://www.flsenate.gov/Laws/Statutes/2026/125.01055, line 100 of
+    the 2026 text (opened 2026-11-15). The lookup table livelocal-max-height is NOT FOUND (lead decision
+    W2-3): the radius is recorded, not applied. Engine: not consumed (no registry field); recorded for
+    review.'
+  jurisdiction_kind: county
+  unincorporated: true

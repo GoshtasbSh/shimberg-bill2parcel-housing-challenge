@@ -1,5 +1,6 @@
 {
-  "adu-benchmark/options.parquet": "5a8e1639f0da8e5e61435a897bf6b5d4fd375970f6e9de6552232d2aa7832ec6",
-  "fees-benchmark/options.parquet": "584d375b319191406851fcf6d085fe266ca595f9d2df6bad90016a121997db1d",
-  "today.parquet": "c1864f219253a307fb9e76d29bafd1cd788e8e01ef3a5ba015995b3924c3bb2e"
+  "adu-benchmark/options.parquet": "d83a106dab02b46f9664b15ce09abe864af196b97b1ff7f744aef973741cbe70",
+  "fees-benchmark/options.parquet": "57eba7cf1138bd277233d8d760fe7e7c5fb112e9770b5ec0ab04f40e450f0c29",
+  "fees-benchmark/today.parquet": "595c1b025e289968a842773ee4509a7e2aa3f5ca3f48e5cac8d74b4b51a2b090",
+  "today.parquet": "67536203f038981ef3aa3bc2981e33961fdef7a17831f90e98e0781a4e5ba9c7"
 }

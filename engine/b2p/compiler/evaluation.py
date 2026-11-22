@@ -267,3 +267,38 @@ def write_evaluation(out: Path = ARTIFACT, fixtures: Path = FIXTURES) -> Path:
     """Write the evaluation to out through a temporary file and a rename."""
     write_atomic(out, evaluation_bytes(fixtures).decode("utf-8"))
     return out
+
+
+NOT_MEASURED = "not measured for this model"
+
+
+def compiler_score(
+    host: str, model: str, path: Path = ARTIFACT
+) -> dict[str, dict[str, Any]] | str:
+    """Return the committed gold-evaluation totals (without the per-field rows) only
+    for the target the recordings were made with (RECORDED_TARGET); any other host or
+    model, or a missing or unreadable file, gives "not measured for this model"."""
+    if (host, model) != (RECORDED_TARGET.host, RECORDED_TARGET.model):
+        return NOT_MEASURED
+    try:
+        totals = json.loads(path.read_text(encoding="utf-8"))["totals"]
+        return {
+            name: {k: v for k, v in part.items() if k != "per_field"}
+            for name, part in totals.items()
+        }
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return NOT_MEASURED
+
+
+def score_line(host: str, model: str) -> str:
+    """One line for b2p compile: the measured totals or that none were measured."""
+    got = compiler_score(host, model)
+    head = f"compiler test score for {host} {model}: "
+    if isinstance(got, str):
+        return head + got
+    t = got["all"]
+    return head + (
+        f"{t['matched']} of {t['gold']} gold values matched, "
+        f"precision {t['precision']}, "
+        f"recall {t['recall']} ({t['inputs']} gold inputs, recorded replay)"
+    )

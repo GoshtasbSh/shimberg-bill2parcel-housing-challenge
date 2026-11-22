@@ -107,7 +107,9 @@ def test_every_benchmark_rule_quote_appears_verbatim_in_the_handbook_excerpt() -
 
 
 def test_benchmarks_are_version_1_0_1_with_changelog() -> None:
+    # V14a (D-1.43): benchmark 4 added its developer parking block as 1.1.0.
     for name in NAMES.values():
         rf = load(name)
-        assert rf.version == "1.0.1"
-        assert [entry.version for entry in rf.changelog] == ["1.0.0", "1.0.1"]
+        want = ["1.0.0", "1.0.1"] + (["1.1.0"] if name == "parking-benchmark" else [])
+        assert rf.version == want[-1]
+        assert [entry.version for entry in rf.changelog] == want

@@ -7,6 +7,9 @@ every whole-store window and aggregate, for reading one chunk of counties fast.
 Session V07 added the House and Senate district codes (sldl, sldu) of parcel_districts.
 Session V12 moved the rents to rents-acs (ACS B25031 per county) and added the B25111
 new-build premium with the reasons for NULL rents and premiums.
+Session V22 added the walk and stop class columns of CLASS_COLUMNS (walking-network
+distance with its basis, statutory hub, TOD major stop); transit_dist_m and
+transit_within_1mi keep the pre-V22 straight-line rule (V22 fix round).
 """
 
 from collections.abc import Sequence
@@ -25,7 +28,8 @@ ATTRIBUTES = (
     "(PARTITION BY co_no, parcel_id ORDER BY asmnt_yr DESC, dor_uc, jv, lnd_val, "
     "tot_lvg_area, act_yr_blt, homestead, phy_zipcd, tax_auth_cd) = 1"
 )
-# Typed empty stand-ins for absent views, so every column exists with NULLs.
+# Typed empty stand-ins for absent views, so every column exists with NULLs. V13: the
+# view no longer reads impact_fees (b2p.fees resolves fees per option and parcel).
 _EMPTY = {
     "parcel_attributes": "co_no SMALLINT, asmnt_yr BIGINT, jv BIGINT, lnd_val BIGINT, "
     "tot_lvg_area BIGINT, act_yr_blt BIGINT, homestead BOOLEAN, parcel_id, dor_uc, "
@@ -40,27 +44,56 @@ _EMPTY = {
     "rent_3br INTEGER, rent_4br INTEGER",
     "millage": "kind, co_no SMALLINT, tax_year SMALLINT, tax_auth_cd, "
     "total_millage DOUBLE",
-    "impact_fees": "county_fips, place_geoid, applies_in, category, jurisdiction, "
-    "housing_type, status, basis, amount DOUBLE",
     "bebr_projections": "county_fips, ceiling_units_per_year DOUBLE",
     "parcel_joins": "co_no SMALLINT, parcel_id, flood_zone, sfha BOOLEAN, "
     "flood_reason, transit_dist_m DOUBLE, transit_within_1mi BOOLEAN, zoning_class, "
     "zoning_source, zoning_confidence DOUBLE, zoning_reason, in_acsc BOOLEAN, "
-    "acsc_name, zoning_code",
+    "acsc_name, zoning_code, walk_dist_m DOUBLE, walk_within_1mi BOOLEAN, "
+    "walk_dist_basis, transit_stop_quarter_mi BOOLEAN, "
+    "hub_dist_m DOUBLE, hub_listed_dist_m DOUBLE, hub_half_mi BOOLEAN, "
+    "hub_listed_half_mi BOOLEAN, tod_major_dist_m DOUBLE, tod_major_half_mi BOOLEAN, "
+    "tod_major_basis, lot_width_m DOUBLE, lot_depth_m DOUBLE, compat_dist_m DOUBLE",
 }
 # V12 WP2 (D-1.40): a caller adds this name to views when the store's parcel_joins has
 # the zoning_code column; a store built before V12 lacks it and reads zoning_code as
 # NULL, so its parcels take their jurisdiction from the place code (b2p.scenario).
 JOINS_CODE = "parcel_joins.zoning_code"
+# V22 WP2 (D-1.29, D-1.37) and the V22 fix round: the walk and stop class columns,
+# all written together, a stable contract for V23 and V27a; a store built before them
+# (no walk_dist_m) reads every one as NULL.
+CLASS_COLUMNS = (
+    ("walk_dist_m", "DOUBLE"),
+    ("walk_within_1mi", "BOOLEAN"),
+    ("walk_dist_basis", "VARCHAR"),
+    ("transit_stop_quarter_mi", "BOOLEAN"),
+    ("hub_dist_m", "DOUBLE"),
+    ("hub_listed_dist_m", "DOUBLE"),
+    ("hub_half_mi", "BOOLEAN"),
+    ("hub_listed_half_mi", "BOOLEAN"),
+    ("tod_major_dist_m", "DOUBLE"),
+    ("tod_major_half_mi", "BOOLEAN"),
+    ("tod_major_basis", "VARCHAR"),
+)
+JOINS_CLASSES = "parcel_joins.walk_dist_m"
+# V11e: the lot's minimum rotated rectangle sides (setback bound); a store built
+# before V11e (no lot_width_m) reads lot_width_ft and lot_depth_ft as NULL, so no
+# setback applies there (b2p.envelope, basis no_geometry).
+JOINS_LOT = "parcel_joins.lot_width_m"
+# V11e WP3 rest: the compatibility distance (b2p.parcels.compat_distance_m); a store
+# built before reads it as NULL (no rule applies).
+JOINS_COMPAT = "parcel_joins.compat_dist_m"
+_MARKERS = (JOINS_CODE, JOINS_CLASSES, JOINS_LOT, JOINS_COMPAT)
 
 
 def join_markers(con: Any) -> set[str]:
-    """Return {JOINS_CODE} when the store's parcel_joins view has zoning_code."""
+    """Return the JOINS_* markers of the columns the store's parcel_joins view has."""
     found = con.sql(
-        "SELECT 1 FROM duckdb_columns() WHERE table_name = 'parcel_joins' "
-        "AND column_name = 'zoning_code' LIMIT 1"
+        "SELECT column_name FROM duckdb_columns() WHERE table_name = 'parcel_joins' "
+        "AND column_name IN ('zoning_code', 'walk_dist_m', 'lot_width_m', "
+        "'compat_dist_m')"
     ).fetchall()
-    return {JOINS_CODE} if found else set()
+    names = {r[0] for r in found}
+    return {m for m in _MARKERS if m.split(".")[1] in names}
 
 
 # V12 (lead gate 2026-11-07): the rents columns the parcels view reads. A store built
@@ -157,6 +190,23 @@ def parcels_sql(views: set[str], counties: Sequence[int] | None = None) -> str:
             "j.zoning_code"
             if JOINS_CODE in views or "parcel_joins" not in views
             else "NULL::VARCHAR"
+        ),
+        transit_classes=", ".join(
+            f"j.{c} AS {c}"
+            if JOINS_CLASSES in views or "parcel_joins" not in views
+            else f"NULL::{t} AS {c}"
+            for c, t in CLASS_COLUMNS
+        ),
+        lot_shape=", ".join(
+            f"j.lot_{s}_m * {1 / 0.3048!r} AS lot_{s}_ft"
+            if JOINS_LOT in views or "parcel_joins" not in views
+            else f"NULL::DOUBLE AS lot_{s}_ft"
+            for s in ("width", "depth")
+        )
+        + (
+            ", j.compat_dist_m AS compat_dist_m"
+            if JOINS_COMPAT in views or "parcel_joins" not in views
+            else ", NULL::DOUBLE AS compat_dist_m"
         ),
         sqft=repr(store.SQFT_PER_M2),
         fips=", ".join(f"({n}, '{code}')" for n, code in store.COUNTY_FIPS.items()),

@@ -30,6 +30,7 @@ from b2p.draws import (
     take_up_group,
     values,
 )
+from b2p.options import COST_GROUPS
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -72,7 +73,7 @@ def test_one_column_per_stochastic_assumption_in_file_order() -> None:
     keys = stochastic_keys(s)
     u = np.full((3, len(keys)), 0.5)
     u[:, 0] = [0.1, 0.5, 0.9]  # hard_cost_per_sqft, normal_abs 200 plus or minus 30
-    u[:, 2] = [0.0, 0.5, 1.0]  # builder_margin, uniform 0.10 to 0.20
+    u[:, keys.index("builder_margin")] = [0.0, 0.5, 1.0]  # uniform 0.10 to 0.20
     out = values(s, u)
     assert list(out) == keys
     assert draw_frame(s, 4, 1).keys == keys
@@ -93,7 +94,7 @@ def test_twenty_percent_lognormal_spread_gives_p10_near_0_77_and_p90_near_1_29()
     for key in ("soft_cost_share", "builder_margin"):
         s = edited(s, key, distribution=Fixed())
     frame = draw_frame(s, 4096, 7)
-    p10, p90 = np.percentile(frame.cost_mult, [10, 90])
+    p10, p90 = np.percentile(frame.cost_mult[:, 0], [10, 90])  # the ADU group (V13)
     assert p10 == pytest.approx(0.774, abs=0.01)
     assert p90 == pytest.approx(1.292, abs=0.01)
     hard = next(a for a in s.assumptions if a.key == "hard_cost_per_sqft")
@@ -175,7 +176,7 @@ def test_completions_after_the_horizon_are_dropped() -> None:
 
 def test_one_draw_and_seed_zero_work() -> None:
     frame = draw_frame(default_set(), 1, 0)
-    assert frame.cost_mult.shape == (1,)
+    assert frame.cost_mult.shape == (1, len(COST_GROUPS))
     assert np.isfinite(frame.cost_mult).all() and np.isfinite(frame.rent_mult).all()
     again = draw_frame(default_set(), 1, 0)
     assert np.array_equal(frame.rent_mult, again.rent_mult)
@@ -210,9 +211,10 @@ def test_simulation_draws_and_seed_come_from_the_assumption_set() -> None:
 def test_frame_has_one_value_per_draw_in_every_field() -> None:
     frame = draw_frame(default_set(), 7, 3)
     assert isinstance(frame, DrawFrame)
-    for name in ("cost_mult", "rent_mult", "cap_rate", "interest_rate"):
+    for name in ("rent_mult", "cap_rate", "interest_rate"):
         array = getattr(frame, name)
         assert array.shape == (7,) and array.dtype == np.float64, name
+    assert frame.cost_mult.shape == (7, len(COST_GROUPS))  # V13: one per cost group
     assert frame.take_up.shape == (7, len(TAKE_UP_GROUPS))
     assert frame.take_up.dtype == np.float64
     assert ((frame.veto >= 0.0) & (frame.veto <= 1.0)).all()

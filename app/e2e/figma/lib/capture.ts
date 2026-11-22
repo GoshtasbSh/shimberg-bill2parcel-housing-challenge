@@ -1,9 +1,10 @@
 // Specimen capture for the component gate: renders one /gallery specimen pinned at a whole-pixel fixed position, screenshots it on a
 // transparent background and reads its text runs (ruling 2 of 2026-11-06: text is gated by geometry). Session F1 made it (resume 4), out
 // of components.spec.ts, so the icon guard plants (icon-guard.spec.ts) capture exactly as the gate does, with one planted change. Run 9
-// (BUG T) adds each run's painted colour per text node, so a wrong text colour under the text masks fails the gate.
+// (BUG T) adds each run's painted colour per text node, so a wrong text colour under the text masks fails the gate. F3 run 10 (H2)
+// sizes the viewport to the Figma PNG (the 1000 x 979 county map was cut at 720 px).
 import type { Browser } from "@playwright/test";
-import { segColours, type BuildPaint, type BuildRadius, type Overflow, type Rect, type TextRun } from "./checks.ts";
+import { segColours, SPECIMEN_VIEWPORT, specimenViewport, type BuildPaint, type BuildRadius, type Overflow, type Rect, type TextRun } from "./checks.ts";
 import { markHtml } from "./render.ts";
 
 export type Comp = { name: string; png: string; selector: string; route: string };
@@ -133,14 +134,19 @@ function textRuns(node: Element): RawRun[] {
       // Checker run 10 (BUG 2a, 7b): pseudo-element colours and text paint other than colour, from the text's element up to the root.
       const fx: string[] = [];
       const hs = getComputedStyle(host);
+      // F5r H1 (checker, lead OK 2026-11-08): an ancestor decoration is not drawn across an atomic inline (inline-block, -flex, -grid,
+      // -table), a float or an out-of-flow box; once the walk steps out of one, ancestor decorations no longer count.
+      let drawsDeco = true;
       for (let p: Element | null = host; p; p = p === node ? null : p.parentElement) {
         const ps = getComputedStyle(p);
         for (const pe of ["::first-letter", "::first-line"]) {
           const q = getComputedStyle(p, pe);
           for (const k of ["color", "webkitTextFillColor", "textShadow", "textDecorationLine", "webkitTextStrokeWidth", "backgroundColor"] as const)
-            if (q[k] !== (k === "backgroundColor" ? "rgba(0, 0, 0, 0)" : ps[k])) fx.push(`${pe} ${k} ${q[k]}`);
+            // F5r ruling A: text-decoration-line is not inherited, so a pseudo-element of decorated text computes none; only a pseudo that adds its own decoration counts.
+            if (q[k] !== (k === "backgroundColor" ? "rgba(0, 0, 0, 0)" : ps[k]) && !(k === "textDecorationLine" && q[k] === "none")) fx.push(`${pe} ${k} ${q[k]}`);
         }
-        if (ps.textDecorationLine !== "none") fx.push(`text-decoration-line ${ps.textDecorationLine}`);
+        if (drawsDeco && ps.textDecorationLine !== "none") fx.push(`text-decoration-line ${ps.textDecorationLine}`);
+        if (/^inline-(block|flex|grid|table)$/.test(ps.display) || ps.float !== "none" || ps.position === "absolute" || ps.position === "fixed") drawsDeco = false;
         if (ps.filter !== "none") fx.push(`filter ${ps.filter}`);
         if (ps.mixBlendMode !== "normal") fx.push(`mix-blend-mode ${ps.mixBlendMode}`);
       }
@@ -153,8 +159,9 @@ function textRuns(node: Element): RawRun[] {
 }
 
 /** Renders and captures one specimen; `plant` (icon-guard.spec.ts) changes the specimen in the page before the capture. */
-export async function captureSpecimen(browser: Browser, c: Comp, theme: "light" | "dark", plant?: (node: Element) => void): Promise<Capture> {
-  const ctx = await browser.newContext({ deviceScaleFactor: 1, reducedMotion: "reduce", colorScheme: theme });
+export async function captureSpecimen(browser: Browser, c: Comp, theme: "light" | "dark", plant?: (node: Element) => void, png?: { width: number; height: number }): Promise<Capture> {
+  // F3 run 10 (H2): the viewport grows to the Figma PNG (lib/checks.ts specimenViewport), so a specimen over 1280 x 720 is never cut.
+  const ctx = await browser.newContext({ deviceScaleFactor: 1, reducedMotion: "reduce", colorScheme: theme, viewport: specimenViewport(png ?? SPECIMEN_VIEWPORT) });
   await ctx.addInitScript(markHtml, { "data-figma-gate": "", "data-theme": theme });
   const page = await ctx.newPage();
   try {

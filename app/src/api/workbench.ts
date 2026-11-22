@@ -1,0 +1,137 @@
+// The one workbench API module: every call the /workbench pages make goes through here, over a Transport (the live API, or in the
+// Vite mode figma the design-fixture transport that never touches the network). Session F5 made it (WP1).
+// Session F5 (WP2) added the review writes (PATCH /draft/rules/{rule_id}, POST /rules/commit); WP3 added the W5 and W6 run calls
+// (POST /runs, GET /runs/{id}, /counties and /funnel by ?scenario=, the slow /check, GET /layers/removed). W6 makes no diff call (D-3.1, V30 owns it).
+// Paths follow s08-api (app.py): project paths sit under /api/projects/{project_id}; only /api/jobs, /api/layers and /api/evidence are top-level.
+import { API_BASE } from "./base";
+import type { components } from "./types";
+
+type S = components["schemas"];
+export type Project = S["Project"];
+export type ProjectSummary = S["ProjectSummary"];
+export type DraftView = S["DraftView"];
+export type Rule = S["Rule"];
+export type RulesVersion = S["RulesVersion"];
+export type RunSummary = S["RunSummary"];
+export type Job = S["Job"];
+export type JobStep = S["JobStep"];
+export type CompileLog = S["CompileLog"];
+export type BillInfo = S["BillInfo"];
+export type LayerOut = S["LayerOut"];
+export type ApiErrorBody = S["ApiError"];
+export type RulePatch = S["RulePatch"];
+export type CommitRequest = S["CommitRequest"];
+export type RunRequest = S["RunRequest"];
+export type RunDetail = S["RunDetail"];
+export type StateResult = S["StateResult"];
+export type CountyResult = S["CountyResult"];
+export type FunnelStage = S["FunnelStage"];
+export type InputCheck = S["InputCheck"];
+export type RemovedLayer = S["RemovedLayer"];
+
+export type Method = "GET" | "POST" | "PATCH" | "DELETE";
+
+/** One request: the concrete path (with ids), the OpenAPI path template it fills (the fixture key), and an optional JSON body. */
+export type WbRequest = { method: Method; path: string; template: string; query?: Record<string, string>; body?: unknown };
+export type WbResponse = { status: number; body: unknown };
+
+/** How requests leave the module. now() is the clock the pages use for elapsed times (fixed in figma mode). */
+export interface Transport {
+  send(req: WbRequest): Promise<WbResponse>;
+  now(): number;
+  /** IANA zone for clock times shown on the page; undefined = the viewer's own zone (the figma fixture fixes it). */
+  timeZone?: string;
+}
+
+/** An API refusal, kept exactly as the API sent it ({code, reason, items}); the pages show reason and items verbatim. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly reason: string;
+  readonly items: string[];
+  constructor(status: number, body: Partial<ApiErrorBody> | null) {
+    const reason = typeof body?.reason === "string" ? body.reason : `HTTP ${status}`;
+    super(reason);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = typeof body?.code === "string" ? body.code : `http_${status}`;
+    this.reason = reason;
+    this.items = Array.isArray(body?.items) ? body.items.filter((i): i is string => typeof i === "string") : [];
+  }
+}
+
+/** The CrossSiteGuard header (app.py): sent on every request that is not a GET. */
+export const CLIENT_HEADER = { "x-b2p-client": "app" } as const;
+
+/** The live transport: same-origin fetch through API_BASE ("/api", proxied to the API by vite dev and preview). */
+export function liveTransport(fetcher: typeof fetch = (...a) => fetch(...a)): Transport {
+  return {
+    now: () => Date.now(),
+    async send(req) {
+      const qs = req.query ? `?${new URLSearchParams(req.query).toString()}` : "";
+      const headers: Record<string, string> = { accept: "application/json" };
+      if (req.method !== "GET") Object.assign(headers, CLIENT_HEADER);
+      if (req.body !== undefined) headers["content-type"] = "application/json";
+      const res = await fetcher(`${API_BASE}${req.path.replace(/^\/api/, "")}${qs}`, {
+        method: req.method,
+        headers,
+        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        credentials: "same-origin",
+      });
+      const text = await res.text();
+      let body: unknown = null;
+      if (text) {
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = { code: `http_${res.status}`, reason: text.slice(0, 500) };
+        }
+      }
+      return { status: res.status, body };
+    },
+  };
+}
+
+const enc = encodeURIComponent;
+
+/** The typed calls over one transport. A status of 400 or more throws ApiError with the API's own body. */
+export function workbenchApi(t: Transport) {
+  async function call<T>(method: Method, template: string, ids: Record<string, string> = {}, extra: { body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
+    const path = template.replace(/\{(\w+)\}/g, (_, k: string) => enc(ids[k] ?? ""));
+    const res = await t.send({ method, path, template, ...extra });
+    if (res.status >= 400) throw new ApiError(res.status, res.body as Partial<ApiErrorBody> | null);
+    return res.body as T;
+  }
+  const P = "/api/projects/{project_id}";
+  return {
+    now: () => t.now(),
+    timeZone: t.timeZone,
+    listProjects: () => call<ProjectSummary[]>("GET", "/api/projects"),
+    createProject: (title: string) => call<Project>("POST", "/api/projects", {}, { body: { title } }),
+    getProject: (id: string) => call<Project>("GET", P, { project_id: id }),
+    getDraft: (id: string) => call<DraftView>("GET", `${P}/draft`, { project_id: id }),
+    listRules: (id: string) => call<RulesVersion[]>("GET", `${P}/rules`, { project_id: id }),
+    listRuns: (id: string) => call<RunSummary[]>("GET", `${P}/runs`, { project_id: id }),
+    listJobs: (id: string) => call<Job[]>("GET", "/api/jobs", {}, { query: { project_id: id } }),
+    getJob: (jobId: string) => call<Job>("GET", "/api/jobs/{job_id}", { job_id: jobId }),
+    cancelJob: (jobId: string) => call<Job>("POST", "/api/jobs/{job_id}/cancel", { job_id: jobId }),
+    listLayers: () => call<LayerOut[]>("GET", "/api/layers"),
+    compileLog: (id: string) => call<CompileLog>("GET", `${P}/compile/log`, { project_id: id }),
+    billText: (id: string, text: string) => call<BillInfo>("POST", `${P}/bill/text`, { project_id: id }, { body: { text } }),
+    billUrl: (id: string, url: string) => call<BillInfo>("POST", `${P}/bill/url`, { project_id: id }, { body: { url } }),
+    compile: (id: string) => call<Job>("POST", `${P}/compile`, { project_id: id }),
+    // Session F5 (WP2): the review writes. base_hash always comes from the last GET /draft or the DraftView a PATCH returned.
+    patchRule: (id: string, ruleId: string, body: RulePatch) => call<DraftView>("PATCH", `${P}/draft/rules/{rule_id}`, { project_id: id, rule_id: ruleId }, { body }),
+    commitRules: (id: string, body: CommitRequest) => call<RulesVersion>("POST", `${P}/rules/commit`, { project_id: id }, { body }),
+    // Session F5 (WP3): W5 check and run, W6 static results. Scenario names come from GET /runs/{id}.manifest.scenarios.
+    listRemovedLayers: () => call<RemovedLayer[]>("GET", "/api/layers/removed"),
+    // The body is partial: every RunRequest field has a server default (settings, assumptions), and W5 sends {} (no dry-run, no new route).
+    startRun: (id: string, body: Partial<RunRequest>) => call<Job>("POST", `${P}/runs`, { project_id: id }, { body }),
+    getRun: (id: string, runId: string) => call<RunDetail>("GET", `${P}/runs/{run_id}`, { project_id: id, run_id: runId }),
+    runCheck: (id: string, runId: string) => call<InputCheck>("GET", `${P}/runs/{run_id}/check`, { project_id: id, run_id: runId }),
+    runCounties: (id: string, runId: string, scenario: string) => call<CountyResult[]>("GET", `${P}/runs/{run_id}/counties`, { project_id: id, run_id: runId }, { query: { scenario } }),
+    runFunnel: (id: string, runId: string, scenario: string) => call<FunnelStage[]>("GET", `${P}/runs/{run_id}/funnel`, { project_id: id, run_id: runId }, { query: { scenario } }),
+  };
+}
+
+export type WorkbenchApi = ReturnType<typeof workbenchApi>;

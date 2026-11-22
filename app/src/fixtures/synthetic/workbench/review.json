@@ -1,0 +1,300 @@
+{
+ "_about": "Hand-written synthetic workbench review responses (Session F5 WP2): no Figma text, every number synthetic. The schema test validates them in CI.",
+ "synthetic": true,
+ "responses": {
+  "GET /api/projects/{project_id}/draft 200": {
+   "rules_file": {
+    "id": "synthetic-project",
+    "title": "synthetic",
+    "version": "0.0.3",
+    "changelog": [],
+    "source": {
+     "kind": "synthetic",
+     "status": "synthetic"
+    },
+    "scope": {
+     "applies_to": "state",
+     "jurisdictions": [
+      "synthetic"
+     ]
+    },
+    "scenario_type": "bill",
+    "rules": [
+     {
+      "id": "S-1",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 1,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 1,
+       "line_end": 2
+      },
+      "confidence": 0.5,
+      "status": "approved",
+      "note": "synthetic rule 1",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     },
+     {
+      "id": "S-2",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 2,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 2,
+       "line_end": 3
+      },
+      "confidence": 0.25,
+      "status": "pending",
+      "note": "synthetic rule 2",
+      "evidence_quote": "synthetic quote"
+     },
+     {
+      "id": "S-3",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 3,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 3,
+       "line_end": 4
+      },
+      "confidence": 0.75,
+      "status": "pending",
+      "note": "synthetic rule 3",
+      "evidence_quote": null
+     },
+     {
+      "id": "S-4",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 4,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 4,
+       "line_end": 5
+      },
+      "confidence": 0.5,
+      "status": "edited",
+      "note": "synthetic rule 4",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     },
+     {
+      "id": "S-5",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 5,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 5,
+       "line_end": 6
+      },
+      "confidence": 0.5,
+      "status": "rejected",
+      "note": "synthetic rule 5; reviewer rejected: Wrong value",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     }
+    ]
+   },
+   "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+   "runnable": false,
+   "problems": [
+    "rule S-2 is pending review",
+    "rule S-3 is pending review"
+   ],
+   "not_consumed": [],
+   "counts": {
+    "pending": 2,
+    "approved": 1,
+    "edited": 1,
+    "rejected": 1
+   }
+  },
+  "GET /api/projects/{project_id}/rules 200": [
+   {
+    "version": "0.0.1",
+    "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "file": "rules/synthetic-project-0.0.1.yaml",
+    "note": "synthetic note",
+    "committed_at": "2000-01-03T00:00:00Z",
+    "reviewer": "synthetic reviewer"
+   },
+   {
+    "version": "0.0.2",
+    "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "file": "rules/synthetic-project-0.0.2.yaml",
+    "note": "synthetic note",
+    "committed_at": "2000-01-04T00:00:00Z",
+    "reviewer": "synthetic reviewer"
+   }
+  ],
+  "PATCH /api/projects/{project_id}/draft/rules/{rule_id} 200": {
+   "rules_file": {
+    "id": "synthetic-project",
+    "title": "synthetic",
+    "version": "0.0.3",
+    "changelog": [],
+    "source": {
+     "kind": "synthetic",
+     "status": "synthetic"
+    },
+    "scope": {
+     "applies_to": "state",
+     "jurisdictions": [
+      "synthetic"
+     ]
+    },
+    "scenario_type": "bill",
+    "rules": [
+     {
+      "id": "S-1",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 1,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 1,
+       "line_end": 2
+      },
+      "confidence": 0.5,
+      "status": "approved",
+      "note": "synthetic rule 1",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     },
+     {
+      "id": "S-2",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 2,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 2,
+       "line_end": 3
+      },
+      "confidence": 0.25,
+      "status": "approved",
+      "note": "synthetic rule 2",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     },
+     {
+      "id": "S-3",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 3,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 3,
+       "line_end": 4
+      },
+      "confidence": 0.75,
+      "status": "pending",
+      "note": "synthetic rule 3",
+      "evidence_quote": null
+     },
+     {
+      "id": "S-4",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 4,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 4,
+       "line_end": 5
+      },
+      "confidence": 0.5,
+      "status": "edited",
+      "note": "synthetic rule 4",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     },
+     {
+      "id": "S-5",
+      "kind": "parameter",
+      "field": "synthetic_field",
+      "value": 5,
+      "unit": "synthetic unit",
+      "citation": {
+       "clause": "0(0)",
+       "line_start": 5,
+       "line_end": 6
+      },
+      "confidence": 0.5,
+      "status": "rejected",
+      "note": "synthetic rule 5; reviewer rejected: Wrong value",
+      "evidence_quote": "synthetic quote",
+      "reviewer": "synthetic reviewer",
+      "reviewed_at": "2000-01-05T00:00:00Z"
+     }
+    ]
+   },
+   "hash": "2222222222222222222222222222222222222222222222222222222222222222",
+   "runnable": false,
+   "problems": [
+    "rule S-3 is pending review"
+   ],
+   "not_consumed": [],
+   "counts": {
+    "pending": 1,
+    "approved": 2,
+    "edited": 1,
+    "rejected": 1
+   }
+  },
+  "PATCH /api/projects/{project_id}/draft/rules/{rule_id} 409": {
+   "code": "draft_changed",
+   "reason": "synthetic: the draft changed since it was loaded.",
+   "items": []
+  },
+  "PATCH /api/projects/{project_id}/draft/rules/{rule_id} 422": {
+   "code": "wrong_type",
+   "reason": "synthetic: the edited value does not fit the field.",
+   "items": [
+    "synthetic problem"
+   ]
+  },
+  "POST /api/projects/{project_id}/rules/commit 201": {
+   "version": "0.1.0",
+   "hash": "1111111111111111111111111111111111111111111111111111111111111111",
+   "file": "rules/synthetic-project-0.1.0.yaml",
+   "note": "synthetic note",
+   "committed_at": "2000-01-06T00:00:00Z",
+   "reviewer": "synthetic reviewer"
+  },
+  "POST /api/projects/{project_id}/rules/commit 409": {
+   "code": "rules_pending",
+   "reason": "synthetic: 2 rules are still pending review.",
+   "items": [
+    "rule S-2 is pending review",
+    "rule S-3 is pending review"
+   ]
+  },
+  "POST /api/projects/{project_id}/rules/commit 422": {
+   "code": "bad_request",
+   "reason": "synthetic: the request is not valid.",
+   "items": [
+    "body.note: synthetic field error"
+   ]
+  }
+ }
+}

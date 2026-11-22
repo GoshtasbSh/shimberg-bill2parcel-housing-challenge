@@ -149,7 +149,7 @@ def test_assumption_set_holds_every_pro_forma_key_with_a_source() -> None:
         source = by_key[key].source
         assert source.kind in ("citation", "estimate", "layer")
         assert source.kind == "estimate" or (source.ref or "").strip()
-    assert params["fee_per_unit_default_usd"] == 50000
+    assert "fee_per_unit_default_usd" not in params  # V13 D-1.20: no fee default
     assert PROVISIONAL in (by_key["vacancy_rate"].note or "")
 
 
@@ -164,9 +164,11 @@ def test_missing_pro_forma_key_is_named_in_the_error() -> None:
 
 def test_not_found_baseline_value_is_flagged_per_parcel() -> None:
     r = resolve(None, baseline(), county(["other", "single_family"]))
-    # No rules.yaml field gives lot coverage: NOT FOUND in every class (V12).
-    assert r.today_not_found["lot_coverage_max"].all()
-    assert np.isnan(r.today["lot_coverage_max"]).all()
+    # Class other has no lot coverage: NOT FOUND (V12). V11e WP3a: the County's
+    # single-family districts quote "coverage: none" (Sec. 403.07), read as 1, known.
+    assert r.today_not_found["lot_coverage_max"].tolist() == [True, False]
+    assert np.isnan(r.today["lot_coverage_max"][0])
+    assert r.today["lot_coverage_max"][1] == 1.0 and r.today["coverage_none"][1]
     assert not r.today_not_found["min_lot_per_unit_sqft"][1]
 
 

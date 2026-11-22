@@ -1,0 +1,34 @@
+# Layer manifest for the Florida DOR Map Data parcel polygons (PIN shapefiles), one per final roll vintage.
+# Session V11b made it (06-DESIGN D-1.38); V15 reads it through b2p.vintage, no engine step reads it yet.
+id: parcels-mapdata-dor
+name: Florida DOR Map Data parcel polygons (PIN), vintages 2014F to 2024F
+source_url: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data
+license: public record (Florida Department of Revenue property tax roll data portal)
+fetch_command: b2p data fetch parcels-mapdata-dor --counties 11
+join_key: co_no + vintage + parcel_id
+fields:
+- co_no
+- vintage
+- fid
+- parcel_id
+- geometry
+consumer_steps: []
+refresh_cadence: none; each final roll vintage folder (for example 2019F) is a fixed past input, and a changed file is refused by its locked sha256
+status: partial
+coverage: 1 of 67 counties (11)
+snapshot:
+  date: '2024-05-03'
+  sha256: 8612c0204a4d74794c02431c0ee91fa1d65830bc183c064bcb38818dff81df49
+  rows: 1146263
+known_limits:
+- 'Parcel Shapefiles Readme (https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/parcel%20shapefiles%20readme.pdf, 93,412 bytes, Last-Modified 2026-02-10, read 2026-11-08): PTO collects county GIS parcel shapefiles every April, "County parcel shapefiles are due to be delivered to PTO by April 1 each year", and PIN files hold FID, Shape and PARCELNO only, joined to NAL PARCEL_ID.'
+- The as-of date of a vintage is the later of the dbf header date (its last update, bytes 1 to 3) and the zip entry date of the .dbf, both written by the county export; the portal listing date and the Last-Modified header (2022-09 to 2022-11 for the 2014F to 2022F files, a portal upload) are kept as text only and never used. Neither readable gives NOT FOUND.
+- Only PARCELNO and the shape are read (columns allowlist); every other dbf field is listed in the catalogue as seen and dropped, so no owner field can be kept (D-2.3).
+- Geometry is the WKB GDAL reads from the shapefile, in the file's own CRS (its .prj; NAD83 State Plane Florida North, US feet, in the Alachua files checked 2026-11-08), not reprojected and not repaired; Z is dropped (2D), and the geometry type the file states (Polygon Z for 2016F to 2024F) is kept in the catalogue. One row per shapefile record (fid); rows sharing a PARCELNO are not merged.
+- Alachua only (CO_NO 11); no other county's file is ever asked for, not even with B2P_STATEWIDE=1 (team lead approval TL10 part 1, 2026-11-08). A file listed over 100,000,000 bytes is not downloaded and is listed as skipped (the approval says ask first); the 2014F Alachua_pin.zip was listed at 678,994,212 bytes on 2026-11-08.
+- A vintage whose file is not in its folder is listed as skipped, NOT FOUND, and no other vintage stands in. B2P_MAPDATA_VINTAGES (comma list like 2019F,2020F) narrows the vintages fetched.
+- Each vintage has its own data.lock row (source parcels-mapdata-dor-<yyyy>f) with the file URL, the raw zip sha256 and the as-of date; a re-fetch whose zip sha256 differs from the locked one stops the whole fetch and writes no row.
+- 'V11b fetch on 2026-11-08 (b2p data fetch parcels-mapdata-dor --counties 11 into a scratch copy of the data folder): 10 vintages 2015F to 2024F, 1,146,263 rows, 64 s; per vintage rows, distinct PARCELNO, zip bytes, raw sha256 and as-of date are in docs/data.md and in data.lock (sources parcels-mapdata-dor-2015f to -2024f). 2014F was not fetched (over the 100 MB cap). Every dbf held PARCELNO only, so no field was dropped.'
+- 'PARCELNO formats differ by vintage and are kept as written, never rewritten: 2015F writes 10864 031 000 (spaces; 109,598 rows) and 0 (9,400 rows), 2016F to 2024F write 07702-000-000. In 2015F, 101,315 of 101,419 distinct 13-character ids match a 2016F id once spaces become dashes (measured 2026-11-08; V15 decides any such rule). A few ids per vintage have another shape (for example the text Null, 015827-004-000, 02963-010-000.), and 0 to 26 rows per vintage have no PARCELNO.'
+- 'Rows with no shape: 2016F 259, 2017F 274, 2018F 722, 2019F 4, 2020F 17, 2021F 1, 2022F 2, 2023F 2, 2024F 2, 2015F 0 (kept as null geometry).'
+- '2024F PARCELNO join, distinct ids (measured 2026-11-08): 107,119 of 107,855 match parcels-fgio-rest PARCEL_ID (layer lastEditDate 2026-10-23), 107,126 match NAL 2026P PARCEL_ID, 107,240 match parcels-fgio; the formats are the same (00002-000-000).'

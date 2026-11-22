@@ -1,0 +1,14 @@
+{
+  "_about": "Provenance of inter-arrow-wght-normal.woff2 (the U+2192 glyph tokens.css loads by unicode-range). Session F3 (run 10, lead ruling 'F3 lead rulings' 2026-11-09: U+2192 added to the Inter subset, additive) built it with app/scripts/inter-arrow-subset.py (fontTools 4.25.0): subset to U+2192, then opsz pinned at 14, wght 100 to 900 kept, name table unchanged (Inter, Inter-Regular, Version 4.001;git-66647c0bb, the same build as the @fontsource-variable/inter 5.3.0 files). src/kit/fonts.test.ts checks it.",
+  "file": "inter-arrow-wght-normal.woff2",
+  "bytes": 2320,
+  "file_sha256": "48edfcc9dee70c8c2966e95251d8fdbef8cee5d00b6fa1331ed3a105d496ff49",
+  "source": "Inter[opsz,wght].ttf, Google Fonts repository, ofl/inter",
+  "url": "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf",
+  "accessed": "2026-11-09",
+  "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+  "licence": "OFL-1.1",
+  "licence_file": "OFL.txt",
+  "licence_url": "https://github.com/google/fonts/raw/main/ofl/inter/OFL.txt",
+  "licence_sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+}

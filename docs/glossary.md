@@ -35,7 +35,7 @@ How much of a county's rules come from its own codes (D-3.18), shares by residen
 | Tier 1 · local rules | at least 80% of parcels have local zoning, local impact fees and local parking rules | `tier_1` |
 | Tier 2 · partly local | not tier 1, and at least 20% of parcels have local zoning or at least 80% have local impact fees | `tier_2` |
 | Tier 3 · state proxy | mostly state proxy zoning and fallback fees, so local rules are largely unknown | `tier_3` |
-| Excluded | the county has no estimate because inputs are missing or the bill does not reach it; its parcel share is shown | `excluded` |
+| Excluded | the county shows no value because inputs are missing or the bill does not reach it; its parcel share is shown | `excluded` |
 | not computed | the model does not build this output yet | `not_computed` |
 
 ## stamp
@@ -117,6 +117,7 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | simulated futures | the model's many runs with different plausible inputs; user copy never calls them draws | `simulated_futures` |
 | backtest | checked against past permits | `backtest` |
 | not backtested | how much builders respond comes from published studies; our check against past permits does not test it | `not_backtested` |
+| Baseline: backtest not run yet | the six-origin check against past permits has not run, so no pass or fail is claimed | `backtest_not_run` |
 | confidence | the model's own rating, not measured accuracy; it only orders the review queue | `confidence` |
 | method | one way of computing a step of the model, named with its version; unlike data sensitivity, it changes how the model computes, not its inputs | `method` |
 | method sensitivity, not a policy effect | the change from swapping one method for another; it is not an effect of the bill, and unlike data sensitivity it moves no input | `method_sensitivity` |
@@ -126,3 +127,24 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | residual | what is left of a project's value after paying every cost except the land | `residual` |
 | margin | how far a project's value is above or below what it needs to go ahead | `margin` |
 | hazard | the chance each year that a feasible parcel is built on, given it was not built on before | `hazard` |
+
+## map
+
+Words of the ARCH-20 county map, its legend and the county table (Session V29); every map wording is edited here only.
+
+| Label | Meaning | id |
+|---|---|---|
+| about | a table count rounded to two significant figures from 100 up, signed when it is a change | `about` |
+| about zero | the measured change rounds to zero homes; it is a real result, not a missing value | `about_zero` |
+| over | the count is above the largest number the app prints, 999,999,999 | `over_cap` |
+| under | the count is below the smallest number the app prints, -999,999,999 | `under_cap` |
+| % of today | the change as a share of today's median homes permitted, in the table and the county page only, never on the map | `pct_of_today` |
+| today too small to compare | today's median is under 10 homes, so a share of it would mislead and is not shown | `today_too_small` |
+| backtest not run yet | the county has no backtest result yet, so it is not counted as passed | `backtest_not_run` |
+| not passed, no outcome colour | the county's backtest did not pass (or has not run), so the map draws its pattern and no outcome colour | `not_passed` |
+| no outcome colour until a backtest runs | the outcome map colours only counties whose backtest passed; this county's backtest has not run yet | `no_outcome_colour` |
+| to under | joins the two ends of an outcome class range in the map legend (per 1,000 residential parcels); the upper end belongs to the next class | `range_to` |
+| and over | the top outcome class holds every value from its lower end up | `range_and_over` |
+| and under | the deepest loss class holds every value from its upper end down | `range_and_under` |
+| Scale, approximate (equal-area projection) | the bar's length is exact at the projection's standard parallels and approximate elsewhere | `scale_name` |
+| mi | statute miles, 1,609.344 metres each | `scale_unit` |

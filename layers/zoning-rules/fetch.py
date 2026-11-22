@@ -16,8 +16,9 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.download import snapshot_of
 from b2p.manifests import Snapshot
+from b2p.options import BY_NAME
 from b2p.rules import read_yaml
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 TABLE = Path(__file__).with_name("rules.yaml")
 CLASSES = Path(__file__).parent.parent / "zoning-verified" / "classes.yaml"
@@ -51,8 +52,23 @@ FieldName = Literal[
     "parking_sf",
     "parking_adu",
     "parking_mf",
+    "max_units_by_right",
+    "lot_coverage_max",
+    "approval_by_right",
+    "sf_detached_by_right",
+    "permitted_options",
 ]
-FIELDS: tuple[str, ...] = FieldName.__args__  # type: ignore[attr-defined]
+# V11e WP2b: optional fields, present only where read (a quoted use table saying a
+# single-family dwelling is permitted by right, "true", or not, "false").
+# V11e b1 (lead decision 2026-11-16): permitted_options, the unit options a quoted
+# use table permits in the district, comma separated (b2p.options names); every
+# other option is not allowed there.
+OPTIONAL_FIELDS: tuple[str, ...] = ("sf_detached_by_right", "permitted_options")
+FIELDS: tuple[str, ...] = tuple(
+    f
+    for f in FieldName.__args__  # type: ignore[attr-defined]
+    if f not in OPTIONAL_FIELDS
+)
 # D-1.40: ADUs today are one of these four, and only from a found ordinance; a NOT FOUND
 # adu_status reads as unknown.
 ADU_WORDS = frozenset({"allowed", "allowed with limits", "not allowed", "unknown"})
@@ -74,6 +90,17 @@ class Rule(BaseModel):
     url: Https | None = None
     access_date: dt.date | None = None
     reason: Text | None = None
+    # V11d: "none" on max_units_by_right only, beside a quote (value) showing the
+    # district sets no dwelling count per lot; density x lot area then governs.
+    per_lot_cap: Literal["none"] | None = None
+    # V11e WP3a: "none" on lot_coverage_max only, beside a quote (value) showing the
+    # district sets no (residential) lot coverage maximum; setbacks then bound the
+    # footprint, or the whole lot where they are NOT FOUND (labelled).
+    coverage: Literal["none"] | None = None
+    # V11d: max_units_by_right only, beside a quote (value, note or reason) of the
+    # cited per-building unit limit (Gainesville U2 small-scale multi-family 2 to 4
+    # per building); options of larger multi-unit buildings are not allowed.
+    per_building_max: float | None = Field(default=None, gt=0)
     checked_url: Https | None = None
     note: Text | None = None
     rechecked: Text | None = None
@@ -81,6 +108,10 @@ class Rule(BaseModel):
 
     @model_validator(mode="after")
     def _fits_status(self) -> "Rule":
+        if self.per_building_max is not None:
+            text = f"{self.value or ''} {self.note or ''} {self.reason or ''}"
+            if '"' not in text:
+                raise ValueError("per_building_max needs a quote of the cited limit")
         if self.status == "cited":
             if None in (self.value, self.section, self.url, self.access_date):
                 raise ValueError(
@@ -88,6 +119,14 @@ class Rule(BaseModel):
                 )
             if self.reason is not None:
                 raise ValueError("a cited value has no NOT FOUND reason")
+            if self.per_lot_cap is not None and self.number is not None:
+                raise ValueError("per_lot_cap none is a quote, never a number")
+            if self.per_lot_cap is not None and not str(self.value).strip():
+                raise ValueError("per_lot_cap none needs a quote, not blank text")
+            if self.coverage is not None and self.number is not None:
+                raise ValueError("coverage none is a quote, never a number")
+            if self.coverage is not None and not str(self.value).strip():
+                raise ValueError("coverage none needs a quote, not blank text")
             if self.number is not None:
                 plain = str(self.value).replace(",", "")
                 try:
@@ -99,16 +138,27 @@ class Rule(BaseModel):
                         f"number {self.number} is not value {self.value!r}"
                     )
         else:
-            given = (self.value, self.number, self.unit, self.section, self.url)
+            given = (
+                self.value,
+                self.number,
+                self.unit,
+                self.section,
+                self.url,
+                self.per_lot_cap,
+                self.coverage,
+            )
             if any(v is not None for v in given):
-                raise ValueError("a NOT FOUND field has no value, unit, section or url")
+                raise ValueError(
+                    "a NOT FOUND field has no value, unit, section, url, per_lot_cap "
+                    "or coverage"
+                )
             if self.reason is None:
                 raise ValueError("a NOT FOUND field needs a reason")
         return self
 
 
 class District(BaseModel):
-    """One zoning district of one jurisdiction with all thirteen fields."""
+    """One zoning district of one jurisdiction with all sixteen fields."""
 
     model_config = _STRICT
 
@@ -126,6 +176,39 @@ class District(BaseModel):
         missing = [f for f in FIELDS if f not in self.fields]
         if missing:
             raise ValueError(f"{self.district}: fields {missing} are missing")
+        building = [n for n, r in self.fields.items() if r.per_building_max is not None]
+        if building not in ([], ["max_units_by_right"]):
+            raise ValueError(
+                f"{self.district}: per_building_max is for max_units_by_right only"
+            )
+        capped = [n for n, r in self.fields.items() if r.per_lot_cap is not None]
+        if capped not in ([], ["max_units_by_right"]):
+            raise ValueError(
+                f"{self.district}: per_lot_cap is for max_units_by_right only, not "
+                f"{[n for n in capped if n != 'max_units_by_right']}"
+            )
+        covered = [n for n, r in self.fields.items() if r.coverage is not None]
+        if covered not in ([], ["lot_coverage_max"]):
+            raise ValueError(
+                f"{self.district}: coverage none is for lot_coverage_max only, not "
+                f"{[n for n in covered if n != 'lot_coverage_max']}"
+            )
+        sf = self.fields.get("sf_detached_by_right")
+        cited = sf is not None and sf.status == "cited"
+        if cited and sf.value not in ("true", "false"):  # type: ignore[union-attr]
+            raise ValueError(
+                f"{self.district}: sf_detached_by_right is true or false, not "
+                f"{sf.value!r}"
+            )
+        listed = self.fields.get("permitted_options")
+        if listed is not None and listed.status == "cited":
+            names = [s.strip() for s in str(listed.value).split(",")]
+            unknown = [s for s in names if s not in BY_NAME]
+            if not all(names) or unknown:
+                raise ValueError(
+                    f"{self.district}: permitted_options lists unknown options "
+                    f"{unknown or names}; use {sorted(BY_NAME)}"
+                )
         adu = self.fields["adu_status"]
         if adu.status == "cited" and adu.value not in ADU_WORDS:
             raise ValueError(
@@ -159,6 +242,68 @@ class Jurisdiction(BaseModel):
         return self
 
 
+class ParkingStall(BaseModel):
+    """A jurisdiction's cited minimum surface parking stall (V11e WP2), in ft."""
+
+    model_config = _STRICT
+
+    jurisdiction: Text
+    width_ft: float = Field(gt=0)
+    depth_ft: float = Field(gt=0)
+    # WP2c: the two-way drive aisle at 90 degrees; half of it per space when shared
+    # by two rows of stalls (estimate), for spaces above 4 units.
+    aisle_ft: float | None = Field(default=None, gt=0)
+    section: Text
+    url: Https
+    access_date: dt.date
+    quote: Text
+
+    @model_validator(mode="after")
+    def _known(self) -> "ParkingStall":
+        if self.jurisdiction not in JURISDICTIONS:
+            raise ValueError(f"unknown jurisdiction key {self.jurisdiction!r}")
+        if '"' not in self.quote:
+            raise ValueError("a parking stall needs a quote of the code")
+        return self
+
+
+class Compatibility(BaseModel):
+    """A cited development-compatibility rule (V11e WP3 rest; Gainesville Sec. 30-4.8):
+    lots of the jurisdiction within distance_ft of a neighbour-district parcel take at
+    most units_per_building_max units per building and stories_max stories."""
+
+    model_config = _STRICT
+
+    jurisdiction: Text
+    neighbour_codes: tuple[Text, ...] = Field(min_length=1)
+    distance_ft: float = Field(gt=0)
+    units_per_building_max: float = Field(gt=0)
+    stories_max: float = Field(gt=0)
+    height_ft_max: float | None = Field(default=None, gt=0)
+    section: Text
+    url: Https
+    access_date: dt.date
+    quote: Text
+
+    @model_validator(mode="after")
+    def _known_jurisdiction(self) -> "Compatibility":
+        if self.jurisdiction not in JURISDICTIONS:
+            raise ValueError(f"unknown jurisdiction key {self.jurisdiction!r}")
+        return self
+
+
+class StoryHeight(BaseModel):
+    """The labelled estimate of feet per residential story (V11e WP3 rest): a height
+    cited in feet only becomes floor(feet / value) stories; sensitivity is the sweep."""
+
+    model_config = _STRICT
+
+    value: float = Field(gt=0)
+    sensitivity: float = Field(gt=0)
+    kind: Literal["estimate"]
+    note: Text
+
+
 class RulesTable(BaseModel):
     model_config = _STRICT
 
@@ -166,6 +311,12 @@ class RulesTable(BaseModel):
     checked_on: dt.date
     jurisdictions: tuple[Jurisdiction, ...]
     districts: tuple[District, ...]
+    # V11e WP2: cited stall sizes; a jurisdiction not listed has none (NOT FOUND).
+    parking_stalls: tuple[ParkingStall, ...] = ()
+    # V11e WP3 rest: cited compatibility rules and the feet-per-story estimate (none:
+    # a height cited in feet only stays without a story count).
+    compatibility: tuple[Compatibility, ...] = ()
+    story_height_ft: StoryHeight | None = None
 
 
 def verified_codes(path: Path = CLASSES) -> set[str]:
@@ -226,6 +377,9 @@ SCHEMA = pa.schema(
         ("checked_url", pa.string()),
         ("note", pa.string()),
         ("rechecked", pa.string()),
+        ("per_lot_cap", pa.string()),  # V11d: "none" (cited, no per-lot cap) or NULL
+        ("per_building_max", pa.float64()),  # V11d: cited units per building or NULL
+        ("coverage", pa.string()),  # V11e: "none" (cited, no coverage maximum) or NULL
     ]
 )
 
@@ -244,8 +398,9 @@ def rule_rows(table: RulesTable) -> pa.Table:
             "code_version": d.code_version,
         }
         joined: list[str | None] = [d.jurisdiction + c for c in d.zone_codes]
+        names = [*FIELDS, *(f for f in OPTIONAL_FIELDS if f in d.fields)]
         for code in joined or [None]:
-            for name in FIELDS:
+            for name in names:
                 r = d.fields[name]  # type: ignore[index]
                 records.append(
                     base
@@ -263,6 +418,9 @@ def rule_rows(table: RulesTable) -> pa.Table:
                         "checked_url": r.checked_url,
                         "note": r.note,
                         "rechecked": r.rechecked,
+                        "per_lot_cap": r.per_lot_cap,
+                        "per_building_max": r.per_building_max,
+                        "coverage": r.coverage,
                     }
                 )
     return pa.Table.from_pylist(records, schema=SCHEMA)

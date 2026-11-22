@@ -13,7 +13,7 @@ import type { CountyFigure, StateFigure } from "./figure";
 import { VOCAB, vocabGloss, vocabLabel } from "./vocab";
 
 const SRC = join(__dirname, "..");
-const GENERATED = new Set(["api/vocab.ts", "api/figure.ts", "api/types.ts"]);
+const GENERATED = new Set(["api/vocab.ts", "api/emptyValue.ts", "api/figure.ts", "api/types.ts"]);
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

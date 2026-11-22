@@ -7,6 +7,8 @@
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
+/* F3 run 10 (lead ruling "F3 lead rulings", additive): U+2192 from Inter 4.001 (wght kept, opsz 14, names unchanged), loaded on demand. */
+@font-face{font-family:'Inter Variable';font-style:normal;font-display:swap;font-weight:100 900;src:url(./fonts/inter-arrow-wght-normal.woff2) format('woff2-variations');unicode-range:U+2192}
 
 /* BLOCK 1 alias: old names -> Figma names, so components keep compiling until WP2 moves them.
    Declared on every theme root so each alias resolves inside a [data-theme-scope] subtree too.

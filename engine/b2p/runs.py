@@ -33,22 +33,31 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from b2p import __version__, numprint, retention, reuse
+import numpy as np
+
+from b2p import __version__, numprint, retention, reuse, states
 from b2p.aggregate import (
     METRICS,
     CountyFlags,
     Metric,
     county_results,
     no_estimate_share,
+    outcome_draws,
     read_county_flags,
     read_funnel,
     state_results,
     tornado,
 )
-from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
+from b2p.assumptions import (
+    AssumptionSet,
+    assumptions_hash,
+    load_assumptions,
+    stochastic_keys,
+)
 from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.draws import check_draws, draw_frame, simulation_settings
+from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
     FunnelStage,
@@ -61,8 +70,15 @@ from b2p.manifests import (
     is_active,
     load_layer,
 )
+from b2p.outcome_draws import (
+    OUTCOME_DRAWS_FILE,
+    frame_hash,
+    outcome_table,
+    write_outcome_draws,
+)
 from b2p.pipeline import (
     ASSUMPTIONS,
+    CAP_FIX,
     REBUILT,
     baseline_file,
     checked_counties,
@@ -78,7 +94,7 @@ from b2p.registry import layers_dir
 from b2p.rules import content_hash, rules_hash
 from b2p.runhash import methods_ref, resolve_methods, run_hash, run_identity
 from b2p.scenario import baseline_digest
-from b2p.simulate import simulate
+from b2p.simulate import Simulated, feasible_units, simulate
 from b2p.store import COUNTY_FIPS, STORE, connect
 from b2p.treehash import package_tree_hash
 
@@ -263,6 +279,43 @@ def _chunks(numbers: list[int], size: int) -> list[list[int]]:
     return [numbers[i : i + size] for i in range(0, len(numbers), size)]
 
 
+# Atoms x draws above which the old-method count of the cap fix log is skipped (one
+# more exact feasibility pass); a speed setting, not an assumption.
+CAP_FIX_OLD_MAX = 200_000_000
+
+
+def cap_fix_report(h: Histograms, frame: Any, sim: Simulated) -> dict[str, Any]:
+    """Return the simulation manifest's cap_fix block (V13 D-1.36): the method, the
+    atoms' distinct millages and, per group (county/scenario/side), the median over
+    draws of feasible units by the new per-atom factor and by the old cap0 / cap
+    (one extra exact pass; skipped above CAP_FIX_OLD_MAX atoms x draws)."""
+    atoms = int(np.asarray(h.atom_stratum).size)
+    n = int(np.asarray(frame.rent_mult).size)
+    out: dict[str, Any] = {
+        **CAP_FIX,
+        "atoms": atoms,
+        "distinct_atom_millages": int(np.unique(np.asarray(h.atom_millage)).size),
+    }
+    names = [f"{g.county_fips}/{g.scenario}/{g.side}" for g in sim.groups]
+    new = np.median(sim.feasible_units, axis=1) if n else np.zeros(len(names))
+    out["new_median_feasible_units"] = dict(zip(names, map(float, new), strict=True))
+    if atoms * n > CAP_FIX_OLD_MAX:
+        out["old_median_feasible_units"] = None
+        out["old_note"] = "skipped: atoms x draws above CAP_FIX_OLD_MAX (speed)"
+        return out
+    units, _ = feasible_units(
+        h, frame.cost_mult, frame.rent_mult, r_dev_u=frame.r_dev_u,
+        finance=frame.finance(),
+    )  # fmt: skip
+    where = {name: i for i, name in enumerate(names)}
+    by_group = np.zeros((len(names), n))
+    for row, t in enumerate(h.strata):
+        by_group[where[f"{t.county_fips}/{t.scenario}/{t.side}"]] += units[row]
+    old = np.median(by_group, axis=1) if n else np.zeros(len(names))
+    out["old_median_feasible_units"] = dict(zip(names, map(float, old), strict=True))
+    return out
+
+
 def _chunk_key(chunk: Sequence[int]) -> str:
     return ",".join(str(n) for n in chunk)
 
@@ -289,6 +342,16 @@ def _file_inputs(
                 sha256=content_hash(item.model_dump(mode="json")),
             )
         )
+    # Gate round 1 of V14b: the active state pack (loan taxes, deed stamps, county
+    # list) is a run input, hashed from the bytes the engine parsed.
+    out.append(
+        InputHash(
+            path=_shown_in(states.active_path(), data),
+            role="state_pack",
+            key=states.active_id(),
+            sha256=states.active_sha256(),
+        )
+    )
     baseline = baseline_file()  # the table chunks load (layer table wins)
     out.append(
         InputHash(
@@ -647,6 +710,8 @@ def _run_simulation(
         ties = numprint.Ties()  # V04 ARCH-5: option, settle and verdict near ties
         store_prints: list[Any] = []
         rules_simulated: dict[str, ScenarioRules] = {}
+        hard_cells: list[dict[str, Any]] = []
+        hard_year: Any = None
         for i, part in enumerate(_chunks(numbers, size)):
             _check_store(listed, stamp)  # also covers gc between open and the pin
             det, read = run_deterministic_with_parcels(
@@ -674,6 +739,9 @@ def _run_simulation(
             if run.get("lock_sha") != lock_sha:
                 raise ValueError(REBUILT)
             parcels.append(_parcels_input(part, str(run["parcels"]["hash"])))
+            hard = run.get("hard_cost") or {}
+            hard_cells += hard.get("cells", [])
+            hard_year = hard.get("year", hard_year)
             store_prints.append((run.get("store_fingerprint"), run.get("store_stamp")))
             for group, names in sorted(run["outputs"].items()):
                 for name, sha in sorted(names.items()):
@@ -697,9 +765,13 @@ def _run_simulation(
         if con is not None:
             con.close()
         store_print = _store_print_kept(store_prints, listed)
-        frame = draw_frame(s, n_draws, n_seed)
+        frame = draw_frame(s, n_draws, n_seed, r_dev=h.rdev is not None)
         sim = simulate(h, frame, s, ceilings, horizon, ties)
         mark = tick("draws and simulation", mark)
+        # No own stage timer: the cap fix count takes under 1 ms on Alachua, a 3-decimal
+        # timer reads 0.000 and the bench baseline rejects a zero median; its time lands
+        # in the next stage.
+        cap_fix = cap_fix_report(h, frame, sim)
         chosen = cast(Metric, metric)
         county = county_results(sim, h, flags, chosen)
         tornadoes = {
@@ -721,6 +793,8 @@ def _run_simulation(
         }
         funnels = {sc: _merged_funnel(funnel_parts[sc], sc) for sc in ids}
         state = state_results(sim, flags, funnels, tornadoes, chosen)
+        frame_sha = frame_hash(n_seed, n_draws, stochastic_keys(s))
+        per_draw = outcome_draws(sim, flags, chosen, frame_sha)
         mark = tick("aggregation and tornado", mark)
         content = {
             "state.json": [r.model_dump(mode="json") for r in state],
@@ -735,13 +809,25 @@ def _run_simulation(
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
             prints[name] = numprint.json_print(json.loads(body))
+        draws_table = outcome_table(per_draw)
+        draws_path = write_outcome_draws(scratch, per_draw, draws_table)
+        outputs[OUTCOME_DRAWS_FILE] = hashlib.sha256(
+            draws_path.read_bytes()
+        ).hexdigest()
+        # The manifest is canonical JSON (floats rounded), so the record is rounded the
+        # same way before its digest, or the reuse check would find another digest.
+        prints[OUTCOME_DRAWS_FILE] = json.loads(
+            canonical_bytes(numprint.table_print(draws_table))
+        )
         tick("write results", mark)
-        first = loaded[0]
         manifest = RunManifest(
             run_id=run_id,
             engine_version=__version__,
             git_commit=git_commit(),
-            rules=InputRef(id=first.id, version=first.version, hash=rules_hash(first)),
+            rules=[
+                InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
+            ],
+            frame_hash=frame_sha,
             assumptions=InputRef(id=s.id, version=s.version, hash=assumptions_hash(s)),
             layer_snapshots=snapshots,
             data_snapshot_date=max((r.date for r in snapshots), default=started.date()),
@@ -764,6 +850,15 @@ def _run_simulation(
             methods=identity["methods"],
             methods_ref=methods_ref(identity["methods"]),
             rules_simulated=rules_simulated,
+            cap_fix=cap_fix,
+            hard_cost={
+                "year": hard_year,
+                "fallback_share": run_fallback_shares(
+                    hard_cells,
+                    [(t.county_fips, t.option) for t in h.strata],
+                    h.atom_stratum,
+                ),
+            },
             fingerprint=numprint.fingerprint(prints),
             near_ties=ties.records(),
             near_ties_window_rel=ties.window,
@@ -816,6 +911,10 @@ def _current(m: RunManifest, data: Path) -> dict[tuple[str, str | None], InputHa
         path = resolve_input(item.path, data)
         if path.is_file():
             now.append(item.model_copy(update={"sha256": baseline_digest(path)}))
+    for item in by_role.get("state_pack", []):
+        path = resolve_input(item.path, data)
+        if path.is_file():
+            now.append(item.model_copy(update={"sha256": _sha256(path)}))
     for item in by_role.get("assumptions", []):
         path = resolve_input(item.path, data)
         if not path.is_file():

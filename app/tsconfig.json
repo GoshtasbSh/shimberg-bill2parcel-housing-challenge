@@ -18,5 +18,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node"]
   },
-  "include": ["src", "e2e", "scripts/*.d.mts", "vite.config.ts", "playwright.config.ts", "playwright.figma.config.ts"]
+  "include": ["src", "e2e", "scripts/*.d.mts", "vite.config.ts", "playwright.config.ts", "playwright.figma.config.ts", "playwright.study.config.ts"]
 }

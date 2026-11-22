@@ -1,8 +1,9 @@
 // Small Figma page-04 marks: the Tier chip (Tier 1, 2, 3, Excluded), the numbered Source marker, the Seal (run check) and the Brand.
 // Session F1 made it (WP2), visual only: the words always carry the meaning, the colour never does it alone.
-// The F1 resume run (B2) draws the seal's 1.5 px edge as an SVG rect (components.css .seal .edge).
+// The F1 resume run (B2) draws the seal's 1.5 px edge as an SVG rect (components.css .seal .edge). Session F2 (WP1, add-only) keys the
+// three Brand dots (Frame[0]/Ellipse[i]) for the frame coverage check and imports its icon file directly; nothing renders differently.
 import { fk, type FigmaKeyed } from "./figmaKey";
-import { IconCircleSlash } from "./figma-icons";
+import { IconCircleSlash } from "./figma-icons/circle-slash";
 
 export type Tier = "1" | "2" | "3" | "excluded";
 
@@ -23,7 +24,8 @@ export function SourceMarker({ n, figmaKey }: FigmaKeyed & { n: number }): React
   );
 }
 
-type SealProps = FigmaKeyed & { overline: string; status: string; detail: string; icon?: React.ComponentType<{ size?: number }> };
+/** detail is optional (Session F2 WP2, add-only): when it is left out the detail line is not rendered; every existing caller passes it. */
+type SealProps = FigmaKeyed & { overline: string; status: string; detail?: string; icon?: React.ComponentType<{ size?: number }> };
 
 /** The run-check seal: a dotted disc with the status icon, then overline, status and detail. */
 export function Seal({ overline, status, detail, icon: Glyph = IconCircleSlash, figmaKey }: SealProps): React.JSX.Element {
@@ -38,7 +40,7 @@ export function Seal({ overline, status, detail, icon: Glyph = IconCircleSlash, 
       <div className="seal-text" {...fk(figmaKey, "Frame[1]")}>
         <span className="seal-over" {...fk(figmaKey, "Frame[1]/Overline[0]")}>{overline}</span>
         <span className="seal-status" {...fk(figmaKey, "Frame[1]/Status[0]")}>{status}</span>
-        <span className="seal-detail" {...fk(figmaKey, "Frame[1]/Detail[0]")}>{detail}</span>
+        {detail === undefined ? null : <span className="seal-detail" {...fk(figmaKey, "Frame[1]/Detail[0]")}>{detail}</span>}
       </div>
       <svg className="edge" aria-hidden="true" focusable="false"><rect /></svg>
     </div>
@@ -49,7 +51,7 @@ export function Seal({ overline, status, detail, icon: Glyph = IconCircleSlash, 
 export function Brand({ figmaKey }: FigmaKeyed): React.JSX.Element {
   return (
     <span className="brand" {...fk(figmaKey)}>
-      <span className="brand-dots" aria-hidden="true" {...fk(figmaKey, "Frame[0]")}><i /><i /><i /></span>
+      <span className="brand-dots" aria-hidden="true" {...fk(figmaKey, "Frame[0]")}><i {...fk(figmaKey, "Frame[0]/Ellipse[0]")} /><i {...fk(figmaKey, "Frame[0]/Ellipse[1]")} /><i {...fk(figmaKey, "Frame[0]/Ellipse[2]")} /></span>
       <span className="brand-word" {...fk(figmaKey, "Bill2Parcel[0]")}>Bill<b>2</b>Parcel</span>
     </span>
   );

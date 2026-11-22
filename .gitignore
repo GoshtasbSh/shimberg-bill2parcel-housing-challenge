@@ -56,6 +56,8 @@ SECRETS.*
 *.TFSTATE
 *.TFSTATE.*
 data/
+# Session F2 (WP3): app/src/data/ is the DataSource code (RUNBOOK-v3 F2 names that path), not a data folder; it holds no data file.
+!/app/src/data/
 workspace/
 sbom/
 node_modules/
@@ -109,6 +111,7 @@ __pycache__/
 .ruff_cache/
 dist/
 dist-figma/
+dist-static/
 playwright-report/
 test-results/
 .DS_Store

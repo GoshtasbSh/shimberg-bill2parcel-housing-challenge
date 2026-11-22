@@ -157,6 +157,22 @@ def test_a_county_without_a_bill_group_gives_zero_minus_today() -> None:
     assert np.array_equal(got[(BAKER, "s1")], np.full(2, -float(HORIZON)))
 
 
+def test_a_scenario_with_its_own_today_is_measured_against_it() -> None:
+    # V13 D-1.20 benchmark 5: its today at the fee basis replaces the shared today
+    # for that scenario only.
+    sim = sim_of(
+        {
+            bill(ALACHUA): np.full((2, HORIZON), 10.0),
+            bill(ALACHUA, "s2"): np.full((2, HORIZON), 10.0),
+            Group(ALACHUA, "s2", "today"): np.full((2, HORIZON), 7.0),
+            today(ALACHUA): np.full((2, HORIZON), 4.0),
+        }
+    )
+    got = outcome(sim, "permits_authorized")
+    assert np.array_equal(got[(ALACHUA, "s1")], np.full(2, 6.0 * HORIZON))
+    assert np.array_equal(got[(ALACHUA, "s2")], np.full(2, 3.0 * HORIZON))
+
+
 def test_an_unknown_metric_is_refused() -> None:
     sim = sim_of({bill(ALACHUA): np.ones((2, HORIZON))})
     with pytest.raises(ValueError, match="metric"):

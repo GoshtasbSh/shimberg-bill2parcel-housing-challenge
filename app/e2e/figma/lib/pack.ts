@@ -23,7 +23,7 @@ export type RouteSpec = {
   route: string;
   viewport: { width: number; height: number; isMobile: boolean; hasTouch: boolean; deviceScaleFactor: number };
   screenshot: { mode: "full-page" | "viewport" | "clip"; width: number; height: number; key?: string };
-  actions: Array<{ op: "click" | "press"; value?: string; source_key?: string; frame?: string }>;
+  actions: Array<{ op: "click" | "press"; value?: string; source_key?: string; key?: string; frame?: string }>;
   figma_state: { value: string } | null;
   ready_key: string;
   route_proposed?: string;
@@ -37,7 +37,7 @@ export type TextNode = {
   visible: boolean;
   textLines?: number;
   openTypeFeatures?: Record<string, number>;
-  style: { fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing: number; variationSettings?: Record<string, number> };
+  style: { fontFamily: string; fontWeight: number; fontSize: number; lineHeightPx: number; letterSpacing: number; textCase?: string; variationSettings?: Record<string, number> };
 };
 
 const json = <T,>(p: string): T => JSON.parse(readFileSync(p, "utf8")) as T;

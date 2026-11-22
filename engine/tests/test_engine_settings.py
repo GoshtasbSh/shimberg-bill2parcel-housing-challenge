@@ -2,6 +2,7 @@
 # assumption set fl-2026q3.yaml, never from a constant or dataclass default in engine
 # code, and that a set lacking one of those keys makes the engine fail loudly.
 # Session 04 made them.
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -53,8 +54,17 @@ def test_settings_have_no_default_values_in_engine_code(builder: type) -> None:
 def test_every_setting_key_in_the_default_set_is_a_provisional_default() -> None:
     s = load_assumptions(DEFAULT_SET)
     notes = {a.key: a.note or "" for a in s.assumptions}
-    for key in SETTING_KEYS:
-        assert "provisional default, user to review (S04)" in notes[key], key
+    cited = {
+        a.key
+        for a in s.assumptions
+        if a.source.kind == "citation" and a.source.verified
+    }
+    for key in SETTING_KEYS:  # V13 adds the townhouse settings the same way
+        if key in cited:  # V29: residential_use_codes cites the FDOR guide instead
+            continue
+        assert re.search(
+            r"provisional default, user to review \((S04|V13|V11e)\)", notes[key]
+        ), key
 
 
 def test_eligibility_settings_take_use_codes_and_minimum_units_from_the_set() -> None:
@@ -67,6 +77,8 @@ def test_eligibility_settings_take_use_codes_and_minimum_units_from_the_set() ->
         "triplex_fourplex": 3,
         "small_apartments": 5,
         "transit_multifamily": 5,
+        "townhouse": 2,
+        "single_family_detached": 1,  # V11e WP2b
     }
 
 
@@ -103,15 +115,17 @@ def test_pro_forma_settings_take_their_values_from_the_set() -> None:
         "triplex_fourplex": False,
         "small_apartments": True,
         "transit_multifamily": True,
+        "townhouse": False,
+        "single_family_detached": False,  # V11e WP2b
     }
     assert cfg.parking_not_found == 0.0
-    assert cfg.adu_fee_per_unit_usd == 50_000.0
     assert cfg.rent_bedrooms is None
 
 
-def test_a_changed_adu_fee_in_the_set_reaches_the_settings() -> None:
-    cfg = ProFormaSettings.from_assumptions(with_value("adu_fee_per_unit_usd", 4120))
-    assert cfg.adu_fee_per_unit_usd == 4120.0
+def test_the_adu_fee_setting_is_gone() -> None:
+    # V13 D-1.20: no default fee lives in the settings or the set.
+    cfg = ProFormaSettings.from_assumptions(load_assumptions(DEFAULT_SET))
+    assert not hasattr(cfg, "adu_fee_per_unit_usd")
 
 
 def test_a_use_code_that_is_not_a_whole_number_from_0_to_99_is_refused() -> None:
