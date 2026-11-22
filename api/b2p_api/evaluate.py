@@ -25,7 +25,7 @@ import logging
 import math
 import threading
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from b2p.public import LEVER_IDS, atomic_write, load_levers, point_file
 from fastapi import APIRouter, Depends, Request
@@ -143,11 +143,18 @@ def _args(s: Settings, folder: Path, lever: str, level: float) -> dict[str, Any]
     }
 
 
-def _worker(s: Settings, *, time_limit_s: float) -> live.LiveWorker:
+def _worker(
+    s: Settings, *, time_limit_s: float, lane: Literal["live", "job"]
+) -> live.LiveWorker:
+    """A supervised worker running LIVE_HANDLER. D-2.5 (V25 WP2): the live worker
+    gets the live cap (b2p.budget.LIVE_BYTES); a job-lane worker (a point job, the
+    levers job) runs in place of a run child, one job at a time, so it gets the run
+    cap."""
     return live.LiveWorker(
         supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
         handlers=LIVE_HANDLER,
         time_limit_s=time_limit_s,
+        mem_cap_mb=live.LIVE_MEM_MB if lane == "live" else s.run_mem_mb,
     )
 
 
@@ -156,7 +163,9 @@ def live_worker(request: Request) -> live.LiveWorker:
     with _live_lock:
         worker = getattr(request.app.state, "live", None)
         if worker is None:
-            worker = _worker(request.app.state.settings, time_limit_s=LIVE_TIME_S)
+            worker = _worker(
+                request.app.state.settings, time_limit_s=LIVE_TIME_S, lane="live"
+            )
             request.app.state.live = worker
         return worker
 
@@ -182,7 +191,7 @@ def _point_job(
     release tables) and save it under the run."""
     path = point_path(folder, lever, level)
     if not path.is_file():
-        worker = _worker(s, time_limit_s=JOB_TIME_S)
+        worker = _worker(s, time_limit_s=JOB_TIME_S, lane="job")
         try:
             args = {**_args(s, folder, lever, level), "mapped": False}
             body = str(worker.evaluate(args, time_limit_s=JOB_TIME_S))
@@ -200,7 +209,7 @@ def levers_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
     """The "levers" job of a 2.x run: bake every registered point in a fresh
     supervised worker (the live handler code, the release tables, one atoms load).
     A lever the run lacks is named in the result, not a failure."""
-    worker = _worker(s, time_limit_s=LEVERS_TIME_S)
+    worker = _worker(s, time_limit_s=LEVERS_TIME_S, lane="job")
     args = {
         "run": str(folder),
         "data": str(s.data_dir),

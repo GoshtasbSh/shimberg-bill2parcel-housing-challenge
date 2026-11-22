@@ -23,6 +23,8 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
+from b2p.public import LIVE_BYTES
+
 from b2p_api import supervisor
 
 log = logging.getLogger("b2p_api.live")
@@ -35,9 +37,10 @@ LIVE_TIME_LIMIT_S = 1.0
 # run child (V08 FOR THE TEAM LEAD 1); 30 s covers a loaded shared machine.
 LIVE_START_S = 30.0
 # estimate (lead answer Q4, STATUS "A-wave prep answers"): the V23 live-store LRU of
-# 1,024 MB of mapped bytes plus a 256 MB worker margin (the run child's margin). The
-# 8 GB D-2.5 sum with a lowered run cap is wired with the store (V25 WP1).
-LIVE_MEM_MB = 1024 + 256
+# 1,024 MiB of mapped bytes plus a 256 MiB worker margin (the run child's margin). One
+# source, b2p.budget.LIVE_BYTES: V25 WP2 counts it in the 8 GB D-2.5 sum, so the run
+# share (and the default chunk) leave room for it.
+LIVE_MEM_MB = LIVE_BYTES // (1 << 20)  # 1,280
 # estimate: a slider answer is a few Figures (tens of KB); 64 MiB bounds a planted or
 # broken reply so the API never buffers an unbounded line.
 LIVE_REPLY_MAX = 64 << 20

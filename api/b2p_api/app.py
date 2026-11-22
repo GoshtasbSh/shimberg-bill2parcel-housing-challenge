@@ -104,12 +104,13 @@ REDACTED = "[redacted]"
 # Session V08 (ARCH-16, D-2.5): memory caps of the API's children, in MB (MiB). D-2.5
 # bounds peak RSS at 8 GB (10^9 bytes) summed over the run child, the API and the live
 # worker. The run child's cap comes from the same model the engine sizes its default
-# chunk with (b2p.budget, V06 WP3): its share MEMORY_CAP_BYTES minus API_BYTES, rounded
-# up to whole MiB (7,210), plus RUN_MEM_MARGIN_MB (review round 1, HIGH-1: the old
-# 5,120 MB estimate killed chunks over about 300,000 parcels the engine plans for).
+# chunk with (b2p.budget, V06 WP3): its share MEMORY_CAP_BYTES minus API_BYTES minus
+# LIVE_BYTES (V25 WP2), rounded up to whole MiB (5,930), plus RUN_MEM_MARGIN_MB
+# (review round 1, HIGH-1: the old 5,120 MB estimate killed chunks over about
+# 300,000 parcels the engine plans for).
 # estimate: RUN_MEM_MARGIN_MB covers one model fit's error; the two V06 fits (0.418 GB
 # + 15,821 B/parcel and 0.456 GB + 16,349 B/parcel) differ by about 267 MB at the
-# default chunk of 434,176 parcels, so 256 MiB (268 MB). The margin and the ingest
+# default chunk (then 434,176 parcels), so 256 MiB (268 MB). The margin and the ingest
 # child may take the sum past 8 GB beside a largest chunk (TEAM NOTE, V08 review).
 # estimate: a bill reader child gets 1 GB; the seed store build runs alone at sample
 # startup (no run overlaps it): 2048 MB. Each is set by B2P_CHILD_MEM_MB (run),
@@ -117,7 +118,7 @@ REDACTED = "[redacted]"
 # PHYS_MB (the machine's physical memory, so a cap never overflows setrlimit); a child
 # gets its cap in its -c code, never by environment.
 RUN_MEM_MARGIN_MB = 256  # estimate, see above
-RUN_MEM_MB = -(-RUN_SHARE_BYTES // MB) + RUN_MEM_MARGIN_MB  # 7,466
+RUN_MEM_MB = -(-RUN_SHARE_BYTES // MB) + RUN_MEM_MARGIN_MB  # 6,186
 INGEST_MEM_MB = 1024  # estimate, see above
 SEED_MEM_MB = 2048  # estimate, see above
 PHYS_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // MB

@@ -282,3 +282,17 @@ RECOVERED
 - Job limit LEVERS_TIME_S 1800 s (`estimate`: 10x the declared target, for a loaded machine).
 - Tests: engine test_levers.py 11 (2 new: bake bytes equal evaluate_point, refusals, keep on re-bake, path naming), api test_evaluate.py 11 (2 new: levers job then saved read with no live worker; a 2.x run queues sweep and levers). Mutant killed: the run queues another kind instead of "levers".
 - Builder timing (shared Mac, not judged): planted 2-lever bake about 3 s in the test run.
+
+## WP2 remainder
+
+- D-3.1 `_minus`: gone from the API and engine (checked by grep 2026-11-22); the per-draw diff is the engine's. Only the unrelated `bill_minus_today` field remains.
+- D-2.5 memory sum: `b2p.budget.LIVE_BYTES` = 1,280 MiB (1,342,177,280 B; `estimate`, lead prep answer Q4: 1,024 MiB live-store LRU + 256 MiB margin) is now one source for the live worker cap (`b2p_api.live.LIVE_MEM_MB`). RUN_SHARE_BYTES = 8e9 - API_BYTES - LIVE_BYTES = 6,217,822,720. DEFAULT_PARCELS_PER_CHUNK 434,521 -> 352,426 (whole blocks 434,176 -> 352,256). RUN_MEM_MB 7,466 -> 6,186 MiB.
+- This changes the default chunk size, so the lead measures it in the next quiet window (more, smaller chunks on a 250,000+ parcel county; Alachua's real run size decides whether it is 1 or 2 chunks). Outputs do not depend on the chunk size (D-4.1 blocks by global index), per test_memcap.
+- Job-lane workers (a point job, the levers job) run in place of a run child, one job at a time, so they get the run cap; the live worker gets the live cap (test pins both).
+- Bench case `bench/live_p95.py` (written, not judged): `uv run python -m bench.live_p95 --run <2.x run> [--data <dir>] --bake` gives the bake wall against the declared 180 s, the live evaluate p50/p95 over mapped tables and the saved-point read p95 against 150 ms. Builder smoke on the planted fixture (load 18.6, not judged): bake 21 points 0.86 s, live evaluate p95 84 ms, saved read p95 0.035 ms.
+
+| TEAM LEAD REVIEW | value | source |
+|---|---|---|
+| LIVE_BYTES (live worker cap in the D-2.5 sum) | 1,280 MiB | estimate, lead prep answer Q4 |
+| LEVERS_TIME_S (levers job limit) | 1,800 s | estimate, 10x the declared 3 min target |
+| Pre-bake wall target, Alachua | under 180 s | estimate, lead 2026-11-22, declared before measure |

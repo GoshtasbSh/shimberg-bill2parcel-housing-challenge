@@ -254,3 +254,24 @@ def test_a_finished_2x_run_queues_its_levers_job_after_its_sweep(
     done = job_waiter(client, lever_job["id"])
     assert done["state"] == "done", done
     assert done["result"]["run_id"] == run_job["result"]["run_id"]
+
+
+def test_job_lane_workers_take_the_run_cap_and_the_live_worker_the_live_cap(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-2.5 (V25 WP2): a point job or a levers job runs in the job lane in place of
+    a run child, so its worker gets the run cap; the live worker gets the live cap
+    the run share leaves room for."""
+    from b2p_api import live
+
+    caps: list[int] = []
+
+    class Seen(live.LiveWorker):
+        def __init__(self, *a: Any, **k: Any) -> None:
+            caps.append(int(k["mem_cap_mb"]))
+            super().__init__(*a, **k)
+
+    monkeypatch.setattr(live, "LiveWorker", Seen)
+    evaluate._worker(settings, time_limit_s=1.0, lane="job").close()
+    evaluate._worker(settings, time_limit_s=1.0, lane="live").close()
+    assert caps == [settings.run_mem_mb, live.LIVE_MEM_MB]
