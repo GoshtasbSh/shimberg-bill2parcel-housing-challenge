@@ -608,3 +608,55 @@ def resolve(methods: Mapping[str, str]) -> Resolved:
             )
         fns[slot] = spec.fn
     return Resolved(fns["option_rule"], fns["demand_ceiling"], dict(methods))
+
+
+# Session V25b WP2 (AMENDMENT-A2 A2-M5): a method-variant run changes one slot of its
+# parent's map. Its Figures carry these stamps (A2-M5; V30 Method checks card stamp).
+METHOD_LABEL = "method sensitivity, not a policy effect"
+NOT_BACKTESTED = "method variant: not backtested"
+
+
+def variant_map(parent: Mapping[str, str], change: str) -> dict[str, str]:
+    """Return the methods map of a method variant: parent with the one slot of change
+    (<slot>=<id> or <slot>=<id>@<version>) set to its registered "id@version".
+
+    Raise ValueError (starting "refused:") for a change that is not one slot, an
+    unknown slot, an unregistered id or version, a method with no hazard callable,
+    an uncited method, a parent map that does not name every slot, or a slot already
+    at that method in the parent."""
+    slot, sep, method = (x.strip() for x in change.strip().partition("="))
+    if not sep or not slot or not method or "," in change or "=" in method:
+        raise ValueError(f"refused: method change {change!r} is not <slot>=<id>")
+    if slot not in REGISTRY:
+        raise ValueError(f"refused: no method slot {slot!r}")
+    if not isinstance(parent, Mapping) or set(parent) != SLOTS:
+        raise ValueError("refused: the parent's methods map must name every slot")
+    if method.partition("@")[0] not in REGISTRY[slot]:
+        raise ValueError(f"refused: unknown method {slot}={method!r} (not registered)")
+    full = method if "@" in method else ref(slot, method)
+    spec = spec_of(slot, full)
+    if spec.fn is None:
+        raise ValueError(
+            f"refused: method {slot}={full} belongs to the older run path and has no "
+            "hazard callable"
+        )
+    check_registry({slot: {spec.id: spec}})  # cited or DESIGN_CHOICE (A2-M1)
+    if parent[slot] == full:
+        raise ValueError(f"refused: method {slot} is already {full} in the parent")
+    return dict(sorted({**parent, slot: full}.items()))
+
+
+def variant_labels(methods: Mapping[str, str]) -> list[str]:
+    """Return the stamps of a map off the pre-registered defaults: the sensitivity
+    label, the not-backtested stamp, then one line per changed slot; [] for the
+    defaults. They follow from the map alone, so switching back gives the parent's
+    bytes."""
+    base = default_methods()
+    changed = [(s, m) for s, m in sorted(methods.items()) if m != base.get(s)]
+    if not changed:
+        return []
+    return [
+        METHOD_LABEL,
+        NOT_BACKTESTED,
+        *(f"{s}={m} in place of the pre-registered {base[s]}" for s, m in changed),
+    ]

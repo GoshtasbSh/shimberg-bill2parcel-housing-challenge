@@ -406,6 +406,17 @@ def _chunk_folders(final: Path, counties: list[int], size: int) -> list[Path]:
     return [found[tuple(c)] for c in chunks]
 
 
+def _sha_only(key: str) -> bool:
+    """True for a 2.x output the manifest pins by sha256 only, with no numeric
+    fingerprint record: the per-place per-draw table (A2-10, V23) and the atom tables
+    and replay file (D-4.9, B9). Session V25b WP2 found that the reuse check refused
+    every existing 2.x folder because it wanted a record for them; their sha256 is
+    still checked above, byte for byte."""
+    from b2p import atomstore, places
+
+    return key == places.PLACE_FILE or key.startswith(atomstore.ATOM_DIR + "/")
+
+
 def _verify_simulation(
     final: Path, run_id: str, data: Path, store: StoreHashes | None
 ) -> None:
@@ -439,7 +450,11 @@ def _verify_simulation(
         else:
             files[key] = (_no_link(final, key), sha)
     _check_files(final, files)
-    top = {k: p for k, (p, _) in files.items() if not k.startswith(prefix)}
+    top = {
+        k: p
+        for k, (p, _) in files.items()
+        if not k.startswith(prefix) and not _sha_only(k)
+    }
     _check_fingerprint(final, m.fingerprint, top)
     for det in chunk_dirs:
         run = _read_json(det, "run.json")

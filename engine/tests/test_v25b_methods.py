@@ -1,0 +1,278 @@
+"""Tests of method-variant runs (AMENDMENT-A2 A2-M5, session V25b WP2): the variant
+axis is layers | methods, one axis per variant. A method variant changes one slot of
+the methods map; its run_hash differs from the parent's only by that map, switching
+back reproduces the parent byte for byte, and an unregistered or uncited id is
+refused. Session V25b made them (test first); every number is planted, never real."""
+
+import dataclasses
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from b2p import methods, runhash, runs
+from b2p.runs import reproduce, run_simulation, run_variant
+from synth_store import (
+    ILLUSTRATIVE_CHANGES,
+    build_sample,
+    write_illustrative_assumptions,
+)
+from test_fitted import _protocol
+from test_v21_run_v2 import DRAWS, SCENARIOS, V2, planted
+
+NONE = "demand_ceiling=none"
+DEFAULT = methods.default_methods()
+NONE_MAP = {**DEFAULT, "demand_ceiling": "none@1.0.0"}
+
+
+# ---- the method change against the parent's map ----------------------------------
+
+
+def test_a_change_sets_one_slot_to_its_registered_version() -> None:
+    assert methods.variant_map(DEFAULT, NONE) == NONE_MAP
+    assert methods.variant_map(DEFAULT, "demand_ceiling=none@1.0.0") == NONE_MAP
+    assert methods.variant_map(NONE_MAP, "demand_ceiling=bebr_identity") == DEFAULT
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ("demand_ceiling", "not <slot>=<id>"),
+        ("demand_ceiling=none,option_rule=max_g", "not <slot>=<id>"),
+        ("no_slot=none", "no method slot"),
+        ("demand_ceiling=nope", "unknown method"),
+        ("demand_ceiling=none@9.9.9", "not the registered version"),
+        ("option_rule=max_units", "no hazard callable"),
+        ("option_rule=mnl", "unknown method"),  # A2-M10: not registered
+        ("demand_ceiling=bebr_identity", "already"),
+    ],
+)
+def test_a_bad_or_unchanged_method_is_refused(change: str, why: str) -> None:
+    with pytest.raises(ValueError, match="refused") as got:
+        methods.variant_map(DEFAULT, change)
+    assert why in str(got.value)
+
+
+def test_an_uncited_method_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = methods.REGISTRY["demand_ceiling"]["none"]
+    for cites in ((), ("no-such-row",)):
+        bare = dataclasses.replace(spec, id="bare", citation_ids=cites)
+        monkeypatch.setitem(methods._CEILINGS, "bare", bare)
+        with pytest.raises(ValueError, match="refused: method demand_ceiling=bare"):
+            methods.variant_map(DEFAULT, "demand_ceiling=bare")
+
+
+def test_a_map_off_the_defaults_is_stamped_and_the_defaults_are_not() -> None:
+    assert methods.variant_labels(DEFAULT) == []
+    assert methods.variant_labels(NONE_MAP) == [
+        methods.METHOD_LABEL,
+        methods.NOT_BACKTESTED,
+        "demand_ceiling=none@1.0.0 in place of the pre-registered bebr_identity@1.0.0",
+    ]
+    assert methods.METHOD_LABEL == "method sensitivity, not a policy effect"
+
+
+# ---- a planted 2.x parent and its method variant ---------------------------------
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _class_baseline(class_baseline_module: Path) -> Path:
+    return class_baseline_module
+
+
+@pytest.fixture(scope="module")
+def data(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return Path(build_sample(tmp_path_factory.mktemp("m-sample") / "data"))
+
+
+@pytest.fixture(scope="module")
+def assumptions(data: Path) -> Path:
+    content = yaml.safe_load(V2.read_text(encoding="utf-8"))
+    for item in content["assumptions"]:
+        change = ILLUSTRATIVE_CHANGES.get(item["key"])
+        if isinstance(change, dict):
+            item.update(change)
+        elif change is not None:
+            item["value"] = change
+    path = data / "illustrative-v2.yaml"
+    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def mp() -> Any:
+    patch = pytest.MonkeyPatch()
+    yield patch
+    patch.undo()
+
+
+@pytest.fixture(scope="module")
+def sha(tmp_path_factory: pytest.TempPathFactory, mp: pytest.MonkeyPatch) -> str:
+    from b2p import fitted
+
+    tmp = tmp_path_factory.mktemp("m-fitted")
+    path, sha_path = _protocol(tmp, 0.12)
+    mp.setattr(runs, "FITTED_DIR", tmp / "fitted")
+    mp.setattr(runs, "FITTED_PROTOCOL", (path, sha_path))
+    return fitted.write(planted("12001"), tmp / "fitted", path, sha_path).stem.split(
+        "-"
+    )[1]
+
+
+@pytest.fixture(scope="module")
+def seen() -> list[dict[str, Any]]:
+    return []
+
+
+@pytest.fixture(scope="module")
+def spy(mp: pytest.MonkeyPatch, seen: list[dict[str, Any]]) -> None:
+    real = runhash.run_hash
+
+    def record(fields: Any) -> str:
+        seen.append(json.loads(json.dumps(fields)))
+        return real(fields)
+
+    mp.setattr(runs, "run_hash", record)
+
+
+@pytest.fixture(scope="module")
+def parent(
+    data: Path, assumptions: Path, sha: str, spy: None,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Path:  # fmt: skip
+    return run_simulation(
+        [11], SCENARIOS, tmp_path_factory.mktemp("m-runs"), draws=DRAWS, seed=7,
+        data=data, assumptions=assumptions, fitted={"12001": sha},
+        allow_planted=True,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def variant(parent: Path, data: Path) -> Path:
+    return run_variant(parent, method=NONE, data=data)
+
+
+def _manifest(folder: Path) -> dict[str, Any]:
+    body: dict[str, Any] = json.loads((folder / "manifest.json").read_text("utf-8"))
+    return body
+
+
+def test_the_variant_hash_differs_from_its_parent_only_by_the_methods_map(
+    parent: Path, variant: Path, seen: list[dict[str, Any]]
+) -> None:
+    assert variant.name != parent.name and variant.parent == parent.parent
+    first, second = seen[0], seen[-1]
+    assert first.pop("methods") == DEFAULT
+    assert second.pop("methods") == NONE_MAP
+    assert second == first
+
+
+def test_the_variant_records_its_parent_map_and_stamps(
+    parent: Path, variant: Path
+) -> None:
+    m = _manifest(variant)
+    assert m["methods"] == NONE_MAP
+    assert m["methods_ref"] == runhash.methods_ref(NONE_MAP)
+    assert m["method_variant"] == {
+        "parent": parent.name,
+        "methods": {"demand_ceiling": "none@1.0.0"},
+        "labels": methods.variant_labels(NONE_MAP),
+    }
+    assert "layer_variant" not in m
+    log = (variant / "run.log").read_text(encoding="utf-8")
+    assert f"label: {methods.METHOD_LABEL}" in log
+    assert "method_variant" not in _manifest(parent)
+
+
+def test_the_method_variant_is_appended_to_the_runs_index(
+    parent: Path, variant: Path
+) -> None:
+    rows = json.loads((parent.parent / "index.json").read_text(encoding="utf-8"))
+    row = next(r for r in rows["variants"] if r["run_id"] == variant.name)
+    assert row == {
+        "run_id": variant.name,
+        "parent_run_hash": parent.name,
+        "variant_kind": "methods",
+        "change": NONE,
+        "methods": NONE_MAP,
+    }
+
+
+def test_the_same_2_x_inputs_reuse_the_folder(
+    parent: Path, data: Path, assumptions: Path, sha: str
+) -> None:
+    # Found by V25b WP2: places.parquet and atoms/ are sha-only outputs (D-4.9), so
+    # the reuse check refused every existing 2.x folder ("lists other outputs").
+    again = run_simulation(
+        [11], SCENARIOS, parent.parent, draws=DRAWS, seed=7, data=data,
+        assumptions=assumptions, fitted={"12001": sha}, allow_planted=True,
+    )  # fmt: skip
+    assert again == parent
+
+
+def test_switching_the_method_back_reproduces_the_parent(
+    parent: Path, variant: Path, data: Path
+) -> None:
+    before = {p.relative_to(parent): p.read_bytes() for p in parent.rglob("*")
+              if p.is_file()}  # fmt: skip
+    assert run_variant(variant, method="demand_ceiling=bebr_identity", data=data) == (
+        parent
+    )
+    after = {p.relative_to(parent): p.read_bytes() for p in parent.rglob("*")
+             if p.is_file()}  # fmt: skip
+    assert after == before  # the parent is never edited
+
+
+def test_a_variant_changes_exactly_one_axis(parent: Path, data: Path) -> None:
+    before = sorted(p.name for p in parent.parent.iterdir())
+    with pytest.raises(ValueError, match="exactly one axis"):
+        run_variant(parent, "-flood-nfhl", data=data, method=NONE)
+    with pytest.raises(ValueError, match="exactly one axis"):
+        run_variant(parent, data=data)
+    with pytest.raises(ValueError, match="refused: unknown method"):
+        run_variant(parent, method="demand_ceiling=nope", data=data)
+    assert sorted(p.name for p in parent.parent.iterdir()) == before
+
+
+def test_a_layer_variant_of_a_method_variant_keeps_its_methods(
+    variant: Path, data: Path, seen: list[dict[str, Any]]
+) -> None:
+    both = run_variant(variant, "-flood-nfhl", data=data)
+    m = _manifest(both)
+    assert m["methods"] == NONE_MAP
+    assert m["layer_variant"]["layers_off"] == ["flood-nfhl"]
+    assert m["layer_variant"]["parent"] == variant.name
+    assert m["method_variant"]["methods"] == {"demand_ceiling": "none@1.0.0"}
+    assert seen[-1]["methods"] == NONE_MAP
+
+
+def test_reproduce_of_a_method_variant_passes(variant: Path, data: Path) -> None:
+    assert reproduce(variant, data=data).matches
+
+
+def test_a_method_map_on_a_1_x_set_is_refused(tmp_path: Path) -> None:
+    root = build_sample(tmp_path / "data")
+    write_illustrative_assumptions(root / "illustrative.yaml")
+    with pytest.raises(ValueError, match="refused: a method variant needs a 2.x"):
+        run_simulation(
+            [11], ["fees-benchmark"], tmp_path / "runs", draws=DRAWS, seed=7,
+            data=root, assumptions=root / "illustrative.yaml", methods_map=NONE_MAP,
+        )  # fmt: skip
+    assert not (tmp_path / "runs").exists() or not any((tmp_path / "runs").iterdir())
+
+
+def test_run_variant_cli_takes_one_method_and_refuses_two_axes(
+    parent: Path, variant: Path, data: Path,
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from b2p.cli import main
+
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    assert main(["run", "variant", "--parent", str(parent), "--method", NONE]) == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[0] == str(variant)
+    assert f"label: {methods.METHOD_LABEL}" in out
+    with pytest.raises(SystemExit):
+        main(["run", "variant", "--parent", str(parent), "--method", NONE,
+              "--layers=-flood-nfhl"])  # fmt: skip

@@ -1170,14 +1170,20 @@ def _run_parser(sub: SubParsers) -> None:
     )
     swp.add_argument("run_folder", type=Path, help="a published 2.x run folder")
     var = run_sub.add_parser(
-        "variant", help="a layer-variant run of a published run (A1-4, a new run)"
+        "variant",
+        help="a layer- or method-variant run of a published run (A1-4, A2-M5; a new "
+        "run, one axis)",
     )
     var.add_argument("--parent", type=Path, required=True, help="the parent run folder")
-    var.add_argument(
+    axis = var.add_mutually_exclusive_group(required=True)  # exactly one axis
+    axis.add_argument(
         "--layers",
-        required=True,
         help="comma separated -<layer id> (turn off) or +<layer id> (back on); "
         "write --layers=-<id> so the leading minus is not read as an option",
+    )
+    axis.add_argument(
+        "--method",
+        help="<slot>=<method id> for one slot of the parent's methods map (2.x runs)",
     )
 
 
@@ -1320,19 +1326,18 @@ def _sweep(args: argparse.Namespace) -> int:
 
 def _variant(args: argparse.Namespace) -> int:
     """Run b2p run variant (V25b): print the variant's folder and its stamps."""
-    from b2p import layerset
     from b2p.runs import run_variant
 
     try:
-        folder = run_variant(args.parent, args.layers)
+        folder = run_variant(args.parent, args.layers, method=args.method)
     except (ValueError, OSError) as err:
         print(f"b2p run variant: {err}", file=sys.stderr)
         return 1
     print(folder)
     m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    off = (m.get("layer_variant") or {}).get("layers_off", [])
-    for line in layerset.labels(off):
-        print(f"label: {line}")
+    for key in ("layer_variant", "method_variant"):
+        for line in (m.get(key) or {}).get("labels", []):
+            print(f"label: {line}")
     return 0
 
 

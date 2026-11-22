@@ -229,6 +229,46 @@
       "title": "LayerVariant",
       "type": "object"
     },
+    "MethodVariant": {
+      "additionalProperties": false,
+      "description": "A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent\nit was made from (None for a run started with a methods map directly), the slots\noff the pre-registered defaults with their \"id@version\", and the stamps every\nFigure of the run carries.",
+      "properties": {
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Labels",
+          "type": "array"
+        },
+        "methods": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "minProperties": 1,
+          "title": "Methods",
+          "type": "object"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent"
+        }
+      },
+      "required": [
+        "parent",
+        "methods",
+        "labels"
+      ],
+      "title": "MethodVariant",
+      "type": "object"
+    },
     "RecordedRule": {
       "additionalProperties": false,
       "description": "An approved rule the engine records but does not simulate (A2-2): its field is\noutside the field registry or not read by the engine, or it has no value (a lookup\ntable rule). Its clause may still matter; the run only cannot model it.",
@@ -502,6 +542,17 @@
       ],
       "title": "Manifest Version",
       "type": "integer"
+    },
+    "method_variant": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MethodVariant"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "methods": {
       "anyOf": [

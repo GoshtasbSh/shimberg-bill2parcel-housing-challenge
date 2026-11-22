@@ -100,6 +100,7 @@ from b2p.manifests import (
     InputRef,
     LayerSnapshotRef,
     LayerVariant,
+    MethodVariant,
     RunManifest,
     ScenarioRules,
     footer_line,
@@ -900,6 +901,7 @@ def run_simulation(
     allow_planted: bool = False,
     layers_off: Sequence[str] = (),
     variant_of: str | None = None,
+    methods_map: Mapping[str, str] | None = None,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id> (_run_simulation).
 
@@ -927,6 +929,7 @@ def run_simulation(
             allow_planted,
             layers_off,
             variant_of,
+            methods_map,
         )
     finally:
         if owned:
@@ -948,6 +951,7 @@ def _run_simulation(
     allow_planted: bool = False,
     layers_off: Sequence[str] = (),
     variant_of: str | None = None,
+    methods_map: Mapping[str, str] | None = None,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id>.
 
@@ -1021,6 +1025,14 @@ def _run_simulation(
         layers, snapshots = _layer_inputs()
         methods = resolve_methods(s)
         v2 = major(s) >= 2
+        if methods_map is not None:  # V25b WP2 (A2-M5): a method-variant run
+            if not v2:
+                raise ValueError(
+                    "refused: a method variant needs a 2.x assumption set (a 1.x set "
+                    "reads its methods from its switches)"
+                )
+            registry.resolve(methods_map)  # every slot, registered, runnable
+            methods = dict(sorted(methods_map.items()))
         loaded_fitted: dict[str, Any] = {}
         if v2:
             if metric != "permits_authorized":
@@ -1204,6 +1216,11 @@ def _run_simulation(
         if stamp_label is not None:
             lines.append(f"label: {stamp_label}")
         variant_labels = layerset.labels(off)  # V25b: every fallback stamped
+        # V25b WP2 (A2-M5): a methods map given; [] when it is the defaults
+        method_labels = (
+            registry.variant_labels(methods) if methods_map is not None else []
+        )
+        variant_labels = [*variant_labels, *method_labels]
         lines.extend(f"label: {x}" for x in variant_labels)
         ceilings = read_ceilings(root, fips, con=con)
         # Every store read is done: the files must still carry the open's stamp, so
@@ -1413,9 +1430,24 @@ def _run_simulation(
             builder_floor=builder_floor,
             layer_variant=(
                 LayerVariant(
-                    parent=variant_of, layers_off=list(off), labels=variant_labels
+                    parent=variant_of,
+                    layers_off=list(off),
+                    labels=layerset.labels(off),
                 )
                 if off
+                else None
+            ),  # fmt: skip
+            method_variant=(
+                MethodVariant(
+                    parent=variant_of,
+                    methods={
+                        k: v
+                        for k, v in methods.items()
+                        if v != registry.default_methods()[k]
+                    },
+                    labels=method_labels,
+                )
+                if method_labels
                 else None
             ),  # fmt: skip
         )
@@ -1423,7 +1455,12 @@ def _run_simulation(
         # no builder_floor key (V30 G2), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor", "layer_variant")
+            for k in (
+                "demand_limited",
+                "builder_floor",
+                "layer_variant",
+                "method_variant",
+            )
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(
@@ -1943,21 +1980,43 @@ def _append_variant(runs_dir: Path, row: dict[str, Any]) -> None:
             b2p_io.atomic_write(path, canonical_bytes(body))
 
 
-def run_variant(parent: Path, change: str, data: Path | None = None) -> Path:
-    """Run a layer variant of a published run (AMENDMENT-A1 A1-4, session V25b).
+def _variant_parent(m: RunManifest) -> str | None:
+    """The parent a variant run records (its layer or method record), else None."""
+    rec = m.layer_variant or m.method_variant
+    return rec.parent if rec else None
 
-    parent is the run folder (or its manifest.json); change is comma separated -id
-    (turn the layer off) or +id (back on) against the parent's layer set. Same rules,
-    assumptions, seed, draws, counties and fitted files as the parent; the fit is not
-    redone (lead Q3). The variant goes next to the parent and is appended to
-    index.json; a change back to the parent's set returns the parent's folder (same
-    run_hash, reused, never edited). Raise ValueError (starting "refused:") for a
-    change layerset refuses or a parent whose inputs changed since it ran.
-    """
+
+def run_variant(
+    parent: Path,
+    change: str | None = None,
+    data: Path | None = None,
+    method: str | None = None,
+) -> Path:
+    """Run a variant of a published run on one axis: layers (AMENDMENT-A1 A1-4) or
+    methods (AMENDMENT-A2 A2-M5); session V25b.
+
+    parent is the run folder (or its manifest.json). change is comma separated -id
+    (turn the layer off) or +id (back on) against the parent's layer set; method is
+    <slot>=<id> against the parent's methods map (b2p.methods.variant_map). Exactly one
+    is given; the other axis keeps the parent's value. Same rules, assumptions, seed,
+    draws, counties and fitted files as the parent; the fit is not redone (lead Q3).
+    The variant goes next to the parent and is appended to index.json; a change back
+    to the parent's set or map returns the parent's folder (same run_hash, reused,
+    never edited). Raise ValueError (starting "refused:") for both or neither axis, a
+    change layerset or b2p.methods refuses, or a parent whose inputs changed."""
+    if (change is None) == (method is None):
+        raise ValueError(
+            "refused: a variant changes exactly one axis: give --layers or --method"
+        )
     path = _manifest_path(parent)
     m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
     before = tuple(m.layer_variant.layers_off) if m.layer_variant else ()
-    off = layerset.changed(before, change)
+    if m.methods is None:
+        raise ValueError(f"refused: run {m.run_id} has no methods map; re-run it")
+    if change is not None:
+        off, chosen = layerset.changed(before, change), dict(m.methods)
+    else:
+        off, chosen = before, registry.variant_map(m.methods, str(method))
     root = (data or data_dir()).resolve()
     _confine(m, root)
     changed = check_inputs(m, root)
@@ -1975,6 +2034,10 @@ def run_variant(parent: Path, change: str, data: Path | None = None) -> Path:
         for i in m.inputs
         if i.role == "fitted"
     )
+    # A methods map goes on only on the methods axis or from a method-variant parent
+    # (a 1.x parent keeps its switches); the 2.x default map runs as a plain run.
+    given = method is not None or m.method_variant is not None
+    is_variant = bool(off) or (given and bool(registry.variant_labels(chosen)))
     runs_dir = path.parent.parent
     folder = run_simulation(
         m.counties,
@@ -1989,19 +2052,21 @@ def run_variant(parent: Path, change: str, data: Path | None = None) -> Path:
         fitted=fitted,
         allow_planted=planted,
         layers_off=off,
-        variant_of=m.run_id if off else None,
+        variant_of=m.run_id if is_variant else None,
+        methods_map=chosen if given else None,
     )
-    if off:
-        _append_variant(
-            runs_dir,
-            {
-                "run_id": folder.name,
-                "parent_run_hash": m.run_id,
-                "variant_kind": "layers",
-                "change": change,
-                "layers_off": list(off),
-            },
-        )
+    if is_variant and folder != path.parent:
+        row: dict[str, Any] = {
+            "run_id": folder.name,
+            "parent_run_hash": m.run_id,
+            "variant_kind": "layers" if change is not None else "methods",
+            "change": change if change is not None else method,
+        }
+        if change is not None:
+            row["layers_off"] = list(off)
+        else:
+            row["methods"] = chosen
+        _append_variant(runs_dir, row)
     return folder
 
 
@@ -2061,7 +2126,9 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
             allow_planted=planted,  # the same file the run read (checked above)
             # V25b: a layer-variant run re-runs with its own layer set
             layers_off=tuple(m.layer_variant.layers_off) if m.layer_variant else (),
-            variant_of=m.layer_variant.parent if m.layer_variant else None,
+            variant_of=_variant_parent(m),
+            # V25b WP2: a method-variant run re-runs with its own methods map
+            methods_map=m.methods if m.method_variant else None,
         )
         new = RunManifest.model_validate(
             json.loads((again / "manifest.json").read_text(encoding="utf-8"))

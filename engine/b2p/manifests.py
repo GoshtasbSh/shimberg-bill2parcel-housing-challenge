@@ -1165,6 +1165,19 @@ class LayerVariant(BaseModel):
     labels: list[str] = Field(min_length=1)
 
 
+class MethodVariant(BaseModel):
+    """A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent
+    it was made from (None for a run started with a methods map directly), the slots
+    off the pre-registered defaults with their "id@version", and the stamps every
+    Figure of the run carries."""
+
+    model_config = _STRICT
+
+    parent: str | None
+    methods: dict[str, str] = Field(min_length=1)
+    labels: list[str] = Field(min_length=1)
+
+
 class RunManifest(BaseModel):
     model_config = _STRICT
 
@@ -1239,6 +1252,8 @@ class RunManifest(BaseModel):
     demand_limited: dict[str, "DemandLimitedSummary"] | None = None
     # V25b (A1-4): set only on a layer-variant run, so other manifests keep their bytes
     layer_variant: LayerVariant | None = None
+    # Session V25b WP2 (A2-M5): set on a method-variant run only.
+    method_variant: MethodVariant | None = None
     # V30 (lead F1, 2026-11-22, D-1.39 (d)): the builder-response floor of a 2.x run
     # whose option rule's registered e0 is above the fitted e range; every state and
     # county difference Figure then carries its badge and label. None otherwise.
