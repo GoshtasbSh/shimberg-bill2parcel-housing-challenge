@@ -744,4 +744,59 @@ Townhouse is no longer valued for sale in this run, and its rows do not move; th
 - **Decomposition of the ceiling question (read only, run 8f5fccc3, means over 1,024 draws, uncapped).** Today 4,699.5; missing-middle 18,964.7; transit 11,226.3. 100% of the rise comes from parcels that gain a valid option: missing-middle 21,680 parcels, 20,619 of which had none today (92.3% of the rise); transit 4,397 parcels (81.8% from parcels with none today). At beta 0, g plays no role. With z = the best option's v instead of lse, the levels are 3,729.4 / 16,555.9 / 9,556.4, so log-sum-exp adds 26% to the level and 11 to 12% of the rise. Valid options per parcel, mean: today 0.10, missing-middle 0.68, transit 0.14. For the team lead.
 - **Checker PASS on f2c6123** (lead; 145 tests). Hardening after it, tests first: `methods.lse_shares` refuses a valid option whose v is NaN or +inf (an unfit class stays -inf); A/B on one 16 x 4,096 x 6 tile, min of 40 interleaved, 4.738 ms before and 4.731 after (builder, load 41). The smooth pooled fill reads the file's pooled column by name (`hazard_run.SMOOTH_POOLED_COLUMN` = "2-units", the column fit_write.smooth_target writes), whatever the order of option_class_rule. A run's queued sweep carries no CURRENT_USER (worker threads do not inherit context variables), so it holds no per-user quota slot; comment on JobContext.queue and a test in test_job_quota.py. Targeted tests 1,291 passed; make docs current.
 
+## Demand-limited 2.x headlines (team lead decision 2026-11-22: keep the rule and the BEBR ceiling)
+
+### Why: decomposition of the ceiling question (read only, run 8f5fccc3, DIAGNOSTIC)
+Means over 1,024 draws of the five-year units before the ceiling, new plats excluded, at the point beta 0. My per-parcel sums equal hazard.evaluate with no ceiling exactly. At beta 0, v = the alpha of each option's class, so g plays no role; only which options are valid matters.
+
+(a) Uncapped units by class
+
+| side | 1-unit | 2-units | 3-4 units | 5+ | total |
+|---|---|---|---|---|---|
+| today | 1,927.6 | 7.2 | 6.4 | 2,758.3 | 4,699.5 |
+| missing-middle | 7,964.0 | 56.0 | 61.3 | 10,883.4 | 18,964.7 |
+| transit | 1,767.8 | 6.9 | 6.0 | 9,445.6 | 11,226.3 |
+
+(b) Where the rise comes from (108,938 parcels, paired)
+
+| scenario | rise | parcels with no option today that gain one | parcels that gain more options | same options |
+|---|---|---|---|---|
+| missing-middle | +14,265.2 | 20,619 (+13,169.7, 92.3%) | 1,061 (+1,095.5, 7.7%) | 87,258 (0) |
+| transit | +6,526.8 | 3,095 (+5,338.9, 81.8%) | 1,302 (+1,187.9, 18.2%) | 104,541 (0) |
+
+(c) Valid options per parcel, and z
+
+| side | median | p90 | max | mean | parcels with >= 1 | mean rise in z = lse(v) (max of v; ln n) |
+|---|---|---|---|---|---|---|
+| today | 0 | 0 | 5 | 0.10 | 5,359 | |
+| missing-middle | 0 | 3 | 5 | 0.68 | 25,978 | +0.247 (+0.138; +0.282) |
+| transit | 0 | 0 | 6 | 0.14 | 8,454 | +0.209 (+0.079; +0.116) |
+
+(d) Counterfactual: z = the best option's v (max instead of lse), its units only, same alphas
+
+| side | lse total | max-of-v total | lse share of the rise |
+|---|---|---|---|
+| today | 4,699.5 | 3,729.4 | (lse adds 26% to the level) |
+| missing-middle | 18,964.7 (rise 14,265.2) | 16,555.9 (rise 12,826.5) | 11% of the rise |
+| transit | 11,226.3 (rise 6,526.8) | 9,556.4 (rise 5,827.0) | 12% of the rise |
+
+Reading: the log-sum-exp adds little. The rise comes from about 20,600 parcels with no valid option today that gain one, each at the fitted class hazard (fitted on today's 5,359 candidates). Against BEBR's 4,390.3 the ceiling binds in 96.7% of the missing-middle draws.
+
+### Build (2bc1785, 2666047; tests first, planted data)
+- **Fields.** Every 2.x state row (state.json, se.json state rows, beta_sweep.json county and state rows per beta) carries `ceiling_binds_share` (the share of draws where the bill total is capped: any estimated county's bill row binds), `demand_limited` (share >= threshold), `demand_limited_label` ("demand-limited: the BEBR household ceiling binds in 96.7% of draws; the headline is the ceiling minus today, not the parcels' supply", share to one decimal) and the uncapped supply potential `uncapped_today`, `uncapped_bill`, `uncapped_delta` (median, p10, p90; new plats included; delta paired by draw). 1.x rows have none (goldens byte-identical).
+- **Manifest and API.** `RunManifest.demand_limited` gives per scenario the share, flag, label, threshold and threshold label. RunDetail carries the state fields, the summary and `demand_limited_labels`. The state Figure (the export's headline path; the export route still answers 501) puts the label in `labels`, the flag in `ceiling_binding` and the uncapped bands in a `cannot_say` line, so figure.v1.json is unchanged.
+- **Threshold.** `demand_limited_binding_share` = 0.5, labelled estimate (design choice, no published source; team lead decision 2026-11-22). Same precedent as the partial share: read from the assumption set when the key is there, otherwise planted "estimate, not registered"; the key joins the assumption set at the V21 merge to main. The run log prints the label. No yaml or protocol file was edited.
+- **Uncapped source.** `Simulated.uncapped` is filled from the evaluate's existing uncapped sums plus 5 x new plats, with no extra pass. `hazard_run.simulate` on planted atoms (600 atoms, 1,024 draws), min of 5 interleaved rounds: before 191.0 ms, after 159.0 ms (noise; the added work is one array add, 2.8 us; builder, not judged).
+- **Real run 93cc564d, DIAGNOSTIC ONLY** (fitted f3349e13, new parcels). Missing-middle: share 0.967, demand-limited; uncapped bill 19,138.2 [8,957.1, 36,152.9] against today 6,700.0 [4,164.2, 10,839.2]; uncapped delta 12,438.3 [4,792.8, 25,313.7]. Transit: share 0.887, demand-limited; uncapped delta 6,046.0 [2,493.9, 10,936.0]. Fees, parking and adu: share 0.471, not demand-limited, delta 0. The headlines are unchanged: +246.2 for both.
+- Targeted tests 641 passed and 156 passed after the label fix; ruff, mypy, call_lint and import_lint clean; make types regenerated (openapi.json, types.ts, run-manifest and state-result schemas); make docs current (method.md section 23).
+
+### Spawn in tests (521771d; V23 checker finding, lead 2026-11-22)
+- `test_cli_imports.py` (2 calls) and `test_cli.py::test_console_script_b2p_validate_runs` start their processes with `b2p.io.spawn` (posix_spawn). A fork after pyarrow, DuckDB or threads in the pytest process can crash on macOS; the console-script test had failed once under load in the build run. spawn takes no cwd, so the CLI test passes the project and the rule file as absolute paths.
+- call_lint's spawn rules now check `engine/tests`, `api/tests` and `bench/tests` too (`RuleSet.tests`; the IO and HTTP rules still skip tests). 25 test files that still start processes another way are in `SPAWN_TEST_EXEMPT`, each with its reason:
+  - 3 call os.posix_spawn directly (no fork), for the supervisor tests;
+  - 9 keep a live Popen child that they signal or kill;
+  - 4 need a cwd for git;
+  - 9 only run to the end and should be converted next (a follow-up).
+- Any new raw start in a test file fails the lint. Tests first: 3 new tests in test_call_lint.py.
+
 BLOCKED: waiting for the lead: the quiet-window A/B and bench
