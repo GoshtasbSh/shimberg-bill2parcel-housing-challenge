@@ -130,7 +130,11 @@ def test_new_plat_rows_are_their_own_line_with_bill_minus_today_zero() -> None:
 
 from b2p import methods  # noqa: E402
 
-CAP = methods.resolve(methods.default_methods())  # bebr_identity
+# bebr_identity, with NO_CAP's option rule (max_g@1.0.0) so the two runs differ only
+# in the ceiling (V21: the registry default rule is smooth_max@2.0.0)
+CAP = methods.resolve(
+    {**methods.default_methods(), "option_rule": methods.ref("option_rule", "max_g")}
+)
 
 
 def _run(seed: int, annual: float, line: Any) -> tuple[Any, Any, Any]:
