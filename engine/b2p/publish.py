@@ -220,12 +220,94 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         files[BETA_SWEEP_FILE] = sweep
     if unit is not None:
         files[PLACES_UNIT_FILE] = unit
+    files.update(_rules_files(manifest, answers.run_hash))
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
         raise ExportRefused(
             f"refused: run {folder.name!r} is {size} bytes, over the {RUN_BYTES_MAX} "
             "bytes per run cap (ARCH-19, 25 MB)"
         )
+    return files
+
+
+RULES_FILE = "rules.json"
+LEDGER_FILE = "ledger.json"
+
+
+def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
+    """The run's rules and clause-ledger units (V27 item c, D-4.12): rules.json holds
+    every rule of each rules file the manifest lists (role rules, in its order), read
+    once and checked against the sha the run recorded, each with its rules_file id and
+    scenario key; ledger.json the rows of each file's <stem>-clause-ledger.csv beside
+    it (b2p.compiler.ledger), with its rules_file id, when one exists. A changed,
+    missing or linked rules file, a linked ledger, a ledger whose header is not the
+    ledger columns or a row naming a rule the file lacks is refused. No rules input:
+    no files; no ledger beside any rules file: no ledger.json."""
+    import csv
+    import io
+
+    from b2p.compiler.ledger import COLUMNS, ledger_paths
+    from b2p.download import data_dir
+    from b2p.rules import RulesFile, parse_yaml
+    from b2p.runs import resolve_input
+
+    rules: list[dict[str, Any]] = []
+    entries: list[dict[str, str]] = []
+    inputs = [i for i in manifest.inputs if i.role == "rules"]
+    if not inputs:
+        return {}
+    data = data_dir()
+    for i in inputs:
+        path = resolve_input(i.path, data)
+        try:
+            body = _leaf(path.parent, path.name, "rules file", run)
+            if hashlib.sha256(body).hexdigest() != i.sha256:
+                raise ExportRefused(
+                    f"refused: the rules file {i.path!r} of run {run!r} changed since "
+                    "the run (its sha differs from the manifest's)"
+                )
+            rf = RulesFile.model_validate(parse_yaml(body.decode("utf-8"), path.name))
+        except ExportRefused:
+            raise
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the rules file {i.path!r} of run {run!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        rules += [
+            {**r.model_dump(mode="json"), "rules_file": rf.id, "scenario": str(i.key)}
+            for r in rf.rules
+        ]
+        ledger, _ = ledger_paths(path)
+        if not ledger.exists() and not ledger.is_symlink():
+            continue
+        try:
+            text = _leaf(ledger.parent, ledger.name, "clause ledger", run).decode()
+        except ExportRefused:
+            raise
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the clause ledger of {i.path!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        reader = csv.DictReader(io.StringIO(text))
+        if tuple(reader.fieldnames or ()) != COLUMNS:
+            raise ExportRefused(
+                f"refused: the clause ledger of {i.path!r} does not have the ledger "
+                "columns (b2p.compiler.ledger)"
+            )
+        ids = {r.id for r in rf.rules}
+        for row in reader:
+            unknown = sorted(set(row["rule_ids"].split()) - ids)
+            if unknown:
+                raise ExportRefused(
+                    f"refused: the clause ledger of {i.path!r} names rules its rules "
+                    f"file lacks: {', '.join(unknown)}"
+                )
+            entries.append({**row, "rules_file": rf.id})
+    files = {RULES_FILE: dumps({"run_hash": run, "rules": rules})}
+    if entries:
+        files[LEDGER_FILE] = dumps({"run_hash": run, "entries": entries})
     return files
 
 
