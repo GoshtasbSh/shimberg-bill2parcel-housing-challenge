@@ -127,6 +127,7 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | residual | what is left of a project's value after paying every cost except the land | `residual` |
 | margin | how far a project's value is above or below what it needs to go ahead | `margin` |
 | hazard | the chance each year that a feasible parcel is built on, given it was not built on before | `hazard` |
+| This page does not exist | the address names no page of Bill2Parcel; use the links above | `page_not_found` |
 
 ## map
 

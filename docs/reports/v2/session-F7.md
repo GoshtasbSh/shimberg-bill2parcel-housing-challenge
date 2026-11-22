@@ -84,6 +84,20 @@ Not findings (checked): the 390 px "Menu" button is 1x1 px until keyboard focus 
 1. F7-5 V23: change D7's output lines to what `b2p reproduce` prints (copy change, needs approval), or extend `b2p reproduce` to print the three facts it verifies (data.lock sha, draws and seed, run_hash; but "answers.json" does not exist in a run)?
 2. F7-5 V26: record the analyses a run computed in its manifest (engine change, V26 owner) before D7 lists them, or keep NOT DONE?
 
+### TEAM LEAD REVIEW (lead decisions on d3b548f, 2026-11-22)
+| Item | Decision | Done in |
+|---|---|---|
+| F7-9 TEAM NOTE | approved: catch-all "This page does not exist" with the gloss as written, F1 PageState-style error card, Playwright test of an unknown path and each unbuilt V28b path | catch-all commit below |
+| F7-11 | a browser resource 404 that is the API's honest answer is NOT a console-error failure, provided the page renders its stated state; the test asserts the state text. Any JS error or uncaught rejection still fails | `app/e2e/f7-states.spec.ts` |
+| Q1 (F7-5 V23) | (b): extend `b2p reproduce` to print the three facts it verifies (data.lock sha verified, n draws and seed, outputs match published run_hash). D7 copy "answers.json matches" becomes "outputs match published run_hash" (copy change approved). Add `make reproduce RUN=<id>` | Q1 commit |
+| Q2 (F7-5 V26) | (a): the run manifest records the analyses the run computed (registered analysis ids, empty if none); D7 lists from the run only, never from the frame. After Q1, tests first, engine perf before/after (should be nil) | Q2 commit |
+| F7-7 | goes to V28b (V30 session) | not F7 |
+| F7-8, F7-10, F7-6 per-field check | re-run after V27-static merges; the lead says when | pending |
+
+### F7-9 and F7-11 (2026-11-22)
+- F7-9: `app/src/data/NotFound.tsx` (lazy chunk) is the `*` route in `app/src/App.tsx`: links to the home page and How it works (shell labels), then a Card with the h1 and gloss from vocab `terms.page_not_found` (`engine/b2p/vocab.yaml`, regenerated `vocab.ts` and `docs/glossary.md`). Tests first: `app/src/routes/routes.test.tsx` (4 new, red before the route), `app/e2e/f7-states.spec.ts` (unknown path, a deep unknown path, W4, W4b, W7/W8 settings; both projects). The ARCH-17 validator bundle bundles the whole VOCAB: 14287 B gz on HEAD, 14335 with the entry (+48); `app/perf-budget.json` re-measured with a note. The first route does not carry it.
+- F7-11: `app/e2e/f7-states.spec.ts` mocks the API's 404 for a missing draft on W2 and M8 review, asserts the no-draft state text, and fails on any console error except the browser's own "status of 404" resource line, and on any page error. Run: 14 passed on ports 4791, 8791, 8792 (`worktrees/F7-evidence/f7-states.log`).
+
 ### Masks (item 9)
 masks.json on main: 330 entries, 155 large_area; none PENDING. Every entry has an approver and date (team lead 2026-11-02, -06, -08, -09, -14; project lead 2026-11-08, -09 rulings). Per frame: d1 14, d2 76, d2-loading 41, d2-zoom200 2, d2b 6, d2c 54, d3 2, d5 2, d8 12, m2 2, m3 16, m8 1, m10 12, m12 10, m13 14, m16 11, spec-focus-states 4, w2 1, w3 8, w3c 2, w3d 2, w3e 2, w6 2, components 34. The full table (frame, theme, area_pct, large_area, reason, approver, date) is below.
 
