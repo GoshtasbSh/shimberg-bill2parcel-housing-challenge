@@ -704,7 +704,7 @@ def test_a_2x_run_says_whether_its_headline_is_demand_limited(run: Path) -> None
     (state,) = _state(run)
     share = state["ceiling_binds_share"]
     assert 0.0 <= share <= 1.0
-    limited = share >= aggregate.DEMAND_LIMITED_DEFAULT  # the planted threshold
+    limited = share >= aggregate.DEMAND_LIMITED_DEFAULT  # the set's threshold (V30)
     assert state["demand_limited"] is limited
     assert (state["demand_limited_label"] is not None) is limited
     for k in ("uncapped_today", "uncapped_bill", "uncapped_delta"):
@@ -716,9 +716,11 @@ def test_a_2x_run_says_whether_its_headline_is_demand_limited(run: Path) -> None
     assert summary.ceiling_binds_share == share
     assert summary.demand_limited is limited
     assert summary.threshold == aggregate.DEMAND_LIMITED_DEFAULT
-    assert summary.threshold_label == aggregate.DEMAND_LIMITED_PLANTED
+    # V30 config: the shipped set holds demand_limited_binding_share, so the run
+    # reads it and prints no planted label (the fallback: test_v30_config_keys).
+    assert summary.threshold_label is None
     log = (run / "run.log").read_text(encoding="utf-8")
-    assert f"label: {aggregate.DEMAND_LIMITED_PLANTED}" in log
+    assert aggregate.DEMAND_LIMITED_PLANTED not in log
     se = json.loads((run / runs.SE_FILE).read_text(encoding="utf-8"))
     (se_state,) = [r for r in se if r["level"] == "state"]
     for k in aggregate.DEMAND_FIELDS:
