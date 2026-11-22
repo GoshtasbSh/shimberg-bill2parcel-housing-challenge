@@ -159,3 +159,75 @@ Tests first (red, then green), 23 tests:
 - Enforce the cap on IPC bytes (atoms + places).
 - Split cost terms: they need an `Atoms` key field. Measure the atom count first.
 - Then a full suite under the lock, judged bench at the gate.
+
+### Merges after part 1
+- v3/V21 73281c9b (V21's P(>0) sign fix, 3b sweep job) merged as 40984592, two conflicts resolved onto V21's `_limits` / `_simulated` split. `_limits` now calls `five_year_limit` (same arithmetic).
+- V21's sweep (`run_sweep`) rebuilds the run's atoms, so it now reads them place-keyed too (`run_atoms(det, root, place_key=True)`); otherwise its head would differ from the run's.
+- v3/V21 8fe21fab (summary snap of rounding noise to 0) merged clean after part 2.
+
+### Part 2 BUILT (b5997a31): the atom table (B9, D-4.4 item 1, D-4.9)
+- Transit class, an atom row-key part (prep answer 2):
+  - `atoms.transit_bits` is one uint8 bitmask from the V22 columns: 1 = stop within 1/4 mi, 2 = hub within 1/2 mi, 4 = listed hub within 1/2 mi, 8 = TOD major stop within 1/2 mi, 16 = within 1 mi, 32 = no network data (`walk_dist_basis` is not "network").
+  - Comparisons are inclusive. The thresholds are exact fractions of the international mile, 1,609.344 m (NIST SP 811 B.8).
+  - The columns come from the run's parcel table when it has them; otherwise from one `parcel_joins` query matched on county and parcel id (0.03-0.04 s on Alachua). A lot with no joins row is refused.
+  - `RowKey.transit` (default 0).
+- Split cost terms, FI-13 (prep answer 3): fees, parking and review per slot and for the ADU, read from the options files, 0 in an empty slot.
+  - They are extra grouping keys, so every lot of an atom carries the same exact values (`hazard.group_atoms_keep`).
+  - Performance: the grouping first runs on the evaluate key. The wider sort runs only when the split terms differ inside a group, checked exactly; the result is identical either way.
+  - `evaluate` still reads `other` only, so hazard outputs are unchanged by the split.
+  - `AtomSet.split` and `adu_split`, merged across chunks. `fold_patterns` drops them (documented).
+- `engine/b2p/atomstore.py` (new):
+  - `county_tables` gives per county the decoded row key (scenario, side, county, sldl, sldu, place, pattern, fee area kind and id, transit), parcels, millage, and per slot value, hard, other, fees, parking, review, floor, ins_flood, ins_wind, units, class, for_sale and valid; plus the ADU's.
+  - Schema metadata: version v23.1, the class, slot and split-term lists, and the transit bit meanings. No parcel id, address, owner, point or geometry.
+  - `parquet_bytes` (release: deterministic, one row group, zstd, no stats), `ipc_file` (live format, cap basis), `decoded_sha` (Parquet and IPC decode to the same table and sha), `layout` (cap on atom IPC bytes plus the place table; per-county shards above it; a shard over the cap goes to the job lane).
+- `runs.py`: each county's `atoms/<fips>.parquet` is written with its sha in the manifest outputs (D-4.9; reproduce compares it). run.log prints `atom store: N atoms, IPC bytes + place bytes, cap: layout`.
+- `CAP_BYTES` (256,000,000) is reused from atoms.py.
+
+Tests first:
+- `test_v23_atom_store.py`, 9 tests, red then green: thresholds inclusive, the no-data bit, a table without columns, a split difference splits an atom, `group_atoms_keep(None)` byte-equal to `group_atoms`, run atoms carry transit (planted walking distances give 3 classes) and split terms, store columns and no id, Parquet = IPC decode and the same sha with byte-stable Parquet, the layout per shard.
+- `test_v23_run_places.py`: the run writes each county's atom table with its sha and the log line.
+
+Mutants: 4 of 4 killed, after one test was strengthened (<= to <, the extra key dropped, the no-data bit dropped, RowKey transit dropped).
+
+Neighbour suites (34 files): 837 passed, 17 skipped, plus the same load-flaky `test_reuse` concurrency test.
+
+### BENCH part 2 (builder; planted Alachua 2.x, fees + parking, 1,024 draws, seed 7; base 40984592 = V21 tip + part 1; alternating, load 8 to 13; NOT judged)
+- Atoms: 24,511 to 25,216 (+705, +2.9%). All of it is the transit key; the split terms add 0 atoms on Alachua (14,699 per-side lot keys with or without them).
+- Store: 16,726,578 atom IPC bytes + 822,994 place IPC bytes = 17.5 MB of the 256 MB cap, one file.
+- Median of 3 pairs, before to after:
+  - whole run: 10.38 to 10.75 s (+3.6%);
+  - `keyed_atoms`: 2.26 to 2.48 s;
+  - `run_atoms`: 3.62 to 3.94 s (split columns read, transit 0.04 s);
+  - evaluate: 2.54 to 2.91 s (+2.9% atoms, mostly load noise);
+  - `county_tables`: 0.03 s; rollup: 0.003 s.
+- The first split design (18 more lexsort columns) cost +0.3 to 0.6 s in `keyed_atoms`; it was replaced by the exact two-step check.
+- Outputs vs base: counties, state, funnel, adu and new_plat are byte-identical. se.json and places.parquet differ (transit rows change the summation order at rounding level only).
+
+### Lint
+- ruff, format (611 files) and mypy (137 files) all pass; import_lint 0.
+- `call_lint` 1: `engine/b2p/runs.py` V21 `run_sweep` calls `os.rename` (`use b2p.io`). The same red is on base 40984592; it is V21's, not V23's.
+- v3/V21 78e6ce7d (`run_sweep` publishes with `b2p.io.move_dir_new`, the call_lint fix) merged clean before the full suite. call_lint 0.
+
+### CHECKS (WP1, full suite under the lock)
+- Tree: v3/V23 at the 78e6ce7d merge, scratch exports.
+- `make test` (18:44-18:59 EST, load 8 rising to 105):
+  - pytest `7038 passed, 19 skipped, 2 warnings in 736.40s`. The STEP 0 protocol red cleared with V21's main merge.
+  - app vitest `4 failed | 992 passed | 20 skipped`. The fails are W3 review-page and W5 run-pages (`Unable to find role=...`, the known load flakes). Re-run alone: `27 passed (27)` and `32 passed (32)`. V23 changes no app file (diff vs 78e6ce7d: none).
+- e2e, run separately because make stopped at the app step (19:14 EST, load 14):
+  - first run `1 failed, 160 passed`; the fail was D2b overflow (the known load flake);
+  - D2b alone `2 passed`; the whole e2e re-run `161 passed, 47 skipped`, rc 0.
+- `make lint` exit 0.
+
+WP1 BUILT
+
+### FOR THE LEAD (WP1)
+- V21 files touched (all listed above): hazard.py, hazard_run.py, simulate.py, runs.py. Each change is additive, and the evaluate outputs are byte-identical without the new arguments.
+- The atom count for the cap: Alachua 25,216 atoms (place and transit keyed), 17.5 MB IPC, one file. The lead's re-measure after V11e and V21 can use the `atom store:` line of any 2.x run.log.
+- Transit thresholds: inclusive quarter, half and one mile on the international mile (NIST SP 811 B.8). They follow the V22 column contract.
+- `places.GATE_REL` 1e-9 is a design choice (`estimate`). The measured gaps are 5.7e-16 to 6.5e-16.
+- Counsel item (b) is still open: atom tables are written into run folders only, never shipped or committed.
+- The judged bench is owed at the gate, in a quiet window: the whole run, `run_atoms`, `keyed_atoms`, evaluate, store bytes and write wall.
+
+### NEXT
+- Lead check of WP1, then GO WP2 (IPC live store, mmap per run_hash, LRU 1,024 MB mapped bytes, band = oracle on both stores).
+- V23 merges to main only after V21.
