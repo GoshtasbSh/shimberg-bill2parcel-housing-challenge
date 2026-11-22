@@ -46,6 +46,7 @@ from b2p import (
     atomstore,
     checkpoint,
     hazard_run,
+    layerset,
     numprint,
     places,
     protocol,
@@ -98,6 +99,7 @@ from b2p.manifests import (
     InputHash,
     InputRef,
     LayerSnapshotRef,
+    LayerVariant,
     RunManifest,
     ScenarioRules,
     footer_line,
@@ -115,6 +117,7 @@ from b2p.pipeline import (
     ASSUMPTIONS,
     CAP_FIX,
     REBUILT,
+    RunSettings,
     baseline_file,
     checked_counties,
     git_commit,
@@ -895,6 +898,8 @@ def run_simulation(
     nonce: str | None = None,
     fitted: Mapping[str, str] | None = None,
     allow_planted: bool = False,
+    layers_off: Sequence[str] = (),
+    variant_of: str | None = None,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id> (_run_simulation).
 
@@ -920,6 +925,8 @@ def run_simulation(
             nonce,
             fitted,
             allow_planted,
+            layers_off,
+            variant_of,
         )
     finally:
         if owned:
@@ -939,6 +946,8 @@ def _run_simulation(
     nonce: str | None = None,
     fitted: Mapping[str, str] | None = None,
     allow_planted: bool = False,
+    layers_off: Sequence[str] = (),
+    variant_of: str | None = None,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id>.
 
@@ -974,6 +983,7 @@ def _run_simulation(
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
     numbers = checked_counties(counties)
+    off = layerset.check(layers_off)  # V25b: refuse before anything runs
     root = (data or data_dir()).resolve()
     # V04 merge gate: the store open (with the process's first `import duckdb`, about
     # 30 ms), its lock sha and file list, and the engine tree hash run on a side
@@ -1057,6 +1067,8 @@ def _run_simulation(
                     "metric": metric,
                     "horizon": horizon,
                     "chunk": size,
+                    # V25b (A1-4, lead Q4): only a variant holds its layer set
+                    **({"layers_off": list(off)} if off else {}),
                 },
             },
             lock_sha,
@@ -1127,6 +1139,7 @@ def _run_simulation(
                     draft=False,  # this run's own draft covers its chunks
                     store_lock=lock_sha,  # read up front; the chunk refuses another
                     con=con,  # the run's one store connection (None: no stamp)
+                    settings=RunSettings(layers_off=off) if off else None,
                 )
             det_names.append(det.name)
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
@@ -1190,6 +1203,8 @@ def _run_simulation(
         flags = one_county_set(flags)  # D-2.6: one county set per run
         if stamp_label is not None:
             lines.append(f"label: {stamp_label}")
+        variant_labels = layerset.labels(off)  # V25b: every fallback stamped
+        lines.extend(f"label: {x}" for x in variant_labels)
         ceilings = read_ceilings(root, fips, con=con)
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
@@ -1211,6 +1226,7 @@ def _run_simulation(
                 n_seed, r_ranges,
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
+            notes = [*notes, *variant_labels]  # V25b: beside every headline
             lines.extend(f"note: {x}" for x in notes)
             if limit_label is not None:
                 lines.append(f"label: {limit_label}")
@@ -1395,12 +1411,19 @@ def _run_simulation(
                 else None
             ),
             builder_floor=builder_floor,
+            layer_variant=(
+                LayerVariant(
+                    parent=variant_of, layers_off=list(off), labels=variant_labels
+                )
+                if off
+                else None
+            ),  # fmt: skip
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
         # no builder_floor key (V30 G2), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor")
+            for k in ("demand_limited", "builder_floor", "layer_variant")
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(
@@ -1898,6 +1921,90 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
     return final
 
 
+VARIANT_INDEX = "index.json"  # V25b (A2): <runs>/index.json, every variant's row
+
+
+def _append_variant(runs_dir: Path, row: dict[str, Any]) -> None:
+    """Append row to <runs_dir>/index.json under an exclusive lock, written whole by
+    an atomic rename; an equal row already there is not added twice."""
+    import fcntl
+
+    lock = runs_dir / (VARIANT_INDEX + ".lock")
+    with open(lock, "a+b") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        path = runs_dir / VARIANT_INDEX
+        body: dict[str, Any] = (
+            json.loads(path.read_text(encoding="utf-8"))
+            if path.exists()
+            else {"variants": []}
+        )
+        if row not in body["variants"]:
+            body["variants"].append(row)
+            b2p_io.atomic_write(path, canonical_bytes(body))
+
+
+def run_variant(parent: Path, change: str, data: Path | None = None) -> Path:
+    """Run a layer variant of a published run (AMENDMENT-A1 A1-4, session V25b).
+
+    parent is the run folder (or its manifest.json); change is comma separated -id
+    (turn the layer off) or +id (back on) against the parent's layer set. Same rules,
+    assumptions, seed, draws, counties and fitted files as the parent; the fit is not
+    redone (lead Q3). The variant goes next to the parent and is appended to
+    index.json; a change back to the parent's set returns the parent's folder (same
+    run_hash, reused, never edited). Raise ValueError (starting "refused:") for a
+    change layerset refuses or a parent whose inputs changed since it ran.
+    """
+    path = _manifest_path(parent)
+    m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    before = tuple(m.layer_variant.layers_off) if m.layer_variant else ()
+    off = layerset.changed(before, change)
+    root = (data or data_dir()).resolve()
+    _confine(m, root)
+    changed = check_inputs(m, root)
+    if changed:
+        raise ValueError(
+            f"refused: run {m.run_id} changed inputs since it ran, so no variant: "
+            + "; ".join(changed)
+        )
+    named = [i for i in m.inputs if i.role == "assumptions"]
+    if len(named) != 1:
+        raise ValueError(f"refused: {path} must name exactly one assumption set file")
+    fitted = {str(i.key): i.sha256 for i in m.inputs if i.role == "fitted"} or None
+    planted = any(
+        json.loads((FITTED_DIR / Path(i.path).name).read_bytes()).get("planted")
+        for i in m.inputs
+        if i.role == "fitted"
+    )
+    runs_dir = path.parent.parent
+    folder = run_simulation(
+        m.counties,
+        [str(resolve_input(i.path, root)) for i in m.inputs if i.role == "rules"],
+        runs_dir,
+        draws=m.draws,
+        seed=m.seed,
+        metric=m.outcome_metric,
+        data=root,
+        chunk=m.counties_per_chunk,
+        assumptions=resolve_input(named[0].path, root),
+        fitted=fitted,
+        allow_planted=planted,
+        layers_off=off,
+        variant_of=m.run_id if off else None,
+    )
+    if off:
+        _append_variant(
+            runs_dir,
+            {
+                "run_id": folder.name,
+                "parent_run_hash": m.run_id,
+                "variant_kind": "layers",
+                "change": change,
+                "layers_off": list(off),
+            },
+        )
+    return folder
+
+
 def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
     """Re-hash every input of a run, then re-run it and compare output hashes.
 
@@ -1952,6 +2059,9 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
             assumptions=assumptions,
             fitted=fitted,
             allow_planted=planted,  # the same file the run read (checked above)
+            # V25b: a layer-variant run re-runs with its own layer set
+            layers_off=tuple(m.layer_variant.layers_off) if m.layer_variant else (),
+            variant_of=m.layer_variant.parent if m.layer_variant else None,
         )
         new = RunManifest.model_validate(
             json.loads((again / "manifest.json").read_text(encoding="utf-8"))

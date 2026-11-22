@@ -30,3 +30,6 @@ known_limits:
 - The engine reads ho_avg_incl_wind (homeowners, traditional policies including wind) per dwelling as the wind and property part of annual insurance; it is a PROXY for every option (an average of the existing insured stock, and a homeowners policy for apartment units), swept by wind_insurance_multiplier (estimate).
 - Fetch-only (R-3.15), the PDF and the derived table stay in the data folder; no OIR number is written to any repository file.
 - The parser needs all 67 county rows of the state pack in the table, else the fetch fails (wind stays NOT FOUND).
+fallback:
+  kind: fallback
+  text: 'wind insurance layer disabled: OIR premium NOT FOUND, flagged'

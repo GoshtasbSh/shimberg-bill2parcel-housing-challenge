@@ -65,4 +65,99 @@ This report covers RUNBOOK-v2 session V25b, which lets a run change its layer se
 
 No download, no full suite, no lock. Real data is Alachua only.
 
-BLOCKED: waiting for the lead's answers to Q1 to Q6 before WP1 code
+
+## Lead answers (2026-11-22)
+
+- Q1 approved, with one finding: see "Open question" below.
+- Q2: the table is approved as listed, and every fallback is stamped.
+- Q3: no refit. The variant carries the label "data sensitivity of the bill's change, fit held at the parent's data".
+- Q4: the layer set goes in `settings.layers_off`, only when the set is not empty.
+- Q5: WP1 covers layers only; the `--method` axis moves to WP2.
+- Q6: the lead runs a Sonnet checker in a detached copy.
+
+## WP1: built (layers axis)
+
+What changed:
+- **engine/b2p/layerset.py (new).** It holds the layer set (`check`, `changed`), the fallbacks read from the manifests, the column fallbacks (`apply`), the hidden views and the stamps.
+  - A layer turned off reads as if the store had been built without it, so no store is rebuilt and nothing is written in data/.
+  - zoning-verified falls back to each parcel's `zoning_proxy_class` from parcel_joins, matched by (co_no, parcel_id). zoning_source becomes "proxy" or NULL and zoning_code NULL, as `parcels._zoning` writes with no verified polygon.
+  - flood-nfhl, transit-gtfs, transit-ntad and acsc-boundaries read their joined columns as NULL. The transit-ntad basis columns read "no transit-ntad data", as the build writes.
+  - impact-fees, nfip-policies and oir-premiums hide their views from `read_fee_rows` and `read_insurance`.
+- **Manifests.**
+  - A `fallback: {kind, text}` field on LayerManifest. It is declared on the 8 fallback layers and the 9 refused layers, exactly the lead's Q2 table; text is the stamp or the refusal reason.
+  - A layer with no field is refused with "declares no fallback".
+  - `write_manifest` omits an absent fallback, so the other 14 manifests keep their bytes.
+  - layer-manifest.schema.json and run-manifest.schema.json were re-exported.
+- **pipeline.RunSettings.layers_off.**
+  - It is checked at construction and hashed into the deterministic settings only when not empty, the same pattern as reference_arm.
+  - The chunk computes on the fallback table, but hashes and returns the table as read. So the parcels input hash and the reuse check of a variant stay valid.
+- **runs.run_simulation(layers_off=, variant_of=).**
+  - `settings.layers_off` enters the run identity only when not empty.
+  - Every stamp is a `label:` line in run.log. On a 2.x run the stamps are also in the notes shown beside every headline (state rows `fit_notes`, the publish bundle).
+  - `manifest.layer_variant` = {parent, layers_off, labels} is written only on a variant.
+  - reproduce re-runs a variant with its own layer set.
+- **runs.run_variant(parent, change).**
+  - Same rules, assumptions, seed, draws, counties, chunk and fitted files as the parent, with no refit.
+  - It refuses a parent whose inputs changed since it ran.
+  - It writes next to the parent and appends {run_id, parent_run_hash, variant_kind "layers", change, layers_off} to <runs>/index.json, under a lock, by atomic write. An equal row is not added twice.
+  - A change back to the parent's set returns the parent's folder (same run_hash, reused, never edited).
+- **CLI.**
+  - `b2p run variant --parent <run> --layers=-<id>[,+<id>]`. Write `--layers=`, so argparse does not read the leading minus as an option.
+  - `b2p data disable <id>`: stateless; it prints the fallback and the variant command, or refuses with the reason.
+  - `b2p data add --user --from <form>`: validates source URL (required), access date, the assumption key it feeds (it must be a key of the active set) and the V03 licence gate. It copies the manifest plus the form to layers/user/<id>/.
+
+### Tests (written first, seen failing: ImportError on b2p.layerset, then 8 CLI failures)
+
+engine/tests/test_v25b_variant.py has 30 tests, all passing:
+- the three A1-4 tests:
+  - the variant identity equals the parent's except `settings.layers_off`, captured at run_hash;
+  - `+zoning-verified` returns the parent folder, and every parent file is byte-identical before and after;
+  - a no-fallback layer is refused with its reason and writes nothing;
+- a fresh run with the same layer set gives the same run id and byte-identical output files (manifest.json, run.json and run.log hold timings);
+- the variant changes outputs on the synthetic store;
+- manifest, run.log and index.json records;
+- the fallback columns, typed NULLs and the proxy rule;
+- the refusals: unknown, undeclared, no sign, already in that state;
+- the CLI and the user-layer refusals: no URL, no date, unknown key, NonCommercial licence.
+
+Neighbour files run: test_registry, test_manifests, test_runhash, test_reuse, test_reuse_fingerprint, test_insurance, test_fees, test_cli, test_cli_run, test_cli_imports, test_call_lint, test_notice, test_datalock, all test_layer_*, and api test_openapi. 831 passed and 1 failed. The failure was the committed manifest bytes; it was fixed and those files rerun (83 passed). The final subset after formatting: 201 passed. mypy engine: clean. ruff on the changed files: clean. No full suite, no lock.
+
+### Real Alachua (DIAGNOSTIC, builder machine, not judged)
+
+- Parent `5f3449b6` (2.x, fitted f3349e13, 1,024 draws, seed 42): missing-middle and transit both 246.2, 80% interval 0.0 to 2,663.5 and 0.0 to 2,223.7.
+- Variant `e0c693a0` (`--layers=-zoning-verified`, proxy zoning everywhere): missing-middle and transit both 110.9, 0.0 to 2,717.2 and 0.0 to 2,207.2. adu, fees and parking 0.0 on both.
+- The data sensitivity of verified zoning on the headline is therefore -135.2 homes. This is the median of each run, not the paired difference; the paired-difference delta Figure is WP2.
+
+### Bench (builder, NOT judged; load 14 to 70)
+
+- Variant wall 28.48 s (inside 26.34 s) against its parent's full run 28.78 s. A variant costs about one run plus one parcels read for the zoning proxy class.
+- Normal path, 3 alternating pairs of branch against main (the same engine as main 5f36a99, run in the V21-stale tree): total 25.7 vs 23.2 s, 41.8 vs 34.3 s and 26.9 vs 23.7 s.
+- The difference is spread evenly over every deterministic stage (today, funnel and table, write: about 1.5x), including stages this change does not touch, while the hazard stage was faster on the branch in pair 1.
+- The normal path adds only `layerset.check(())`, an empty `hidden_views` and `if off` branches. I read it as load noise, but it is not proven.
+- The lead's quiet judged A/B decides. If it confirms a regression, I bisect and revert.
+
+### Open question for the lead (Q7)
+
+**Q7. `b2p data remove` already exists.** It is the Session 02 registry command: it deletes layers/<id>/ and its index entry (data stays), and engine/tests/test_registry.py tests it. The Q1 answer ("remove = disable for runs") assumed a new command. I left `remove` unchanged and added `disable` for the variant behaviour. Options:
+- (a) keep both: remove stays the registry delete, disable is the variant command;
+- (b) make remove print the disable message and move the registry delete to a new name.
+
+Recommendation: (a).
+
+### Limits (honest)
+
+- A user layer added with `--user` is validated and registered in layers/user/, but no engine step reads it yet. The layer index scans layers/*/ only, so it does not reach runs. Feeding its assumption key into a run is later work: WP2, or V28b with the Data screen.
+- The stamps reach the Figures through the existing 2.x notes channel and the run.log labels. A dedicated Figure field and the delta Figure are WP2.
+- docs/method.md has no variant section yet; it is added with WP2.
+
+### TEAM LEAD REVIEW
+
+| Item | Value | Status | Source |
+|---|---|---|---|
+| Fallback table (8 layers with a fallback, 9 refused) | as in each layers/<id>/manifest.yaml `fallback` | estimate, design choice | lead decision Q2, 2026-11-22; A1-4 |
+| No refit in a variant | the parent's fitted file | estimate, design choice | lead decision Q3 |
+| Variant label | "data sensitivity of the bill's change, not a policy effect; fit held at the parent's data" | wording | lead Q3, A1-4 |
+| Hash shape | settings.layers_off only when not empty | design choice | lead decision Q4 |
+| CLI stateless | disable and remove write nothing in data/ | design choice | lead decision Q1 (see Q7) |
+
+BLOCKED: waiting for the lead's Sonnet checker on WP1 (layers axis) before WP2

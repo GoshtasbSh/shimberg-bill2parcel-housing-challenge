@@ -189,6 +189,46 @@
       "title": "LayerSnapshotRef",
       "type": "object"
     },
+    "LayerVariant": {
+      "additionalProperties": false,
+      "description": "A layer-variant run's record (AMENDMENT-A1 A1-4, session V25b): the parent it was\nmade from (None for a run started with a layer set directly), the layers off and\nthe stamps every Figure of the run carries.",
+      "properties": {
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Labels",
+          "type": "array"
+        },
+        "layers_off": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Layers Off",
+          "type": "array"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent"
+        }
+      },
+      "required": [
+        "parent",
+        "layers_off",
+        "labels"
+      ],
+      "title": "LayerVariant",
+      "type": "object"
+    },
     "RecordedRule": {
       "additionalProperties": false,
       "description": "An approved rule the engine records but does not simulate (A2-2): its field is\noutside the field registry or not read by the engine, or it has no value (a lookup\ntable rule). Its clause may still matter; the run only cannot model it.",
@@ -429,6 +469,17 @@
       },
       "title": "Layer Snapshots",
       "type": "array"
+    },
+    "layer_variant": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LayerVariant"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "lock_sha": {
       "anyOf": [

@@ -45,3 +45,6 @@ known_limits:
 - homestead is true when EXMPT_01 is above 0. The Florida DOR 2026 NAL, SDF, NAP Users Guide (Fields 110 to 160, NAL Exemptions table, opened 2026-10-03) defines EXMPT_01 as the value of the homestead exemption, the first $25,000, s. 196.031(1)(a). In the Alachua 2026P file 54,593 of 109,378 rows have EXMPT_01 above 0.
 - PARCEL_ID and DOR_UC are kept as text so leading zeros survive the join.
 - On 2026-10-03 Alachua had no 2026F file, so its 2026P file (TimeLastModified 2026-07-27) was used. Joined to the 2025 parcel polygons on co_no + parcel_id, 117,398 of 117,543 polygon rows found NAL attributes, 145 did not, and 1,589 NAL rows had no polygon.
+fallback:
+  kind: none
+  text: the tax roll gives use code, value and living area to every parcel; no fallback

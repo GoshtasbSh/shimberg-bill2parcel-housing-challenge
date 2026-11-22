@@ -984,6 +984,10 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return _data_notice(args.check)
         if action == "gc":
             return _data_gc(args)
+        if action == "disable":
+            return _data_disable(args.id)
+        if action == "add" and args.user:
+            return _data_add_user(args.form)
         if action == "add":
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
@@ -996,6 +1000,28 @@ def _data(action: str, args: argparse.Namespace) -> int:
     except (ValueError, OSError) as exc:
         print(f"b2p data {action}: {exc}", file=sys.stderr)
     return 1
+
+
+def _data_disable(layer_id: str) -> int:
+    """b2p data disable (V25b, lead Q1): check the layer may be turned off and print
+    its fallback and the variant command; nothing is written."""
+    from b2p import layerset
+
+    layerset.check([layer_id])
+    print(f"{layer_id}: {layerset.fallbacks()[layer_id].text}")
+    print(f"b2p run variant --parent <run folder> --layers=-{layer_id}")
+    return 0
+
+
+def _data_add_user(form: Path) -> int:
+    """b2p data add --user (V25b, A1-4): validate and copy a user layer."""
+    from b2p.assumptions import load_assumptions
+    from b2p.pipeline import ASSUMPTIONS
+    from b2p.registry import add_user_layer
+
+    keys = {a.key for a in load_assumptions(ASSUMPTIONS).assumptions}
+    print(f"added user layer in {add_user_layer(form, keys)}")
+    return 0
 
 
 def _geo_build(state: str, point_join: str | None = None) -> int:
@@ -1142,6 +1168,16 @@ def _run_parser(sub: SubParsers) -> None:
         "sweep", help="the beta sensitivity sweep of a 2.x run folder (its own job)"
     )
     swp.add_argument("run_folder", type=Path, help="a published 2.x run folder")
+    var = run_sub.add_parser(
+        "variant", help="a layer-variant run of a published run (A1-4, a new run)"
+    )
+    var.add_argument("--parent", type=Path, required=True, help="the parent run folder")
+    var.add_argument(
+        "--layers",
+        required=True,
+        help="comma separated -<layer id> (turn off) or +<layer id> (back on); "
+        "write --layers=-<id> so the leading minus is not read as an option",
+    )
 
 
 def _fitted_pair(text: str) -> tuple[str, str]:
@@ -1281,12 +1317,32 @@ def _sweep(args: argparse.Namespace) -> int:
     return 0
 
 
+def _variant(args: argparse.Namespace) -> int:
+    """Run b2p run variant (V25b): print the variant's folder and its stamps."""
+    from b2p import layerset
+    from b2p.runs import run_variant
+
+    try:
+        folder = run_variant(args.parent, args.layers)
+    except (ValueError, OSError) as err:
+        print(f"b2p run variant: {err}", file=sys.stderr)
+        return 1
+    print(folder)
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    off = (m.get("layer_variant") or {}).get("layers_off", [])
+    for line in layerset.labels(off):
+        print(f"label: {line}")
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
         return _simulate(args)
     if args.action == "sweep":
         return _sweep(args)
+    if args.action == "variant":
+        return _variant(args)
     from b2p.manifests import error_lines
     from b2p.pipeline import run_deterministic
 
@@ -1343,6 +1399,17 @@ def build_parser() -> argparse.ArgumentParser:
     data_sub.add_parser("build-store", help="rebuild the DuckDB store and its views")
     add = data_sub.add_parser("add", help="add a layer from a form")
     add.add_argument("--from", dest="form", type=Path, required=True)
+    add.add_argument(
+        "--user",
+        action="store_true",
+        help="a user layer (A1-4): needs source URL, access date and the assumption "
+        "key it feeds; copied to layers/user/<id>/",
+    )
+    disable = data_sub.add_parser(
+        "disable",
+        help="print the layer-variant run that turns a layer off (writes nothing)",
+    )
+    disable.add_argument("id")
     remove = data_sub.add_parser("remove", help="remove a layer folder")
     remove.add_argument("id")
     fetch = data_sub.add_parser("fetch", help="download and convert layer data")

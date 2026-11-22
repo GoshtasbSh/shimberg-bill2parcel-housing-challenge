@@ -64,3 +64,6 @@ known_limits:
 - fetch reads fees.yaml and downloads nothing; a request for a county with no rows is refused and the old data is kept.
 - source_url is the Alachua County Impact Fee Calculator page (opened 2026-10-05; it says "Capacity Charges calculated are valid for permits submitted on or after March 1, 2026 through February 28, 2027"), the official county page behind the Alachua mobility row. The layer is a hand table of many documents, so each fee row carries its own source_url, page and quote in fees.yaml; no single file holds the whole layer.
 - 'Reuse terms differ by host (see license, read 2026-10-05): the Municode Library footer link ''Terms of use'' opens CivicPlus'' Terms of Use, which allow non-commercial personal use and prohibit unauthorized reproduction or public exhibition; fees.yaml has 30 lines that cite library.municode.com (counted 2026-10-05). Whether public display of those quotes needs consent is an open item for the user before publication.'
+fallback:
+  kind: fallback
+  text: 'fees layer disabled: impact fees not included (fee_complete false, never filled)'

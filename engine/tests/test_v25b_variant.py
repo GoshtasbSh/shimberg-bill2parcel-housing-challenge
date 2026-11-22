@@ -1,0 +1,384 @@
+"""Tests of layer-variant runs (AMENDMENT-A1 A1-4, session V25b WP1). A variant run
+turns layers off with their declared fallbacks and never edits its parent. Its run_hash
+differs from the parent's only by the layer set, turning the layer back on reproduces
+the parent byte for byte, and a layer with no fallback is refused. Session V25b made
+them (test first, lead decisions Q1 to Q4 of 2026-11-22)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pytest
+from b2p import layerset, runhash, runs
+from b2p.pipeline import RunSettings, _settings_json
+from synth_store import build_sample, write_illustrative_assumptions
+from test_runhash import DRAWS, SCENARIOS
+
+ZONING = "zoning-verified"
+
+
+# ---- the declared fallbacks -------------------------------------------------------
+
+
+def test_every_approved_fallback_layer_is_declared_and_the_core_layers_refuse() -> None:
+    fall = layerset.fallbacks()
+    on = ["zoning-verified", "flood-nfhl", "transit-gtfs", "transit-ntad"]
+    on += ["impact-fees", "acsc-boundaries", "nfip-policies", "oir-premiums"]
+    for lid in on:
+        assert fall[lid].kind == "fallback" and fall[lid].text, lid
+    for lid in ("parcels-fgio", "nal-dor", "counties-census", "places-census",
+                "permits-bps", "construction-cost-bps", "bebr-projections",
+                "rents-acs", "millage-dor"):  # fmt: skip
+        assert fall[lid].kind == "none" and fall[lid].text, lid
+
+
+@pytest.mark.parametrize("lid", ["parcels-fgio", "bebr-projections", "rents-acs"])
+def test_a_no_fallback_layer_is_refused_with_its_reason(lid: str) -> None:
+    reason = layerset.fallbacks()[lid].text
+    with pytest.raises(ValueError, match="refused") as got:
+        layerset.check([lid])
+    assert reason in str(got.value)
+
+
+def test_an_unknown_or_undeclared_layer_is_refused() -> None:
+    with pytest.raises(ValueError, match="refused: no layer"):
+        layerset.check(["no-such-layer"])
+    undeclared = sorted(set(layerset.layer_ids()) - set(layerset.fallbacks()))
+    if undeclared:
+        with pytest.raises(ValueError, match="declares no fallback"):
+            layerset.check([undeclared[0]])
+
+
+def test_the_layer_set_is_sorted_and_unique() -> None:
+    assert layerset.check(["flood-nfhl", ZONING, "flood-nfhl"]) == (
+        "flood-nfhl",
+        ZONING,
+    )
+    assert layerset.check([]) == ()
+
+
+def test_a_change_is_read_against_the_parent_set() -> None:
+    assert layerset.changed((), "-zoning-verified,-flood-nfhl") == (
+        "flood-nfhl",
+        ZONING,
+    )
+    assert layerset.changed((ZONING,), "+zoning-verified") == ()
+    with pytest.raises(ValueError, match="refused"):
+        layerset.changed((), "zoning-verified")  # no sign
+    with pytest.raises(ValueError, match="refused"):
+        layerset.changed((), "+zoning-verified")  # already on
+
+
+# ---- the column fallbacks on the parcels table ------------------------------------
+
+
+def _table() -> pa.Table:
+    return pa.table(
+        {
+            "co_no": pa.array([11, 11, 11], pa.int16()),
+            "parcel_id": ["a", "b", "c"],
+            "zoning_class": ["multifamily", "single_family", None],
+            "zoning_source": ["verified", "proxy", None],
+            "zoning_code": ["0103RMF8", None, None],
+            "flood_zone": ["AE", "X", None],
+            "sfha": [True, False, None],
+            "in_acsc": [False, True, None],
+            "acsc_name": [None, "Green Swamp", None],
+            "transit_dist_m": [120.0, None, 900.0],
+            "transit_within_1mi": [True, None, True],
+            "just_value": [1.0, 2.0, 3.0],
+        }
+    )
+
+
+def test_no_layer_off_returns_the_table_unchanged() -> None:
+    t = _table()
+    assert layerset.apply(t, ()) is t
+
+
+def test_zoning_verified_off_takes_the_proxy_class() -> None:
+    proxy = pa.array(["commercial", "single_family", None])
+    got = layerset.apply(_table(), (ZONING,), proxy_class=proxy)
+    assert got["zoning_class"].to_pylist() == ["commercial", "single_family", None]
+    assert got["zoning_source"].to_pylist() == ["proxy", "proxy", None]
+    assert got["zoning_code"].to_pylist() == [None, None, None]
+    assert got["just_value"].equals(_table()["just_value"])
+
+
+def test_zoning_verified_off_without_the_proxy_column_is_refused() -> None:
+    with pytest.raises(ValueError, match="refused"):
+        layerset.apply(_table(), (ZONING,))
+
+
+def test_flood_acsc_and_transit_off_read_as_no_data() -> None:
+    off = ("acsc-boundaries", "flood-nfhl", "transit-gtfs")
+    got = layerset.apply(_table(), off)
+    for c in ("flood_zone", "sfha", "in_acsc", "acsc_name", "transit_dist_m",
+              "transit_within_1mi"):  # fmt: skip
+        assert got[c].null_count == got.num_rows, c
+        assert got[c].type == _table()[c].type, c
+    for c in ("zoning_class", "zoning_source", "zoning_code", "just_value"):
+        assert got[c].equals(_table()[c]), c
+
+
+def test_a_view_layer_off_hides_its_view_only() -> None:
+    assert layerset.hidden_views(("impact-fees",)) == {"impact_fees"}
+    assert layerset.hidden_views(("nfip-policies", "oir-premiums")) == {
+        "nfip_policies",
+        "oir_premiums",
+    }
+    assert layerset.hidden_views((ZONING,)) == set()
+
+
+def test_every_layer_off_is_stamped() -> None:
+    off = layerset.check([ZONING, "flood-nfhl"])
+    stamps = layerset.labels(off)
+    assert len(stamps) == 3
+    assert stamps[0] == layerset.SENSITIVITY_LABEL
+    assert all(s for s in stamps)
+
+
+# ---- the run identity (Q4) ----------------------------------------------------------
+
+
+def test_the_settings_json_holds_the_layer_set_only_when_not_empty() -> None:
+    from b2p.assumptions import load_assumptions
+    from b2p.pipeline import ASSUMPTIONS
+
+    a = load_assumptions(ASSUMPTIONS)
+    parent = _settings_json(RunSettings().filled(a))
+    child = _settings_json(RunSettings(layers_off=(ZONING,)).filled(a))
+    assert "layers_off" not in parent
+    assert child.pop("layers_off") == [ZONING]
+    assert child == parent
+
+
+def test_run_settings_refuse_a_no_fallback_layer() -> None:
+    with pytest.raises(ValueError, match="refused"):
+        RunSettings(layers_off=("parcels-fgio",))
+
+
+@pytest.fixture(scope="module")
+def data(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = build_sample(tmp_path_factory.mktemp("v25b") / "data")
+    write_illustrative_assumptions(root / "illustrative.yaml")
+    return root
+
+
+@pytest.fixture(scope="module")
+def seen() -> list[dict[str, Any]]:
+    return []
+
+
+@pytest.fixture(scope="module")
+def parent(
+    data: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    seen: list[dict[str, Any]],
+) -> Path:
+    mp = pytest.MonkeyPatch()
+    real = runhash.run_hash
+
+    def spy(fields: Any) -> str:
+        seen.append(json.loads(json.dumps(fields)))
+        return real(fields)
+
+    mp.setattr(runs, "run_hash", spy)
+    try:
+        return Path(runs.run_simulation(
+            [11], list(SCENARIOS), tmp_path_factory.mktemp("runs"), draws=DRAWS,
+            seed=7, data=data, assumptions=data / "illustrative.yaml",
+        ))  # fmt: skip
+    finally:
+        mp.undo()
+
+
+@pytest.fixture(scope="module")
+def variant(parent: Path, data: Path, seen: list[dict[str, Any]]) -> Path:
+    mp = pytest.MonkeyPatch()
+    real = runhash.run_hash
+
+    def spy(fields: Any) -> str:
+        seen.append(json.loads(json.dumps(fields)))
+        return real(fields)
+
+    mp.setattr(runs, "run_hash", spy)
+    try:
+        return runs.run_variant(parent, "-zoning-verified", data=data)
+    finally:
+        mp.undo()
+
+
+def test_the_variant_hash_differs_from_its_parent_only_by_the_layer_set(
+    parent: Path, variant: Path, seen: list[dict[str, Any]]
+) -> None:
+    assert variant.name != parent.name and variant.parent == parent.parent
+    first, second = seen[0], seen[-1]
+    assert second["inputs"]["settings"].pop("layers_off") == [ZONING]
+    assert "layers_off" not in first["inputs"]["settings"]
+    assert second == first
+
+
+def test_the_variant_changes_the_outputs_the_fallback_reaches(
+    parent: Path, variant: Path
+) -> None:
+    pm = json.loads((parent / "manifest.json").read_text(encoding="utf-8"))
+    vm = json.loads((variant / "manifest.json").read_text(encoding="utf-8"))
+    assert pm["outputs"] != vm["outputs"]  # the synthetic store has verified zoning
+
+
+def test_the_variant_records_its_parent_and_stamps(parent: Path, variant: Path) -> None:
+    m = json.loads((variant / "manifest.json").read_text(encoding="utf-8"))
+    assert m["layer_variant"]["parent"] == parent.name
+    assert m["layer_variant"]["layers_off"] == [ZONING]
+    assert layerset.SENSITIVITY_LABEL in m["layer_variant"]["labels"]
+    log = (variant / "run.log").read_text(encoding="utf-8")
+    assert f"label: {layerset.SENSITIVITY_LABEL}" in log
+    pm = json.loads((parent / "manifest.json").read_text(encoding="utf-8"))
+    assert pm.get("layer_variant") is None
+
+
+def test_the_variant_is_appended_to_the_runs_index(parent: Path, variant: Path) -> None:
+    rows = json.loads((parent.parent / "index.json").read_text(encoding="utf-8"))
+    row = next(r for r in rows["variants"] if r["run_id"] == variant.name)
+    assert row == {
+        "run_id": variant.name,
+        "parent_run_hash": parent.name,
+        "variant_kind": "layers",
+        "change": "-zoning-verified",
+        "layers_off": [ZONING],
+    }
+
+
+def test_turning_the_layer_back_on_reproduces_the_parent(
+    parent: Path, variant: Path, data: Path
+) -> None:
+    before = {p.relative_to(parent): p.read_bytes() for p in parent.rglob("*")
+              if p.is_file()}  # fmt: skip
+    back = runs.run_variant(variant, "+zoning-verified", data=data)
+    assert back == parent
+    after = {p.relative_to(parent): p.read_bytes() for p in parent.rglob("*")
+             if p.is_file()}  # fmt: skip
+    assert after == before  # the parent is never edited
+
+
+def test_a_fresh_run_with_the_same_layer_set_is_byte_identical(
+    variant: Path, data: Path, tmp_path: Path
+) -> None:
+    again = runs.run_simulation(
+        [11], list(SCENARIOS), tmp_path, draws=DRAWS, seed=7, data=data,
+        assumptions=data / "illustrative.yaml", layers_off=(ZONING,),
+    )  # fmt: skip
+    assert again.name == variant.name
+    for p in variant.rglob("*"):
+        if p.is_file() and p.name not in {
+            "manifest.json",
+            "run.log",
+            "run.json",
+        }:  # timings
+            assert (again / p.relative_to(variant)).read_bytes() == p.read_bytes(), p
+
+
+def test_a_variant_of_a_no_fallback_layer_is_refused_and_writes_nothing(
+    parent: Path, data: Path
+) -> None:
+    before = sorted(p.name for p in parent.parent.iterdir())
+    with pytest.raises(ValueError, match="refused"):
+        runs.run_variant(parent, "-parcels-fgio", data=data)
+    assert sorted(p.name for p in parent.parent.iterdir()) == before
+
+
+# ---- the CLI (lead Q1: stateless, writes nothing in data/) -----------------------
+
+
+def test_data_disable_prints_the_variant_command(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from b2p.cli import main
+
+    assert main(["data", "disable", "flood-nfhl"]) == 0
+    out = capsys.readouterr().out
+    assert "b2p run variant --parent <run folder> --layers=-flood-nfhl" in out
+    assert layerset.fallbacks()["flood-nfhl"].text in out
+
+
+def test_data_disable_refuses_a_no_fallback_layer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from b2p.cli import main
+
+    assert main(["data", "disable", "parcels-fgio"]) == 1
+    assert layerset.fallbacks()["parcels-fgio"].text in capsys.readouterr().err
+
+
+def test_run_variant_cli_writes_the_variant_and_prints_its_folder(
+    parent: Path,
+    variant: Path,
+    data: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p.cli import main
+
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    assert main(["run", "variant", "--parent", str(parent),
+                 "--layers=-zoning-verified"]) == 0  # fmt: skip
+    assert capsys.readouterr().out.strip().splitlines()[0] == str(variant)
+
+
+_USER = {
+    "name": "A user flood layer",
+    "id": "user-flood",
+    "source_url": "https://example.org/flood.zip",
+    "license": "public domain",
+    "join_key": "parcel point in polygon",
+    "fields": ["zone"],
+    "consumer_steps": ["eligibility"],
+    "refresh_cadence": "yearly",
+    "access_date": "2026-11-22",
+    "feeds_key": "wind_insurance_multiplier",
+}
+
+
+def _form(tmp_path: Path, **changes: Any) -> Path:
+    import yaml
+
+    p = tmp_path / "form.yaml"
+    p.write_text(yaml.safe_dump({**_USER, **changes}), encoding="utf-8")
+    return p
+
+
+def test_a_user_layer_is_validated_and_copied_to_layers_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p.cli import main
+
+    layers = tmp_path / "layers"
+    layers.mkdir()
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
+    assert main(["data", "add", "--user", "--from", str(_form(tmp_path))]) == 0
+    assert (layers / "user" / "user-flood" / "manifest.yaml").is_file()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"source_url": None},
+        {"access_date": None},
+        {"feeds_key": "no_such_key"},
+        {"license": "CC BY-NC 4.0"},
+    ],
+)
+def test_a_user_layer_without_its_source_date_key_or_free_licence_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changes: dict[str, Any]
+) -> None:
+    from b2p.cli import main
+
+    layers = tmp_path / "layers"
+    layers.mkdir()
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
+    assert (
+        main(["data", "add", "--user", "--from", str(_form(tmp_path, **changes))]) == 1
+    )
+    assert not (layers / "user").exists()

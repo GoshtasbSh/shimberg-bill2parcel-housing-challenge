@@ -34,7 +34,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
-from b2p import __version__, numprint, retention, reuse, setaside, states
+from b2p import __version__, layerset, numprint, retention, reuse, setaside, states
 from b2p import insurance as insurance_mod
 from b2p.assumptions import AssumptionSet, assumptions_hash, load_assumptions
 from b2p.datalock import lock_sha_of
@@ -287,6 +287,9 @@ class RunSettings:
     # cited sensitivity values of the reference tables (b2p.reftables). Hashed into
     # the run identity only when not the headline, so headline run ids keep.
     reference_arm: str = REFERENCE_ARMS[0]
+    # V25b (A1-4, lead Q4): the layers this run turns off, each with its declared
+    # fallback (b2p.layerset). Hashed only when not empty, so a parent keeps its id.
+    layers_off: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.adu_arm not in ADU_ARMS:
@@ -302,6 +305,8 @@ class RunSettings:
                 f"unknown reference arm {self.reference_arm!r}; "
                 f"one of {list(REFERENCE_ARMS)}"
             )
+        if self.layers_off:  # the manifests load only for a variant
+            object.__setattr__(self, "layers_off", layerset.check(self.layers_off))
 
     def filled(self, s: AssumptionSet) -> "FilledSettings":
         """Return the settings with every None built from the assumption set."""
@@ -313,6 +318,7 @@ class RunSettings:
             adu_arm=self.adu_arm,
             utility_arm=self.utility_arm,
             reference_arm=self.reference_arm,
+            layers_off=self.layers_off,
         )
 
 
@@ -327,6 +333,7 @@ class FilledSettings:
     adu_arm: AduArm = ADU_ARMS[0]
     utility_arm: str = UTILITY_ARMS[0]
     reference_arm: str = REFERENCE_ARMS[0]
+    layers_off: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1650,7 +1657,28 @@ def _settings_json(settings: FilledSettings) -> dict[str, Any]:
     }
     if settings.reference_arm != REFERENCE_ARMS[0]:  # V27a: headline bytes keep
         out["reference_arm"] = settings.reference_arm
+    if settings.layers_off:  # V25b: a parent's bytes keep (lead Q4)
+        out["layers_off"] = list(settings.layers_off)
     return out
+
+
+def _proxy_classes(con: Any, parcels: pa.Table) -> pa.Array:
+    """Return the zoning-proxy class of every parcel row of parcels, matched by
+    (co_no, parcel_id) in parcel_joins (V25b, zoning-verified off): NULL where the
+    joins hold no row or no proxy class, as the store build writes."""
+    keys = sorted({int(n) for n in parcels.column("co_no").to_pylist()})
+    rows = con.execute(
+        "SELECT co_no, parcel_id, zoning_proxy_class FROM parcel_joins "
+        "WHERE co_no IN (SELECT unnest(?))",
+        [keys],
+    ).fetchall()
+    found = {(int(c), str(i)): z for c, i, z in rows}
+    ids = parcels.column("parcel_id").to_pylist()
+    cos = parcels.column("co_no").to_pylist()
+    return pa.array(
+        [found.get((int(c), str(i))) for c, i in zip(cos, ids, strict=True)],
+        pa.string(),
+    )
 
 
 def shown_path(path: Path) -> str:
@@ -1791,6 +1819,8 @@ def run_deterministic_with_parcels(
         # round 5, BUG-1); a nested chunk run (draft=False) lives inside another run's
         # .tmp folder, which no gc lists, so it takes no lock.
         start_sha = retention.start_run(scratch, root, draft=draft, run_id=run_id)
+        hidden = layerset.hidden_views(cfg.layers_off)
+        proxy: pa.Array | None = None
         try:
             # V04: the store files are listed and stamped just before the read; their
             # content is hashed later in the main thread's wait and kept only if the
@@ -1811,13 +1841,21 @@ def run_deterministic_with_parcels(
             hard_table = read_hard_cost(con, states.active().county_region)
             # V13 D-1.20: the impact-fee rows of the run's counties, once per run.
             fee_rows = read_fee_rows(con, [COUNTY_FIPS[n] for n in numbers])
+            if "impact_fees" in hidden:  # V25b: the fees layer is off in this variant
+                fee_rows = None
             # V14a D-1.16, D-1.44: the SDF sale numbers, once per run (None: no SDF).
             sale_stats = read_sales_stats(
                 con, states.active().county_region, COUNTY_FIPS
             )
             # V14b WP2 (D-1.18): NFIP flood and OIR wind insurance, once per run.
             ins_inputs = insurance_mod.read_insurance(
-                con, [COUNTY_FIPS[n] for n in numbers]
+                con, [COUNTY_FIPS[n] for n in numbers], hidden=hidden
+            )
+            # V25b: zoning-verified off reads each parcel's proxy class, by key
+            proxy = (
+                _proxy_classes(con, parcels)
+                if layerset.ZONING in cfg.layers_off
+                else None
             )
             if draft:
                 retention.note_store_lock(scratch, start_sha, lock_sha, run_id=run_id)
@@ -1832,6 +1870,12 @@ def run_deterministic_with_parcels(
     wide = parcels
     if extra:  # every other reader, and the parcels hash, see the plain columns
         parcels = parcels.drop_columns(list(extra))
+    # V25b (A1-4): the run hashes and returns the table as read; it computes on the
+    # table without its turned-off layers (b2p.layerset, each layer's fallback).
+    raw = parcels
+    if cfg.layers_off:
+        parcels = layerset.apply(parcels, cfg.layers_off, proxy)
+        wide = layerset.apply(wide, cfg.layers_off, proxy)
     clock.tick("read parcels")
     hard, _ = per_parcel(
         hard_table, parcels.column("county_fips").to_numpy(zero_copy_only=False)
@@ -2111,7 +2155,7 @@ def run_deterministic_with_parcels(
             ]
             try:
                 # The main thread would only wait here: hash the parcels meanwhile.
-                parcels_hash = table_hash(parcels)
+                parcels_hash = table_hash(raw)
                 store_print, store_stamp = _store_print(snap, root)
                 today, today_columns, own_today, _ = today_job.result()
                 today_table = _today_table(keys, today, today_columns, eff_millage)
@@ -2263,4 +2307,4 @@ def run_deterministic_with_parcels(
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("run %s written to %s", run_id, final)
-    return final, parcels
+    return final, raw

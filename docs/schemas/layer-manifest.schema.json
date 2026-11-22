@@ -1,5 +1,30 @@
 {
   "$defs": {
+    "Fallback": {
+      "additionalProperties": false,
+      "description": "What a layer-variant run does without this layer (AMENDMENT-A1 A1-4, session\nV25b). kind fallback: text is the stamp every variant Figure carries; kind none:\nthe layer cannot be turned off and text is the refusal reason.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "fallback",
+            "none"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "Fallback",
+      "type": "object"
+    },
     "Snapshot": {
       "additionalProperties": false,
       "properties": {
@@ -58,6 +83,17 @@
     "coverage": {
       "title": "Coverage",
       "type": "string"
+    },
+    "fallback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fallback"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "fetch_command": {
       "anyOf": [

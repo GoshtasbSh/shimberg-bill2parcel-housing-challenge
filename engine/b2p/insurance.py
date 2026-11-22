@@ -8,7 +8,7 @@ net operating income, never a development cost.
 """
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -269,15 +269,18 @@ NFIP_VIEW = "nfip_policies"
 OIR_VIEW = "oir_premiums"
 
 
-def read_insurance(con: Any, fips: Sequence[str]) -> InsuranceInputs:
+def read_insurance(
+    con: Any, fips: Sequence[str], hidden: Set[str] = frozenset()
+) -> InsuranceInputs:
     """Return the run's InsuranceInputs from the store views (absent view: that part
-    NOT FOUND). fips are the run's counties (the OIR rows of others are skipped)."""
+    NOT FOUND). fips are the run's counties (the OIR rows of others are skipped).
+    hidden (V25b) names views a layer-variant run turned off; they read as absent."""
     views = {
         str(r[0])
         for r in con.sql(
             "SELECT view_name FROM duckdb_views() WHERE NOT internal"
         ).fetchall()
-    }
+    } - set(hidden)
     nfip = as_of = None
     if NFIP_VIEW in views:
         raw = con.sql(
