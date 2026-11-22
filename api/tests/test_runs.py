@@ -2002,3 +2002,54 @@ def test_run_detail_shows_a_demand_limited_headline(
     got = detail["state"][0]
     assert got["demand_limited"] is True and got["uncapped_delta"] == band
     assert detail["manifest"]["demand_limited"][rows[0]["scenario"]]["threshold"] == 0.5
+
+
+def _unit(run_hash: str) -> dict[str, Any]:
+    band = {"median": 4.0, "p10": 1.0, "p90": 9.0}
+    return {
+        "run_hash": run_hash,
+        "unit": "places",
+        "counties": [
+            {
+                "county_fips": "12001",
+                "scenario": "adu-benchmark",
+                "places": [{"place": "1200001", "name": "Synthetic City A", **band}],
+                "unincorporated": band,
+                "new_plat": {"median": 0.0, "p10": 0.0, "p90": 0.0},
+                "county": band,
+                "matches_county": True,
+            }
+        ],
+    }
+
+
+def test_the_places_route_serves_the_run_s_place_unit(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    # V30 (A2-10 UI, checker 2026-11-22): the county page reads the unit the 2.x run
+    # writer wrote (places_unit.json); a run without one is 404 no_places.
+    pid = run_project
+    rid = run_done(client, pid)
+    path = run_folder(settings, pid, rid) / "places_unit.json"
+    path.unlink(missing_ok=True)
+    refused(client.get(f"/api/projects/{pid}/runs/{rid}/places"), 404, "no_places")
+    unit = _unit(rid)
+    path.write_text(json.dumps(unit), encoding="utf-8")
+    got = client.get(f"/api/projects/{pid}/runs/{rid}/places")
+    assert got.status_code == 200, got.text
+    assert got.json() == unit
+
+
+def test_a_malformed_or_foreign_place_unit_is_refused(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    pid = run_project
+    rid = run_done(client, pid)
+    path = run_folder(settings, pid, rid) / "places_unit.json"
+    for bad in (
+        {**_unit(rid), "run_hash": "0" * 64},
+        {**_unit(rid), "unit": "ledger"},
+        {**_unit(rid), "counties": [{"county_fips": "12001"}]},
+    ):
+        path.write_text(json.dumps(bad), encoding="utf-8")
+        refused(client.get(f"/api/projects/{pid}/runs/{rid}/places"), 409, "bad_places")

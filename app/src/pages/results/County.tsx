@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { vocabLabel } from "../../api/vocab";
 import type { CountyFigure, StateFigure } from "../../api/figure";
 import { chanceLine, drillLine } from "../../charts/differenceText";
+import { CountyPlaces } from "./PlaceRollup";
 import { DifferenceFigure } from "../../charts/DifferenceFigure";
 import { RESULTS, RESULTS_COUNTY, RESULTS_TEMPLATES, tierLabel } from "../../content/results";
 import { useDataSource, useRouteRunHash } from "../../data/context";
@@ -405,6 +406,7 @@ export function CountyDesk({ result, fips, params }: CountyProps): React.JSX.Ele
                         <TodayCard f={f} base={`${M}/Frame[1]/Figure: today level[0]`} today={today} phone={false} />
                       </div>
                       <Inputs f={f} base={`${M}/Inputs used here[0]`} name={name} phone={false} />
+                      {FIGMA ? null : <CountyPlaces fips={fips} scenario={diff.scenario} countyName={name} />}
                     </>
                   )}
                 </main>
@@ -534,6 +536,7 @@ export function CountyPhone({ result, fips, params: route }: CountyProps): React
                 />
                 <TodayCard f={f} base={`${S}/Frame[3]`} today={today} phone />
                 <Inputs f={f} base={`${S}/Frame[4]`} name={name} phone />
+                {FIGMA || !fips || !name || !diff ? null : <CountyPlaces fips={fips} scenario={diff.scenario} countyName={name} />}
                 {/* The D3 footer link (no phone frame draws it): in the tab order, drawn only while it has focus (WCAG 1.4.10 at 320 px; the
                     clip-until-focus pattern of Phone.tsx). */}
                 {repro ? (

@@ -41,6 +41,8 @@ export type MethodsUnit = Pick<AnswersFile, "run_hash" | "methods_ref" | "method
 export type Entry = Readonly<Record<string, unknown>>;
 export type RulesUnit = { run_hash: string; rules: Entry[] };
 export type LedgerUnit = { run_hash: string; entries: Entry[] };
+export type { PlacesUnit } from "./places";
+import type { PlacesUnit } from "./places";
 
 /** Design-only shell presentations. Real adapters read the same shell for every presentation. */
 export type ShellFrame = "d8" | "m13";
@@ -53,6 +55,8 @@ export interface DataSource {
   rules(run_hash: string): Promise<Result<RulesUnit>>;
   ledger(run_hash: string): Promise<Result<LedgerUnit>>;
   methods(run_hash: string): Promise<Result<MethodsUnit>>;
+  /** V30 (A2-10 UI): the place rollup unit, parsed by ./places (loaded on demand). */
+  places(run_hash: string): Promise<Result<PlacesUnit>>;
   /** A frame value whose field figure.v1.json lacks (the F1 later-field file), in the Vite mode figma only; undefined elsewhere, and the
    *  component then hides that element. Typed apart from the Figure on purpose. */
   laterField(key: string, frame?: string): string | undefined;
@@ -68,6 +72,7 @@ export type UnitRequest =
   | { unit: "run" }
   | { unit: "rules" }
   | { unit: "ledger" }
+  | { unit: "places" }
   | { unit: "methods" };
 
 /** found: the raw unit JSON; superseded_by names the newer run or is null. Not found: the run is not in this workspace. */
@@ -214,6 +219,14 @@ export function createSource(loader: UnitLoader): DataSource {
     rules: (h) => read(loader, h, { unit: "rules" }, parseRules),
     ledger: (h) => read(loader, h, { unit: "ledger" }, parseLedger),
     methods: (h) => read(loader, h, { unit: "methods" }, parseMethods),
+    places: (h) =>
+      import("./places").then((m) =>
+        read(loader, h, { unit: "places" }, (_v, d, run_hash) => {
+          const u = m.parsePlaces(d, run_hash);
+          if (!u) throw new Refusal();
+          return u;
+        }),
+      ),
     laterField: (key, frame) => loader.laterField(key, frame),
   };
 }

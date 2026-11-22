@@ -514,6 +514,14 @@ def _stats(
     }
 
 
+def _county_badges(proxy_zoning: bool | None, at_floor: bool) -> list[Badge]:
+    """A county Figure's badges: proxy zoning, then the builder floor (lead F1)."""
+    out: list[Badge] = ["proxy_zoning"] if proxy_zoning else []
+    if at_floor:
+        out.append(FLOOR_BADGE)
+    return out
+
+
 def county_figure(
     row: CountyResult,
     m: RunManifest,
@@ -521,7 +529,8 @@ def county_figure(
     effect: MeaningfulEffect | None = None,
 ) -> CountyFigure:
     """Return the difference Figure of one county result row of run m; with the run's
-    per-draw outcomes it also carries mean, P(> 0) and P(effect > T)."""
+    per-draw outcomes it also carries mean, P(> 0) and P(effect > T), and with the
+    run's builder floor (lead F1) its badge and label."""
     fields, lines = _common(m, row.scenario)
     if row.no_estimate_reason is None:
         fields.update(
@@ -542,9 +551,15 @@ def county_figure(
         coverage_tier=row.coverage_tier,
         residential_parcels=row.residential_parcels,
         proxy_zoning=row.proxy_zoning,
-        badges=["proxy_zoning"] if row.proxy_zoning else [],
+        badges=_county_badges(row.proxy_zoning, m.builder_floor is not None),
+        labels=[] if m.builder_floor is None else [m.builder_floor.label],
         cannot_say=lines,
     )
+
+
+# The badge every 2.x difference Figure carries when its run sits at the builder-
+# response floor (lead F1, 2026-11-22, D-1.39 (d); vocab badge group).
+FLOOR_BADGE: Badge = "builder_response_at_floor"
 
 
 def uncapped_line(delta: Any, bill: Any, today: Any) -> str:
@@ -592,6 +607,8 @@ def state_figure(
     labels: list[str] = []
     if row.demand_limited_label is not None:
         labels.append(row.demand_limited_label)
+    if m.builder_floor is not None:  # lead F1 (2026-11-22, D-1.39 (d))
+        labels.append(m.builder_floor.label)
     if (
         row.uncapped_delta is not None
         and row.uncapped_bill is not None
@@ -604,6 +621,7 @@ def state_figure(
         **fields,
         level="state",
         labels=labels,
+        badges=[] if m.builder_floor is None else [FLOOR_BADGE],
         ceiling_binding=row.demand_limited,
         median=row.median,
         p10=row.p10,

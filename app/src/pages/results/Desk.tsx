@@ -24,6 +24,7 @@ import { Brand, Seal, SourceMarker, TierChip, type Tier } from "../../kit/Marks"
 import { toggleTheme } from "../../kit/PublicBars";
 import { Stamp, stampFor } from "../../kit/Stamp";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { DemandNote } from "../../data/demand";
 import { FRAME_COLUMNS } from "../home/figmaHome";
 import { linkTo, type RouteParams } from "../home/links";
 import { DeskBar } from "../public/chrome";
@@ -149,6 +150,7 @@ function AnswerPanel({ f, AP, shell, info, methods, params, announce }: { f: Fra
           {m1 ? <SourceMarker n={Number(m1.value)} figmaKey={f.k(`${AP}/Frame[1]/Source marker[0]`)} /> : null}
         </div>
       ) : null}
+      {!FIGMA && head ? <DemandNote figure={head} /> : null}
       {FIGMA ? (
         <div className="rs-futures" {...key(f.k(`${AP}/Futures[0]`))}>
           <FuturesStrip figmaBoxes figmaKey={f.k(`${AP}/Futures[0]/Futures strip (20 dots)[0]`)} columns={FRAME_COLUMNS} zeroLabel={zero?.value} bracketLabel={RESULTS.bracket} thresholdLabel={RESULTS.threshold} />

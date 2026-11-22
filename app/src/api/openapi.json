@@ -661,6 +661,38 @@
         "title": "Body_upload_bill_api_projects__project_id__bill_post",
         "type": "object"
       },
+      "BuilderFloor": {
+        "additionalProperties": false,
+        "description": "The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the\nrun's option rule, its registered mechanical response e0 (protocol.yaml\nbeta_floor), the top of the fitted file's e range (its e_to_beta, written from the\ne prior high) and the floor label; e0 is above that top, so every study value\nsits below the floor.",
+        "properties": {
+          "e0": {
+            "title": "E0",
+            "type": "number"
+          },
+          "e_high": {
+            "title": "E High",
+            "type": "number"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "option_rule": {
+            "minLength": 1,
+            "title": "Option Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_rule",
+          "e0",
+          "e_high",
+          "label"
+        ],
+        "title": "BuilderFloor",
+        "type": "object"
+      },
       "ChangelogEntry": {
         "additionalProperties": false,
         "properties": {
@@ -2838,6 +2870,131 @@
         "title": "ParkingRange",
         "type": "object"
       },
+      "PlaceUnitCounty": {
+        "additionalProperties": false,
+        "properties": {
+          "county": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "county_fips": {
+            "pattern": "^\\d{5}$",
+            "title": "County Fips",
+            "type": "string"
+          },
+          "matches_county": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matches County"
+          },
+          "new_plat": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceUnitRow"
+            },
+            "title": "Places",
+            "type": "array"
+          },
+          "scenario": {
+            "minLength": 1,
+            "title": "Scenario",
+            "type": "string"
+          },
+          "unincorporated": {
+            "$ref": "#/components/schemas/Level"
+          }
+        },
+        "required": [
+          "county_fips",
+          "scenario",
+          "places",
+          "unincorporated",
+          "new_plat",
+          "county",
+          "matches_county"
+        ],
+        "title": "PlaceUnitCounty",
+        "type": "object"
+      },
+      "PlaceUnitRow": {
+        "additionalProperties": false,
+        "description": "One place of the unit: its GEOID, its Census name (or None) and its band.",
+        "properties": {
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          },
+          "place": {
+            "minLength": 1,
+            "title": "Place",
+            "type": "string"
+          }
+        },
+        "required": [
+          "median",
+          "p10",
+          "p90",
+          "place",
+          "name"
+        ],
+        "title": "PlaceUnitRow",
+        "type": "object"
+      },
+      "PlacesUnit": {
+        "additionalProperties": false,
+        "description": "The place rollup unit a 2.x run writes (b2p.places.place_unit, A2-10 UI).",
+        "properties": {
+          "counties": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceUnitCounty"
+            },
+            "title": "Counties",
+            "type": "array"
+          },
+          "run_hash": {
+            "title": "Run Hash",
+            "type": "string"
+          },
+          "unit": {
+            "const": "places",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_hash",
+          "unit",
+          "counties"
+        ],
+        "title": "PlacesUnit",
+        "type": "object"
+      },
       "Project": {
         "description": "What project.json holds.",
         "properties": {
@@ -3724,6 +3881,16 @@
         "properties": {
           "assumptions": {
             "$ref": "#/components/schemas/InputRef"
+          },
+          "builder_floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuilderFloor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cap_fix": {
             "anyOf": [
@@ -8619,6 +8786,85 @@
           }
         },
         "summary": "Inspect Parcel"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/places": {
+      "get": {
+        "description": "Return the run's place rollup unit (V30, A2-10 UI): 404 no_places for a run\nthat wrote none (1.x, or before V30), 409 bad_places for a file that is not the\nrun's well formed unit.",
+        "operationId": "get_places_api_projects__project_id__runs__run_id__places_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacesUnit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Places"
       }
     },
     "/api/projects/{project_id}/runs/{run_id}/publish": {
