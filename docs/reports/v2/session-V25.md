@@ -462,6 +462,29 @@ Still not built (V25 scope):
   - figure.json now carries lock_sha and synthetic, taken from the amendment record. The API test checks both.
 - B5 (39ff3bf): a rule id is a slug (lower-case letters, digits, '.', '_' and '-'; at most 64 characters; never '..'). It is refused at load. All 177 rule ids in the repo's rules and fixtures pass. Rule and compiler tests: 893 passed.
 - Broad engine set after A4 (manifests, publish, runs, every v21, v23 and v30 test, levers, clauses): 549 passed, 2 skipped.
+
+## Do shipped bill clauses move the real Alachua store? (lead item 2026-11-22)
+- Setup:
+  - Store: the real Alachua scratch store (worktrees/V25-scratch/data, CO_NO 11).
+  - Fitted file: the real one (validation/fitted 12001-f3349e13...). It holds 1,024 draws at seed 42, so a 64-draw run is refused ("alpha_draws fitted at seed 42"), and every run used 1,024 draws, seed 42.
+  - Assumptions: fl-2026q3-v2.yaml. Metric: permits_authorized.
+  - Runs: one base run per bill, then one amended run per clause lever at its lowest non-default level. A clause "moves" when the state per-draw permit difference changes by more than 1e-9.
+  - Load was 24 to 31, so the walls (6 to 14 s a run) are not judged.
+- Result: 3 of 18 clause levers move Alachua permits.
+
+| Bill | Base diff mean | Clause | Level (default) | Mean change | Max abs change |
+|---|---|---|---|---|---|
+| missing-middle-benchmark | 875.5 | mm-max-units | 3 (6) | -234.0 | 2294.6 |
+| transit-benchmark | 774.1 | transit-distance | 400 m (800) | -105.7 | 928.3 |
+| transit-benchmark | 774.1 | transit-max-units | 3 (6) | -774.1 (the whole bill effect) | 2657.0 |
+
+- No move (change 0, or under 2e-12):
+  - livelocal-sb1730-2025 (base diff mean 286.2): all 10 levers (d003, d004 affordability_share; d005, d006 affordability_term_years; d009, d010 height_max_stories; d015, d016 floor_area_ratio; d019, d020 parking_reduction_share).
+  - fees-benchmark (base about 0): fee-per-unit, fee-multiplier.
+  - adu-benchmark (base about 0): adu-min-size. Only permits were compared here. The ADU class is published apart (adu.json) and was not checked.
+  - missing-middle mm-max-stories.
+  - transit transit-max-stories.
+- Read: on real Alachua the clause lever moves permits for missing-middle and transit unit caps and the transit distance. For sb1730, the bill moves Alachua by 286 permits, yet none of its numeric clauses moves at half its value. Those clauses do not bind on Alachua's options here, or the engine does not consume those fields on this path. Finding out which is a follow-up, not done.
 ## NEXT
 - Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
 - V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
