@@ -88,12 +88,14 @@ type RankProps = {
   rows: readonly RankRow[];
   /** The benchmark medians at each point of V20's beta rule (D-3.16(e)); absent until a run carries them. */
   sweep?: BetaSweep;
+  /** V27: the sweep unit is still loading (the note waits; it never says not computed early). */
+  sweepPending?: boolean;
   fixture?: { phone: boolean; rows: readonly RankFixtureRow[]; figmaKey?: string; axis: readonly KeyedText[]; legend?: KeyedText };
 };
 
 const HEADINGS = ["Scenario", `${vocabLabel("terms", "change_in_homes").replace(/^./, (first) => first.toUpperCase())} over five years (median, 8 in 10 range)`, "Above T", "What drives it"];
 
-export function RankAcrossBeta({ rows, fixture, sweep }: RankProps): React.JSX.Element {
+export function RankAcrossBeta({ rows, fixture, sweep, sweepPending }: RankProps): React.JSX.Element {
   if (fixture) {
     const { phone, figmaKey } = fixture;
     return (
@@ -133,7 +135,7 @@ export function RankAcrossBeta({ rows, fixture, sweep }: RankProps): React.JSX.E
         </li>
       ))}
     </ul>
-    {sweep ? <SweepTable sweep={sweep} /> : <p className="chart-note">{`${ACROSS}: ${vocabLabel("source_status", "not_computed")} (it needs the beta sweep of the run).`}</p>}
+    {sweep ? <SweepTable sweep={sweep} /> : sweepPending ? null : <p className="chart-note">{`${ACROSS}: ${vocabLabel("source_status", "not_computed")} (it needs the beta sweep of the run).`}</p>}
     </>
   );
 }

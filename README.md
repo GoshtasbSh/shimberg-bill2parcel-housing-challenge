@@ -35,6 +35,17 @@ make test    # runs the engine, api, app and end-to-end tests
 | `make api-sample` | Builds the synthetic sample workspace in `workspace/sample` (refused when `B2P_WORKSPACE` or `B2P_DATA_DIR` is set) |
 | `make types` | Regenerates `app/src/api/types.ts` from the API schema; `make lint` fails when the committed file is stale |
 
+## Publishing the judged site
+
+The judged site is static and read-only (06-DESIGN D-4.12). It shows each project's published run only.
+
+1. Make a run, for example `uv run b2p run simulate --counties 11 --out workspace/runs/cli`. In the workbench, a project's runs are made by the API.
+2. Mark one run as a bill's published run:
+   - CLI: `uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"`. This makes a new project. Use `--project <id>` to use an existing one. The run is checked as publish checks it. The run and its beta sweep folder are copied into `workspace/projects/<id>/runs/`, and `published_run_id` is set in `project.json`.
+   - API: `POST /api/projects/{project_id}/runs/{run_id}/publish`. The project's previous published run is unpublished.
+3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`). It refuses, and writes nothing, while `k` in `assumptions/publish.yaml` is null. The team lead sets k with counsel. Tests use a test-only k through `PUBLISH_CONFIG`.
+4. Build the pages with `pnpm -C app build:static` and put the `make publish` output under `app/dist-static/data/`. The static pages read only those files, and check each against the sha256 that `publish.json` lists.
+
 ## API
 
 The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 only, with one job worker that runs compiles and simulation runs one at a time.

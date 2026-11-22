@@ -34,6 +34,8 @@ test: guard-tests
 	uv run pytest -q -rs
 	pnpm -C app test
 	pnpm -C app e2e
+	# Session V27: the judged static site over a real make publish output (playwright.static.config.ts, port 4397).
+	pnpm -C app e2e:static
 
 # Prints the node version that make recipes run with (tests/guard-node.sh checks it).
 node-version:
