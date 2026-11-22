@@ -251,6 +251,25 @@
   },
   "additionalProperties": false,
   "properties": {
+    "adu_pooled": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "enum": [
+              "region",
+              "state"
+            ],
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adu Pooled"
+    },
     "assumptions": {
       "$ref": "#/$defs/InputRef"
     },

@@ -1206,6 +1206,11 @@ class RunManifest(BaseModel):
     # whose option rule's registered e0 is above the fitted e range; every state and
     # county difference Figure then carries its badge and label. None otherwise.
     builder_floor: "BuilderFloor | None" = None
+    # V25 (checker A4, 2026-11-22): per county whose ADU alpha was pooled over other
+    # run counties (D-1.3 zero-history rule), "region" or "state"; {} on a 2.x run that
+    # pooled none, None (left out of the file) on a 1.x run. An amendment reaching a
+    # pooled county re-runs every run county (b2p.clauses.amendment_counties).
+    adu_pooled: dict[str, Literal["region", "state"]] | None = None
 
     @model_validator(mode="before")
     @classmethod

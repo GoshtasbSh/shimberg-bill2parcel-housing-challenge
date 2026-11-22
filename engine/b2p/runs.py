@@ -1291,6 +1291,7 @@ def _run_simulation(
         chosen = cast(Metric, metric)
         notes: list[str] = []  # V21: fit notes (2.x only)
         builder_floor: BuilderFloor | None = None  # V30 F1 (2.x only)
+        adu_pooled: dict[str, hazard_run.Pooled] | None = None  # V25 A4 (2.x only)
         place_body = b""
         atom_bodies: dict[str, bytes] = {}
         if v2:
@@ -1302,6 +1303,7 @@ def _run_simulation(
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
             lines.extend(f"note: {x}" for x in notes)
+            adu_pooled = hazard_run.pooled_of(labels)
             if limit_label is not None:
                 lines.append(f"label: {limit_label}")
             # Lead F1 (2026-11-22, D-1.39 (d)): the option rule's registered e0
@@ -1485,12 +1487,13 @@ def _run_simulation(
                 else None
             ),
             builder_floor=builder_floor,
+            adu_pooled=adu_pooled,
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
         # no builder_floor key (V30 G2), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor")
+            for k in ("demand_limited", "builder_floor", "adu_pooled")
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(

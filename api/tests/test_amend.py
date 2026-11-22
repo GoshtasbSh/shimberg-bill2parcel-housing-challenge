@@ -189,6 +189,7 @@ def test_an_amendment_reruns_the_affected_counties_with_the_clause_edited(
         level,
     )
     assert f["base_run_id"] == rid and f["rows"][0]["county_fips"] == ""
+    assert (f["lock_sha"], f["synthetic"]) == (base.lock_sha, True), "stamped"
     assert {"today", "bill", "amended", "amended_vs_bill"} <= set(f["rows"][0])
     missing = client.get(
         CLAUSE_ROUTE.format(pid, rid) + "/figure",

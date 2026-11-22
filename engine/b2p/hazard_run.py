@@ -19,7 +19,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from scipy.special import expit, logit, ndtri  # type: ignore[import-untyped]
@@ -69,6 +69,23 @@ ADU_FROM_STATE = (
 PLANTED_ADU_RATE: dict[str, Any] = {"kind": "uniform", "low": 0.002, "high": 0.02}
 _EDGE = 1e-15  # uniforms kept inside (0, 1) for the quantile functions
 _Z90 = 1.2815515655446004  # the standard normal 90th percentile
+
+
+Pooled = Literal["region", "state"]
+
+
+def pooled_of(labels: Sequence[str]) -> dict[str, Pooled]:
+    """FIPS -> "region" or "state" for each county whose ADU alpha fit_alpha_adu
+    pooled (its labels "<fips>: <ADU_FROM_REGION or ADU_FROM_STATE>"); the run's
+    manifest records it as adu_pooled (V25 checker A4)."""
+    kinds: dict[str, Pooled] = {ADU_FROM_REGION: "region", ADU_FROM_STATE: "state"}
+    out: dict[str, Pooled] = {}
+    for line in labels:
+        fips, _, label = line.partition(": ")
+        if label in kinds:
+            out[fips] = kinds[label]
+    return dict(sorted(out.items()))
+
 
 Array = Any
 

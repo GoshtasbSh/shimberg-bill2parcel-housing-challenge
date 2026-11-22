@@ -212,6 +212,7 @@ def _figure(folder: Path, rf: RulesFile, lever: ClauseLeverOut, a: Amendment) ->
             affected=[COUNTY_FIPS[c] for c in a.affected],
             reran=[COUNTY_FIPS[c] for c in a.counties], base_run_id=folder.name,
             base_run_hash=a.base_run_hash, horizon_years=m.horizon_years,
+            lock_sha=a.lock_sha, synthetic=a.synthetic,
         )  # fmt: skip
     except ValueError as exc:
         raise Refusal(409, "amendment_unpaired", str(exc)) from None

@@ -133,6 +133,8 @@ def test_a_zero_history_county_pools_its_alpha_and_widens_the_amendment(
     base = _go(tmp_path / "base", rf, every, data, assumptions, shas)
     pooled = clauses.pooled_adu_counties(base)
     assert pooled == frozenset({"12003"})
+    manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["adu_pooled"] == {"12003": "state"}, "checker A4: structured"
     assert clauses.amendment_counties(["12003"], every, pooled) == every
     assert clauses.amendment_counties(["12001"], every, pooled) == ["12001"]
     alone = _go(tmp_path / "alone", rf, ["12003"], data, assumptions, shas)
@@ -188,6 +190,8 @@ def test_the_amended_figure_has_today_bill_and_amended_columns() -> None:
         level=2.0, default=1.0, rules_hash="a" * 64, affected=["12001"],
         reran=["12001"], base_run_id="run-1", base_run_hash="b" * 64,
         horizon_years=5,
+        lock_sha="c" * 64,
+        synthetic=True,
     )  # fmt: skip
     assert fig.status == "edited" and fig.reviewer == clauses.REVIEWER
     assert [r.county_fips for r in fig.rows] == ["", "12001"]
@@ -199,6 +203,7 @@ def test_the_amended_figure_has_today_bill_and_amended_columns() -> None:
     assert state.amended_change.p_gt0 == 1.0
     assert any("edited" in x for x in fig.labels)
     assert "the bill minus today" in fig.change_basis
+    assert (fig.lock_sha, fig.synthetic) == ("c" * 64, True), "stamped (RUNBOOK V25)"
     other = _od("e" * 64, {"12001": [0.0] * 3, "": [0.0] * 3},
                 {"12001": today["12001"], "": today["12001"]})  # fmt: skip
     with pytest.raises(ValueError, match="common random numbers"):
@@ -206,6 +211,7 @@ def test_the_amended_figure_has_today_bill_and_amended_columns() -> None:
             base, other, scenario="bill", rule_id="r1", field="f", level=2.0,
             default=1.0, rules_hash="a" * 64, affected=["12001"], reran=["12001"],
             base_run_id="run-1", base_run_hash="b" * 64, horizon_years=5,
+        lock_sha="c" * 64, synthetic=True,
         )  # fmt: skip
 
 
@@ -245,4 +251,85 @@ def test_an_amendment_that_changed_today_is_refused() -> None:
             base, moved, scenario="bill", rule_id="r1", field="f", level=2.0,
             default=1.0, rules_hash="a" * 64, affected=["12001"], reran=["12001"],
             base_run_id="run-1", base_run_hash="b" * 64, horizon_years=5,
+        lock_sha="c" * 64, synthetic=True,
         )  # fmt: skip
+
+
+def test_the_pooled_counties_are_read_from_the_manifest_and_a_bad_log_widens(
+    tmp_path: Path,
+) -> None:
+    """Checker A4 (2026-11-22): a 2.x manifest's adu_pooled field is read first;
+    only a run written before it falls back to run.log, and an unreadable log gives
+    None (widen), never an error."""
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "manifest.json").write_text(json.dumps({"adu_pooled": {"12003": "region"}}))
+    (run / "run.log").write_text("label: 12001: " + clauses.ADU_FROM_STATE + "\n")
+    assert clauses.pooled_adu_counties(run) == frozenset({"12003"}), "manifest wins"
+    (run / "manifest.json").write_text(json.dumps({"adu_pooled": {}}))
+    assert clauses.pooled_adu_counties(run) == frozenset()
+    (run / "manifest.json").write_text(json.dumps({"run_id": "old"}))
+    assert clauses.pooled_adu_counties(run) == frozenset({"12001"}), "old run: log"
+    (run / "run.log").write_bytes(b"\xff\xfe not text")
+    assert clauses.pooled_adu_counties(run) is None
+    (run / "manifest.json").write_text("{broken")
+    assert clauses.pooled_adu_counties(run) is None
+
+
+SB1730 = ROOT / "rules" / "livelocal-sb1730-2025.yaml"
+
+
+@pytest.fixture(scope="module")
+def moving_shas(reg: dict[str, Path]) -> dict[str, str]:  # noqa: F811
+    """Planted fitted files at alpha +2.0, so the synthetic store pencils permits
+    (checker A setup, 2026-11-22); never real."""
+    return {f: write(reg, planted(f, alpha=2.0)) for f in NO}
+
+
+def _moving_bill(county: str | None) -> RulesFile:
+    """sb1730 with its density rules d007 and d008 as parameter rules at a planted
+    140 du per acre (the checker's setup); scoped to one county, or the state."""
+    rf = load_rules(SB1730)
+    rules = [
+        r.model_copy(update={"kind": "parameter", "value": 140.0})
+        if r.id in ("d007", "d008") else r
+        for r in rf.rules
+    ]  # fmt: skip
+    rf = rf.model_copy(update={"rules": rules})
+    if county is None:
+        return rf
+    scope = rf.scope.model_copy(
+        update={"applies_to": "county", "jurisdictions": [county],
+                "county_area": "whole_county"}
+    )  # fmt: skip
+    return rf.model_copy(update={"scope": scope})
+
+
+@pytest.mark.parametrize(("county", "level"), [("12001", 70.0), (None, 105.0)])
+def test_a_moving_clause_assembles_to_the_full_rerun_draw_by_draw(
+    county: str | None, level: float, tmp_path: Path,
+    data: Path, assumptions: Path,  # noqa: F811
+    moving_shas: dict[str, str],
+) -> None:  # fmt: skip
+    """Checker M3 (2026-11-22): a clause that moves the permits (d007 from 140 to
+    the level) assembled from the re-run counties equals a full re-run at 1e-9, draw
+    by draw, for every county row and the state row; the delta is not zero."""
+    every = sorted(NO)
+    rf = _moving_bill(county)
+    edited = clauses.edited_rules(rf, "d007", level)
+    base = _go(tmp_path / "base", rf, every, data, assumptions, moving_shas)
+    full = _go(tmp_path / "full", edited, every, data, assumptions, moving_shas)
+    affected = clauses.affected_counties(rf, every)
+    reran = clauses.amendment_counties(
+        affected, every, clauses.pooled_adu_counties(base)
+    )
+    if county == "12001":
+        assert reran == ["12001"], "Alachua has its own ADU lots: no widening"
+    amend = _go(tmp_path / "amend", edited, reran, data, assumptions, moving_shas)
+    got = clauses.assemble_draws(_draws(base), _draws(amend), reran)
+    want = _draws(full)
+    assert got.keys() == want.keys()
+    for key in want:
+        assert np.allclose(got[key], want[key], rtol=0, atol=1e-9), key
+    moved = want[("diff", "")] - _draws(base)[("diff", "")]
+    assert np.abs(moved).max() > 1.0, "the clause moves the state permits"

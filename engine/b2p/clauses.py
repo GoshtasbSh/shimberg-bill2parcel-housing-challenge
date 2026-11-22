@@ -22,6 +22,7 @@ column, tagged edited (D-3.1: never auto-approved), its change paired per draw.
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -271,12 +272,21 @@ _POOLED = (ADU_FROM_REGION, ADU_FROM_STATE)
 
 
 def pooled_adu_counties(run: Path) -> frozenset[str] | None:
-    """The FIPS whose ADU alpha the run pooled over other counties (its run.log
-    labels "<fips>: ADU alpha from region|state", b2p.hazard_run.fit_alpha_adu);
-    None when the run has no run.log (unknown, so an amendment re-runs every county)."""
+    """The FIPS whose ADU alpha the run pooled over other counties: the manifest's
+    adu_pooled field (checker A4), else, for a run written before it, its run.log
+    labels "<fips>: ADU alpha from region|state" (b2p.hazard_run.fit_alpha_adu).
+    None when neither can be read (unknown, so an amendment re-runs every county);
+    never an error."""
+    try:
+        manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    pooled = manifest.get("adu_pooled") if isinstance(manifest, dict) else None
+    if isinstance(pooled, dict):
+        return frozenset(str(k) for k in pooled)
     try:
         text = (run / RUN_LOG).read_text(encoding="utf-8")
-    except FileNotFoundError:
+    except (OSError, ValueError):
         return None
     out: set[str] = set()
     for line in text.splitlines():
@@ -405,6 +415,10 @@ class AmendedFigure(BaseModel):
     change_basis: str  # the three change columns
     labels: list[str]
     rows: list[AmendedRow]
+    # RUNBOOK V25 (TL5, lead 2026-10-18): the data.lock of the base run and the
+    # amendment, and the synthetic-store stamp, as every cache entry carries them
+    lock_sha: str | None
+    synthetic: bool
 
 
 def _band(x: np.ndarray, today: np.ndarray | None = None, sign: bool = False) -> Band:
@@ -425,7 +439,7 @@ def amended_figure(
     base: OutcomeDraws, amended: OutcomeDraws, *, scenario: str, rule_id: str,
     field: str, level: float, default: float, rules_hash: str,
     affected: Sequence[str], reran: Sequence[str], base_run_id: str,
-    base_run_hash: str, horizon_years: int,
+    base_run_hash: str, horizon_years: int, lock_sha: str | None, synthetic: bool,
 ) -> AmendedFigure:  # fmt: skip
     """Return the amended Figure of scenario: the base run's per-draw outcomes with
     the re-run counties' replaced by the amendment's (assemble_draws). Raise
@@ -467,5 +481,6 @@ def amended_figure(
         n_draws=int(b[("diff", STATE)].size),
         units_basis=units_basis(horizon_years, difference=False),
         change_basis=units_basis(horizon_years, difference=True),
-        labels=[label, LEVEL_LABEL], rows=rows,
+        labels=[label, LEVEL_LABEL], rows=rows, lock_sha=lock_sha,
+        synthetic=bool(synthetic),
     )  # fmt: skip

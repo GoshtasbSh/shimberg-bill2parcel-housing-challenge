@@ -64,6 +64,17 @@
             "title": "Level",
             "type": "number"
           },
+          "lock_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock Sha"
+          },
           "n_draws": {
             "title": "N Draws",
             "type": "integer"
@@ -111,6 +122,10 @@
             "title": "Status",
             "type": "string"
           },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
           "units_basis": {
             "title": "Units Basis",
             "type": "string"
@@ -131,7 +146,9 @@
           "units_basis",
           "change_basis",
           "labels",
-          "rows"
+          "rows",
+          "lock_sha",
+          "synthetic"
         ],
         "title": "AmendedFigure",
         "type": "object"
@@ -4247,6 +4264,24 @@
       "RunManifest": {
         "additionalProperties": false,
         "properties": {
+          "adu_pooled": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "region",
+                    "state"
+                  ],
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adu Pooled"
+          },
           "assumptions": {
             "$ref": "#/components/schemas/InputRef"
           },

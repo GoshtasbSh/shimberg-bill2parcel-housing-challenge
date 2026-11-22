@@ -946,6 +946,8 @@ export interface components {
             labels: string[];
             /** Level */
             level: number;
+            /** Lock Sha */
+            lock_sha: string | null;
             /** N Draws */
             n_draws: number;
             /** Reran */
@@ -975,6 +977,8 @@ export interface components {
              * @constant
              */
             status: "edited";
+            /** Synthetic */
+            synthetic: boolean;
             /** Units Basis */
             units_basis: string;
         };
@@ -2368,6 +2372,10 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Adu Pooled */
+            adu_pooled?: {
+                [key: string]: "region" | "state";
+            } | null;
             assumptions: components["schemas"]["InputRef"];
             builder_floor?: components["schemas"]["BuilderFloor"] | null;
             /** Cap Fix */
