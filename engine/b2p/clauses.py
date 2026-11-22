@@ -4,10 +4,11 @@ amended column re-runs only the affected counties with one clause at one level, 
 
 A clause lever is an approved or edited rule of kind "parameter" with a number value
 (not a bool). Its levels are the value times the registered multipliers
-(assumptions/clause_levers.yaml, each an `estimate`): an int rule is rounded, repeats
-are dropped and a level the rule's own value check refuses is dropped; a rule left
-with fewer than 3 levels is no lever. edited_rules gives the bill file with that one
-rule at one level, tagged edited; its bytes depend only on the file and the level.
+(assumptions/clause_levers.yaml, each an `estimate`), clamped to the field's bounds
+(the same file): an int rule is rounded, repeats are dropped and a level the rule's
+own value check refuses is dropped; a rule left with fewer than 3 levels is no lever.
+edited_rules gives the bill file with that one rule at one level, tagged edited; its
+bytes depend only on the file and the level.
 affected_counties gives the run counties the file's scope reaches.
 """
 
@@ -26,6 +27,78 @@ CLAUSES_FILE = (
 # The reviewer an edited clause carries (D-3.1: an amended rule is tagged edited,
 # never auto-approved; the lever names itself so the edit is never read as a person's).
 REVIEWER = "clause-lever"
+
+
+@dataclass(frozen=True)
+class Bound:
+    """One bound of the bounds table: where it applies, its limits and its source."""
+
+    key: str
+    lo: float | None
+    hi: float | None
+    source: str
+
+
+@dataclass(frozen=True)
+class Bounds:
+    """The bounds of clause values: per field, else per name suffix, else default."""
+
+    default: Bound
+    suffixes: tuple[Bound, ...]
+    fields: tuple[Bound, ...]
+
+    @property
+    def entries(self) -> tuple[Bound, ...]:
+        return (self.default, *self.suffixes, *self.fields)
+
+    def of(self, field: str) -> tuple[float | None, float | None]:
+        """Return (lo, hi) for field (None: no limit on that side)."""
+        for b in self.fields:
+            if b.key == field:
+                return b.lo, b.hi
+        for b in self.suffixes:
+            if field.endswith(b.key):
+                return b.lo, b.hi
+        return self.default.lo, self.default.hi
+
+
+def _bound(key: str, raw: object) -> Bound:
+    if not isinstance(raw, dict) or not str(raw.get("source", "")).strip():
+        raise ValueError(f"bound {key}: a mapping with a source")
+    lo, hi = raw.get("lo"), raw.get("hi")
+    out = Bound(
+        key=key,
+        lo=None if lo is None else float(lo),
+        hi=None if hi is None else float(hi),
+        source=str(raw["source"]),
+    )
+    if out.lo is not None and out.hi is not None and out.lo > out.hi:
+        raise ValueError(f"bound {key}: lo above hi")
+    return out
+
+
+def load_bounds(path: Path = CLAUSES_FILE) -> Bounds:
+    """Return the bounds table of path (see the file's text)."""
+    raw = read_yaml(path).get("bounds")
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path} must hold bounds")
+    suffixes = raw.get("suffixes") or {}
+    fields = raw.get("fields") or {}
+    if not isinstance(suffixes, dict) or not isinstance(fields, dict):
+        raise ValueError(f"{path}: bounds suffixes and fields are mappings")
+    return Bounds(
+        default=_bound("default", raw.get("default")),
+        suffixes=tuple(_bound(str(k), v) for k, v in suffixes.items()),
+        fields=tuple(_bound(str(k), v) for k, v in fields.items()),
+    )
+
+
+def _clamp(value: float, lo: float | None, hi: float | None) -> float:
+    if lo is not None:
+        value = max(value, lo)
+    if hi is not None:
+        value = min(value, hi)
+    return value
 
 
 @dataclass(frozen=True)
@@ -62,32 +135,41 @@ def _is_number(value: object) -> bool:
 
 
 def clause_levers(
-    rf: RulesFile, multipliers: Iterable[float] | None = None
+    rf: RulesFile,
+    multipliers: Iterable[float] | None = None,
+    bounds: Bounds | None = None,
 ) -> list[ClauseLever]:
-    """Return the clause levers of rf in rule order (see the module text)."""
+    """Return the clause levers of rf in rule order (see the module text); every
+    level is clamped to the field's bounds (lead Q1, 2026-11-22)."""
     mults = tuple(load_multipliers() if multipliers is None else multipliers)
+    table = load_bounds() if bounds is None else bounds
     out: list[ClauseLever] = []
     for rule in rf.rules:
         if rule.kind != "parameter" or rule.status not in ("approved", "edited"):
             continue
-        if not _is_number(rule.value):
+        value0 = rule.value
+        if not isinstance(value0, int | float) or isinstance(value0, bool):
             continue
-        base = rule.value
+        base = float(value0)
         levels: set[float] = set()
+        lo, hi = table.of(rule.field)
+        if (lo is not None and base < lo) or (hi is not None and base > hi):
+            continue  # the bill's own value is already outside the bounds
         for m in mults:
-            raw = float(base) * m  # type: ignore[arg-type]
-            value: int | float = int(round(raw)) if isinstance(base, int) else raw
+            # 12 decimals: 0.8 x 0.75 is 0.6, not 0.6000000000000001
+            raw = _clamp(round(base * m, 12), lo, hi)
+            value: int | float = int(round(raw)) if isinstance(value0, int) else raw
             if value_problems(rule.model_copy(update={"value": value})):
                 continue
             levels.add(float(value))
-        if len(levels) < 3 or float(base) not in levels:  # type: ignore[arg-type]
+        if len(levels) < 3 or base not in levels:
             continue
         out.append(
             ClauseLever(
                 rule_id=rule.id,
                 field=rule.field,
                 unit=rule.unit,
-                default=float(base),  # type: ignore[arg-type]
+                default=base,
                 levels=tuple(sorted(levels))[:5],
             )
         )

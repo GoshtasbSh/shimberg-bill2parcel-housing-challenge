@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from b2p import clauses
-from b2p.rules import load_rules, rules_hash, runnable_problems
+from b2p.rules import RulesFile, load_rules, rules_hash, runnable_problems
 
 BILL = Path(__file__).resolve().parents[2] / "rules" / "livelocal-sb1730-2025.yaml"
 
@@ -76,3 +76,28 @@ def test_affected_counties_follow_the_scope() -> None:
     assert clauses.affected_counties(town, ["12001", "12003"], places) == ["12001"]
     with pytest.raises(ValueError, match="place"):
         clauses.affected_counties(town, ["12001"])
+
+
+def _with_value(rule_id: str, value: float) -> RulesFile:
+    rf = load_rules(BILL)
+    rules = [r.model_copy(update={"value": value}) if r.id == rule_id else r
+             for r in rf.rules]  # fmt: skip
+    return rf.model_copy(update={"rules": rules})
+
+
+def test_levels_are_clamped_to_the_fields_bounds() -> None:
+    """Lead Q1 (2026-11-22): a level never passes a bound (a share lies in [0, 1]);
+    the clamped repeats are dropped; fewer than 3 left means no lever."""
+    rf = _with_value("d003", 0.8)  # affordability_share
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d003")
+    assert lever.levels == (0.4, 0.6, 0.8, 1.0)
+    nothing = _with_value("d003", 0.0)
+    assert "d003" not in {lv.rule_id for lv in clauses.clause_levers(nothing)}
+    bounds = clauses.load_bounds()
+    assert bounds.of("affordability_share") == (0.0, 1.0)
+    assert bounds.of("height_max_stories") == (0.0, None)
+
+
+def test_the_bounds_file_cites_a_source_for_every_bound() -> None:
+    for entry in clauses.load_bounds().entries:
+        assert entry.source.strip(), entry

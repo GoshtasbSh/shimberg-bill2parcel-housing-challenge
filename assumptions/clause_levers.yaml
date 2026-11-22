@@ -7,3 +7,15 @@
 # and may edit them here. 3 to 5 rising multipliers, 1.0 among them (the run itself).
 multipliers: [0.5, 0.75, 1.0, 1.25, 1.5]
 source: "estimate: half to one and a half times the bill's own value, in quarter steps; an int rule (stories, units, years) is rounded and repeats dropped; a level the rule's own value check refuses (a share over 1) is dropped"
+
+# Lead decision Q1 (2026-11-22): a level never passes a bound the field has; clamped
+# repeats are dropped and a rule left with fewer than 3 levels gets no lever. No rule
+# file or field registry in the repo records a statutory minimum or maximum for a
+# clause value (checked 2026-11-22: b2p.fields.FieldSpec has no bound; NOT FOUND), so
+# the bounds below are by definition of the quantity. A statutory bound, when one is
+# found, is added under fields with its citation and wins over the suffix and default.
+bounds:
+  default: {lo: 0.0, source: "definition: a count, length, year term, ratio or share is not negative"}
+  suffixes:
+    _share: {lo: 0.0, hi: 1.0, source: "definition: a share of units or of a requirement lies in [0, 1]"}
+  fields: {}
