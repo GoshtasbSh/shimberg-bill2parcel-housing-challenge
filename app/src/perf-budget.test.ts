@@ -12,13 +12,21 @@ import { context } from "./map/flContextData";
 const APP = join(__dirname, "..");
 const budget = JSON.parse(readFileSync(join(APP, "perf-budget.json"), "utf8"));
 let m: ReturnType<typeof measureDist>;
+let ms: ReturnType<typeof measureDist>;
 let out = "";
 
+// one production build per mode: "production" (the live app) and "static" (the judged static site, V27)
+function build(mode: string): string {
+  const dir = mkdtempSync(join(tmpdir(), `b2p-perf-${mode}-`));
+  execFileSync(process.execPath, [join(APP, "node_modules/vite/bin/vite.js"), "build", "--mode", mode, "--outDir", dir, "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
+  return dir;
+}
+
 beforeAll(() => {
-  out = mkdtempSync(join(tmpdir(), "b2p-perf-"));
-  execFileSync(process.execPath, [join(APP, "node_modules/vite/bin/vite.js"), "build", "--mode", "production", "--outDir", out, "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
+  out = build("production");
   m = measureDist(out);
-}, 180_000);
+  ms = measureDist(build("static"));
+}, 300_000);
 
 describe("perf budget (ARCH-18, interim pre-V28)", () => {
   it("is labelled interim and records a measurement", () => {
@@ -29,6 +37,10 @@ describe("perf budget (ARCH-18, interim pre-V28)", () => {
     expect(budget.caps.firstRouteJsGzipBytes).toBe(90 * 1024);
     expect(m.firstRouteJs.files.length).toBeGreaterThan(0);
     expect(m.firstRouteJs.gzipBytes).toBeLessThanOrEqual(budget.caps.firstRouteJsGzipBytes);
+  });
+  it("the static site's first-route JS is at most 90 KB gzip too (ARCH-18 cap, V27)", () => {
+    expect(ms.firstRouteJs.files.length).toBeGreaterThan(0);
+    expect(ms.firstRouteJs.gzipBytes).toBeLessThanOrEqual(budget.caps.firstRouteJsGzipBytes);
   });
   it("the gallery is not in the first-route JS (lazy route)", () => {
     expect(m.firstRouteJs.files.some((f) => /Gallery/.test(f))).toBe(false);
