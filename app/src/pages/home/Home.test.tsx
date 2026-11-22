@@ -13,6 +13,7 @@ import { FixtureSource, SYNTHETIC_RUNS } from "../../data/fixtureSource";
 import { createSource, type UnitLoader, type UnitRequest } from "../../data/source";
 import runFile from "../../fixtures/synthetic/public/run.cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe.json";
 import { about, benchmarkRows, statewideSentence } from "./HomeBody";
+import { BodyLoading } from "./Home";
 import { isBuilt } from "./links";
 import { rangeBox } from "./RangeBars";
 
@@ -60,6 +61,26 @@ describe("number formatting and sentences (the engine's numbers, formatted only)
   });
   it("statewideSentence says No value (vocab) when the Figure has no median", () => {
     expect(statewideSentence({ ...base, median: null, p10: null, p90: null, no_value_reason: "excluded" })).toBe("No value: excluded");
+  });
+});
+
+describe("V30 fresh e2e F15: no blank body, no empty card", () => {
+  it("while the body chunk loads, a busy skeleton of the hero and cards stands in, with no text and no number", () => {
+    const { container } = render(<BodyLoading />);
+    const skel = container.querySelector("[data-skeleton][aria-busy='true']");
+    expect(skel).not.toBeNull();
+    expect(skel?.querySelectorAll(".card").length).toBeGreaterThanOrEqual(3);
+    expect(skel?.textContent).toBe("");
+  });
+  it("the Reproduce card says what the reproduce page holds and links to it; the Who benefits card links to the note", async () => {
+    phone(false);
+    const { container } = show();
+    await screen.findByRole("heading", { level: 1, name: HOME.title });
+    const repro = container.querySelector("a.hm-repro");
+    expect(repro?.getAttribute("href")).toMatch(/^\/fl\/[^/]+\/[^/]+\/reproduce\?/);
+    expect(repro?.textContent).toContain(HOME.cards.reproduce.lead);
+    const who = container.querySelector("#hm-who")?.closest("article");
+    expect(who?.querySelector("a[href*='/note?']")).not.toBeNull();
   });
 });
 

@@ -26,9 +26,14 @@ const bodyChunk = loadBody();
 const D1Body = lazy(() => bodyChunk.then((m) => ({ default: m.D1Body })));
 const M1Body = lazy(() => bodyChunk.then((m) => ({ default: m.M1Body })));
 
-/** While the body chunk loads after the data: the same busy state as PageState pending (no number shown). */
-function BodyLoading(): React.JSX.Element {
-  return <div aria-busy="true" style={{ minHeight: "50vh" }} />;
+/** While the body chunk loads after the data: a busy skeleton of the hero and two card rows (no text, no number), so a cold load never
+ * shows a blank body (V30 fresh e2e F15); it reuses the card class, so no CSS is added. */
+export function BodyLoading(): React.JSX.Element {
+  return (
+    <div aria-busy="true" data-skeleton="" style={{ display: "grid", gap: 16, minHeight: "50vh" }}>
+      {[220, 120, 120].map((h, i) => <div key={i} className="card" style={{ height: h }} />)}
+    </div>
+  );
 }
 
 function Body({ phone, ...p }: BodyProps & { phone: boolean }): React.JSX.Element {
