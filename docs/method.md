@@ -23,7 +23,7 @@ The five benchmark rules files run when `--scenarios` is left out.
   9 table below is the retired Session 04 per-class table, kept as history.
 <!-- make docs: versions begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 - Assumption set: `assumptions/fl-2026q3.yaml` (version 1.13.1). Every number the engine uses that is not a parcel value, a baseline value or a rule value is a key there (section 8). Engine code holds no provisional default: the settings objects (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default values and are built with `from_assumptions`, which raises `ValueError` naming every missing key (`b2p.scenario.setting_values`).
-- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `max_g@1.0.0` (`b2p.methods.DEFAULTS`; section 20).
+- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `smooth_max@2.0.0` (`b2p.methods.DEFAULTS`; section 20).
 <!-- make docs: versions end -->
 - UI settings: `b2p.pipeline.RunSettings` may replace any settings object or baseline
   value for one run; replaced baseline values are marked `user` with the old value in
@@ -1018,6 +1018,59 @@ would understate beta by about that factor.
 **What this is not.** It is not a study mixture: one reform cannot carry one (D-1.4 (c)). It is
 not a measured Florida elasticity, and every Figure that uses beta says so (D-1.4 labels).
 
+## 20. The 2.x hazard run: draw columns, ADU class and new-plat line (Session V21)
+
+Session V21 added this section (WP2). It describes the 2.x path (assumption set major version 2, the fitted logistic hazard of D-1.1); the 1.x sections above are unchanged.
+
+**Draw columns.** The 2.x run draws 16 scrambled Sobol replicates of 2^k points over d_max = 64 columns (D-4.7, TL4). The columns are append-only; a column is never reused or moved.
+
+| Columns | What | Where it is read |
+|---|---|---|
+| 0 to 13 | the drawn assumption keys of the 1.x assumption set fl-2026q3 in file order (validation/protocol.yaml `dims.columns`) | b2p.draws.values |
+| 14 | `r_dev_u`, benchmark 4's one comonotone uniform (D-1.43) | b2p.hazard_draws._r_dev |
+| 15 | e, the study elasticity, through the e prior (D-1.4 (c)) | b2p.hazard_draws.build |
+| 16 | the state shock; 17 to 26 one per RPC (D-1.23) | b2p.hazard_draws._shocks |
+| 27 | `adu_rate_u`, the annual ADU rate per eligible lot (D-1.41) | b2p.hazard_run.adu_rate_draws |
+| 48 to 63 | reserved for method parameters | none yet |
+
+Column 27 is a code constant (`b2p.hazard_draws.ADU_RATE_COLUMN`), like e and the shocks, because `dims.columns` lists only assumption keys (lead decision "V21 ADU and new-plat answers" (c)).
+
+**ADU class (D-1.41).** The ADU is a fifth outcome class with its own hazard P_a = sigmoid(alpha_ADU + beta g_ADU), never in the max-g option set, never in the BPS permits or the alpha fit. Expected five-year ADUs on a lot = (1 - (1 - P_a)^5) x (1 - P_r)^5.
+- The annual ADU rate per eligible lot is pre-registered as `adu_rate {kind uniform, low, high, point, source, label}` in validation/protocol.yaml and drawn from column 27.
+- Per draw and county, alpha_ADU solves sum w sigmoid(alpha + beta g_ADU) = rate x sum w over today's ADU-eligible lots (weights = parcels). The method is the alpha fit's safeguarded Newton root on an exact bracket.
+- Only today's lots calibrate, never a bill's. The county's alpha applies to lots a bill newly makes eligible.
+- A county with no eligible lot today takes the alpha pooled over its region's (RPC) eligible lots, else over the state's, labelled "ADU alpha from region (no eligible lots today, D-1.3 zero-history rule)".
+- Until adu_rate is registered, a real run has alpha_ADU = -inf, prints "ADU alpha not fitted: 0 ADUs (adu_rate NOT FOUND)" and publishes no ADU number. A planted run draws the planted uniform 0.002 to 0.02, labelled "never real".
+- Output: `adu.json`, one row per county and scenario, with units basis "ADUs built (most are not counted in Census permits)" and label "ADU response: estimate, not backtested".
+
+**New-plat line (D-1.42).** The fitted file carries `new_plat_units_per_year`, 4 floats in class order: the fit-year mean BPS x (1 - s_exist) per class, labelled by `new_plat_label`.
+- The five-year output adds 5 x that line to both sides' parcel-model units, so today's total = parcel hazard + new-plat line. The demand ceiling covers that total (D-1.14; lead decision "Ceiling covers new plats"): the parcel part is capped at max(0, ceiling - 5 x new_plat), and rows where the cap binds are labelled "demand ceiling binds (new plats included, D-1.14)". The bill minus today can then shrink.
+- The line is shown on its own in `new_plat.json` (units per class, total, bill minus today 0, units basis "homes on newly platted land: trend held fixed; the bill's parcel rules do not change it").
+- A real fitted file without the field is refused. A planted file without it gets 0 per class, labelled "planted new-plat line: 0 per class, never real".
+- Where 5 x new_plat alone is above the ceiling, the parcel part is 0, the ceiling binds in every draw (also where the uncapped parcel part is 0) and the row reads "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)".
+
+## 21. County checkpoints and resume (Session V21 WP3, ARCH-14)
+
+A simulation run keeps one checkpoint per county chunk, so a run killed part way (a statewide run is many chunks) resumes without building the finished chunks again, to the same bytes as a fresh run.
+- **Where:** `<runs folder>/.ckpt-<run_id>/`. The name is not a run id, so run listings skip it. Each chunk's deterministic folder is written into `.ckpt-<run_id>/deterministic/` and hard-linked into the run folder at publish. The checkpoint folder is removed once the run is published.
+- **What:** `chunk-<fips,...>.ckpt` holds what the chunk built from the parcels: the histogram piece, the 2.x atom set and the near ties, plus the sha256 of every file of its deterministic folder. Flags, funnels, r_dev ranges and inputs are read again from that folder. The hazard simulation is never checkpointed; it runs once over all counties after the chunks, so the ADU region pooling stays exact.
+- **Key:** the header holds the run hash, the chunk's county fips, the format version, the engine code id (the ARCH-4 package tree hash) and the body's sha256 and length. With one county per chunk the key is exactly (run hash, fips). A file is written whole (`io.atomic_write`: temporary file, fsync, rename). A file is never read when it is missing, partial, of another run hash, fips, format or engine code, or fails its sha256, or when its deterministic folder changed; the chunk is then built again.
+- **Safety:** the body is a NumPy .npz read with `allow_pickle=False` and a JSON tree whose classes come from an allowlist, so a checkpoint cannot run code. Floats keep their exact bits. Mostly-zero arrays (the histogram bins) are stored as positions and values of their nonzero bit patterns; compression was measured and rejected (0.44 to 0.54 s against 0.05 s, lead decision (c)).
+- **Sweep:** at each run start, checkpoint folders in the same runs folder whose newest file is older than `B2P_CHECKPOINT_SWEEP_DAYS` days (default 7, a positive number) are removed.
+
+## 22. One county set, the fail rule and the partial stamp (Session V21 WP3 part 2, D-2.6)
+- **One county set per run.** A county with no estimate in any scenario (at least no_estimate_county_share of its in-scope parcels are no_estimate under the bill) is left out of every scenario. Its rows in the other scenarios read "left out of every scenario: no estimate in <scenario> (<reason>); one county set per run (D-2.6)". Every state total, county row, ADU, new-plat and SE row uses that one set.
+- **Fail rule.** A county with no data (no parcels in the store) fails the whole run; no partial statewide number is written. A model reason (no_estimate) only excludes the county, as above.
+- **Partial stamp.** When the excluded counties hold more than partial_state_excluded_parcel_share of the run's residential parcels (5%, a "design choice, estimate" in D-2.6), every state result is stamped partial (StateResult.partial with its label). A partial state Figure must carry source_status "partial". The app starts every headline sentence of a partial result with "partial" and draws the stamp; the API's run diff marks a delta partial when either run is. Until the key joins the assumption set (the V21 merge to main), the run reads 0.05 and labels it "estimate, not registered".
+
+## 23. Demand-limited 2.x headlines (Session V21, team lead decision 2026-11-22)
+The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling binds in most draws, the 2.x headline is the ceiling minus today, not what the parcels could supply, and every output says so.
+- **Binding share.** `ceiling_binds_share` is the share of draws in which the state bill total is capped: a draw counts when the ceiling binds on the bill row of any estimated county (`Simulated.cap_binds`, the same flags as the new-plat line's share). A county row (beta sweep) gives that county's share.
+- **Flag and label.** `demand_limited` is True when that share is at least `demand_limited_binding_share`; `demand_limited_label` then reads "demand-limited: the BEBR household ceiling binds in N% of draws; the headline is the ceiling minus today, not the parcels' supply", else None.
+- **Threshold.** `demand_limited_binding_share` is read from the assumption set when the key is there. Until it joins the set at the V21 merge to main, the run reads 0.5 and prints the label "estimate, not registered" (design choice, no published source; team lead decision 2026-11-22).
+- **Uncapped supply potential.** `uncapped_today` and `uncapped_bill` are the median and 80% interval of each side's five-year units before the ceiling (new plats included), summed per draw over the estimated counties; `uncapped_delta` is bill minus today paired by draw. They come from the hazard evaluator's own pre-cap sum (`Simulated.uncapped`), with no extra evaluate pass.
+- **Where.** The six fields are on every 2.x state row (`state.json`), the state rows of `se.json` and every beta sweep row (`beta_sweep.json`). The run manifest's `demand_limited` holds per scenario the share, flag, label, threshold and threshold label. The API run detail carries the state rows and `demand_limited_labels`. A state Figure puts the label in `labels`, the flag in `ceiling_binding` and the uncapped band in `cannot_say`. A 1.x run writes none of them, so its files are unchanged.
+
 <!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 20. Model equations and code map
 
@@ -1039,7 +1092,8 @@ One row per entry of `b2p.methods.REGISTRY`; citations are the `b2p.methods.CITA
 
 | slot | method | version | default | callable | monotone_in_z | needs_refit | citation | tests | bench row |
 |---|---|---|---|---|---|---|---|---|---|
-| option_rule | max_g | 1.0.0 | yes | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | max_g | 1.0.0 | no | `b2p.methods.max_g` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_max_g_matches_the_v16_oracle`; `engine/tests/test_hazard.py::test_atoms_match_brute_force_per_parcel` | hazard_evaluate |
+| option_rule | smooth_max | 2.0.0 | yes | `b2p.methods.smooth_max` | no | yes | design choice, no published source | `engine/tests/test_v21_smooth.py::test_the_rule_matches_a_per_atom_oracle_loop`; `engine/tests/test_v21_smooth.py::test_engine_class_units_match_b2p_smooth_with_no_shock` | hazard_evaluate |
 | option_rule | max_units | 1.0.0 | no | `none` | no | yes | design choice, no published source | `engine/tests/test_methods.py::test_the_legacy_max_units_choice_has_no_hazard_callable` | none |
 | demand_ceiling | bebr_identity | 1.0.0 | yes | `b2p.methods.bebr_identity` | yes | no | A1-5a-6: BEBR Estimates of Population 2025 p.6 (P = H x PPH + GQ); Census HVS definitions p.5; CRS IN12628 (2025) p.1 | `engine/tests/test_hazard.py::test_demand_ceiling_caps_the_sum` | hazard_evaluate |
 | demand_ceiling | none | 1.0.0 | no | `b2p.methods.none` | yes | no | design choice, no published source | `engine/tests/test_hazard.py::test_no_ceiling_passes_the_sum` | hazard_evaluate |

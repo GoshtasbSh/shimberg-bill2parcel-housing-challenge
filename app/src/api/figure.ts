@@ -79,6 +79,7 @@ export interface StateFigure {
   p90: number | null;
   p_gt0?: number | null;
   p_meaningful?: number | null;
+  partial?: boolean;
   /**
    * false until V26 defines the pooled backtest gate
    */

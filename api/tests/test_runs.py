@@ -1473,6 +1473,171 @@ def test_a_watchdog_kill_after_the_result_line_keeps_the_published_run_done(
     assert gone(done["process"]["pgid"])
 
 
+def test_a_diff_with_a_partial_side_is_stamped_partial(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """V21 WP3 part 2 (D-2.6): a delta of a stamped (partial) state result is never
+    an unstamped number; the scenario delta says partial."""
+    pid = run_project
+    a = run_done(client, pid)
+    b = run_done(
+        client, pid, benchmarks=list(DEFAULT_SCENARIOS[:4])
+    )  # same futures (V30)
+    path = run_folder(settings, pid, b) / "state.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0].update(partial=True, partial_label="partial: test")
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    diff = client.get(
+        f"/api/projects/{pid}/runs/{a}/diff", params={"against": b}
+    ).json()
+    flags = {d["scenario"]: d["partial"] for d in diff["scenarios"]}
+    assert flags[rows[0]["scenario"]] is True
+    assert sum(flags.values()) == 1
+
+
+# --- V21 3b: the beta sweep job (lead decision (c): queued after each 2.x run) -------
+
+
+def _as_2x(s: Settings, pid: str, run_id: str) -> Path:
+    """Hand-mark a run as a 2.x run (its manifest's assumption version), as the
+    sweep status reads it; the sample runs are 1.x."""
+    folder = run_folder(s, pid, run_id)
+    path = folder / "manifest.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    m["assumptions"]["version"] = "2.0.0"
+    path.write_text(json.dumps(m), encoding="utf-8")
+    return folder
+
+
+def test_a_1x_run_has_no_beta_sweep_and_queues_none(
+    client: TestClient, run_project: str
+) -> None:
+    pid = run_project
+    a = run_done(client, pid)
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["beta_sweep_status"] == "not_applicable"
+    assert detail["beta_sweep"] is None
+    kinds = [j["kind"] for j in client.get("/api/jobs").json()]
+    assert "sweep" not in kinds
+
+
+def test_a_2x_run_says_computing_until_its_sweep_exists_then_ready(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    pid = run_project
+    a = run_done(client, pid, seed=11)
+    folder = _as_2x(settings, pid, a)
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["beta_sweep_status"] == "computing" and detail["beta_sweep"] is None
+    sweep = folder.parent / f"{a}-sweep"
+    sweep.mkdir()
+    rows = [{"scenario": pid, "level": "state", "county_fips": None, "beta": 0.0,
+             "median": 1.0, "p10": 0.0, "p90": 2.0,
+             "note": "beta not identified by the study elasticity; sensitivity shown",
+             "label": "planted, never real", "no_estimate_reason": None}]  # fmt: skip
+    body = json.dumps(rows).encode("utf-8")
+    (sweep / "beta_sweep.json").write_bytes(body)
+    meta = {"run_id": a, "beta_sweep_sha256": hashlib.sha256(body).hexdigest()}
+    (sweep / "sweep.json").write_text(json.dumps(meta))
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["beta_sweep_status"] == "ready"
+    assert detail["beta_sweep"][0]["median"] == 1.0
+    listed = [r["run_id"] for r in client.get(f"/api/projects/{pid}/runs").json()]
+    assert f"{a}-sweep" not in listed  # the sweep folder is never a run
+
+
+def test_a_finished_2x_run_queues_its_sweep_job(
+    client: TestClient, settings: Settings, run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    from b2p_api import runs as api_runs
+
+    seen: list[str] = []
+    monkeypatch.setattr(api_runs, "_is_2x", lambda folder: True)
+
+    def fake(ctx: Any, s: Any, folder: Path) -> str:
+        seen.append(folder.name)
+        return folder.name
+
+    monkeypatch.setattr(api_runs, "sweep_child", fake)
+    pid = run_project
+    a = run_done(client, pid, seed=12)
+    jobs = client.get("/api/jobs").json()
+    sweeps = [j for j in jobs if j["kind"] == "sweep"]
+    assert sweeps, jobs
+    done = wait_job(client, sweeps[-1]["id"])
+    assert done["state"] == "done" and done["result"] == {"run_id": a}
+    assert seen == [a]
+
+
+def test_the_sweep_child_reports_the_engines_refusal(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """The real supervised child: a sweep of a 1.x run ends failed sweep_failed with
+    the engine's own reason (the API never queues one; this calls it directly)."""
+    import functools
+
+    from b2p_api import runs as api_runs
+
+    pid = run_project
+    a = run_done(client, pid, seed=13)
+    folder = run_folder(settings, pid, a)
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    job = runner.submit(
+        "sweep", pid, functools.partial(api_runs._sweep_work, s=settings, folder=folder)
+    )
+    done = wait_job(client, job.id)
+    assert done["state"] == "failed", done
+    assert done["error"]["code"] == "sweep_failed"
+    assert "1.x" in done["error"]["reason"]
+
+
+def test_an_export_of_a_2x_run_without_its_sweep_is_refused(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """Lead condition 2: export, publish and report refuse a 2.x run with no sweep,
+    naming the command that makes it."""
+    pid = run_project
+    a = run_done(client, pid, seed=14)
+    one = client.get(f"/api/projects/{pid}/runs/{a}/exports/zip")
+    assert one.status_code == 501  # a 1.x run: no sweep needed
+    _as_2x(settings, pid, a)
+    two = client.get(f"/api/projects/{pid}/runs/{a}/exports/zip")
+    assert two.status_code == 409, two.text
+    assert two.json()["code"] == "sweep_missing"
+    assert "b2p run sweep" in two.json()["reason"]
+
+
+def test_run_detail_shows_the_runs_warnings(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """Lead: a fitted file of another data.lock is a warning the run detail shows."""
+    pid = run_project
+    a = run_done(client, pid, seed=15)
+    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["warnings"] == []
+    path = run_folder(settings, pid, a) / "manifest.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    w = f"12001: fitted on data lock {'c' * 64}, run on {'b' * 64}"
+    m["warnings"] = [w]
+    path.write_text(json.dumps(m), encoding="utf-8")
+    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["warnings"] == [w]
+
+
+def test_run_detail_shows_the_runs_fit_notes(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """Lead (V20-fit): an unfit class's note reaches the run detail."""
+    pid = run_project
+    a = run_done(client, pid, seed=16)
+    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["fit_notes"] == []
+    path = run_folder(settings, pid, a) / "manifest.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    note = "12001 3-4 units: no fit-year starts, adds 0 units in 1,023 of 1,024 draws"
+    m["fit_notes"] = [note]
+    path.write_text(json.dumps(m), encoding="utf-8")
+    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["fit_notes"] == [note]
+
+
 # -- Session V25 BN-2: the pre-imported standby run child (V08 CARRYOVER) ------------
 
 # A standby-safe planted child: it reads its arguments before any work, then reports
@@ -1798,3 +1963,42 @@ def test_a_published_run_stays_done_when_the_next_standby_setup_fails(
     job = wait_job(client, start_run(client, run_project)["id"])
     assert job["state"] == "done", job
     assert calls["n"] == 2
+
+
+def test_run_detail_shows_a_demand_limited_headline(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """Team lead decision 2026-11-22: a 2.x state row's demand fields and the
+    manifest's summary reach the run detail; a 1.x run has none (planted numbers)."""
+    pid = run_project
+    a = run_done(client, pid, seed=17)
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["demand_limited_labels"] == []
+    assert detail["manifest"]["demand_limited"] is None
+    assert all(r["demand_limited"] is None for r in detail["state"])
+    folder = run_folder(settings, pid, a)
+    label = (
+        "demand-limited: the BEBR household ceiling binds in 97% of draws; the "
+        "headline is the ceiling minus today, not the parcels' supply"
+    )
+    band = {"median": 5.0, "p10": 1.0, "p90": 9.0}
+    path = folder / "state.json"
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    rows[0].update(
+        ceiling_binds_share=0.97, demand_limited=True, demand_limited_label=label,
+        uncapped_today=band, uncapped_bill=band, uncapped_delta=band,
+    )  # fmt: skip
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    mpath = folder / "manifest.json"
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    m["demand_limited"] = {rows[0]["scenario"]: {
+        "ceiling_binds_share": 0.97, "demand_limited": True,
+        "demand_limited_label": label, "threshold": 0.5,
+        "threshold_label": "planted, never real",
+    }}  # fmt: skip
+    mpath.write_text(json.dumps(m), encoding="utf-8")
+    detail = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    assert detail["demand_limited_labels"] == [f"{rows[0]['scenario']}: {label}"]
+    got = detail["state"][0]
+    assert got["demand_limited"] is True and got["uncapped_delta"] == band
+    assert detail["manifest"]["demand_limited"][rows[0]["scenario"]]["threshold"] == 0.5

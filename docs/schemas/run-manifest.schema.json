@@ -1,5 +1,58 @@
 {
   "$defs": {
+    "DemandLimitedSummary": {
+      "additionalProperties": false,
+      "description": "One scenario's demand-limited summary in a 2.x run manifest (team lead\ndecision 2026-11-22): the state share of draws where the ceiling binds, the flag\nand its label, the threshold read and the threshold's label (None when the\nassumption set registers demand_limited_binding_share).",
+      "properties": {
+        "ceiling_binds_share": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Ceiling Binds Share",
+          "type": "number"
+        },
+        "demand_limited": {
+          "title": "Demand Limited",
+          "type": "boolean"
+        },
+        "demand_limited_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Demand Limited Label"
+        },
+        "threshold": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "threshold_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Threshold Label"
+        }
+      },
+      "required": [
+        "ceiling_binds_share",
+        "demand_limited",
+        "demand_limited_label",
+        "threshold",
+        "threshold_label"
+      ],
+      "title": "DemandLimitedSummary",
+      "type": "object"
+    },
     "InputHash": {
       "additionalProperties": false,
       "description": "One input of a run: a file (raw bytes hashed), one assumption key, the logical\nparcels of a county chunk, the demand ceilings or a layer snapshot.",
@@ -30,7 +83,8 @@
             "parcels",
             "ceilings",
             "layer_snapshot",
-            "state_pack"
+            "state_pack",
+            "fitted"
           ],
           "title": "Role",
           "type": "string"
@@ -208,6 +262,21 @@
       "title": "Data Snapshot Date",
       "type": "string"
     },
+    "demand_limited": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/DemandLimitedSummary"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Demand Limited"
+    },
     "draws": {
       "exclusiveMinimum": 0,
       "title": "Draws",
@@ -234,6 +303,13 @@
       ],
       "default": null,
       "title": "Fingerprint"
+    },
+    "fit_notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Fit Notes",
+      "type": "array"
     },
     "frame_hash": {
       "anyOf": [
@@ -263,6 +339,18 @@
         }
       ],
       "title": "Git Commit"
+    },
+    "git_dirty": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Git Dirty"
     },
     "hard_cost": {
       "anyOf": [
@@ -481,6 +569,13 @@
       ],
       "default": null,
       "title": "Tree Hash"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
     }
   },
   "required": [

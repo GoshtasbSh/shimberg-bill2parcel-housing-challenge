@@ -11,7 +11,8 @@ restriction rule of classify_licence, and in review round 3 its positive allowli
 added the gate fields of the result rows (coverage_tier, backtest_pass,
 pooled_gate_passed, residential_parcels, excluded counties and their parcel share) and
 the run manifest's methods_ref and the approved rules each scenario records but does
-not simulate (A2-2).
+not simulate (A2-2). Session V21 added the demand-limited fields of the 2.x headline
+rows and the manifest's per-scenario summary (team lead decision 2026-11-22).
 """
 
 import datetime as dt
@@ -1082,6 +1083,7 @@ InputRole = Literal[
     "ceilings",
     "layer_snapshot",
     "state_pack",
+    "fitted",  # V21: a county's fitted-parameter file (b2p.fitted), 2.x runs
 ]
 
 
@@ -1138,6 +1140,14 @@ class RunManifest(BaseModel):
     run_id: RunId
     engine_version: str
     git_commit: GitCommit | None
+    git_dirty: bool | None = None  # V21 WP2: metadata, not in run_hash
+    # V21 (lead, V20-fit's real file): what the run warns about without refusing,
+    # such as a fitted file fitted on another data.lock (fit inputs are fit only).
+    warnings: list[str] = Field(default_factory=list)
+    # V21 (lead, V20-fit): each county class whose fitted alpha is unfit or a zero
+    # target in some draws, so it adds 0 units there ("12001 3-4 units: no fit-year
+    # starts, adds 0 units in 1,023 of 1,024 draws"); 2.x runs only.
+    fit_notes: list[str] = Field(default_factory=list)
     rules: list[InputRef] = Field(min_length=1)
     assumptions: InputRef
     layer_snapshots: list[LayerSnapshotRef]
@@ -1189,6 +1199,9 @@ class RunManifest(BaseModel):
     # V30 (WP1): where this run's per-draw outcomes may pair with another run's draw
     # by draw (b2p.outcome_draws.frame_hash); None before V30.
     frame_hash: Hex64 | None = None
+    # V21 (team lead decision 2026-11-22): per scenario, whether the 2.x state
+    # headline is demand-limited; None (left out of the file) on a 1.x run.
+    demand_limited: dict[str, "DemandLimitedSummary"] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1248,6 +1261,50 @@ class Level(BaseModel):
         return self
 
 
+class DemandFields(BaseModel):
+    """The demand-limited fields of a 2.x headline row (team lead decision
+    2026-11-22): the share of draws where the BEBR demand ceiling binds on the bill
+    side, demand_limited when that share is at least demand_limited_binding_share
+    (an estimate) with its label, and the uncapped supply potential: each side's
+    five-year units before the ceiling and bill minus today paired by draw. Every
+    field is None on a 1.x row and on a row with no estimate."""
+
+    model_config = _STRICT
+
+    ceiling_binds_share: float | None = Field(default=None, ge=0.0, le=1.0)
+    demand_limited: bool | None = None
+    demand_limited_label: str | None = None
+    uncapped_today: Level | None = None
+    uncapped_bill: Level | None = None
+    uncapped_delta: Level | None = None
+
+    @model_validator(mode="after")
+    def _label_fits_flag(self) -> "DemandFields":
+        if (self.demand_limited is True) != (self.demand_limited_label is not None):
+            raise ValueError("a demand-limited row has its label, any other row none")
+        if (self.demand_limited is None) != (self.ceiling_binds_share is None):
+            raise ValueError("demand_limited and ceiling_binds_share come together")
+        return self
+
+
+class DemandLimitedSummary(BaseModel):
+    """One scenario's demand-limited summary in a 2.x run manifest (team lead
+    decision 2026-11-22): the state share of draws where the ceiling binds, the flag
+    and its label, the threshold read and the threshold's label (None when the
+    assumption set registers demand_limited_binding_share)."""
+
+    model_config = _STRICT
+
+    ceiling_binds_share: float = Field(ge=0.0, le=1.0)
+    demand_limited: bool
+    demand_limited_label: str | None
+    threshold: float = Field(gt=0.0, le=1.0)
+    threshold_label: str | None
+
+
+RunManifest.model_rebuild()  # its demand_limited names DemandLimitedSummary
+
+
 class CountyResult(BaseModel):
     model_config = _STRICT
 
@@ -1294,6 +1351,164 @@ class CountyResult(BaseModel):
         return self
 
 
+class AduResult(BaseModel):
+    """One county and scenario's ADU class on the 2.x path (V21 WP2, D-1.41): the
+    bill minus today expected five-year ADUs (median, p10, p90 of the per-draw
+    difference) and each side's level. ADUs are never part of the BPS permits.
+    no_estimate_reason (for example adu_rate NOT FOUND) leaves every number None."""
+
+    model_config = _STRICT
+
+    scenario: str
+    county_fips: CountyFips
+    median: float | None
+    p10: float | None
+    p90: float | None
+    bill: Level | None = None
+    today: Level | None = None
+    units_basis: Literal["ADUs built (most are not counted in Census permits)"]
+    label: Literal["ADU response: estimate, not backtested"]
+    badge: Literal["adu_response_estimate"] = "adu_response_estimate"
+    no_estimate_reason: str | None
+
+    @model_validator(mode="after")
+    def _numbers_fit_reason(self) -> "AduResult":
+        numbers = (self.median, self.p10, self.p90, self.bill, self.today)
+        if self.no_estimate_reason is not None:
+            if any(n is not None for n in numbers):
+                raise ValueError("with no_estimate_reason, every ADU number is None")
+            return self
+        if any(n is None for n in numbers):
+            raise ValueError("without no_estimate_reason, every ADU number is set")
+        _check_interval(self.p10, self.median, self.p90)  # type: ignore[arg-type]
+        return self
+
+
+# V21 WP2: the labels of a new-plat row where the demand ceiling binds.
+CeilingNote = Literal[
+    "demand ceiling binds (new plats included, D-1.14)",
+    "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)",
+]
+
+
+class NewPlatResult(BaseModel):
+    """One county and scenario's new-plat line on the 2.x path (V21 WP2, D-1.42):
+    five-year units on newly platted land per class (fit-year BPS x (1 - s_exist),
+    held fixed), already inside each side's level; its bill minus today is 0 (no
+    rule targets subdivision). no_estimate_reason leaves the numbers None."""
+
+    model_config = _STRICT
+
+    scenario: str
+    county_fips: CountyFips
+    units_by_class: dict[str, float] | None
+    units: float | None
+    bill_minus_today: float | None
+    units_basis: Literal[
+        "homes on newly platted land: trend held fixed; the bill's parcel rules do "
+        "not change it"
+    ]
+    label: str
+    # the share of draws where the demand ceiling (new plats included, D-1.14)
+    # bound on the bill or today side, and the label when it did
+    ceiling_binds_share: float | None = Field(default=None, ge=0.0, le=1.0)
+    ceiling_note: CeilingNote | None = None
+    no_estimate_reason: str | None
+
+    @model_validator(mode="after")
+    def _numbers_fit_reason(self) -> "NewPlatResult":
+        numbers = (
+            self.units_by_class, self.units, self.bill_minus_today,
+            self.ceiling_binds_share,
+        )  # fmt: skip
+        if self.no_estimate_reason is not None:
+            if any(n is not None for n in numbers):
+                raise ValueError(
+                    "with no_estimate_reason, every new-plat number is None"
+                )
+            return self
+        if any(n is None for n in numbers):
+            raise ValueError("without no_estimate_reason, every new-plat number is set")
+        return self
+
+
+class BetaSweepRow(DemandFields):
+    """One sweep beta's bill minus today five-year permits band of a county or the
+    state on the 2.x path (V21 3b; team lead "e0 denominator and beta"): the median,
+    p10 and p90 over the draws with every draw at that beta and alpha refitted at it.
+    note says beta is not identified; label names where the sweep came from."""
+
+    model_config = _STRICT
+
+    scenario: str
+    level: Literal["county", "state"]
+    county_fips: CountyFips | None
+    beta: float = Field(ge=0)
+    median: float | None
+    p10: float | None
+    p90: float | None
+    note: str
+    label: str
+    no_estimate_reason: str | None
+
+    @model_validator(mode="after")
+    def _numbers_fit_reason(self) -> "BetaSweepRow":
+        if (self.level == "county") != (self.county_fips is not None):
+            raise ValueError("a county row names its county; the state row none")
+        empty = self.median is None
+        if empty != (self.no_estimate_reason is not None):
+            raise ValueError("numbers or a no-estimate reason, never both")
+        if not empty:
+            if self.p10 is None or self.median is None or self.p90 is None:
+                raise ValueError("an estimated row has median, p10 and p90")
+            _check_interval(self.p10, self.median, self.p90)
+        return self
+
+
+class SeResult(DemandFields):
+    """RQMC standard errors of one outcome on the 2.x path (V21 WP2, D-4.7, FI-26):
+    the bill minus today five-year permits of a county or the state, pooled over
+    every draw, with each SE the SD across the 16 replicate estimates / 4. Quantile
+    SEs are approximate (quantile_se_label). p_meaningful is P(effect > T), T per
+    draw by D-3.16 (threshold_rule), with its SE beside it (FI-26)."""
+
+    model_config = _STRICT
+
+    scenario: str
+    level: Literal["county", "state"]
+    county_fips: CountyFips | None
+    n_draws: int = Field(gt=0)
+    mean: float | None
+    se_mean: float | None = Field(ge=0)
+    p_gt0: float | None = Field(ge=0, le=1)
+    se_p_gt0: float | None = Field(ge=0)
+    p_gt0_note: str | None
+    se_median: float | None = Field(ge=0)
+    se_p10: float | None = Field(ge=0)
+    se_p90: float | None = Field(ge=0)
+    quantile_se_label: str
+    threshold_rule: str | None
+    p_meaningful: float | None = Field(ge=0, le=1)
+    se_p_meaningful: float | None = Field(ge=0)
+    no_estimate_reason: str | None
+    # V21 (lead): the run's fit notes of this county (the state row: every county's)
+    fit_notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _numbers_fit_reason(self) -> "SeResult":
+        if (self.level == "county") != (self.county_fips is not None):
+            raise ValueError("a county row names its county; the state row none")
+        numbers = (self.mean, self.se_mean, self.p_gt0, self.se_p_gt0)
+        if self.no_estimate_reason is not None:
+            if any(n is not None for n in numbers):
+                raise ValueError("with no_estimate_reason, every SE number is None")
+        elif any(n is None for n in numbers):
+            raise ValueError("without no_estimate_reason, the mean and P(>0) are set")
+        if (self.p_meaningful is None) != (self.se_p_meaningful is None):
+            raise ValueError("p_meaningful and its SE come together (FI-26)")
+        return self
+
+
 class FunnelStage(BaseModel):
     model_config = _STRICT
 
@@ -1323,7 +1538,7 @@ class TornadoBar(BaseModel):
     high: float
 
 
-class StateResult(BaseModel):
+class StateResult(DemandFields):
     model_config = _STRICT
 
     scenario: str
@@ -1343,6 +1558,11 @@ class StateResult(BaseModel):
     pooled_gate_passed: bool
     excluded_counties: list[CountyFips]
     excluded_parcel_share: float | None = Field(ge=0, le=1)
+    # V21 WP3 part 2 (D-2.6): True when the excluded counties hold more than
+    # partial_state_excluded_parcel_share of the state's residential parcels; a
+    # stamped result is never a headline (its label says so).
+    partial: bool = False
+    partial_label: str | None = None
 
     @model_validator(mode="after")
     def _ordered(self) -> "StateResult":

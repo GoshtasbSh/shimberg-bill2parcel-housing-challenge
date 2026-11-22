@@ -239,7 +239,6 @@ def test_sync_dir_raises_a_real_io_error(
 
 
 def test_importing_the_facade_loads_no_io_and_exports_the_writers() -> None:
-    import subprocess
     import sys
 
     code = (
@@ -249,7 +248,7 @@ def test_importing_the_facade_loads_no_io_and_exports_the_writers() -> None:
         "assert p.atomic_write is io.atomic_write and p.move_file is io.move_file\n"
         "assert p.write_once is io.write_once and p.move_dir is io.move_dir\n"
     )
-    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
+    b2p_io.spawn([sys.executable, "-c", code], timeout=120, check=True)  # V21
 
 
 def test_temp_names_start_with_tmp_dash_so_api_listings_skip_them(

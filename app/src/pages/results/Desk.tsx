@@ -35,7 +35,7 @@ import { useCountyMap } from "./mapSlot";
 import { OutcomeLegend } from "./OutcomeLegend";
 import { PatternLegend } from "./PatternLegend";
 import { countyCsv, saveCsv } from "./csv";
-import { about, gateOf, headlineOf, mapClassOf, nameOf, patternsOf, presentPatterns, rowsOf, sortRows, tierCounts, todayOf, type ResultsUnits, type Row, type Sort } from "./data";
+import { about, gateOf, headlineOf, isPartial, mapClassOf, nameOf, partialPrefix, patternsOf, presentPatterns, rowsOf, sortRows, tierCounts, todayOf, type ResultsUnits, type Row, type Sort } from "./data";
 import { Actions, citation, CountyTable, FIGMA, frameOf, pick, useAnnounce, WhyLink, type Frame, type TableCopy } from "./parts";
 import type { PageResult } from "../../data/PageState";
 import type { StateFigure } from "../../api/figure";
@@ -119,7 +119,7 @@ function AnswerPanel({ f, AP, shell, info, methods, params, announce }: { f: Fra
   const today = todayOf(shell);
   const sayRef = useRef<HTMLParagraphElement>(null);
   const [overline, title] = FIGMA ? f.kids(AP) : [];
-  const answer = pick(f, `${AP}/Frame[1]`, head && head.median !== null && head.p10 !== null && head.p90 !== null ? RESULTS_TEMPLATES.answer(about(head.median), about(head.p10), about(head.p90)) : null);
+  const answer = pick(f, `${AP}/Frame[1]`, head && head.median !== null && head.p10 !== null && head.p90 !== null ? partialPrefix(head) + RESULTS_TEMPLATES.answer(about(head.median), about(head.p10), about(head.p90)) : null);
   const m1 = f.at(`${AP}/Frame[1]/Source marker[0]`);
   const zero = f.at(`${AP}/Futures[0]/Futures strip (20 dots)[0]`);
   const cap = f.at(`${AP}/Futures[0]/Frame[0]`);
@@ -137,9 +137,10 @@ function AnswerPanel({ f, AP, shell, info, methods, params, announce }: { f: Fra
     <section className="rs-answer" aria-labelledby="rs-h1" {...key(f.k(AP))}>
       {overline ? <p className="t-label-overline rs-over" {...key(overline.key)}>{overline.value}</p> : null}
       <h1 id="rs-h1" tabIndex={-1} className="rs-title" {...key(title?.key)}>{title?.value ?? RESULTS.question}</h1>
-      {stamp ? (
+      {stamp || isPartial(head) ? (
         <div className="rs-stamps" {...key(f.k(`${AP}/Frame[0]`))}>
-          <Stamp kind={stamp.kind} figmaKey={f.k(`${AP}/Frame[0]/Stamp[0]`)} data-study-answer={FIGMA && answer ? `T1:${head?.source_status}` : undefined}>{stamp.label}</Stamp>
+          {stamp ? <Stamp kind={stamp.kind} figmaKey={f.k(`${AP}/Frame[0]/Stamp[0]`)} data-study-answer={FIGMA && answer ? `T1:${head?.source_status}` : undefined}>{stamp.label}</Stamp> : null}
+          {isPartial(head) ? <Stamp kind="estimate">{vocabLabel("source_status", "partial")}</Stamp> : null}
         </div>
       ) : null}
       {answer ? (

@@ -187,6 +187,83 @@ class AlachuaReproduce(Case):
         return Sample({"process wall": wall})
 
 
+# V21 3b (lead condition 5): the 2.x cases read only a real fitted file (V20's writer,
+# validation/fitted/<fips>-<sha>.json with planted false); none is planted here.
+FITTED = REPO / "validation" / "fitted"
+V2_SET = REPO / "assumptions" / "fl-2026q3-v2.yaml"
+
+
+def real_fitted_sha(fips: str, folder: Path = FITTED) -> str | None:
+    """The sha of the newest real (not planted) fitted file of fips, or None."""
+    import json
+
+    found: list[tuple[float, str]] = []
+    for p in folder.glob(f"{fips}-*.json"):
+        try:
+            planted = bool(json.loads(p.read_text(encoding="utf-8")).get("planted"))
+        except (OSError, ValueError):
+            continue
+        if not planted:
+            found.append((p.stat().st_mtime, p.stem.split("-", 1)[1]))
+    return max(found)[1] if found else None
+
+
+class AlachuaSimulateV2(_Simulate):
+    """Real Alachua 2.x run (the fitted hazard, 1,024 draws): a normal run, which
+    pays nothing for the beta sweep (V21 3b)."""
+
+    name = "alachua_simulate_v2"
+    draws = 1024
+
+    def __init__(self, fitted_dir: Path = FITTED) -> None:
+        super().__init__()
+        self.fitted_dir = fitted_dir
+
+    def skip_reason(self) -> str | None:
+        if not (_data_dir() / "b2p.duckdb").is_file():
+            return (
+                "SKIPPED: no data store (b2p.duckdb not found under B2P_DATA_DIR): "
+                "set B2P_DATA_DIR"
+            )
+        if real_fitted_sha("12001", self.fitted_dir) is None:
+            return (
+                "SKIPPED: no real fitted file for 12001 in validation/fitted (V20's "
+                "writer, b2p fit write-fitted)"
+            )
+        return None
+
+    def more_args(self, work: Path) -> list[str]:
+        sha = real_fitted_sha("12001", self.fitted_dir)
+        return ["--assumptions", str(V2_SET), "--fitted", f"12001={sha}"]
+
+
+class AlachuaSweepV2(Case):
+    """b2p run sweep of the last run the Alachua 2.x case wrote: the beta sweep
+    job's wall (V21 3b, lead decision (c) + (a)); each sample sweeps afresh."""
+
+    name = "alachua_sweep_v2"
+    needs = ("alachua_simulate_v2",)
+
+    def __init__(self, sim: AlachuaSimulateV2) -> None:
+        self.sim = sim
+
+    def skip_reason(self) -> str | None:
+        reason = self.sim.skip_reason()
+        if reason is not None:
+            return reason
+        if self.sim.last_run is None:
+            return f"SKIPPED: {self.sim.name} produced no run to sweep"
+        return None
+
+    def run(self, work: Path) -> Sample:
+        assert self.sim.last_run is not None  # noqa: S101 (skip_reason checked it)
+        run = self.sim.last_run
+        shutil.rmtree(run.parent / f"{run.name}-sweep", ignore_errors=True)
+        env = {**os.environ, "B2P_DATA_DIR": str(_data_dir())}
+        wall, _ = _call([_b2p(), "run", "sweep", str(run)], REPO, env)
+        return Sample({"process wall": wall})
+
+
 class SampleSimulate(_Simulate):
     """The synthetic store of make reproduce-sample, simulated with default draws."""
 
@@ -389,6 +466,8 @@ def default_cases() -> list[Case]:
     return [
         sim,
         AlachuaReproduce(sim),
+        v2 := AlachuaSimulateV2(),
+        AlachuaSweepV2(v2),
         SampleSimulate(),
         AlachuaWalknet(),
         HazardEvaluate(),

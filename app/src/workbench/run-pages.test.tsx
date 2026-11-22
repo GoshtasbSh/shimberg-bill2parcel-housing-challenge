@@ -254,6 +254,36 @@ describe("W6 static results", () => {
     expect(screen.getByText(NEW_COPY.overline(5))).toBeInTheDocument();
   });
 
+  it("V21 3b: a 2.x run says its sensitivity to beta is computing until the sweep exists, never a blank", async () => {
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "computing", beta_sweep: null }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText(NEW_COPY.sweepComputing)).toBeInTheDocument();
+    expect(NEW_COPY.sweepComputing).toBe("Sensitivity to beta: computing");
+  });
+
+  it("V21 3b: a ready sweep lists the state band at each beta with its note; a 1.x run shows none", async () => {
+    const note = "beta not identified by the study elasticity; sensitivity shown";
+    const row = (beta: number, median: number) => ({ scenario: "syn-bill", level: "state", county_fips: null, beta, median, p10: median - 5, p90: median + 5, note, label: "planted, never real", no_estimate_reason: null });
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "ready", beta_sweep: [row(0, 40), row(0.04, 52)] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    const table = await screen.findByRole("table", { name: NEW_COPY.sweepTitle });
+    const cells = within(table).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["0", "40", "35 to 45", "0.04", "52", "47 to 57"]);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.queryByText(NEW_COPY.sweepComputing)).toBeNull();
+  });
+
+  it("V21: a fit note (a class that adds 0 units in some draws) shows next to the headline", async () => {
+    const note = "12001 3-4 units: no fit-year starts, adds 0 units in 1,023 of 1,024 draws";
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "not_applicable", beta_sweep: null, fit_notes: [note] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText(note)).toBeInTheDocument();
+  });
+
+  it("V21 3b: a 1.x run has no sensitivity block", async () => {
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "not_applicable", beta_sweep: null }) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByRole("img", { name: /8 in 10 futures/ });
+    expect(screen.queryByText(NEW_COPY.sweepComputing)).toBeNull();
+    expect(screen.queryByRole("table", { name: NEW_COPY.sweepTitle })).toBeNull();
+  });
+
   it("the strip ticks follow the run's own values (a planted fixture change moves them)", async () => {
     mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)] }) })), `/workbench/projects/p1/runs/${RUN}`);
     const strip = await screen.findByRole("img", { name: /8 in 10 futures/ });

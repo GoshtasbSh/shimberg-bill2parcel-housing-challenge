@@ -28,6 +28,7 @@ from b2p.public import (
     load_evidence,
     priors_payload,
     read_compiler_accuracy,
+    require_sweep,
     run_label,
 )
 from fastapi import APIRouter, Depends
@@ -87,8 +88,14 @@ def _json(body: bytes) -> Response:
 def export_run(
     project_id: str, run_id: str, kind: ExportKind, s: SettingsDep
 ) -> NoReturn:
-    """Answer 501 for every export kind until Session 12; no file is ever served."""
-    run_dir(s, store.read_project(s, project_id), run_id)
+    """Answer 501 for every export kind until Session 12; no file is ever served.
+    V21 3b (lead condition 2): a 2.x run with no beta sweep answers 409
+    sweep_missing first, naming `b2p run sweep`."""
+    folder = run_dir(s, store.read_project(s, project_id), run_id)
+    try:
+        require_sweep(folder)
+    except ValueError as err:
+        raise Refusal(409, "sweep_missing", str(err)) from None
     raise Refusal(501, "not_available", NOT_AVAILABLE)
 
 

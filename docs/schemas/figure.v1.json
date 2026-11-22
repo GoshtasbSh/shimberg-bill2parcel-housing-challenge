@@ -848,6 +848,10 @@
           ],
           "default": null
         },
+        "partial": {
+          "default": false,
+          "type": "boolean"
+        },
         "pooled_gate_passed": {
           "const": false,
           "description": "false until V26 defines the pooled backtest gate",
