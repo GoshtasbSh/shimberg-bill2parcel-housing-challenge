@@ -2,11 +2,14 @@
 SVG sketch built from numbers only, and a checked model-written summary.
 
 Session 08 made it (moved out of runs.py in the final review, with no behavior change).
-The summary is dropped when it states a number the engine did not produce.
+The summary is dropped when it states a number the engine did not produce. Session
+V28b (WP3, A1-7, A2-8) added the 2.x parcel card: the lot's chance on the run's own
+draws (b2p.lot), its priced options and What changed here and why, workbench only.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import html
 import json
@@ -33,10 +36,12 @@ import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from b2p.public import (
+    A17_LINE,
     COUNTY_FIPS,
     DETERMINISTIC,
     RUN_OPTIONS,
     STORE,
+    UNCAPPED_LABEL,
     AnswerError,
     Ask,
     AssumptionSet,
@@ -52,6 +57,10 @@ from b2p.public import (
     inspect_lot,
     load_assumptions,
     load_config,
+    lot_changes,
+    lot_facts,
+    lot_outlook,
+    lot_run,
     navigator_provider,
 )
 from fastapi import APIRouter, Depends, Query
@@ -62,7 +71,7 @@ from pydantic import (
 
 from b2p_api import store
 from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
-from b2p_api.runs import cached, project_run, scenario_of
+from b2p_api.runs import cached, is_2x, project_run, scenario_of
 
 router = APIRouter(
     responses={
@@ -163,6 +172,97 @@ class Summary(BaseModel):
     reason: str | None
 
 
+class BandOut(BaseModel):
+    """The median and the 80% interval (p10 to p90) over the run's draws."""
+
+    median: float
+    p10: float
+    p90: float
+
+
+class LotOptionOut(BaseModel):
+    """One option slot on one side: units, whether valid, share of draws g >= 0."""
+
+    option: str
+    units: float
+    valid: bool
+    g_positive_share: float
+
+
+class LotSideOut(BaseModel):
+    """One side of the lot: yearly chance, five-year homes and ADU homes, each
+    before the county demand ceiling, the best option and every option slot."""
+
+    scenario: str
+    side: str
+    yearly_chance: BandOut
+    homes_5y: BandOut
+    adu_5y: BandOut
+    best: str | None
+    options: list[LotOptionOut]
+
+
+class OptionFactsOut(BaseModel):
+    """One priced option of the lot on one side (USD; None: no number)."""
+
+    scenario: str
+    side: str
+    option: str
+    allowed: bool | None
+    units: float | None
+    value: float | None
+    cost_hard_soft: float | None
+    cost_fees: float | None
+    cost_parking: float | None
+    cost_review: float | None
+    cost_total: float | None
+    residual: float | None
+    proxy: bool
+    missing: str | None
+
+
+class RuleCiteOut(BaseModel):
+    rule_id: str
+    clause: str
+    quote: str | None
+
+
+class ChangeOut(BaseModel):
+    """One field the bill changes on the lot (A2-8)."""
+
+    field: str
+    today: str
+    today_kind: str | None
+    today_source: str | None
+    bill: str
+    rules: list[RuleCiteOut]
+    direction: str | None
+
+
+class FitLimitOut(BaseModel):
+    option: str
+    today: str | None
+    bill: str | None
+
+
+class LotChangesOut(BaseModel):
+    scenario: str
+    in_scope: bool
+    changes: list[ChangeOut]
+    fit_limits: list[FitLimitOut]
+
+
+class LotCard(BaseModel):
+    """The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,
+    every side's chance, the priced options and What changed here and why."""
+
+    line: str
+    label: str
+    sides: list[LotSideOut]
+    facts: list[OptionFactsOut]
+    changes: list[LotChangesOut]
+
+
 class ParcelPayload(BaseModel):
     """What the parcel inspector shows: engine results, a sketch and a summary."""
 
@@ -176,6 +276,8 @@ class ParcelPayload(BaseModel):
     svg: str
     summary: Summary | None
     label: str
+    # V28b WP3: the A1-7 card of a 2.x run; None for a 1.x run.
+    card: LotCard | None = None
 
 
 def _parcel_cursor(s: Settings) -> duckdb.DuckDBPyConnection:
@@ -1111,6 +1213,72 @@ def _address(con: duckdb.DuckDBPyConnection, county: int, parcel_id: str) -> str
     return None if row is None or row[0] is None else str(row[0])
 
 
+_LOT_RUNS: OrderedDict[tuple[str, int, str], Any] = OrderedDict()
+_LOT_LOCK = threading.Lock()
+
+
+def _lot_ctx(s: Settings, folder: Path) -> Any:
+    """The run's draws for lot_outlook, built once per run folder and manifest
+    state (about 0.4 s on real Alachua), at most 2 kept."""
+    key = (str(folder), (folder / "manifest.json").stat().st_mtime_ns, str(s.data_dir))
+    with _LOT_LOCK:
+        hit = _LOT_RUNS.get(key)
+        if hit is not None:
+            _LOT_RUNS.move_to_end(key)
+            return hit
+    ctx = lot_run(folder, s.data_dir)
+    with _LOT_LOCK:
+        _LOT_RUNS[key] = ctx
+        while len(_LOT_RUNS) > 2:
+            _LOT_RUNS.popitem(last=False)
+    return ctx
+
+
+def _band(b: Any) -> BandOut:
+    return BandOut(median=b.median, p10=b.p10, p90=b.p90)
+
+
+def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard | None:
+    """The A1-7 card of one lot of a 2.x run folder, or None when it is not a 2.x
+    run or the lot is not in it; an engine refusal (a changed input) is a 409."""
+    if not is_2x(folder):
+        return None
+    try:
+        ctx = _lot_ctx(s, folder)
+        outlook = lot_outlook(ctx, co_no, parcel_id)
+        if outlook is None:
+            return None
+        facts = lot_facts(ctx, co_no, parcel_id) or []
+        changes = lot_changes(ctx, co_no, parcel_id, s.data_dir) or []
+    except (OSError, ValueError) as exc:
+        raise Refusal(409, "card_refused", _sentence_of(exc)) from None
+    sides = [
+        LotSideOut(
+            scenario=x.scenario,
+            side=x.side,
+            yearly_chance=_band(x.p_band),
+            homes_5y=_band(x.units_band),
+            adu_5y=_band(x.adu_band),
+            best=x.best,
+            options=[LotOptionOut(**dataclasses.asdict(o)) for o in x.options],
+        )  # fmt: skip
+        for x in outlook.sides.values()
+    ]
+    return LotCard(
+        line=A17_LINE,
+        label=UNCAPPED_LABEL,
+        sides=sides,
+        facts=[OptionFactsOut(**dataclasses.asdict(f)) for f in facts],
+        changes=[LotChangesOut.model_validate(dataclasses.asdict(c)) for c in changes],
+    )
+
+
+def _sentence_of(exc: Exception) -> str:
+    text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith(".") else text + "."
+
+
 @router.get("/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id:path}")
 def inspect_parcel(
     project_id: str,
@@ -1137,6 +1305,7 @@ def inspect_parcel(
         svg = parcel_svg(s, cur, co_no, parcel_id)
     finally:
         cur.close()
+    card = lot_card(s, folder, co_no, parcel_id)
     payload = ParcelPayload(
         parcel_id=parcel_id,
         co_no=co_no,
@@ -1148,6 +1317,7 @@ def inspect_parcel(
         svg=svg,
         summary=None,
         label=s.label,
+        card=card,
     )
     if not summary or not project.settings.summary_enabled:
         found = Summary(text=None, status="off", reason=None)

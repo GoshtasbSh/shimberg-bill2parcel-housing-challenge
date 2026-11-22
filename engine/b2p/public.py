@@ -140,6 +140,15 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "unconsumed_fields",
         "value_problems",
     ),
+    # V28b WP3 (A1-7, A2-8): one lot of a finished 2.x run, for the parcel card.
+    "b2p.lot": (
+        "A17_LINE",
+        "UNCAPPED_LABEL",
+        "lot_changes",
+        "lot_facts",
+        "lot_outlook",
+        "lot_run",
+    ),
     "b2p.runnames": ("DEFAULT_SCENARIOS", "Metric"),
     "b2p.runs": (
         "BETA_SWEEP_FILE",
@@ -289,6 +298,14 @@ if TYPE_CHECKING:
         value_problems,
     )
     from b2p.runnames import DEFAULT_SCENARIOS, Metric
+    from b2p.lot import (
+        A17_LINE,
+        UNCAPPED_LABEL,
+        lot_changes,
+        lot_facts,
+        lot_outlook,
+        lot_run,
+    )
     from b2p.runs import (
         BETA_SWEEP_FILE,
         DETERMINISTIC,
@@ -355,7 +372,9 @@ __all__ = [
     "PASTE_CODES",
     "RECORDED_TARGET",
     "RESULT_FILES",
+    "A17_LINE",
     "RUN_OPTIONS",
+    "UNCAPPED_LABEL",
     "STORE",
     "AnswerError",
     "Ask",
@@ -424,6 +443,10 @@ __all__ = [
     "ingest",
     "ingest_bytes",
     "inspect_lot",
+    "lot_changes",
+    "lot_facts",
+    "lot_outlook",
+    "lot_run",
     "is_active",
     "keys_citing",
     "layer_dir",

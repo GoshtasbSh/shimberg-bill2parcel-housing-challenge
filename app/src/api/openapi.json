@@ -68,6 +68,30 @@
         "title": "ApiError",
         "type": "object"
       },
+      "BandOut": {
+        "description": "The median and the 80% interval (p10 to p90) over the run's draws.",
+        "properties": {
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          }
+        },
+        "required": [
+          "median",
+          "p10",
+          "p90"
+        ],
+        "title": "BandOut",
+        "type": "object"
+      },
       "BetaRow": {
         "additionalProperties": false,
         "description": "What one study says about the builder response (D-1.4(a)); a field the opened\nsource does not show is the text NOT FOUND, never a guess.",
@@ -691,6 +715,74 @@
           "label"
         ],
         "title": "BuilderFloor",
+        "type": "object"
+      },
+      "ChangeOut": {
+        "description": "One field the bill changes on the lot (A2-8).",
+        "properties": {
+          "bill": {
+            "title": "Bill",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCiteOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "today_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Kind"
+          },
+          "today_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Source"
+          }
+        },
+        "required": [
+          "field",
+          "today",
+          "today_kind",
+          "today_source",
+          "bill",
+          "rules",
+          "direction"
+        ],
+        "title": "ChangeOut",
         "type": "object"
       },
       "ChangelogEntry": {
@@ -1954,6 +2046,43 @@
         ],
         "title": "Figure"
       },
+      "FitLimitOut": {
+        "properties": {
+          "bill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          }
+        },
+        "required": [
+          "option",
+          "today",
+          "bill"
+        ],
+        "title": "FitLimitOut",
+        "type": "object"
+      },
       "FlipInput": {
         "additionalProperties": false,
         "description": "The one input whose change flips a ranking (D-3.5, sensitivity job B14).",
@@ -2658,6 +2787,163 @@
         "title": "LlmHostOut",
         "type": "object"
       },
+      "LotCard": {
+        "description": "The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,\nevery side's chance, the priced options and What changed here and why.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/LotChangesOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionFactsOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "sides": {
+            "items": {
+              "$ref": "#/components/schemas/LotSideOut"
+            },
+            "title": "Sides",
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "label",
+          "sides",
+          "facts",
+          "changes"
+        ],
+        "title": "LotCard",
+        "type": "object"
+      },
+      "LotChangesOut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "fit_limits": {
+            "items": {
+              "$ref": "#/components/schemas/FitLimitOut"
+            },
+            "title": "Fit Limits",
+            "type": "array"
+          },
+          "in_scope": {
+            "title": "In Scope",
+            "type": "boolean"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "in_scope",
+          "changes",
+          "fit_limits"
+        ],
+        "title": "LotChangesOut",
+        "type": "object"
+      },
+      "LotOptionOut": {
+        "description": "One option slot on one side: units, whether valid, share of draws g >= 0.",
+        "properties": {
+          "g_positive_share": {
+            "title": "G Positive Share",
+            "type": "number"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "number"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "option",
+          "units",
+          "valid",
+          "g_positive_share"
+        ],
+        "title": "LotOptionOut",
+        "type": "object"
+      },
+      "LotSideOut": {
+        "description": "One side of the lot: yearly chance, five-year homes and ADU homes, each\nbefore the county demand ceiling, the best option and every option slot.",
+        "properties": {
+          "adu_5y": {
+            "$ref": "#/components/schemas/BandOut"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best"
+          },
+          "homes_5y": {
+            "$ref": "#/components/schemas/BandOut"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/LotOptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "yearly_chance": {
+            "$ref": "#/components/schemas/BandOut"
+          }
+        },
+        "required": [
+          "scenario",
+          "side",
+          "yearly_chance",
+          "homes_5y",
+          "adu_5y",
+          "best",
+          "options"
+        ],
+        "title": "LotSideOut",
+        "type": "object"
+      },
       "MeasuredScore": {
         "description": "The committed compiler evaluation totals of the one measured host and model.",
         "properties": {
@@ -2742,6 +3028,155 @@
         "title": "NotComputed",
         "type": "object"
       },
+      "OptionFactsOut": {
+        "description": "One priced option of the lot on one side (USD; None: no number).",
+        "properties": {
+          "allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed"
+          },
+          "cost_fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Fees"
+          },
+          "cost_hard_soft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Hard Soft"
+          },
+          "cost_parking": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Parking"
+          },
+          "cost_review": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Review"
+          },
+          "cost_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Total"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "proxy": {
+            "title": "Proxy",
+            "type": "boolean"
+          },
+          "residual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residual"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "scenario",
+          "side",
+          "option",
+          "allowed",
+          "units",
+          "value",
+          "cost_hard_soft",
+          "cost_fees",
+          "cost_parking",
+          "cost_review",
+          "cost_total",
+          "residual",
+          "proxy",
+          "missing"
+        ],
+        "title": "OptionFactsOut",
+        "type": "object"
+      },
       "ParcelHit": {
         "description": "One parcel found by a search.",
         "properties": {
@@ -2815,6 +3250,16 @@
               }
             ],
             "title": "Address"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LotCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "co_no": {
             "title": "Co No",
@@ -3667,6 +4112,36 @@
           "status"
         ],
         "title": "Rule",
+        "type": "object"
+      },
+      "RuleCiteOut": {
+        "properties": {
+          "clause": {
+            "title": "Clause",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "clause",
+          "quote"
+        ],
+        "title": "RuleCiteOut",
         "type": "object"
       },
       "RulePatch": {

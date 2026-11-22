@@ -767,6 +767,12 @@ send({"result": folder.name})
 _SWEEP = TypeAdapter(list[BetaSweepRow])
 
 
+def is_2x(folder: Path) -> bool:
+    """True when the run folder's manifest names a 2.x assumption set (V28b: the
+    parcel card reads it)."""
+    return _is_2x(folder)
+
+
 def _is_2x(folder: Path) -> bool:
     """True when the run folder's manifest names a 2.x assumption set (the fitted
     hazard, which has a beta sweep)."""

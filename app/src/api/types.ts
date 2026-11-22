@@ -837,6 +837,18 @@ export interface components {
             reason: string;
         };
         /**
+         * BandOut
+         * @description The median and the 80% interval (p10 to p90) over the run's draws.
+         */
+        BandOut: {
+            /** Median */
+            median: number;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+        };
+        /**
          * BetaRow
          * @description What one study says about the builder response (D-1.4(a)); a field the opened
          *     source does not show is the text NOT FOUND, never a guess.
@@ -1025,6 +1037,26 @@ export interface components {
             label: string;
             /** Option Rule */
             option_rule: string;
+        };
+        /**
+         * ChangeOut
+         * @description One field the bill changes on the lot (A2-8).
+         */
+        ChangeOut: {
+            /** Bill */
+            bill: string;
+            /** Direction */
+            direction: string | null;
+            /** Field */
+            field: string;
+            /** Rules */
+            rules: components["schemas"]["RuleCiteOut"][];
+            /** Today */
+            today: string;
+            /** Today Kind */
+            today_kind: string | null;
+            /** Today Source */
+            today_source: string | null;
         };
         /** ChangelogEntry */
         ChangelogEntry: {
@@ -1420,6 +1452,15 @@ export interface components {
          * @description One Figure, state or county by its level key.
          */
         Figure: components["schemas"]["StateFigure"] | components["schemas"]["CountyFigure"];
+        /** FitLimitOut */
+        FitLimitOut: {
+            /** Bill */
+            bill: string | null;
+            /** Option */
+            option: string;
+            /** Today */
+            today: string | null;
+        };
         /**
          * FlipInput
          * @description The one input whose change flips a ranking (D-3.5, sensitivity job B14).
@@ -1668,6 +1709,66 @@ export interface components {
             label: string;
         };
         /**
+         * LotCard
+         * @description The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,
+         *     every side's chance, the priced options and What changed here and why.
+         */
+        LotCard: {
+            /** Changes */
+            changes: components["schemas"]["LotChangesOut"][];
+            /** Facts */
+            facts: components["schemas"]["OptionFactsOut"][];
+            /** Label */
+            label: string;
+            /** Line */
+            line: string;
+            /** Sides */
+            sides: components["schemas"]["LotSideOut"][];
+        };
+        /** LotChangesOut */
+        LotChangesOut: {
+            /** Changes */
+            changes: components["schemas"]["ChangeOut"][];
+            /** Fit Limits */
+            fit_limits: components["schemas"]["FitLimitOut"][];
+            /** In Scope */
+            in_scope: boolean;
+            /** Scenario */
+            scenario: string;
+        };
+        /**
+         * LotOptionOut
+         * @description One option slot on one side: units, whether valid, share of draws g >= 0.
+         */
+        LotOptionOut: {
+            /** G Positive Share */
+            g_positive_share: number;
+            /** Option */
+            option: string;
+            /** Units */
+            units: number;
+            /** Valid */
+            valid: boolean;
+        };
+        /**
+         * LotSideOut
+         * @description One side of the lot: yearly chance, five-year homes and ADU homes, each
+         *     before the county demand ceiling, the best option and every option slot.
+         */
+        LotSideOut: {
+            adu_5y: components["schemas"]["BandOut"];
+            /** Best */
+            best: string | null;
+            homes_5y: components["schemas"]["BandOut"];
+            /** Options */
+            options: components["schemas"]["LotOptionOut"][];
+            /** Scenario */
+            scenario: string;
+            /** Side */
+            side: string;
+            yearly_chance: components["schemas"]["BandOut"];
+        };
+        /**
          * MeasuredScore
          * @description The committed compiler evaluation totals of the one measured host and model.
          */
@@ -1705,6 +1806,40 @@ export interface components {
             reason: string;
         };
         /**
+         * OptionFactsOut
+         * @description One priced option of the lot on one side (USD; None: no number).
+         */
+        OptionFactsOut: {
+            /** Allowed */
+            allowed: boolean | null;
+            /** Cost Fees */
+            cost_fees: number | null;
+            /** Cost Hard Soft */
+            cost_hard_soft: number | null;
+            /** Cost Parking */
+            cost_parking: number | null;
+            /** Cost Review */
+            cost_review: number | null;
+            /** Cost Total */
+            cost_total: number | null;
+            /** Missing */
+            missing: string | null;
+            /** Option */
+            option: string;
+            /** Proxy */
+            proxy: boolean;
+            /** Residual */
+            residual: number | null;
+            /** Scenario */
+            scenario: string;
+            /** Side */
+            side: string;
+            /** Units */
+            units: number | null;
+            /** Value */
+            value: number | null;
+        };
+        /**
          * ParcelHit
          * @description One parcel found by a search.
          */
@@ -1729,6 +1864,7 @@ export interface components {
         ParcelPayload: {
             /** Address */
             address: string | null;
+            card?: components["schemas"]["LotCard"] | null;
             /** Co No */
             co_no: number;
             /** County Fips */
@@ -2049,6 +2185,15 @@ export interface components {
             unit: string;
             /** Value */
             value: boolean | number | string | null;
+        };
+        /** RuleCiteOut */
+        RuleCiteOut: {
+            /** Clause */
+            clause: string;
+            /** Quote */
+            quote: string | null;
+            /** Rule Id */
+            rule_id: string;
         };
         /**
          * RulePatch
