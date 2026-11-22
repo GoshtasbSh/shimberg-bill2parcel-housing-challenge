@@ -67,3 +67,20 @@ describe("static judged build (BN-3)", () => {
     }
   });
 });
+
+// Session V23 (deploy): a static build under a sub-path (GitHub Pages project site) keeps every index.html link under that base,
+// the Inter font preload included; a root-absolute preload 404s there.
+describe("static build under a --base path (V23 deploy)", () => {
+  it("puts every root-absolute href and src of index.html under the base", () => {
+    const sub = mkdtempSync(join(tmpdir(), "b2p-static-base-"));
+    try {
+      execFileSync(process.execPath, [join(APP, "node_modules/vite/bin/vite.js"), "build", "--mode", "static", "--base", "/b2p-sub/", "--outDir", sub, "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
+      const html = readFileSync(join(sub, "index.html"), "utf8");
+      const links = [...html.matchAll(/\b(?:href|src)="(\/[^"]*)"/g)].map((m) => m[1]);
+      expect(links.some((l) => l.endsWith(".woff2"))).toBe(true);
+      for (const l of links) expect(l.startsWith("/b2p-sub/"), l).toBe(true);
+    } finally {
+      rmSync(sub, { recursive: true, force: true });
+    }
+  }, 180_000);
+});
