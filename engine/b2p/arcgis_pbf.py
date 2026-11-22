@@ -57,6 +57,7 @@ from b2p.transport import (
     TooLarge,
     check_url,
     open_url,
+    redirect_policy,
     wire_budget,
 )
 
@@ -230,7 +231,10 @@ def _once(full: str, ctx: _Ctx) -> bytes:
     )  # fmt: skip
     body = b""
     try:
-        resp = open_url(full, _HEADERS, ctx.local, ctx.caps.seconds, guard)
+        policy = redirect_policy(ctx.url)  # V32 F4: redirects stay on the service host
+        resp = open_url(
+            full, _HEADERS, ctx.local, ctx.caps.seconds, guard, policy=policy
+        )
         with resp:
             body = _read_body(resp, guard, ctx.caps, full)
     except (OSError, HTTPException) as err:

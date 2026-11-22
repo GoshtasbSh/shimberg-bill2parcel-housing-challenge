@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import pytest
+from b2p import pdf_forms
 from synth import LAST_MODIFIED, Routes, local_server
 from synth_fhfc import county_lines, fhfc_pdf, pdf_bytes
 from test_layer_income_limits import FHFC, _rows, data
@@ -41,7 +42,7 @@ def test_the_time_cap_stops_the_reader_before_any_page_text_is_read(
         raise AssertionError("page text was read after the time cap passed")
 
     monkeypatch.setattr(FHFC, "MAX_SECONDS", -1.0)
-    monkeypatch.setattr(FHFC.pypdf.PageObject, "extract_text", never)
+    monkeypatch.setattr(pdf_forms.pypdf.PageObject, "extract_text", never)
     path = tmp_path / "limits.pdf"
     path.write_bytes(fhfc_pdf(["Baker"]))
     with pytest.raises(ValueError, match="longer than"):

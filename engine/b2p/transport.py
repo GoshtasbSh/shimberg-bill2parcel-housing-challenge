@@ -8,6 +8,8 @@ session V05b added request bodies and follow_redirects=False for the NaviGator c
 session V05d made a local endpoint (allow_local) mean a loopback peer only.
 """
 
+import contextlib
+import contextvars
 import functools
 import ipaddress
 import socket
@@ -16,7 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
 from typing import Any, cast
 from urllib.parse import urljoin, urlsplit
@@ -30,8 +32,12 @@ __all__ = [
     "RedirectRefused",
     "TooLarge",
     "check_url",
+    "current_layer_hosts",
     "is_loopback_url",
+    "layer_hosts",
     "open_url",
+    "redirect_domain",
+    "redirect_policy",
 ]
 
 # A caller's host check: it raises to refuse a URL and returns None to allow it.
@@ -380,6 +386,75 @@ def _opener(
     for handler in handlers:
         opener.add_handler(handler)
     return opener
+
+
+# V32 F4 (lead decision Q2 (a)): a fetcher follows a redirect only within the domain
+# of the URL it asked for and, while a layer fetch runs, the domain of its manifest's
+# source_url. A domain is the last two labels of the host, or three under ".us" or a
+# two-letter country code with a short second label (gainesville.fl.us,
+# example.co.uk); an IP literal or "localhost" is its own domain. The rule is an
+# `estimate`: no public suffix list is shipped.
+_LAYER_HOSTS: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar(
+    "b2p_layer_hosts", default=()
+)
+
+
+def redirect_domain(host: str) -> str:
+    """Return the domain a redirect from or to host must stay inside."""
+    name = host.strip().rstrip(".").lower()
+    try:
+        ipaddress.ip_address(name.strip("[]"))
+        return name
+    except ValueError:
+        pass
+    labels = name.split(".")
+    if len(labels) <= 2:
+        return name
+    tld, second = labels[-1], labels[-2]
+    three = tld == "us" or (len(tld) == 2 and len(second) <= 3)
+    return ".".join(labels[-3:] if three else labels[-2:])
+
+
+def _within(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+@contextlib.contextmanager
+def layer_hosts(urls: Iterable[str]) -> Iterator[None]:
+    """While open, every redirect_policy also allows the domains of urls (a layer
+    manifest's source_url); b2p.registry.fetch_layer opens it around a fetch."""
+    token = _LAYER_HOSTS.set(tuple(urls))
+    try:
+        yield
+    finally:
+        _LAYER_HOSTS.reset(token)
+
+
+def current_layer_hosts() -> tuple[str, ...]:
+    """The manifest URLs layer_hosts set for the fetch running now, else ()."""
+    return _LAYER_HOSTS.get()
+
+
+def redirect_policy(url: str, extra: Iterable[str] = ()) -> HostPolicy:
+    """Return a HostPolicy that refuses any hop outside the domain of url, of the
+    extra URLs and of the running layer's manifest URLs."""
+    domains = {
+        redirect_domain(urlsplit(u).hostname or "")
+        for u in (url, *extra, *_LAYER_HOSTS.get())
+    }
+
+    def policy(target: str) -> None:
+        parts = urlsplit(target)
+        if parts.scheme not in ("http", "https"):
+            return  # check_url refuses another scheme with its own message
+        host = (parts.hostname or "").rstrip(".").lower()
+        if not any(_within(host, d) for d in domains):
+            allowed = ", ".join(sorted(domains))
+            raise RedirectRefused(
+                f"{url} redirected to another host: {target} (allowed: {allowed})"
+            )
+
+    return policy
 
 
 def open_url(

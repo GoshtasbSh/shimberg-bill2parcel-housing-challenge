@@ -54,6 +54,7 @@ from b2p.manifests import (
 )
 from b2p.rules import YamlError, read_yaml
 from b2p.store import partitions, scratch_folder
+from b2p.transport import layer_hosts
 from b2p.vintage import lock_rows as vintage_rows
 
 __all__ = ["IndexEntry", "data_dir", "error_lines", "license_problem", "read_index"]
@@ -332,7 +333,9 @@ def fetch_layer(
         new = scratch_folder(data, f"{layer_id}-")
         _SCRATCH.add(new)
         try:
-            snap = fetch(new, counties)
+            source = state.manifest.source_url
+            with layer_hosts([str(source)] if source else []):  # V32 F4
+                snap = fetch(new, counties)
             if not isinstance(snap, Snapshot):
                 raise ValueError(f"the {layer_id} fetch did not return a Snapshot")
             _coverage(new, layer_id)  # raises when the fetch wrote no Parquet

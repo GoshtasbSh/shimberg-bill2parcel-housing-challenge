@@ -1096,14 +1096,14 @@ The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling 
 <!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 20. Model equations and code map
 
-Each equation is read from `b2p.hazard.EQUATIONS`, with the code that computes it. The How it works page shows the same rows (`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).
+Each equation is read from `b2p.hazard.equations()` (EQUATIONS, with equations 2 to 4 from the default option rule's registry entry), with the code that computes it. The How it works page shows the same rows (`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).
 
 | equation | formula | code | source |
 |---|---|---|---|
 | Margin of each building option | `g = RLV / acquisition - 1` | `b2p.hazard.margins` | AMENDMENT-A1 A1-5a row 2; Terner Center, Casey et al. 2022, p.12 and fn 24 (team lead, 2026-11-11). ADU margin: g_ADU = RLV / total ADU cost: design choice, no published source (estimate) |
-| One option per lot in each simulated future | `pick = argmax g over the allowed options (first option on ties)` | `b2p.methods.max_g` | D-1.1 option rule (max_g): design choice, no published source |
-| Chance of a permit each year | `P = logistic(alpha[county, class] + shock + beta x g)` | `b2p.methods.max_g` | D-1.1, D-1.39; A1-5a row 3: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36 |
-| Homes over five years | `units_5 = units x (1 - (1 - P)^5), capped by the demand ceiling` | `b2p.methods.five_year`, `b2p.methods.bebr_identity` | D-1.1, D-1.14, D-1.41; A1-5a row 4: Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20 |
+| Every allowed option weighs in | `v_i = alpha[class of i] + beta x g_i over the allowed options; z = log sum_i exp(v_i)` | `b2p.methods.smooth_max` | D-1.1 option rule smooth_max@2.0.0 (validation/protocol.yaml methods_default): design choice, no published source |
+| Chance of a permit each year, over all options | `P = logistic(z + shock)` | `b2p.methods.smooth_max` | D-1.1, D-1.39; smooth_max@2.0.0; A1-5a row 3: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36 |
+| Homes over five years, shared across options | `units_5 = (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), capped by the demand ceiling` | `b2p.methods.smooth_max`, `b2p.methods.five_year`, `b2p.methods.bebr_identity` | D-1.1, D-1.14, D-1.41; smooth_max@2.0.0; A1-5a row 4: Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20 |
 | The bill's effect | `effect = homes(bill) - homes(today)` | `b2p.hazard.evaluate` | D-1.1 (bill effect on the same model runs), D-4.5 |
 <!-- make docs: equations end -->
 

@@ -27,6 +27,22 @@ afterAll(() => {
   if (out) rmSync(out, { recursive: true, force: true });
 });
 
+// Session V27 (static adapter, D-4.12): the judged build reads the published site and never ships a fixture number.
+describe("static judged build reads the published site (V27)", () => {
+  it("ships no fixture run, bill index or fixture DataSource", () => {
+    for (const f of files) {
+      for (const h of ["cafe", "dead", "beef", "0bad"]) expect(f.text.includes(h.repeat(16)), `${f.name} ${h}`).toBe(false);
+      expect(f.text.includes("2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c4db852089e5d9e6"), f.name).toBe(false);
+      expect(f.text.includes("Example County"), f.name).toBe(false);
+      expect(f.text.includes("synthetic-run"), f.name).toBe(false);
+      expect(/fixtureSource|run\.[0-9a-f]{64}/i.test(f.name), f.name).toBe(false);
+    }
+  });
+  it("carries the static adapter, which reads publish.json under data/", () => {
+    expect(files.some((f) => f.text.includes("publish.json") && f.text.includes("places_unit.json"))).toBe(true);
+  });
+});
+
 describe("static judged build (BN-3)", () => {
   it("builds JS", () => {
     expect(files.some((f) => f.name.endsWith(".js"))).toBe(true);

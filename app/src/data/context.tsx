@@ -23,6 +23,12 @@ export function useDataSource(): DataSource {
 
 type Async = Exclude<keyof DataSource, "laterField">;
 
+// Session V27 (static adapter, D-4.12): the judged static build (`vite build --mode static`) serves the published site through
+// staticSource.ts and never FixtureSource; the ternary folds at build time, so dist-static has no fixture chunk and the other builds
+// carry no static adapter bytes on the first route.
+const defaultLoad: () => Promise<{ FixtureSource: () => DataSource }> =
+  import.meta.env.MODE === "static" ? () => import("./staticSource").then((m) => ({ FixtureSource: m.siteSource })) : () => import("./fixtureSource");
+
 /**
  * The app-wide FixtureSource behind a dynamic import. Session F5r (lead ruling j, ARCH-18 first-route budget): FixtureSource and the
  * createSource checks are their own chunk, fetched on the first unit call; every unit call is async already, so it waits for the
@@ -30,7 +36,7 @@ type Async = Exclude<keyof DataSource, "laterField">;
  * is not cached: the next unit call imports again (lead gate LOW, 2026-11-09). Session FU1 (F5 follow-up 3): a throw inside
  * FixtureSource() itself is not cached either, because the reset sits after the success step. `load` is a parameter for the tests only.
  */
-export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => DataSource }> = () => import("./fixtureSource")): DataSource {
+export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => DataSource }> = defaultLoad): DataSource {
   let real: Promise<DataSource> | null = null;
   const get = (): Promise<DataSource> =>
     (real ??= load()
@@ -50,6 +56,7 @@ export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => Dat
     ledger: call("ledger"),
     methods: call("methods"),
     places: call("places"),
+    sweep: call("sweep"),
     laterField: (key, frame) => laterField(key, frame),
   };
 }

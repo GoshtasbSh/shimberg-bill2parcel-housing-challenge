@@ -4,6 +4,7 @@
 // chunk). createSource() holds that logic once; FixtureSource (fixtureSource.ts) and the V28 static and API adapters only supply a
 // UnitLoader, so callers never change. No fetch code lives here.
 import type { AnswersFile, CountyFigure, Figure, StateFigure } from "../api/figure";
+import type { BetaPoint, BetaSweep } from "../charts/RankAcrossBeta";
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Result: one discriminated union. Narrow on `status` (or on the literal flag of each variant).
@@ -41,6 +42,8 @@ export type MethodsUnit = Pick<AnswersFile, "run_hash" | "methods_ref" | "method
 export type Entry = Readonly<Record<string, unknown>>;
 export type RulesUnit = { run_hash: string; rules: Entry[] };
 export type LedgerUnit = { run_hash: string; entries: Entry[] };
+/** V27 (D-3.16 e): the run's beta sweep (the engine's beta_sweep.json) as the ranking chart reads it: the state medians at each beta. */
+export type SweepUnit = { run_hash: string; sweep: BetaSweep };
 export type { PlacesUnit } from "./places";
 import type { PlacesUnit } from "./places";
 
@@ -57,6 +60,8 @@ export interface DataSource {
   methods(run_hash: string): Promise<Result<MethodsUnit>>;
   /** V30 (A2-10 UI): the place rollup unit, parsed by ./places (loaded on demand). */
   places(run_hash: string): Promise<Result<PlacesUnit>>;
+  /** V27 (D-3.16 e): the beta sweep of a 2.x run, for the ranking across builder response; refused when the run has none. */
+  sweep(run_hash: string): Promise<Result<SweepUnit>>;
   /** A frame value whose field figure.v1.json lacks (the F1 later-field file), in the Vite mode figma only; undefined elsewhere, and the
    *  component then hides that element. Typed apart from the Figure on purpose. */
   laterField(key: string, frame?: string): string | undefined;
@@ -73,6 +78,7 @@ export type UnitRequest =
   | { unit: "rules" }
   | { unit: "ledger" }
   | { unit: "places" }
+  | { unit: "sweep" }
   | { unit: "methods" };
 
 /** found: the raw unit JSON; superseded_by names the newer run or is null. Not found: the run is not in this workspace. */
@@ -113,9 +119,12 @@ class Refusal extends Error {
   }
 }
 
-function head(d: unknown, run_hash: string): Obj & { run_hash: string; schema_version: string; methods_ref: string } {
+/** The unit head: its run_hash, a major.minor.patch schema_version of the major the app knows (D-3.5, the validator's SCHEMA_MAJOR,
+ *  never a copy) and a methods_ref. An unknown major is refused even when every Figure passes (Session V27, checker S2). */
+function head(v: Validate, d: unknown, run_hash: string): Obj & { run_hash: string; schema_version: string; methods_ref: string } {
   if (!isObj(d) || d.run_hash !== run_hash) throw new Refusal();
-  if (!isStr(d.schema_version) || !SEMVER.test(d.schema_version) || !isRunHash(d.methods_ref)) throw new Refusal(isStr(d.schema_version) && SEMVER.test(d.schema_version) ? d.schema_version : null);
+  const sv = isStr(d.schema_version) && SEMVER.test(d.schema_version) ? d.schema_version : null;
+  if (sv === null || Number(sv.split(".")[0]) !== v.SCHEMA_MAJOR || !isRunHash(d.methods_ref)) throw new Refusal(sv);
   return d as Obj & { run_hash: string; schema_version: string; methods_ref: string };
 }
 
@@ -148,20 +157,20 @@ const entries = (v: unknown): Entry[] => {
 type Parse<T> = (v: Validate, data: unknown, run_hash: string) => T;
 
 const parseShell: Parse<ShellUnit> = (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (!Array.isArray(h.places)) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, state: figures(v, h.figures, h, isState), places: h.places.map(place),
     ...(isStr(h.noteCitation) ? { noteCitation: h.noteCitation } : {}) };
 };
 
 const parseCounty = (fips: string): Parse<CountyUnit> => (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (h.county_fips !== fips) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, figures: figures(v, h.figures, h, countyOf(fips)) };
 };
 
 const parseGrid = (fips: string, grid_index: number): Parse<GridUnit> => (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (h.county_fips !== fips || h.grid_index !== grid_index) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, grid_index, figures: figures(v, h.figures, h, anyFigure) };
 };
@@ -187,6 +196,32 @@ const parseRules: Parse<RulesUnit> = (_v, d, run_hash) => {
 const parseLedger: Parse<LedgerUnit> = (_v, d, run_hash) => {
   if (!isObj(d) || d.run_hash !== run_hash) throw new Refusal();
   return { run_hash, entries: entries(d.entries) };
+};
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** The loader's { run_hash, rows } with the engine's BetaSweepRow list (b2p.manifests). Every row is checked; the state rows become the
+ *  points, in rising beta, point 0 first; one label for the whole sweep (it is the rule text, and "planted" marks test data). A point
+ *  given twice, a text or negative number, a second label or no beta 0 refuses the unit, never a guessed order. */
+const parseSweep: Parse<SweepUnit> = (_v, d, run_hash) => {
+  if (!isObj(d) || d.run_hash !== run_hash || !Array.isArray(d.rows) || d.rows.length === 0) throw new Refusal();
+  const labels = new Set<string>();
+  const byBeta = new Map<number, Record<string, number | null>>();
+  for (const r of d.rows as unknown[]) {
+    if (!isObj(r) || !isStr(r.scenario) || (r.level !== "state" && r.level !== "county") || !isNum(r.beta) || r.beta < 0 || !isStr(r.label)) throw new Refusal();
+    if (r.median !== null && !isNum(r.median)) throw new Refusal();
+    labels.add(r.label);
+    if (r.level !== "state") continue;
+    const medians = byBeta.get(r.beta) ?? {};
+    if (Object.hasOwn(medians, r.scenario)) throw new Refusal();
+    medians[r.scenario] = r.median as number | null;
+    byBeta.set(r.beta, medians);
+  }
+  const betas = [...byBeta.keys()].sort((a, b) => a - b);
+  if (labels.size !== 1 || betas[0] !== 0) throw new Refusal();
+  const [rule] = labels;
+  const points: BetaPoint[] = betas.map((beta) => ({ label: beta === 0 ? "beta 0 (no builder response)" : `beta ${Number(beta.toPrecision(3))}`, beta, medians: byBeta.get(beta) ?? {} }));
+  return { run_hash, sweep: { rule, betaCap: betas[betas.length - 1], planted: rule.startsWith("planted"), points } };
 };
 
 /** The one pipeline: ARCH-4 check (no load on failure), one load, the unit checks and the V09 validator, then a Result. */
@@ -227,6 +262,7 @@ export function createSource(loader: UnitLoader): DataSource {
           return u;
         }),
       ),
+    sweep: (h) => read(loader, h, { unit: "sweep" }, parseSweep),
     laterField: (key, frame) => loader.laterField(key, frame),
   };
 }

@@ -2315,6 +2315,18 @@
       "sha256": "74cae23eb56242d4e02e81669e5dce07acb08e6353ad7f72cca2ac8fbc16edca",
       "source": "permits-bps",
       "url": "https://www2.census.gov/econ/bps/County/co2025a.txt"
+    },
+    {
+      "county_fips": "12001",
+      "distinct_ids": 1,
+      "fetched_at": "2026-11-22T22:30:21Z",
+      "last_edit_date": "2026-01-29",
+      "licence_class": "permissive",
+      "licence_text": "U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: \"Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau.\" Open Government page: \"The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public.\" Citation page: \"Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party.\" These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): \"All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'\" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice \"This product uses Census Bureau data but is not endorsed or certified by the Census Bureau.\" (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.",
+      "rows": 1,
+      "sha256": "d3cae01b3d2f0af6bcaf46ec4e5328079bd6072b90d5d29f957394ce61209599",
+      "source": "rents-acs",
+      "url": "https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat"
     }
   ],
   "schema_version": 1

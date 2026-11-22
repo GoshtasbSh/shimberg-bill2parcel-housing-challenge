@@ -13,6 +13,7 @@ no API loader. `make publish` calls the b2p publish CLI."""
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -31,7 +32,7 @@ from b2p.grid_export import (
     load_config,
     run_bundle,
 )
-from b2p.io import swap_dir
+from b2p.io import atomic_write, move_dir_new, swap_dir
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
 BILLS_FILE = "bills.json"
@@ -200,6 +201,17 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     figures = [f.model_dump(mode="json") for f in answers.figures]
     bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
     bundle["fit_notes"] = notes  # V21: shown beside the headline, never dropped
+    # The static site's shell and run units (V27 static adapter): the Figure schema
+    # version, the county place list and the run's identity, all from the run itself.
+    bundle["schema_version"] = answers.schema_version
+    bundle["places"] = _county_places(figures, folder.name)
+    bundle["run"] = {
+        "run_hash": answers.run_hash,
+        "run_id": manifest.run_id,
+        "lock_sha": manifest.lock_sha,
+        "seed": manifest.seed,
+        "engine_version": manifest.engine_version,
+    }
     files = {
         SOURCE_FILE: dumps({"project_id": project_id}),
         RUN_FILE: dumps(bundle),
@@ -208,6 +220,7 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
         files[BETA_SWEEP_FILE] = sweep
     if unit is not None:
         files[PLACES_UNIT_FILE] = unit
+    files.update(_rules_files(manifest, answers.run_hash))
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
         raise ExportRefused(
@@ -217,7 +230,193 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     return files
 
 
-def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
+RULES_FILE = "rules.json"
+LEDGER_FILE = "ledger.json"
+
+
+def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
+    """The run's rules and clause-ledger units (V27 item c, D-4.12): rules.json holds
+    every rule of each rules file the manifest lists (role rules, in its order), read
+    once and checked against the sha the run recorded, each with its rules_file id and
+    scenario key; ledger.json the rows of each file's <stem>-clause-ledger.csv beside
+    it (b2p.compiler.ledger), with its rules_file id, when one exists. A changed,
+    missing or linked rules file, a linked ledger, a ledger whose header is not the
+    ledger columns or a row naming a rule the file lacks is refused. No rules input:
+    no files; no ledger beside any rules file: no ledger.json."""
+    import csv
+    import io
+
+    from b2p.compiler.ledger import COLUMNS, ledger_paths
+    from b2p.download import data_dir
+    from b2p.rules import RulesFile, parse_yaml
+    from b2p.runs import resolve_input
+
+    rules: list[dict[str, Any]] = []
+    entries: list[dict[str, str]] = []
+    inputs = [i for i in manifest.inputs if i.role == "rules"]
+    if not inputs:
+        return {}
+    data = data_dir()
+    for i in inputs:
+        path = resolve_input(i.path, data)
+        try:
+            body = _leaf(path.parent, path.name, "rules file", run)
+            if hashlib.sha256(body).hexdigest() != i.sha256:
+                raise ExportRefused(
+                    f"refused: the rules file {i.path!r} of run {run!r} changed since "
+                    "the run (its sha differs from the manifest's)"
+                )
+            rf = RulesFile.model_validate(parse_yaml(body.decode("utf-8"), path.name))
+        except ExportRefused:
+            raise
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the rules file {i.path!r} of run {run!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        rules += [
+            {**r.model_dump(mode="json"), "rules_file": rf.id, "scenario": str(i.key)}
+            for r in rf.rules
+        ]
+        ledger, _ = ledger_paths(path)
+        if not ledger.exists() and not ledger.is_symlink():
+            continue
+        try:
+            text = _leaf(ledger.parent, ledger.name, "clause ledger", run).decode()
+        except ExportRefused:
+            raise
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the clause ledger of {i.path!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        reader = csv.DictReader(io.StringIO(text))
+        if tuple(reader.fieldnames or ()) != COLUMNS:
+            raise ExportRefused(
+                f"refused: the clause ledger of {i.path!r} does not have the ledger "
+                "columns (b2p.compiler.ledger)"
+            )
+        ids = {r.id for r in rf.rules}
+        for row in reader:
+            unknown = sorted(set(row["rule_ids"].split()) - ids)
+            if unknown:
+                raise ExportRefused(
+                    f"refused: the clause ledger of {i.path!r} names rules its rules "
+                    f"file lacks: {', '.join(unknown)}"
+                )
+            entries.append({**row, "rules_file": rf.id})
+    files = {RULES_FILE: dumps({"run_hash": run, "rules": rules})}
+    if entries:
+        files[LEDGER_FILE] = dumps({"run_hash": run, "entries": entries})
+    return files
+
+
+CLI_LABEL = "published with b2p publish-run"
+
+
+def _slug_id(title: str) -> str:
+    """<slug>-<6 hex> from the title's ASCII letters and digits (the API's project id
+    rule, api/b2p_api/store.new_project_id), or p-<6 hex>."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-")
+    return f"{slug or 'p'}-{secrets.token_hex(3)}"
+
+
+def add_published_run(
+    workspace: Path,
+    run: Path,
+    project_id: str | None = None,
+    title: str | None = None,
+    label: str | None = None,
+) -> tuple[str, str]:
+    """Add a finished run folder (a CLI run or another workspace's) to a workspace
+    project and mark it the project's published run, the way the API's publish route
+    does; return (project id, run id). The run is checked as publish checks it (Figures
+    readable, a 2.x run's sweep present and sha checked, listed files whole) before
+    anything is written; it and its sweep folder are copied in, and project.json is
+    replaced in one step. An archived run, a missing title for a new project or a
+    different run already under the same id is refused. Every field the API owns is
+    kept as it is."""
+    from b2p.runs import SWEEP_MANIFEST, sweep_folder  # lazy: keeps the CLI start light
+
+    if not run.is_dir():
+        raise ExportRefused(f"refused: {run} is not a run folder")
+    rid = _checked_id(run.name, "run id", run)
+    run_payload(project_id or "check", run, 2)  # every publish check, nothing written
+    root = workspace / "projects"
+    if project_id is not None:
+        pid = _checked_id(project_id, "project id", root)
+        path = root / pid / "project.json"
+        try:
+            data = json.loads(path.read_bytes())
+        except (OSError, ValueError) as err:
+            raise ExportRefused(f"refused: unreadable {path}: {err}") from None
+        if not isinstance(data, dict) or data.get("id") != pid:
+            raise ExportRefused(f"refused: {path} is not project {pid!r}")
+        if rid in data.get("archived_run_ids", []):
+            raise ExportRefused(f"refused: run {rid!r} is archived in {pid!r}")
+    else:
+        if not title or not title.strip():
+            raise ExportRefused("refused: a new project needs --title")
+        pid = _slug_id(title)
+        data = {
+            "id": pid,
+            "title": title.strip(),
+            "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "label": label or CLI_LABEL,
+            "published_run_id": None,
+            "archived_run_ids": [],
+        }
+    runs_dir = root / pid / "runs"
+    # (source, destination, the file that names its contents)
+    copies = [(run, runs_dir / rid, "manifest.json")]
+    if sweep_folder(run).is_dir():
+        copies.append(
+            (sweep_folder(run), runs_dir / sweep_folder(run).name, SWEEP_MANIFEST)
+        )
+    for src, dst, ident in copies:
+        if dst.exists():
+            same = (dst / ident).is_file() and (dst / ident).read_bytes() == (
+                src / ident
+            ).read_bytes()
+            if not same:
+                raise ExportRefused(f"refused: {dst} holds another run")
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    for src, dst, _ in copies:
+        if not dst.exists():
+            tmp = dst.parent / f".{dst.name}.tmp-{secrets.token_hex(6)}"
+            try:
+                shutil.copytree(src, tmp, symlinks=False)
+                move_dir_new(tmp, dst)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    data["published_run_id"] = rid
+    atomic_write(root / pid / "project.json", json.dumps(data, indent=2) + "\n")
+    return pid, rid
+
+
+def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, str]]:
+    """The run's counties as place-search entries, in FIPS order, named from the active
+    state pack (states/fl.yaml: Census cb_2025 NAME, plus "County"). A county the pack
+    does not list is refused, never shown under its code."""
+    from b2p import states  # lazy: keeps the CLI start light
+
+    names = {c.fips: c.name for c in states.active().counties}
+    out = []
+    for fips in sorted(
+        {str(f["county_fips"]) for f in figures if f.get("level") == "county"}
+    ):
+        if fips not in names:
+            raise ExportRefused(
+                f"refused: run {run!r} has county {fips}, which the state pack "
+                "does not list"
+            )
+        out.append({"kind": "county", "fips": fips, "name": f"{names[fips]} County"})
+    return out
+
+
+def _site(
+    chosen: list[Published], k: int, shas: Mapping[str, Mapping[str, str]]
+) -> tuple[bytes, bytes]:
     bills = {
         "bills": [
             {
@@ -232,7 +431,14 @@ def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
     manifest: dict[str, Any] = {
         "site_version": SITE_VERSION,
         "k": k,
-        "runs": [{"project_id": p.project_id, "run_id": p.run_id} for p in chosen],
+        "runs": [
+            {
+                "project_id": p.project_id,
+                "run_id": p.run_id,
+                "files": dict(shas[p.run_id]),
+            }
+            for p in chosen
+        ],
     }
     return dumps(bills), dumps(manifest)
 
@@ -284,17 +490,20 @@ def publish_site(
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:
         tmp.mkdir()
-        bills, manifest = _site(chosen, k)
-        (tmp / BILLS_FILE).write_bytes(bills)
+        shas: dict[str, dict[str, str]] = {}
         for p in chosen:
             run_dir = tmp / RUNS_DIR / p.run_id
             run_dir.mkdir(parents=True)
+            shas[p.run_id] = {}
             for name, data in sorted(files_of(p.project_id, p.folder, k).items()):
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+                shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
+        bills, manifest = _site(chosen, k, shas)
+        (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back
     finally:
