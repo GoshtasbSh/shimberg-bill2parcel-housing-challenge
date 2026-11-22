@@ -1,20 +1,60 @@
-"""Tests for the per-user job quota (ARCH-24 (e), ARCH-16): with login on, a user holds
-at most jobs_per_user queued or running jobs, and the next one is refused 429 job_quota.
-Session V27 (WP2b) made them; the quota value is an `estimate` declared before launch."""
+"""Tests for the per-user job quota (ARCH-24 (e), ARCH-16): with login on, a user
+holds at most jobs_per_user queued or running jobs, and the next one is refused 429
+job_quota. Session V27 (WP2b) made them; the quota is an `estimate` declared before
+launch."""
 
 from __future__ import annotations
 
+import json
+import os
 import threading
+import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from argon2 import PasswordHasher
 from b2p_api import exposure
 from b2p_api.app import JOBS_PER_USER, Refusal, Settings, create_app, load_settings
-from b2p_api.jobs import JobContext, JobRunner, RunnerDep, Work
+from b2p_api.jobs import Job, JobContext, JobRunner, RunnerDep, Work
 from fastapi.testclient import TestClient
-from test_exposure import FIXTURE_PASSWORD, FIXTURE_USER, creds  # noqa: F401
-from test_jobs import blocked, done_work, wait_state
+
+FIXTURE_USER = "fixture-user"
+FIXTURE_PASSWORD = "fixture-password-not-real"  # noqa: S105 (test fixture)
+
+
+@pytest.fixture
+def creds(tmp_path: Path) -> Path:
+    path = tmp_path / "creds" / "users.json"
+    path.parent.mkdir()
+    hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
+    users = {FIXTURE_USER: hasher.hash(FIXTURE_PASSWORD)}
+    path.write_text(json.dumps({"users": users}), encoding="utf-8")
+    os.chmod(path, 0o600)
+    return path
+
+
+def wait_state(r: JobRunner, job_id: str, *states: str, timeout: float = 5.0) -> Job:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        job = r.get(job_id)
+        if job.state in states:
+            return job
+        time.sleep(0.005)
+    raise AssertionError(f"job {job_id} stayed {r.get(job_id).state}")
+
+
+def blocked(event: threading.Event) -> Work:
+    def work(_: JobContext) -> dict[str, str]:
+        assert event.wait(5)
+        return {}
+
+    return work
+
+
+def done_work(_: JobContext) -> dict[str, str]:
+    return {}
 
 
 @pytest.fixture
@@ -32,17 +72,13 @@ def _submit_as(r: JobRunner, user: str | None, work: Work) -> str:
 
 def test_default_quota_is_one_job_per_user() -> None:
     assert JOBS_PER_USER == 1
-    assert Settings().jobs_per_user == 1
+    assert load_settings({}).jobs_per_user == 1
 
 
-def test_quota_is_read_from_the_environment_and_refuses_zero(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("B2P_API_JOBS_PER_USER", "3")
-    assert load_settings().jobs_per_user == 3
-    monkeypatch.setenv("B2P_API_JOBS_PER_USER", "0")
-    with pytest.raises(Exception, match="B2P_API_JOBS_PER_USER"):
-        load_settings()
+def test_quota_is_read_from_config_and_refuses_zero() -> None:
+    assert load_settings({"B2P_API_JOBS_PER_USER": "3"}).jobs_per_user == 3
+    with pytest.raises(ValueError, match="B2P_API_JOBS_PER_USER"):
+        load_settings({"B2P_API_JOBS_PER_USER": "0"})
 
 
 def test_the_second_job_of_a_user_is_refused_and_another_user_still_queues(
@@ -82,17 +118,22 @@ def test_a_queued_job_counts_and_cancelling_it_frees_the_slot(
 def test_a_refused_job_is_not_queued_or_saved(runner: JobRunner) -> None:
     gate = threading.Event()
     first = _submit_as(runner, "ana", blocked(gate))
-    saved = sorted(p.name for p in runner.dir.iterdir())
+    wait_state(runner, first, "running")
+
+    def records() -> list[str]:  # finished record names, not in-flight temp files
+        return sorted(p.name for p in runner.dir.glob("*.json"))
+
+    saved = records()
     with pytest.raises(Refusal):
         _submit_as(runner, "ana", done_work)
-    assert sorted(p.name for p in runner.dir.iterdir()) == saved
+    assert records() == saved == [f"{first}.json"]
     assert [j.id for j in runner.list()] == [first]
     gate.set()
     wait_state(runner, first, "done")
 
 
 def test_quota_is_per_user_count(settings: Settings) -> None:
-    r = JobRunner(settings.model_copy(update={"jobs_per_user": 2}))
+    r = JobRunner(replace(settings, jobs_per_user=2))
     r.start()
     try:
         gate = threading.Event()
@@ -119,10 +160,10 @@ def test_without_login_no_user_is_set_and_no_quota_applies(
 
 def test_a_logged_in_request_carries_its_user_to_the_quota(
     settings: Settings,
-    creds: Path,  # noqa: F811
+    creds: Path,
 ) -> None:
     gate = threading.Event()
-    app = create_app(settings.model_copy(update={"credentials": creds}))
+    app = create_app(replace(settings, credentials=creds))
 
     @app.post("/api/quota-probe")
     def probe(runner: RunnerDep) -> dict[str, str]:
@@ -135,9 +176,8 @@ def test_a_logged_in_request_carries_its_user_to_the_quota(
     with TestClient(
         app, base_url="https://127.0.0.1", headers={"X-B2P-Client": "app"}
     ) as c:
-        r = c.post(
-            "/api/login", json={"user": FIXTURE_USER, "password": FIXTURE_PASSWORD}
-        )
+        body = {"user": FIXTURE_USER, "password": FIXTURE_PASSWORD}
+        r = c.post("/api/login", json=body)
         assert r.status_code == 204
         assert c.post("/api/quota-probe").status_code == 200
         second = c.post("/api/quota-probe")

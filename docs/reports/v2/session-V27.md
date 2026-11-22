@@ -185,4 +185,16 @@ Each item was fixed test first; the lead's re-check on f28fd8c1 and 17a80113 was
 
 - Merged main ed85038b (V29) at c641dfff, no conflicts. `pnpm -C app e2e` alone (12:25 to 12:27 EST, port 4391 and 8000 free, load about 22): 157 passed, 44 skipped, 1 failed. The failure was results.spec.ts D2b (desktop-1440x900): the county table rows were not visible within 5 s. Re-run alone: 1 passed. No 403 and no `proxied_without_login` in the log. The vite proxy (`changeOrigin: false`, no `xfwd`) sends no X-Forwarded headers and keeps Host 127.0.0.1:4391, which the guard reads as loopback. So Q3 does not block the preview flow, and no change was needed.
 
-CARRYOVER: WP1b, WP1c, WP2b -> V27 (resume)
+## WP2b rate-limits carryover BUILT (2026-11-19, lead CONTINUE 20:25 EST)
+
+Merged main 963d038f at c787a713 first. The fit_notes label in the export waits for V21's merge and is not in this commit.
+
+- Per-user job quota (ARCH-24 (e), ARCH-16). With login on, a user holds at most `jobs_per_user` queued or running jobs. The next submit is refused 429 `job_quota` before anything is saved or queued. Default 1 (`estimate`, no source, matches the single FIFO worker), set by B2P_API_JOBS_PER_USER (at least 1). Without login there is no user and no quota, so the local single-user flow is unchanged.
+- How: AuthGuard sets `exposure.CURRENT_USER` (a context variable) for the request and resets it after; the threadpool copies it into sync handlers. `JobRunner.submit` reads it and reserves a slot under the runner lock (`_reserve`), so two parallel submits cannot both pass. Slots live in memory only: a restart already ends every queued or running job. A failed save gives the slot back. One check covers every job route (run, compile, calibrate, layer refresh).
+- Tests first (api/tests/test_job_quota.py, 8): the default is 1 and the config value is read, 0 refused; the second job of a user is refused 429 job_quota while another user still queues; an ended job frees the slot; a queued job counts and cancelling it frees the slot; a refused job is neither queued nor saved; a quota of 2 allows 2; no user, no quota (3 jobs queue); a logged-in HTTP request carries its user to the quota and nothing leaks after the request. Before the code: collection failed (no JOBS_PER_USER). Mutants: `>=` to `>` fails 5 tests; dropping the AuthGuard context fails the HTTP test.
+- Not built: the statewide-job 403 (ARCH-24 (f)). No statewide-job route exists on main yet; it joins `EXPOSED_403` in exposure.py when V25's routes merge.
+- Checks: test_job_quota, test_jobs, test_exposure, test_runs, test_layers, test_exports: 222 passed (load 25 to 63). `make lint` rc 0. No full suite (targeted only, per the lead).
+- Bench: API only, off the simulate path, no engine stage touched. Without login a submit adds one context-variable read; with login, `_reserve` walks the live job map (at most the queued and running jobs) under the lock. Not timed.
+- The four `estimate` limits are now all in config: login 5 per minute, live evaluate 60 per minute, 1 job per user, session 8 hours.
+
+CARRYOVER: WP1b, WP1c, WP2b statewide-job 403, fit_notes label -> V27 (resume)
