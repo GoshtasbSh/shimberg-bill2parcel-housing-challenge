@@ -78,9 +78,7 @@ export default defineConfig(({ mode }) => {
     preview: { proxy, ...(figma ? { port: 4393, strictPort: true } : {}) },
     // F3 run 10: the 2.3 KB U+2192 Inter file is never inlined into the CSS as a data URI (it would load on every page instead of on demand
     // by unicode-range); every other asset keeps the default 4 KB inline limit.
-    // Session V27 (first-route bytes): no modulepreload polyfill (-265 B gz). Every browser with native modulepreload is unchanged;
-    // one without it (Safari before 17) fetches each chunk when it is imported, the same code and pages.
-    build: { modulePreload: { polyfill: false }, outDir: figma ? "dist-figma" : mode === "static" ? "dist-static" : "dist", assetsInlineLimit: (file: string) => (file.endsWith("inter-arrow-wght-normal.woff2") ? false : undefined), rolldownOptions: { output: { codeSplitting: { groups: [{ name: "shared", test: ENTRY_SHARED, priority: 10 }] } } } },
+    build: { outDir: figma ? "dist-figma" : mode === "static" ? "dist-static" : "dist", assetsInlineLimit: (file: string) => (file.endsWith("inter-arrow-wght-normal.woff2") ? false : undefined), rolldownOptions: { output: { codeSplitting: { groups: [{ name: "shared", test: ENTRY_SHARED, priority: 10 }] } } } },
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test-setup.ts"],
