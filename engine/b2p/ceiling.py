@@ -13,6 +13,7 @@ no floor is applied and the basis says why (NOT FOUND).
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -32,6 +33,21 @@ NO_PERMITS = (
 )
 
 
+# V20-check fix 3 (lead item 2): D-1.14 units = households x (1 - GQ share) / (1 - v),
+# v = sum B25004_002..005 / (B25002_002 + sum B25004_002..005) (ACS 5-year). A term
+# whose source is not in the store is 1, stamped NOT FOUND (no download).
+VACANCY_COLUMNS: tuple[str, ...] = (
+    "b25002_e002", "b25004_e002", "b25004_e003", "b25004_e004", "b25004_e005",
+)  # fmt: skip
+NO_VACANCY = (
+    "vacancy v NOT FOUND: ACS B25002/B25004 are not in the store; (1 - v) taken as 1"
+)
+NO_GQ = (
+    "group quarters share NOT FOUND: no cited group quarters source in the store; "
+    "(1 - GQ share) taken as 1"
+)
+
+
 @dataclass(frozen=True)
 class CeilingBasis:
     """One county's demand ceiling and how it was set (D-1.14, D-1.38 vintage input).
@@ -39,7 +55,8 @@ class CeilingBasis:
     bebr_annual is the BEBR identity (units per year); step_years L; origin the run's
     first year; window the (first, last) permit years read; observed_total their BPS
     units; annual the ceiling used (units per year); binding the side that set it;
-    note why no floor applied (None when the floor was computed)."""
+    note why no floor applied (None when the floor was computed); terms_note which
+    D-1.14 term (1 - GQ share) / (1 - v) is NOT FOUND and taken as 1 (V20-check)."""
 
     county_fips: str
     bebr_annual: float
@@ -50,6 +67,7 @@ class CeilingBasis:
     annual: float
     binding: Binding
     note: str | None
+    terms_note: str | None = None
 
     def record(self) -> dict[str, Any]:
         """The basis as plain JSON values (replay context, run.log)."""
@@ -63,6 +81,7 @@ class CeilingBasis:
             "annual": self.annual,
             "binding": self.binding,
             "note": self.note,
+            "terms_note": self.terms_note,
         }
 
     def line(self) -> str:
@@ -71,11 +90,12 @@ class CeilingBasis:
             f"demand ceiling {self.county_fips}: {self.annual:,.1f} units per year "
             f"(binding: {self.binding}; BEBR identity {self.bebr_annual:,.1f}"
         )
+        tail = "" if self.terms_note is None else f"; {self.terms_note}"
         if self.window is None or self.observed_total is None:
-            return f"{head}; {self.note})"
+            return f"{head}; {self.note}{tail})"
         return (
             f"{head}; observed BPS {self.window[0]}-{self.window[1]} "
-            f"{self.observed_total:,.0f} over L = {self.step_years})"
+            f"{self.observed_total:,.0f} over L = {self.step_years}{tail})"
         )
 
 
@@ -118,6 +138,7 @@ def bases(
         return {}
     cols = [str(r[0]) for r in con.execute("DESCRIBE bebr_projections").fetchall()]
     step = step_years(cols)
+    vac = _vacancy(con, views, [str(r[0]) for r in rows])
     years: dict[str, dict[int, float]] = {}
     if "permits" in views:
         for c, y, u in con.execute(
@@ -126,10 +147,36 @@ def bases(
             [[str(r[0]) for r in rows]],
         ).fetchall():
             years.setdefault(str(c), {})[int(y)] = float(u)
-    return {
-        str(c): _basis(str(c), float(v), step, years.get(str(c), {}), origin)
-        for c, v in rows
-    }
+    out: dict[str, CeilingBasis] = {}
+    for c, v in rows:
+        f = str(c)
+        share = vac.get(f)
+        bebr = float(v) if share is None else float(v) / (1.0 - share)
+        terms = NO_GQ if share is not None else f"{NO_VACANCY}; {NO_GQ}"
+        b = _basis(f, bebr, step, years.get(f, {}), origin)
+        out[f] = dataclasses.replace(b, terms_note=terms)
+    return out
+
+
+def _vacancy(con: Any, views: set[str], fips: Sequence[str]) -> dict[str, float]:
+    """v per county from the first store view with the ACS B25002/B25004 columns
+    (summed over the county's rows); {} when no view has them."""
+    for view in sorted(views):
+        have = {str(r[0]).lower() for r in con.execute(f'DESCRIBE "{view}"').fetchall()}
+        if "county_fips" not in have or not set(VACANCY_COLUMNS) <= have:
+            continue
+        rows = con.execute(
+            f"SELECT county_fips, sum(b25002_e002), sum(b25004_e002 + b25004_e003 + "  # noqa: S608
+            f'b25004_e004 + b25004_e005) FROM "{view}" WHERE county_fips IN '
+            "(SELECT unnest(?)) GROUP BY 1",
+            [list(fips)],
+        ).fetchall()
+        return {
+            str(c): float(vac) / (float(occ) + float(vac))
+            for c, occ, vac in rows
+            if occ is not None and vac is not None and float(occ) + float(vac) > 0
+        }
+    return {}
 
 
 def _basis(

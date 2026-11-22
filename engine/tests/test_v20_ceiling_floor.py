@@ -126,3 +126,31 @@ def test_ceiling_input_hash_covers_the_floor() -> None:
         runs.ceiling_input_of({FIPS: low}).sha256
         != runs.ceiling_input_of({FIPS: high}).sha256
     )
+
+
+# V20-check fix 3 (lead item 2): D-1.14's x (1 - GQ share) / (1 - v) terms. v =
+# sum B25004_002..005 / (B25002_002 + sum B25004_002..005) when the store has those
+# ACS columns; GQ share from a cited source when present. Neither is in the Alachua
+# store today, so the term is 1 with a NOT FOUND stamp (no download).
+
+
+def test_missing_vacancy_and_gq_sources_keep_the_term_one_with_a_stamp() -> None:
+    b = _bases(_store({y: 50 for y in range(2015, 2026)}))
+    assert b.bebr_annual == ANNUAL_BEBR
+    assert b.terms_note is not None and "NOT FOUND" in b.terms_note
+    assert "B25004" in b.terms_note and "group quarters" in b.terms_note
+
+
+def test_vacancy_columns_in_the_store_divide_by_one_minus_v() -> None:
+    con = _store({y: 50 for y in range(2015, 2026)})
+    con.execute(
+        "CREATE TABLE r (county_fips VARCHAR, b25002_e002 DOUBLE, b25004_e002 DOUBLE, "
+        "b25004_e003 DOUBLE, b25004_e004 DOUBLE, b25004_e005 DOUBLE)"
+    )
+    con.execute("INSERT INTO r VALUES (?, 900, 40, 30, 20, 10)", [FIPS])
+    con.execute("CREATE VIEW rents AS SELECT * FROM r")
+    b = _bases(con)
+    v = 100 / (900 + 100)
+    assert b.bebr_annual == pytest.approx(ANNUAL_BEBR / (1 - v))
+    assert b.terms_note is not None and "group quarters" in b.terms_note
+    assert "B25004" not in b.terms_note
