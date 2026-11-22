@@ -738,8 +738,9 @@ state results; it reads no parcel table except the per-county flags below.
   driver is the widest bar and is empty when every width is 0. `interest_rate` is
   drawn but not consumed (section 13), so its bar always has width 0. A stochastic key
   the simulation does not read gets a zero-width bar at the all-median outcome.
-- Speed (2026-10-11, this machine, Alachua sample run, 107,934 parcels, five
-  benchmarks, 1,000 draws): reading county flags about 0.05 s, the five tornadoes
+- Speed (historical: measured 2026-10-11 on the 1.x engine and the parcel vintage of
+  that date, not re-measured since; this machine, Alachua sample run, 107,934 parcels,
+  five benchmarks, 1,000 draws): reading county flags about 0.05 s, the five tornadoes
   about 0.04 s, county results about 0.006 s, state results under 0.001 s.
   Alachua sample: every scenario's median five-year permits is 0 and the funnel's last
   stage is 0 (0 parcels feasible at defaults, as in Session 04); the fees benchmark
@@ -813,7 +814,12 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   Exit code 1 on a changed input or a differing output.
 - Limits: the engine code is not an input (the git commit is recorded, not compared);
   results are compared on one machine, not across platforms.
-- Speed (2026-10-11, this machine, Alachua sample, 107,934 parcels, five benchmarks,
+- Speed (historical: measured 2026-10-11 on the 1.x engine and the parcel vintage of
+  that date; the results quoted here are not the current ones. A fresh-clone run on
+  main e63a0f8, 2026-11-22, under a machine load of 17, measured `make run` 26.4 s wall
+  and `make reproduce` 9.5 s, with 1.x medians above 0 (fresh-e2e report,
+  docs/reports/v2/fresh-e2e-2026-11-22.md on branch v3/V30-e2e); the current timings are in `bench/baseline.json`
+  (`make bench`). Then: this machine, Alachua sample, 107,934 parcels, five benchmarks,
   1,000 draws): `make run` about 3.0 s wall (2.1 s inside the run: deterministic run
   and histograms 1.9 s, draws and simulation 0.04 s, aggregation and tornado 0.05 s),
   peak memory about 1.9 GB; `make reproduce` about 2.9 s wall; `make reproduce-sample`
