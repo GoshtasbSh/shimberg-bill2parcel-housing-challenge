@@ -370,4 +370,17 @@ The judged static build (`pnpm build:static`) now loads what `make publish` writ
   - rules, ledger and lever grids are not published.
 - Counts: app 252 vitest passed (2 skipped) in src/data plus the static-build and perf-budget files; static e2e 15 passed, 1 skipped (the CSV check runs on desktop only); engine publish tests 20 passed; make lint 0. No full suite (the lead holds the lock).
 
+## Publish path for a judge or team (lead 2026-11-22, from the V30 fresh-clone e2e)
+
+The V30 fresh e2e found two things. `make publish` refused while k was null, which is documented. With a test-only k it wrote "0 published runs": how a run gets `published_run_id` was not documented, and a CLI run could not be published at all.
+
+- `b2p publish-run RUN --workspace W --title T` (or `--project ID`), commit 20cbbe7, `engine/b2p/publish.add_published_run`:
+  - It checks the run exactly as publish checks it, and writes nothing on a refusal.
+  - It copies the run and its beta sweep folder into `projects/<id>/runs/` with `b2p.io.move_dir_new`.
+  - It sets `published_run_id` and replaces project.json in one step with `b2p.io.atomic_write`, keeping every field the API owns.
+  - It refuses an archived run, a new project without a title, and a different run already under the same id.
+- README "Publishing the judged site" documents the whole path: make a run, mark it (the CLI above, or the API's `POST /api/projects/{project_id}/runs/{run_id}/publish`), `make publish` (k null refuses; a test-only k through `PUBLISH_CONFIG`), then build:static with the output under `data/`.
+- Tests first: 7 new, 6 failed before the code, and 4 mutants were killed (archive check, publish checks, overwrite guard, and the first run of the overwrite mutant before its test was added). The end-to-end test goes CLI run, `b2p publish-run`, `b2p publish` refused with k null, `b2p publish` with the test-only k (1 published run, bills.json, run.json). `app/e2e/static/make_site.py` now marks its run the same way, and the static e2e is still 15 passed, 1 skipped.
+- k stays counsel-gated: the repo file holds `k: null` and every publish path refuses on it.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
