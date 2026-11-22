@@ -62,3 +62,33 @@ def test_smooth_max_at_beta_zero_keeps_the_reference_bytes() -> None:
     got, _ = methods.smooth_max(g, alpha, shock, beta, county, units, cls, valid)
     want, _ = _reference(g, alpha, shock, beta, county, units, cls, valid)
     assert got.tobytes() == want.tobytes()
+
+
+@pytest.mark.parametrize("ncol", [4, 5, 6])
+@pytest.mark.parametrize("with_other", [False, True])
+def test_financed_cols_on_contiguous_columns_keeps_financed_g_bytes(
+    ncol: int, with_other: bool
+) -> None:
+    from b2p import histograms
+
+    rng = np.random.default_rng(ncol + 10 * with_other)
+    d, m, k = 5, 37, 6
+    fin = rng.uniform(1e3, 3e6, (1, m, k, ncol))
+    carry = rng.uniform(0.5, 0.9, (1, m, k))
+    cap = rng.choice([0.8, 0.85], (1, m, k))
+    c = rng.uniform(0.8, 1.4, (d, m, k))
+    r = rng.uniform(0.9, 1.1, (d, m, 1))
+    kk = rng.uniform(1.05, 1.2, (d, 1, 1))
+    rate = rng.uniform(0.05, 0.11, (d, 1, 1))
+    ltc = rng.uniform(0.5, 0.8, (d, 1, 1))
+    q = rng.uniform(0.9, 1.0, (d, m, 1))
+    w = rng.uniform(0.5, 1.5, (d, 1, 1))
+    other = rng.uniform(0, 2e5, (d, m, k)) if with_other else None
+    tail = (carry, cap, 0.0055, c, r, kk, rate, ltc, q, w)
+    want = histograms.financed_g(fin, *tail, other=other)
+    cols = [np.ascontiguousarray(fin[..., j]) for j in range(ncol)]
+    got = histograms.financed_cols(
+        cols[0], cols[1], cols[2] if other is None else other, cols[3],
+        cols[4] if ncol > 4 else None, cols[5] if ncol > 5 else None, *tail,
+    )  # fmt: skip
+    assert got.shape == want.shape and got.tobytes() == want.tobytes()
