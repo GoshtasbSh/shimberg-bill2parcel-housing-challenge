@@ -185,4 +185,83 @@ Recommendation: (a).
 
 Tests after this part: test_v25b_variant 32, plus test_registry, test_cli and test_manifests: 103 passed. ruff and mypy engine clean.
 
-BLOCKED: waiting for the lead's Sonnet checker on WP1 (layers axis) before WP2
+## WP2 (lead GO 2026-11-22: start before the WP1 checker verdict; its findings are folded in when they land)
+
+| Item | Commit | What |
+|---|---|---|
+| 1 Method axis (A2-M5) | 8f0837a | `b2p run variant --parent <run> --method <slot>=<id>`; one axis per variant; methods map in run identity; `method_variant` manifest record; stamps; index row `variant_kind: methods`; reproduce re-runs the map |
+| 1b Main bug found | 8f0837a | reuse of any existing 2.x run folder was refused |
+| 2 Delta Figure | a00c0a9 | `b2p.variant_delta`: median and p10-p90 of the per-draw paired difference on common draws, mean, D-4.7 replicate SEs on 2.x; `variant_kind` and its label |
+| 3 API | ccf4e5e | `POST /api/projects/{p}/runs/{run}/variants` (job kind `variant`) and `GET /api/projects/{p}/runs/{run}/delta`; types regenerated |
+| 4 docs/method.md section 25 and this report | the docs commit after 5999215 | variant runs, both axes, delta Figure, job lane |
+
+### Item 1: method axis
+- `b2p.methods.variant_map(parent, "<slot>=<id>[@<version>]")` returns the parent's map with one slot changed. It refuses: no `=`, a comma (two slots), an unknown slot, an unregistered id (mnl is not registered, A2-M10), a version that is not the registered one, `max_units` (no hazard callable), an uncited entry (the registry gate on that one entry), and a slot already at that method.
+- `run_simulation(..., methods_map=...)` takes a full map. It is refused on a 1.x set (its methods come from switches). The identity's `methods` field is the map, so the hash differs from the parent's by the map only.
+- Stamps follow from the map alone (`methods.variant_labels`): "method sensitivity, not a policy effect", "method variant: not backtested", and "<slot>=<id@version> in place of the pre-registered <default>". The default map writes none, so switching back gives the parent's bytes.
+- `run_variant(parent, change=None, data=None, method=None)`: exactly one axis, else refused. The other axis keeps the parent's value: a layer variant of a method variant keeps its map (tested). A 1.x parent passes no map (its switches stay).
+- **Main bug (found by the switch-back test, fixed test first):** `places.parquet` and `atoms/*` are 2.x outputs pinned by sha256 only (D-4.9, V23), but `reuse.verify_run_folder` wanted a numeric fingerprint record for every output ("its numeric fingerprint lists other outputs"). So re-running any 2.x run into its own runs folder raised instead of reusing it. `reuse._sha_only` now skips the fingerprint for those keys; their sha256 is still checked byte for byte. Test: `test_the_same_2_x_inputs_reuse_the_folder`.
+- monotone_in_z = false (ARCH-16): a variant is a full run, so it runs only in the job lane (CLI or API job). No interactive settle path exists for it.
+
+### Item 2: delta Figure
+- `variant_delta(variant, parent=None)` reads the parent from the variant's record. Refused: a run that is not a variant, a parent that is not the recorded one, a pair that differs on both axes or neither, a run without per-draw outcomes, or other simulated futures (frame hash).
+- Rows: every (scenario, area) both runs hold, the state (county "") and each county; `today` is skipped. Band = `outcome_draws.paired_band` (the API diff's own function); mean of the per-draw difference.
+- SE (D-4.7): `rqmc.summary` of the per-draw difference with the 16 contiguous replicate blocks; quantile SEs labelled approximate. A 1.x run gets no SE and `se_note` says why.
+- Title: "effect of removing layer X on the bill's change in homes", or "effect of <slot>=<id@version> in place of <default> on the bill's change in homes". Label: the data or method sensitivity label. Nothing is written.
+- Tests bite: two mutations (sign of the difference; frame hash check off) each failed a test.
+
+### Item 3: API
+- `POST .../runs/{run}/variants` body `{"layers": "-zoning-verified"}` or `{"method": "demand_ceiling=none"}`; both or neither is 422. The job runs `run_variant` in the supervised child (the sweep child's code path, now shared as `_engine_child`). The child is attached to the job, so cancel kills its group; a child that ends without a result has its `.tmp-<hash>-<job id>` scratch removed. An engine refusal fails the job `variant_refused` with its reason. A 2.x variant queues its own beta sweep, as a run does.
+- An API run reads its rules from the project folder and the settings' assumption set, which `_confine` refused (outside repo and data). The API now passes those two folders as vouched roots (`run_variant(roots=...)`); the roots come from the server's settings, never from the request.
+- `GET .../runs/{run}/delta` returns the engine's `VariantDelta`; 409 `not_a_variant` for a plain run, 409 `delta_refused` with the engine's reason, 404 for an unknown parent.
+- Tests: api/tests/test_v25b_variants.py, 8, on the synthetic sample and a temp copy of three layer manifests (conftest `layers_copy`), never the repo's layers/.
+- The worktree had no app/node_modules; `make types` ran with a symbolic link to bill2parcel/app/node_modules (same package.json commit 39df4e8, no download). The link is not committed and is removed at the end. `tsc --noEmit` clean.
+
+## Checker on 9a8ce68: NEEDS WORK, fixed (lead, 2026-11-22)
+
+The verdict reached this session after WP2 items 1 to 3 were committed. Each fix below is its own commit, test first.
+
+| Finding | Commit | Fix and test |
+|---|---|---|
+| B1 MED: transit-ntad off ignored on the hazard path (atoms kept the parent's stop classes) | 903d44e | `atoms.run_atoms(layers_off=...)`: with transit-ntad off every lot is TRANSIT_NO_DATA. The chunk path and a variant's beta sweep (`run_sweep`, the same bug) pass the run's set. Tests: planted walk columns give 3 stop classes on and only no data off; a spy shows a 2.x variant passes the set on both paths (a mutation on the sweep path fails it). |
+| B2 LOW-MED: `data add --user` made the scan list `user` as an invalid layer | 2dca421 | `registry.scan` skips layers/user/ (`USER_DIR`). Test: no `user` row, `data validate` exit unchanged, `data status` has no user row. |
+| B3 LOW-MED: zoning-verified off kept `compat_dist_m` from the verified codes | 4d8eeba | `layerset.apply` also sets `compat_dist_m` NULL under zoning-verified off; other layers keep it. |
+| Test gaps (mutations survived) | 885e718 | headline fit-notes stamps (layer and method), concurrent `index.json` append (16 threads, 40 rows), layer-variant reproduce, transit-ntad columns as no stops, impact-fees rows 0 in the run. Each fails on its own mutation (5 of 5 checked). |
+| Low items | 5999215 | a damaged `index.json` is refused with its path; a manifest outside `<runs>/<run_id>/` is refused; a user-layer access date in the future is refused. |
+
+Tests after the fixes: test_v25b_variant and test_v25b_methods 69 passed; test_registry and test_manifests green; api test_v25b_variants 8 passed (before the fixes; the fixes do not touch the API). ruff, format and mypy engine clean. No full suite, no lock (lead).
+
+## Real Alachua runs and the data folder
+
+- Every real run of this session (WP1 bench, A/B, cProfile, and the WP2 A2-M9 run) used `B2P_DATA_DIR=bill2parcel/data`. The run retention recorded their output folders in `bill2parcel/data/.run-roots`: lines 299 to 313 (15 paths under worktrees/V25b-scratch: b, bench2/b, bench2/m, ab/m1 to b3, prof/m0-out, b0-out, m2-out, b2-out, b9-out, wp2). Not edited here; the lead cleans it at the end.
+- The WP2 A2-M9 run (demand_ceiling=none variant of the Live Local headline) was stopped when the lead's note came: its parent and method variant had finished, the layer variant had not. No number from it is reported.
+- From now on real runs use a scratch store with Parcels.gdb linked, never bill2parcel/data.
+
+## Quiet A/B (prepared, not run; for the lead)
+
+Script: `worktrees/V25b-scratch/ab-quiet/ab-quiet.sh` (bash; checked with `bash -n`, never run).
+- `setup`: scratch store `V25b-scratch/ab-quiet/data` (rsync of the store files, about 182 MB, without Parcels.gdb, .run-roots and tmp/; Parcels.gdb linked to bill2parcel/data/Parcels.gdb), a copy of data.lock, and a detached base worktree `worktrees/V25b-ab-base` at `BASE_SHA` (default 5f36a99, the branch's merge base; main is now bb3de28, so set `BASE_SHA` to compare with main).
+- `run`: 3 interleaved rounds, base then branch, `python -m bench run --cases alachua_simulate_1024,sample_simulate --warm 5`, load gate 6.0 (1-minute load) checked before every side, each result JSON copied to `ab-quiet/results/<side>-<round>.json`.
+- `compare`: the median over rounds of each stage median, base against branch, with the change in percent. Stages to read (STATUS 2026-11-22: stage timings decide, not process wall between worktrees): alachua_simulate_1024 "draws and simulation", the summed chunk stages (today, funnel and table, write) and total; sample_simulate the same.
+- `variant`: branch only, the A1-4 bench line: one full Alachua 2.x run, its zoning-verified layer variant and its demand_ceiling=none method variant (wall and total each), then both delta Figures printed (state rows). This is also the A2-M9 light item, on the scratch store.
+- `clean`: removes the base worktree and the scratch store.
+
+## NOT DONE
+
+- The A2-M9 real number (demand_ceiling=none on the Live Local headline): stopped, see above; the `variant` step of the A/B script runs it on a scratch store.
+- option_rule=mnl variant (A2-M10): mnl is not registered (MNL_CANDIDATE stays out of REGISTRY), so it is refused; nothing to run.
+- The judged quiet A/B and make bench: prepared only.
+- The full make test lint under the lock (the gate): not run (lead: no lock).
+- The user layer added with `--user` still feeds no run (WP1 limit, unchanged).
+
+### TEAM LEAD REVIEW (WP2)
+
+| Item | Value | Status | Source |
+|---|---|---|---|
+| Method variant label | "method sensitivity, not a policy effect" | wording | A2-M5 |
+| Method variant stamp | "method variant: not backtested" | wording | RUNBOOK V30 Method checks card |
+| No refit for a method variant | parent's fitted file; each option rule reads its own alpha table | design choice | lead Q3 (layers), applied to methods |
+| Delta SE | SD of 16 replicate estimates / 4; quantile SEs approximate; none on 1.x | method | D-4.7 |
+| Future access date slack | 1 day past today (UTC) | estimate, design choice | this session (checker low item) |
+
+BLOCKED: waiting for the lead's re-check of 5999215 (WP1 fixes and WP2 items 1 to 3), then the quiet A/B and the full make test lint under the lock
