@@ -50,6 +50,13 @@ describe("perf budget (ARCH-18, interim pre-V28)", () => {
       for (const probe of ["seal-disc", "tierchip", "srcmark", ">=55296&&"]) expect(first).not.toContain(probe);
     }
   });
+  it("both builds keep the modulepreload polyfill in the entry (lead 2026-11-22: old Safari and Firefox must not fetch chunks serially)", () => {
+    for (const [dir, mm] of [[out, m], [ms.dir, ms]] as const) {
+      const entry = readFileSync(join(dir, "index.html"), "utf8").match(/<script type="module"[^>]*src="\/?(assets\/[^"]+\.js)"/)?.[1];
+      expect(entry && mm.firstRouteJs.files).toContain(entry);
+      expect(readFileSync(join(dir, entry as string), "utf8")).toMatch(/supports\(["'`]modulepreload["'`]\)/);
+    }
+  });
   it("the gallery is not in the first-route JS (lazy route)", () => {
     expect(m.firstRouteJs.files.some((f) => /Gallery/.test(f))).toBe(false);
   });
