@@ -173,3 +173,17 @@ def test_a_refused_bulletin_prints_not_found_not_its_value() -> None:
     assert f"{ANNUAL_BEBR:,.1f}" not in line
     kept = _origin(_store(EARLY), 2020, ASOF_OLD)[FIPS].line()
     assert f"BEBR identity {ANNUAL_BEBR:,.1f}" in kept
+
+
+def test_a_refused_bulletin_records_no_bebr_value() -> None:
+    # V20-overlap hunt: record() never carries a bulletin dated after the origin
+    rec = _origin(_store({**EARLY, **LATE}), 2024, ASOF_LATE)[FIPS].record()
+    assert rec["bebr_annual"] is None
+    assert "NOT FOUND" in rec["bebr_note"]
+    kept = _origin(_store(EARLY), 2020, ASOF_OLD)[FIPS].record()
+    assert kept["bebr_annual"] == pytest.approx(ANNUAL_BEBR)
+
+
+def test_refused_acs_terms_say_they_are_taken_as_1() -> None:
+    got = _origin(_store(EARLY), 2020, {"bebr-projections": OLD})[FIPS]
+    assert got.terms_note is not None and "taken as 1" in got.terms_note
