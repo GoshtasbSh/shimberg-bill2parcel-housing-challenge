@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import answers from "../gate/fixtures/answers.valid.synthetic.json";
-import { staticLoader, staticSource, type Fetcher } from "./staticSource";
+import { showDataKind, staticLoader, staticSource, type Fetcher } from "./staticSource";
 
 const H = answers.run_hash;
 const band = (median: number, p10: number, p90: number) => ({ median, p10, p90 });
@@ -225,5 +225,39 @@ describe("static adapter checks", () => {
     expect(await l.ready()).toBe(H);
     expect(l.latestKnown?.()).toBe(H);
     expect(await staticLoader(fetcher({})).ready()).toBeNull();
+  });
+});
+
+// Session V23 (deploy, lead decision on the synthetic marker): a run that publish.json does not state as real data is labelled on every
+// page; a site of real runs only, or an empty site, carries no label.
+describe("data kind label (V23)", () => {
+  const withKind = (kind: unknown) => {
+    const f = site();
+    const idx = JSON.parse(new TextDecoder().decode(f["publish.json"] as Uint8Array));
+    if (kind === undefined) delete idx.runs[0].data_kind;
+    else idx.runs[0].data_kind = kind;
+    f["publish.json"] = new TextEncoder().encode(JSON.stringify(idx)) as Uint8Array<ArrayBuffer>;
+    return f;
+  };
+  it("synthetic(): true unless every listed run states data_kind real", async () => {
+    expect(await staticLoader(fetcher(withKind("synthetic"))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind(undefined))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind("REAL"))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind("real"))).synthetic()).toBe(false);
+    expect(await staticLoader(fetcher({})).synthetic()).toBe(false);
+  });
+  it("showDataKind puts one visible label first in the body, outside the React root, only for a synthetic site", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    showDataKind(document, false);
+    expect(document.querySelector("[data-b2p-data-kind]")).toBeNull();
+    showDataKind(document, true);
+    showDataKind(document, true);
+    const all = document.querySelectorAll("[data-b2p-data-kind]");
+    expect(all).toHaveLength(1);
+    const label = all[0] as HTMLElement;
+    expect(document.body.firstElementChild).toBe(label);
+    expect(label.getAttribute("role")).toBe("note");
+    expect(label.textContent).toMatch(/^Synthetic data, not real\./);
+    expect(document.getElementById("root")?.contains(label)).toBe(false);
   });
 });
