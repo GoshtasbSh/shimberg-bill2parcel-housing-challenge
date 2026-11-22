@@ -661,6 +661,38 @@
         "title": "Body_upload_bill_api_projects__project_id__bill_post",
         "type": "object"
       },
+      "BuilderFloor": {
+        "additionalProperties": false,
+        "description": "The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the\nrun's option rule, its registered mechanical response e0 (protocol.yaml\nbeta_floor), the top of the fitted file's e range (its e_to_beta, written from the\ne prior high) and the floor label; e0 is above that top, so every study value\nsits below the floor.",
+        "properties": {
+          "e0": {
+            "title": "E0",
+            "type": "number"
+          },
+          "e_high": {
+            "title": "E High",
+            "type": "number"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "option_rule": {
+            "minLength": 1,
+            "title": "Option Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_rule",
+          "e0",
+          "e_high",
+          "label"
+        ],
+        "title": "BuilderFloor",
+        "type": "object"
+      },
       "ChangelogEntry": {
         "additionalProperties": false,
         "properties": {
@@ -3849,6 +3881,16 @@
         "properties": {
           "assumptions": {
             "$ref": "#/components/schemas/InputRef"
+          },
+          "builder_floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuilderFloor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cap_fix": {
             "anyOf": [

@@ -92,6 +92,7 @@ from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_setti
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    BuilderFloor,
     DemandLimitedSummary,
     FunnelStage,
     InputHash,
@@ -1194,6 +1195,7 @@ def _run_simulation(
         store_print = _store_print_kept(store_prints, listed)
         chosen = cast(Metric, metric)
         notes: list[str] = []  # V21: fit notes (2.x only)
+        builder_floor: BuilderFloor | None = None  # V30 F1 (2.x only)
         place_body = b""
         atom_bodies: dict[str, bytes] = {}
         if v2:
@@ -1207,6 +1209,14 @@ def _run_simulation(
             lines.extend(f"note: {x}" for x in notes)
             if limit_label is not None:
                 lines.append(f"label: {limit_label}")
+            # Lead F1 (2026-11-22, D-1.39 (d)): the option rule's registered e0
+            # against the top of the fitted files' e range (their e_to_beta).
+            builder_floor = hazard_run.floor_of(
+                *FITTED_PROTOCOL, methods["option_rule"],
+                max(e for c in fips for e, _ in loaded_fitted[c].e_to_beta),
+            )  # fmt: skip
+            if builder_floor is not None:
+                lines.append(f"label: {builder_floor.label}")
             mark = tick("hazard draws and simulation", mark)
             place_body = places.table_bytes(rolled)
             place_ipc = places.ipc_bytes(rolled)
@@ -1377,6 +1387,7 @@ def _run_simulation(
                 if v2
                 else None
             ),
+            builder_floor=builder_floor,
         )
         (scratch / "manifest.json").write_bytes(  # a 1.x manifest has no summary
             canonical_bytes(
@@ -1640,7 +1651,10 @@ def reproduce_from_atoms(
         )
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    keys = sorted(made)
+    # V30 F3: an output the run's manifest does not record (a run written before
+    # that output existed, such as places_unit.json) is not compared, never a
+    # mismatch; every recorded output is.
+    keys = sorted(k for k in made if k in m.outputs)
     mismatched = [
         k for k in keys if m.outputs.get(k) != hashlib.sha256(made[k]).hexdigest()
     ]

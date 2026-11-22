@@ -47,9 +47,9 @@ def test_reproduce_from_atoms_figures_byte_equal(
     for name in (
         "counties.json", "state.json", "funnel.json", "se.json", "adu.json",
         "new_plat.json", runs.OUTCOME_DRAWS_FILE, "places.parquet",
-        "atoms/12001.parquet", atomstore.REPLAY_FILE,
+        "places_unit.json", "atoms/12001.parquet", atomstore.REPLAY_FILE,
     ):  # fmt: skip
-        assert name in report.compared, name
+        assert name in report.compared, name  # V30 F2: the app's place unit too
     assert (out / "counties.json").read_bytes() == (run / "counties.json").read_bytes()
     want = figure.answers_from_run(run).model_dump_json().encode()
     got = figure.answers_from_run(out).model_dump_json().encode()
@@ -129,6 +129,29 @@ def test_from_atoms_refuses_a_changed_sha(
     path.write_bytes(path.read_bytes() + b" ")
     with pytest.raises(runs.ReproduceError, match="sha"):
         runs.reproduce_from_atoms(cp, data)
+
+
+def test_from_atoms_skips_an_output_an_older_manifest_does_not_record(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # V30 F3 (lead checker 2026-11-22): a run written before the place unit existed
+    # records no places_unit.json sha, so that output is not compared (never a
+    # mismatch); every output the manifest records still is.
+    _no_parcels(monkeypatch)
+    cp = tmp_path / "old" / run.name
+    shutil.copytree(run, cp)
+    m = json.loads((cp / "manifest.json").read_text(encoding="utf-8"))
+    assert "places_unit.json" in m["outputs"]
+    del m["outputs"]["places_unit.json"]
+    (cp / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+    report = runs.reproduce_from_atoms(cp, data)
+    assert report.matches, report.mismatched
+    assert "places_unit.json" not in report.compared
+    assert sorted(report.compared) == sorted(m["outputs"].keys() & set(report.compared))
+    assert {"places.parquet", runs.OUTCOME_DRAWS_FILE} <= set(report.compared)
 
 
 def test_from_atoms_refuses_a_run_without_atom_tables(

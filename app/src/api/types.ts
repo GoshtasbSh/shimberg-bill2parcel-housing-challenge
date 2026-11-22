@@ -986,6 +986,24 @@ export interface components {
             /** File */
             file: string;
         };
+        /**
+         * BuilderFloor
+         * @description The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the
+         *     run's option rule, its registered mechanical response e0 (protocol.yaml
+         *     beta_floor), the top of the fitted file's e range (its e_to_beta, written from the
+         *     e prior high) and the floor label; e0 is above that top, so every study value
+         *     sits below the floor.
+         */
+        BuilderFloor: {
+            /** E0 */
+            e0: number;
+            /** E High */
+            e_high: number;
+            /** Label */
+            label: string;
+            /** Option Rule */
+            option_rule: string;
+        };
         /** ChangelogEntry */
         ChangelogEntry: {
             /**
@@ -2071,6 +2089,7 @@ export interface components {
         /** RunManifest */
         RunManifest: {
             assumptions: components["schemas"]["InputRef"];
+            builder_floor?: components["schemas"]["BuilderFloor"] | null;
             /** Cap Fix */
             cap_fix?: {
                 [key: string]: unknown;

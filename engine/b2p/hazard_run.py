@@ -24,12 +24,13 @@ from typing import Any
 import numpy as np
 from scipy.special import expit, logit, ndtri  # type: ignore[import-untyped]
 
-from b2p import hazard, hazard_draws, protocol, states
+from b2p import fit, hazard, hazard_draws, protocol, states
 from b2p import methods as registry
 from b2p.assumptions import AssumptionSet
 from b2p.atoms import AtomSet, county_fips
 from b2p.hazard import CLASSES, Atoms, Draws
 from b2p.histograms import TODAY
+from b2p.manifests import BuilderFloor
 from b2p.methods import Resolved
 from b2p.rules import parse_yaml
 from b2p.simulate import Group, Simulated
@@ -467,6 +468,28 @@ def beta_of(
         return None, [BETA_FROM_E_MAP]
     rule = protocol.beta_rule(Path(path), Path(sha_path))
     return rule.point, [rule.note]
+
+
+def floor_of(
+    path: Any, sha_path: Any, option_rule: str, e_high: float
+) -> BuilderFloor | None:
+    """The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the
+    option rule's registered mechanical response e0 (protocol.yaml beta_floor) against
+    e_high, the top of the fitted file's e range. Above it every study value is below
+    the floor: return the floor with its label (b2p.fit.floor_label); with e0 at or
+    below e_high, or not measured, None. An edited protocol is refused."""
+    protocol.check(path, sha_path)
+    data: Any = parse_yaml(Path(path).read_text(encoding="utf-8"), Path(path).name)
+    row = ((data or {}).get("beta_floor") or {}).get(option_rule) or {}
+    e0 = row.get("e0") if isinstance(row, Mapping) else None
+    if not isinstance(e0, (int, float)) or isinstance(e0, bool):
+        return None
+    if not float(e0) > e_high:
+        return None
+    return BuilderFloor(
+        option_rule=option_rule, e0=float(e0), e_high=float(e_high),
+        label=fit.floor_label(float(e_high), float(e0)),
+    )  # fmt: skip
 
 
 def meaningful_of(
