@@ -284,3 +284,35 @@ def test_subprocess_error_types_stay_green() -> None:
 
 def test_the_repo_has_no_spawn_outside_b2p_io() -> None:
     assert [p for p in lint.check_tree(ROOT) if "b2p.io.spawn" in p] == []
+
+
+# --- V21 (V23 checker finding, lead 2026-11-22): the spawn rules cover tests too ------
+
+
+def test_a_raw_process_start_in_a_test_file_is_flagged(tmp_path: Path) -> None:
+    """A test that forks after pyarrow, DuckDB or threads ran in the same pytest
+    process can crash on macOS (SIGSEGV), so tests start processes with
+    b2p.io.spawn too; a new raw start in a test file is flagged."""
+    tests = tmp_path / "engine" / "tests"
+    tests.mkdir(parents=True)
+    (tests / "test_x.py").write_text(
+        "import subprocess\nsubprocess.run(['git', 'status'])\n", encoding="utf-8"
+    )
+    problems = [p for p in lint.check_tree(tmp_path) if "unused" not in p]
+    assert any(
+        "engine/tests/test_x.py:2" in p and "b2p.io.spawn" in p for p in problems
+    )
+
+
+def test_the_cli_tests_start_their_processes_with_spawn() -> None:
+    for name in ("test_cli_imports.py", "test_cli.py"):
+        rel = Path("engine/tests") / name
+        assert name not in {Path(f).name for f in lint.SPAWN_TEST_EXEMPT}
+        source = (ROOT / rel).read_text(encoding="utf-8")
+        assert lint.check_source(source, rel) == [], name
+
+
+def test_every_exempt_test_file_names_its_reason_and_exists() -> None:
+    for file, why in lint.SPAWN_TEST_EXEMPT.items():
+        assert (ROOT / file).is_file(), file
+        assert why.strip(), file

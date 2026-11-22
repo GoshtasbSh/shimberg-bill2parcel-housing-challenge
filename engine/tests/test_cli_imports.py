@@ -7,8 +7,9 @@ The Session 07 recheck made them (findings PERF-1 and PERF-3).
 """
 
 import os
-import subprocess
 import sys
+
+from b2p.io import spawn
 
 HEAVY = ("scipy", "pyarrow", "numpy")
 
@@ -19,14 +20,9 @@ def test_importing_the_cli_loads_no_simulation_stack() -> None:
         f"print(','.join(m for m in {HEAVY!r} if m in sys.modules))"
     )
     env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-    out = subprocess.run(  # noqa: S603 (fixed argument list)
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        env=env,
-        check=True,
-    )
-    assert out.stdout.strip() == ""
+    # V21: posix_spawn, never fork (a fork after native libraries can crash on macOS)
+    out = spawn([sys.executable, "-c", code], timeout=120, env=env, check=True)
+    assert out.stdout.decode().strip() == ""
 
 
 def test_light_names_are_the_same_objects_the_engine_uses() -> None:
@@ -56,11 +52,6 @@ def test_importing_the_cli_loads_no_data_stack() -> None:
         f"print(','.join(m for m in {DATA_STACK!r} if m in sys.modules))"
     )
     env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-    out = subprocess.run(  # noqa: S603 (fixed argument list)
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        env=env,
-        check=True,
-    )
-    assert out.stdout.strip() == ""
+    # V21: posix_spawn, never fork (a fork after native libraries can crash on macOS)
+    out = spawn([sys.executable, "-c", code], timeout=120, env=env, check=True)
+    assert out.stdout.decode().strip() == ""
