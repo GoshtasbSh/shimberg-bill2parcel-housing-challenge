@@ -383,4 +383,27 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Tests first: 7 new, 6 failed before the code, and 4 mutants were killed (archive check, publish checks, overwrite guard, and the first run of the overwrite mutant before its test was added). The end-to-end test goes CLI run, `b2p publish-run`, `b2p publish` refused with k null, `b2p publish` with the test-only k (1 published run, bills.json, run.json). `app/e2e/static/make_site.py` now marks its run the same way, and the static e2e is still 15 passed, 1 skipped.
 - k stays counsel-gated: the repo file holds `k: null` and every publish path refuses on it.
 
-CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
+## WP1c lever grid and clause level export (lead queue 2026-11-22, branch v3/V27-wp1c)
+
+Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no conflicts), V25's file contract (session-V25.md WP3 part 6). It is rebased or merged on main once V25 lands.
+
+- WP2b (statewide-job 403) is verified on 26a1917:
+  - `api/b2p_api/exposure.EXPOSED_403` holds `^/api/projects/[^/]+/amendments/statewide`, and `api/tests/test_exposure.py` has the exposed 403 and the loopback pass tests.
+  - A plain run request is held to the `B2P_API_COUNTIES` allowlist (`runs._queue_run`, default Alachua), so an exposed server cannot queue a statewide job unless its operator lists every county.
+- Code (7bec8bc), `engine/b2p/publish.run_payload`:
+  - Lever points: every baked point `<run>/levers/points/<lever>/<level>.json` (V25 `levers.bake`, the bytes `evaluate_point` gives) goes out unchanged as `runs/<run_id>/levers/<lever>/<level>.json`. `levers.json` lists, per lever, the registered levels that are baked (in levers.yaml order) and the default, with the note "exact pre-computed points; other values need the workbench" (D-4.12).
+  - A point folder that is not a registered lever, a file that is not a registered level, a point of another run, lever or level, a link or a non-JSON file is refused.
+  - Clause levels: every finished level `<run>/amendments/<rule>/<level>/` (amendment.json written last) ships its figure.json unchanged as `clauses/<rule>/<level>.json`. `clauses.json` lists, per clause, the field, the bill's own value, the finished levels and the affected counties. A level without amendment.json is unfinished and skipped.
+  - A record of another base run, a figure whose level or rule differs from its record or folder, or a file that is not a `b2p.amended_figure/1` is refused.
+  - Every file counts toward the 25 MB run cap and is listed with its sha256 in publish.json, so the static loader checks it like run.json.
+  - No k is needed: points and amended Figures are state and county bands; no cell counts go out.
+- Tests first (`engine/tests/test_publish_levers.py`, 12, on the V21 planted 2.x run with two levers baked; 11 failed or errored before the code):
+  - baked points byte for byte, with their index;
+  - the default point's Figures equal the published job Figures byte for byte (the checker gate "grid point == job Figure byte-equal");
+  - a run without points ships no lever files;
+  - 4 point refusals, finished clause levels with their index (an unfinished one skipped), and 4 clause refusals.
+- Mutants killed, 5 of 5: point run_hash check, unregistered level check, base run hash check, level folder name check (killed after the folder-name case was added), clause export dropped.
+- Counts: engine publish, levers, clauses and v21 128 passed, 1 skipped, plus 12 new; api publish, amend and evaluate 35 passed; bench 188; app src/data and static-build 245 passed, 2 skipped; make lint 0. No full suite.
+- Not yet: the static DataSource does not read levers.json or clauses.json. The sliders that snap to these points are F6.
+
+CARRYOVER: publish bench judged by the lead, static sweep/rules/ledger units, sliders over the exported points (F6) -> V27 (resume)
