@@ -337,4 +337,37 @@ Checker verdict PASS (8 of 9 mutants caught, no wrong output). Each fix has its 
 - Mutants killed: 5 of 5 (leaf check removed; is_symlink part removed; run_files guard removed; 2.x-without-unit refusal removed, which failed before the code; isolation fixture removed).
 - Counts: targeted engine tests 213 passed, 1 skipped; bench tests 184 passed; api publish tests 11 passed; make lint rc 0; make guard rc 0. No full suite (the lead holds the lock).
 
-CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead -> V27 (resume)
+## Static adapter: the judged static build reads the published site (lead GO 2026-11-22, branch v3/V27-static from main e63a0f8)
+
+The judged static build (`pnpm build:static`) now loads what `make publish` writes, through a static DataSource. FixtureSource stays for dev builds and tests only. Each step had failing tests first and is its own commit.
+
+- Step 1 (9acb1ac, engine): run.json gains `schema_version`, `places` and `run`. `places` is the run's counties in FIPS order, named from states/fl.yaml (Census cb_2025 NAME plus "County"); a county the state pack does not list is refused. `run` holds run_id, lock_sha, seed and engine_version from the manifest. Each publish.json run entry gains `files`, the sha256 of every file written in its folder. 3 tests.
+- Step 2 (8fa0985, app): `app/src/data/staticSource.ts` is a UnitLoader over data/:
+  - publish.json is the root: a run is known only when it is listed there, and a run_id that is no run_hash is never used in a path.
+  - A run file is fetched only when listed, and its sha256 is checked before JSON.parse; anything else is refused.
+  - run.json is fetched once per run and gives the shell, county, run and methods units; places_unit.json gives the places unit.
+  - Grids, rules and ledger are not published yet. They are refused, never made up: the why page shows "Clause ledger: not computed".
+  - Every result has fixture false. The default run is the first published bill's run, read before the first render.
+  - context.tsx and main.tsx fold per build mode. dist-static has no fixture chunk, fixture run hash or fixture name (static-build.test.ts, mutant caught). The adapter is a lazy chunk.
+  - 16 unit tests.
+- Step 3 (2b3804c): `playwright.static.config.ts` (port B2P_E2E_STATIC_PORT, default 4397, strictPort, never reused). It publishes a synthetic 2.x run with the real publish code (`app/e2e/static/make_site.py`: planted fitted file, beta sweep, fixture k 5), builds `--mode static`, puts the site under dist/data and serves it. `make test` now runs `pnpm -C app e2e:static`. The spec checks, at desktop and phone sizes:
+  - home opens the latest published run from data/, with no FIXTURE banner and no /api request;
+  - results shows the statewide Figure with its uncapped-supply (demand ceiling) line and the builder-response label;
+  - the county page shows its Figure and the place table (from places_unit.json), and the county CSV downloads and names the county and run;
+  - the why and compare pages render;
+  - an unknown run fetches nothing under runs/;
+  - a run.json changed after publish (still valid JSON) is refused with no number shown (mutant without the sha check caught);
+  - /workbench has no write UI and no request leaves data/.
+- Step 4 (local only, not committed): a real Alachua 2.x run (alachua_simulate_v2, fitted 12001, 1,024 draws, plus its sweep), published with fixture k 5 to the scratchpad. Site 78,366 B, run.json 19,730 B, beta_sweep.json 48,131 B, places_unit.json 9,831 B. The same e2e passes over it: `B2P_STATIC_SITE=<site> pnpm -C app e2e:static`, 15 passed, 1 skipped. Machine load about 88 (the lead's full suite), so no timing here is a measure.
+- Bytes (first-route JS gzip, perf-bytes.mjs, same machine, base = main e63a0f8 app):
+  - default build 92,090 -> 92,099 (+9 B; cap 92,160, 61 B left). Moving the setter into the static chunk made the static build worse, so it was reverted;
+  - static build 92,130 -> 92,050 (-80 B, the fixture source gone).
+  - The adapter itself is a lazy chunk in both builds.
+- Not covered yet, needs owners:
+  - the builder-response-at-floor label: neither run has floor_share set, and the label only shows for a floor run (vitest covers the component);
+  - the compare ranking across builder response: it says "not computed (it needs the beta sweep of the run)", because beta_sweep.json is published but no DataSource unit reads it yet;
+  - the comparison PDF: the compare page's PDF/CSV row shows only in the figma mode;
+  - rules, ledger and lever grids are not published.
+- Counts: app 252 vitest passed (2 skipped) in src/data plus the static-build and perf-budget files; static e2e 15 passed, 1 skipped (the CSV check runs on desktop only); engine publish tests 20 passed; make lint 0. No full suite (the lead holds the lock).
+
+CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
