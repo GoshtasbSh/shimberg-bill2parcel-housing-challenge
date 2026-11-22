@@ -56,6 +56,7 @@ export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => Dat
     ledger: call("ledger"),
     methods: call("methods"),
     places: call("places"),
+    sweep: call("sweep"),
     laterField: (key, frame) => laterField(key, frame),
   };
 }

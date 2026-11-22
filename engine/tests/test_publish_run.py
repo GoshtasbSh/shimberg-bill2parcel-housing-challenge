@@ -91,7 +91,7 @@ def test_the_payload_is_deterministic(tmp_path: Path, job: Path) -> None:
     a = publish.run_payload(PID, ws / "projects" / PID / "runs" / job.name, FIXTURE_K)
     b = publish.run_payload(PID, ws / "projects" / PID / "runs" / job.name, FIXTURE_K)
     assert a == b
-    assert set(a) == {SOURCE_FILE, RUN_FILE}
+    assert set(a) == {SOURCE_FILE, RUN_FILE, publish.RULES_FILE}  # V27 item c
 
 
 def test_a_run_over_the_size_cap_is_refused_and_nothing_written(

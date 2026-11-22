@@ -10,7 +10,10 @@ const dir = process.env.B2P_STATIC_E2E_DIR ?? "";
 const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")) as { runs: Array<{ run_id: string; files: Record<string, string> }> };
 const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string }> };
 const RUN = bills.bills[0]?.run_id ?? "";
-const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as { places: Array<{ fips: string; name: string }> };
+const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
+  places: Array<{ fips: string; name: string }>;
+  figures: Array<{ level: string; badges?: string[]; labels?: string[] }>;
+};
 const COUNTY = run.places[0];
 const RESULTS = `/fl/published/${RUN.slice(0, 8)}?run_hash=${RUN}`;
 const desktop = (name: string) => name.startsWith("static-desktop");
@@ -59,6 +62,15 @@ test("results: the statewide Figure, its uncapped supply line and builder-respon
   await expect(page.getByText(/FIXTURE/)).toHaveCount(0);
 });
 
+test("results: the builder-floor label shows from the Figure's builder_response_at_floor badge (V27 item d)", async ({ page }) => {
+  const floored = run.figures.find((f) => f.level === "state" && f.badges?.includes("builder_response_at_floor"));
+  const label = floored?.labels?.find((l) => l.startsWith("builder response at floor"));
+  expect(label, "the synthetic run is on the floor (make_site.py FLOOR_E0)").toBeTruthy();
+  await page.goto(RESULTS);
+  await settle(page);
+  await expect(page.getByText(label ?? "").first()).toBeVisible();
+});
+
 test("county page: the county Figure, its place table and the county CSV from the published Figures", async ({ page }, info) => {
   const seen = track(page);
   await page.goto(`/fl/published/${RUN.slice(0, 8)}?geo=county:${COUNTY.fips}&run_hash=${RUN}`);
@@ -86,6 +98,44 @@ test("why and compare pages read the same published run (drill)", async ({ page 
   await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
   await settle(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+});
+
+test("compare: the ranking across builder response from the published beta_sweep.json, and the comparison CSV and PDF (V27 items a, b)", async ({ page }, info) => {
+  const seen = track(page);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
+  await settle(page);
+  const listed = index.runs.find((r) => r.run_id === RUN)?.files["beta_sweep.json"];
+  if (listed) {
+    await expect(page.getByRole("table", { name: /Ranking across builder response/ })).toBeVisible();
+    expect(seen).toContain(`/data/runs/${RUN}/beta_sweep.json`);
+  } else await expect(page.getByText(/Ranking across builder response: not computed/)).toBeVisible();
+  test.skip(!desktop(info.project.name), "the download checks run once, on desktop");
+  for (const [label, head] of [["Download the comparison (CSV)", `# run_hash,${RUN}`], ["Download the comparison (PDF)", "%PDF-1.4"]] as const) {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: label }).click();
+    const text = readFileSync((await (await download).path()) ?? "", "latin1");
+    expect(text.startsWith(head)).toBe(true);
+    expect(text).toContain(RUN);
+  }
+});
+
+test("rules and why: the bill's rules and the clause ledger from the published rules.json and ledger.json (V27 item c)", async ({ page }) => {
+  const files = index.runs.find((r) => r.run_id === RUN)?.files ?? {};
+  expect(Object.keys(files)).toEqual(expect.arrayContaining(["rules.json", "ledger.json"]));
+  const rules = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "rules.json"), "utf8")) as { rules: Array<{ evidence_quote?: string }> };
+  const ledger = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "ledger.json"), "utf8")) as { entries: Array<{ clause_id: string; status: string }> };
+  const seen = track(page);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/rules?run_hash=${RUN}`);
+  await settle(page);
+  const quote = rules.rules.find((r) => r.evidence_quote?.trim())?.evidence_quote ?? "";
+  await expect(page.getByText(quote, { exact: false }).first()).toBeVisible();
+  expect(seen).toContain(`/data/runs/${RUN}/rules.json`);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
+  await settle(page);
+  const modelled = ledger.entries.filter((e) => e.status.startsWith("modelled by")).length;
+  await expect(page.getByText(`${modelled} of ${ledger.entries.length}`).first()).toBeVisible();
+  await expect(page.getByText(ledger.entries[0].clause_id, { exact: true }).first()).toBeVisible();
+  expect(seen).toContain(`/data/runs/${RUN}/ledger.json`);
 });
 
 test("a run not in publish.json shows the unknown-run page and fetches nothing under runs/", async ({ page }) => {

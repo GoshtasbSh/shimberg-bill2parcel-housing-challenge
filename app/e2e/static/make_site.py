@@ -10,6 +10,7 @@ real. Run from the repo:
 
 from __future__ import annotations
 
+import hashlib
 import sys
 import tempfile
 from pathlib import Path
@@ -22,8 +23,24 @@ from b2p import fitted, pipeline, runs  # noqa: E402
 from b2p.publish import add_published_run, publish_site  # noqa: E402
 from class_baseline import FIXTURE  # noqa: E402
 from synth_store import ILLUSTRATIVE_CHANGES, build_sample  # noqa: E402
-from test_fitted import _protocol  # noqa: E402
 from test_v21_run_v2 import DRAWS, SCENARIOS, V2, planted  # noqa: E402
+
+# The planted protocol (V27 item d): the planted fitted file's method keeps its test
+# e0, and the run's option rule (smooth_max@2.0.0) gets an e0 above the planted file's
+# e range (top 1.0), so the run carries the D-1.39 (d) builder-floor badge and label
+# and the site shows them. Planted values, never the registered e0.
+FLOOR_E0 = {"max_g@1.0.0": 0.12, "smooth_max@2.0.0": 1.5}
+
+
+def _protocol(tmp: Path) -> tuple[Path, Path]:
+    path = tmp / "protocol.yaml"
+    rows = "".join(f"  {m}:\n    e0: {e0}\n" for m, e0 in FLOOR_E0.items())
+    path.write_text(f"version: 1\nbeta_floor:\n{rows}", encoding="utf-8")
+    sha_path = tmp / "protocol.sha256"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sha_path.write_text(f"{digest}  protocol.yaml\n", encoding="utf-8")
+    return path, sha_path
+
 
 FIXTURE_K = 5  # fixture value only, never the published k (NOT FOUND until counsel)
 
@@ -46,13 +63,13 @@ def main(out: Path) -> str:
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         data = build_sample(tmp / "data")
-        protocol, sha_path = _protocol(tmp, 0.12)
+        protocol, sha_path = _protocol(tmp)
         runs.FITTED_DIR = tmp / "fitted"
         runs.FITTED_PROTOCOL = (protocol, sha_path)
         written = fitted.write(planted("12001"), runs.FITTED_DIR, protocol, sha_path)
         ws = tmp / "workspace"
         run = runs.run_simulation(
-            [11], SCENARIOS, tmp / "cli-runs", draws=DRAWS, seed=7,
+            [11], [*SCENARIOS, "livelocal"], tmp / "cli-runs", draws=DRAWS, seed=7,
             metric="permits_authorized", data=data, assumptions=_assumptions(data),
             fitted={"12001": written.stem.split("-")[1]}, allow_planted=True,
         )  # fmt: skip

@@ -1,7 +1,7 @@
 // Session F4 WP1: route controls, validated Figure input, and Tornado behavior.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useRoutes } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseFigure } from "../../api/validate";
 import { Tornado } from "../../charts/Tornado";
 import { DataSourceProvider } from "../../data/context";
@@ -31,6 +31,42 @@ describe("Compare scenarios", () => {
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(run|rerun|start a run|method|interval|statistic)\b/i })).not.toBeInTheDocument();
+  });
+
+  // Session V27 (lead items a, b): the runtime page reads the run's beta sweep unit and offers the comparison PDF and CSV.
+  it("shows the ranking across builder response from the sweep unit, and downloads the comparison CSV and PDF", async () => {
+    const source = FixtureSource();
+    const sweep = { rule: "planted beta sweep: never real", betaCap: 0.08, planted: true,
+      points: [{ label: "beta 0 (no builder response)", beta: 0, medians: { s1: 1 } }, { label: "beta 0.08", beta: 0.08, medians: { s1: 2 } }] };
+    const saved: Blob[] = [];
+    const was = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    URL.createObjectURL = vi.fn((b: Blob) => (saved.push(b), "blob:x")) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    onTestFinished(() => {
+      Object.assign(URL, { createObjectURL: was.create, revokeObjectURL: was.revoke });
+      click.mockRestore();
+    });
+    render(
+      <DataSourceProvider source={{ ...source, sweep: async (h: string) => ({ status: "ok", ok: true, fixture: true, figure: { run_hash: h, sweep } }) }}>
+        <MemoryRouter initialEntries={[path]}><Route /></MemoryRouter>
+      </DataSourceProvider>,
+    );
+    const table = await screen.findByRole("table", { name: /Ranking across builder response/ }, { timeout: 5000 });
+    expect(within(table).getByText(/beta 0\.08/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download the comparison (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download the comparison (PDF)" }));
+    await vi.waitFor(() => expect(saved).toHaveLength(2));
+    const [csv, pdf] = await Promise.all(saved.map((b) => b.text()));
+    expect(csv.startsWith(`# run_hash,${hash}`)).toBe(true);
+    expect(pdf.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdf).toContain(hash);
+    expect(saved.map((b) => b.type)).toEqual(["text/csv;charset=utf-8", "application/pdf"]);
+  });
+
+  it("with no sweep unit the ranking across builder response says not computed", async () => {
+    render(<MemoryRouter initialEntries={[path]}><Route /></MemoryRouter>);
+    expect(await screen.findByText(/Ranking across builder response: not computed/, {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("moves the displayed median when the validated comparison fixture changes", async () => {

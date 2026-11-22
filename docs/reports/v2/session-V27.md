@@ -406,4 +406,20 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
 - Counts: engine publish, levers, clauses and v21 128 passed, 1 skipped, plus 12 new; api publish, amend and evaluate 35 passed; bench 188; app src/data and static-build 245 passed, 2 skipped; make lint 0. No full suite.
 - Not yet: the static DataSource does not read levers.json or clauses.json. The sliders that snap to these points are F6.
 
-CARRYOVER: publish bench judged by the lead, static sweep/rules/ledger units, sliders over the exported points (F6) -> V27 (resume)
+## Judged-site gaps (lead order 2026-11-22, branch v3/V27-static, tests first)
+| Item | Commit | What |
+|---|---|---|
+| S1, S2 | add221c | The unit head's own schema_version is tested (missing, not major.minor.patch). A head of an unknown major (99.0.0, 2.0.0, 0.9.0) is refused even when every Figure passes; the major comes from the validator's SCHEMA_MAJOR, never a copy. |
+| (a), (b) | 10ee19b | New DataSource unit `sweep`: the engine's beta_sweep.json rows become the chart's BetaSweep (state rows, point 0 first, one label as the rule, "planted" marks test data; a twice-given point, a text or negative number, two labels or no beta 0 refuse it). The static adapter reads the listed file, sha checked. Compare shows the ranking across builder response from it (D-3.16 e) and, outside figma mode, "Download the comparison (PDF)" and "(CSV)": the shown rows and ranks with the run_hash. The PDF is a plain PDF 1.4 written in the browser (no library); its xref offsets are tested. |
+| (d) | 5d22c0d | Why floor_share was unset: it is a Figure field the engine declares but never writes. The floor source is the `builder_response_at_floor` badge plus the engine's label (b2p.figure, from manifest.builder_floor), and the app already shows it from the badge (data/demand.tsx). The real Alachua run carries it (smooth_max@2.0.0 e0 0.5126 above the e prior high 0.4741). The synthetic e2e run lacked it because its planted protocol had no e0 for smooth_max@2.0.0; make_site.py now plants one above the planted e range, and the static e2e checks the label shows. |
+| S3 | 54d990d | The engine's synthetic sample gives zero permit bands (only the ADU file moves), so a planted consistent site (nonzero state and county bands, shas listed) is routed under data/ on the real static build: the shown numbers equal about(run.json value) on desktop and phone, and the county CSV holds the exact values. |
+| (c) engine | 7418594 | make publish writes rules.json (every rule of each rules file the run simulated, the file checked against the manifest's sha, each rule with its rules_file and scenario) and ledger.json (the rows of `<stem>-clause-ledger.csv` beside the file). A changed, missing or linked rules file, a linked ledger, a wrong header or a row naming an unknown rule refuses the publish. Cost: +0.87 ms per run (median of 20, one rules file). |
+| (c) app | 1b6d600 | The static adapter reads both files. The synthetic e2e run adds the livelocal scenario, so the judged site shows the bill's rule quotes and the 76-row ledger ("x of 76"); the real livelocal ledger passes the rule-id check. |
+
+- First-route gz: default 92,099 to 92,118 B (+19, the `sweep` delegate), static 92,050 to 92,075 B (+25). Cap 92,160 B; 42 B left on default.
+- Checks: vitest src/data, compare, charts, exports green; static e2e 25 passed, 3 skipped (phone-only skips); engine publish tests 64 passed; make lint rc 0. Full suite not run (the lead holds the lock).
+- vitest e2e/figma/lib/runner.test.ts fails here with "Unknown file extension .ts" (node runs e2e/figma/run.ts without a loader): environment, not this change.
+- The real Alachua republish (rules.json and ledger.json on the real run) was not re-checked: this session's tool policy blocked reading bill2parcel/data. If a rules file changed since that run, publish now refuses it by design. Lead to run: `B2P_DATA_DIR=<real data> uv run python -c ...` through bench case AlachuaPublishV2.
+- Not done here: the static levers.json and clauses.json units (they live on v3/V27-wp1c with WP1c's files), grids (WP1c after V25).
+
+CARRYOVER: publish bench judged by the lead, static levers.json and clauses.json units, sliders over the exported points (F6) -> V27 (resume)
