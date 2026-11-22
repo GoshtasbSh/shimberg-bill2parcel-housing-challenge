@@ -1759,11 +1759,13 @@ def _manifest_path(path: Path) -> Path:
     return path / "manifest.json" if path.is_dir() else path
 
 
-def _confine(m: RunManifest, data: Path) -> None:
+def _confine(m: RunManifest, data: Path, extra: Sequence[Path] = ()) -> None:
     """Raise ReproduceError naming every manifest input path that lies outside the
     repo root and the data root (a layer snapshot may also lie in the layers folder),
-    so a crafted manifest cannot make reproduce read or hash another file."""
-    roots = [REPO.resolve(), data.resolve()]
+    so a crafted manifest cannot make reproduce read or hash another file. extra adds
+    roots the caller vouches for (V25b: the API's project folder and assumption set
+    folder, where an API run's rules and assumptions live)."""
+    roots = [REPO.resolve(), data.resolve(), *(Path(r).resolve() for r in extra)]
     outside: list[str] = []
     for item in m.inputs:
         allowed = roots + (
@@ -1991,6 +1993,8 @@ def run_variant(
     change: str | None = None,
     data: Path | None = None,
     method: str | None = None,
+    nonce: str | None = None,
+    roots: Sequence[Path] = (),
 ) -> Path:
     """Run a variant of a published run on one axis: layers (AMENDMENT-A1 A1-4) or
     methods (AMENDMENT-A2 A2-M5); session V25b.
@@ -2002,7 +2006,9 @@ def run_variant(
     draws, counties and fitted files as the parent; the fit is not redone (lead Q3).
     The variant goes next to the parent and is appended to index.json; a change back
     to the parent's set or map returns the parent's folder (same run_hash, reused,
-    never edited). Raise ValueError (starting "refused:") for both or neither axis, a
+    never edited). nonce names the scratch folder as in run_simulation (the API passes
+    its job id); roots are extra input roots the caller vouches for (_confine). Raise
+    ValueError (starting "refused:") for both or neither axis, a
     change layerset or b2p.methods refuses, or a parent whose inputs changed."""
     if (change is None) == (method is None):
         raise ValueError(
@@ -2018,7 +2024,7 @@ def run_variant(
     else:
         off, chosen = before, registry.variant_map(m.methods, str(method))
     root = (data or data_dir()).resolve()
-    _confine(m, root)
+    _confine(m, root, roots)
     changed = check_inputs(m, root)
     if changed:
         raise ValueError(
@@ -2054,6 +2060,7 @@ def run_variant(
         layers_off=off,
         variant_of=m.run_id if is_variant else None,
         methods_map=chosen if given else None,
+        nonce=nonce,
     )
     if is_variant and folder != path.parent:
         row: dict[str, Any] = {

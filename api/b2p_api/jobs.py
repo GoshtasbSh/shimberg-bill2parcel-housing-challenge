@@ -52,7 +52,7 @@ _SCRATCH_RE = re.compile(r"\.tmp-[0-9a-f]{64}-([0-9a-f]{32})")
 
 log = logging.getLogger("b2p_api.jobs")
 
-Kind = Literal["compile", "run", "refresh", "calibrate", "sweep"]
+Kind = Literal["compile", "run", "refresh", "calibrate", "sweep", "variant"]
 
 
 class JobStep(BaseModel):
