@@ -67,13 +67,6 @@ export function Callout({ tone, title, children }: { tone: "info" | "warn" | "ba
   );
 }
 
-/** Shows the Illustrative demo banner only when the numbers on screen are fixtures. */
-export function FixtureBanner({ fixture }: { fixture: boolean }): React.JSX.Element | null {
-  if (!fixture) return null;
-  return (
-    <div className="fixture-banner" role="status">
-      <b>Illustrative demo</b>
-      <span>Every number on this screen is a fixture, not a result.</span>
-    </div>
-  );
-}
+// Session V27 (first-route bytes): FixtureBanner lives in FixtureBanner.tsx so PageState (first route) does not carry Headline,
+// Callout and the formatters that only lazy pages use.
+export { FixtureBanner } from "./FixtureBanner";

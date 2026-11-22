@@ -146,7 +146,7 @@ function entryRows(entries: readonly LedgerEntry[]): LedgerRow[] {
   }));
 }
 
-function LedgerCard({ f, rows, count }: { f: Frame; rows: LedgerRow[]; count?: string | null }): React.JSX.Element {
+function LedgerCard({ f, rows, count, failed }: { f: Frame; rows: LedgerRow[]; count?: string | null; failed?: boolean }): React.JSX.Element {
   const head = `${L}/Frame[0]/Frame[0]`;
   const foot = `${L}/Frame[10]`;
   return (
@@ -165,6 +165,8 @@ function LedgerCard({ f, rows, count }: { f: Frame; rows: LedgerRow[]; count?: s
             </div>
           ) : null}
         </>
+      ) : failed ? (
+        <p className="t-body-small wy-empty" data-page-state="refused">{RESULTS_WHY_TEMPLATES.ledgerFailed()}</p>
       ) : (
         <p className="t-body-small wy-empty" data-page-state="empty">{RESULTS_WHY_TEMPLATES.ledgerEmpty()}</p>
       )}
@@ -303,7 +305,7 @@ function Body({ f, params, result, ledger }: { f: Frame; params: RouteParams; re
                 <h1 className="t-heading-h1 wy-h1" tabIndex={-1} {...key(f.k(`Frame[0]/Frame[0]/${RESULTS_WHY.title}[0]`))}>{RESULTS_WHY.title}</h1>
               </header>
               <div className="wy-row">
-                <LedgerCard f={f} rows={rows} count={count} />
+                <LedgerCard f={f} rows={rows} count={count} failed={!FIGMA && ledger.status === "refused" && !ledger.absent} />
                 <div className="wy-aside">
                   <CannotTell f={f} lines={lines} />
                   <Methods f={f} methods={methods} />

@@ -1,6 +1,8 @@
 // The comparison downloads of the compare page (D-3.16, RUNBOOK-v3 section 5.0 Actions "Download the comparison (PDF)" and "CSV"): the
 // validated state rows the page shows and their ranks across builder response, with the run_hash. Session V27 made it so the judged
 // static site has them, not the figma frame only. No new number: cells are the Figure values as stored; the PDF prints them as the page does.
+import { NO_VALUE } from "../../api/emptyValue";
+import { vocabLabel } from "../../api/vocab";
 import { fmt } from "../../charts/chartUtil";
 import { ranksAcrossBeta, type BetaSweep, type RankRow } from "../../charts/RankAcrossBeta";
 import { csvCell } from "../results/csv";
@@ -23,15 +25,15 @@ const LINES_PER_PAGE = 60;
 
 /** The lines the PDF prints, in page order. */
 function lines(rows: readonly RankRow[], sweep: BetaSweep | null, run_hash: string): string[] {
-  const out = ["Compare scenarios: change in homes over five years, statewide", `Run ${run_hash}`, "",
+  const out = [`Compare scenarios: ${vocabLabel("terms", "change_in_homes")} over five years, statewide`, `Run ${run_hash}`, "",
     "Scenario: median (8 in 10 range)"];
   for (const x of rows) {
-    const v = x.median === null ? (x.no_value_reason ?? "no value") : fmt(x.median);
+    const v = x.median === null ? (x.no_value_reason ?? NO_VALUE) : fmt(x.median);
     out.push(`${x.scenario}: ${v}${x.p10 !== null && x.p90 !== null ? ` (${fmt(x.p10)} to ${fmt(x.p90)})` : ""}`);
   }
   out.push("", "Ranking across builder response");
   const r = ranks(sweep);
-  if (!sweep || !r.length) out.push("not computed (it needs the beta sweep of the run)");
+  if (!sweep || !r.length) out.push(`${vocabLabel("source_status", "not_computed")} (it needs the beta sweep of the run)`);
   else {
     out.push(`Rule: ${sweep.rule}`);
     for (const p of r) out.push(`${p.label}${p.changed ? " (order changes)" : ""}: ${p.order.map((n) => `${p.rank[n] ?? "-"}. ${n}`).join(", ")}`);

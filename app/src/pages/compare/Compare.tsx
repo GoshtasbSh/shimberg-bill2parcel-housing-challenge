@@ -30,7 +30,7 @@ function RuntimeRank({ rows, run }: { rows: readonly RankRow[]; run: string }): 
   const name = `comparison-${run.slice(0, 8)}`;
   return (
     <>
-      <RankAcrossBeta rows={rows} sweep={sweep ?? undefined} />
+      <RankAcrossBeta rows={rows} sweep={sweep ?? undefined} sweepFailed={unit.status === "refused" && !unit.absent} />
       <div className="compare-exports">
         <button type="button" className="btn primary" onClick={() => saveFile(`${name}.pdf`, comparisonPdf(rows, sweep, run), "application/pdf")}>
           Download the comparison (PDF)

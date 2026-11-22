@@ -6,15 +6,17 @@ import { bill, latest_run_of_bill } from "../fixtures/synthetic/public/bill.json
 /** The F1 pixel-harness run_hash (no real run; it passes the ARCH-4 pattern). */
 export const FIGMA_RUN_HASH = "2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c4db852089e5d9e6";
 
-/** The bill's readable route alias (D-3.3 :bill) of the bill index, or undefined when the index names none (V30 fresh e2e F1). */
-export const defaultBill = (): string | undefined => bill || undefined;
-
-// Session V27 (static adapter): in the judged static build the default run is the first published bill's run, read from the site's
-// index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published.
+// Session V27 (static adapter): in the judged static build the default run and bill alias are the first published bill's, read from the
+// site's index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published, never the fixture's.
 let staticLatest = "";
-export function setStaticLatest(run_hash: string | null): void {
+let staticBill = "";
+export function setStaticLatest(run_hash: string | null, bill_alias: string | null = null): void {
   staticLatest = run_hash ?? "";
+  staticBill = bill_alias ?? "";
 }
+
+/** The bill's readable route alias (D-3.3 :bill) of the bill index, or undefined when the index names none (V30 fresh e2e F1). */
+export const defaultBill = (): string | undefined => (import.meta.env.MODE === "static" ? staticBill : bill) || undefined;
 
 export function defaultRunHash(): string {
   if (import.meta.env.MODE === "figma") return FIGMA_RUN_HASH;

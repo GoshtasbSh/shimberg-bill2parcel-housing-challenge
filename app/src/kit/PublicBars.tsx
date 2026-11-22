@@ -5,7 +5,7 @@
 // behind it is simply absent (RUNBOOK-v3 section 5.0 Actions). figmaKey is the bar's frame key ("d1/Top bar[0]").
 import { useId, useRef, useState } from "react";
 import { fk, type FigmaKeyed } from "./figmaKey";
-import { Brand } from "./Marks";
+import { Brand } from "./Brand";
 import { IconChevronDown } from "./figma-icons/chevron-down";
 import { IconCommand } from "./figma-icons/command";
 import { IconFileText } from "./figma-icons/file-text";

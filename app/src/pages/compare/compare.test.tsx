@@ -64,6 +64,18 @@ describe("Compare scenarios", () => {
     expect(saved.map((b) => b.type)).toEqual(["text/csv;charset=utf-8", "application/pdf"]);
   });
 
+  // Lead fix 2 after 7c9c6ea: a published sweep that fails its check says so; an absent one stays not computed.
+  it("a published beta sweep refused by its check says it failed its check, and no ranking is shown", async () => {
+    const source = FixtureSource();
+    render(
+      <DataSourceProvider source={{ ...source, sweep: async (h: string) => ({ status: "refused", refused: true, schema_version: null, run_hash: h }) }}>
+        <MemoryRouter initialEntries={[path]}><Route /></MemoryRouter>
+      </DataSourceProvider>,
+    );
+    expect(await screen.findByText("Ranking across builder response: the published beta sweep failed its check, so no ranking is shown.", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Ranking across builder response: not computed/)).not.toBeInTheDocument();
+  });
+
   it("with no sweep unit the ranking across builder response says not computed", async () => {
     render(<MemoryRouter initialEntries={[path]}><Route /></MemoryRouter>);
     expect(await screen.findByText(/Ranking across builder response: not computed/, {}, { timeout: 5000 })).toBeInTheDocument();

@@ -12,7 +12,14 @@ import type { BetaPoint, BetaSweep } from "../charts/RankAcrossBeta";
 /** A unit that loaded and passed the validator. `fixture` is true when the run is a fixture (FIXTURE banner, ARCH-18). */
 export type Ok<T> = { status: "ok"; ok: true; figure: T; fixture: boolean };
 /** ARCH-17 refusal: the unit failed the V09 validator (or the unit checks). Nothing of it is ever rendered. */
-export type Refused = { status: "refused"; refused: true; schema_version: string | null; run_hash: string | null };
+export type Refused = {
+  status: "refused";
+  refused: true;
+  schema_version: string | null;
+  run_hash: string | null;
+  /** V27: the run publishes no such unit (an unlisted file): pages say "not computed". Without it a published unit failed its check. */
+  absent?: true;
+};
 /** The run_hash is malformed (ARCH-4) or not in this workspace; latest_run_of_bill is the newest run of the bill when known. */
 export type UnknownRun = { status: "unknown_run"; unknown_run: true; latest_run_of_bill: string | null };
 /** A newer run replaced this one: render read-only with the "superseded by <run>" banner (D-3.3). */
@@ -83,7 +90,7 @@ export type UnitRequest =
 
 /** found: the raw unit JSON; superseded_by names the newer run or is null. Not found: the run is not in this workspace. */
 export type RawUnit =
-  | { found: true; data: unknown; fixture: boolean; superseded_by: string | null }
+  | { found: true; data: unknown; fixture: boolean; superseded_by: string | null; /** V27: the run publishes no such unit. */ absent?: boolean }
   | { found: false; latest_run_of_bill: string | null };
 
 export interface UnitLoader {
@@ -229,6 +236,7 @@ async function read<T>(loader: UnitLoader, run_hash: string, req: UnitRequest, p
   if (!isRunHash(run_hash)) return { status: "unknown_run", unknown_run: true, latest_run_of_bill: loader.latestKnown?.() ?? null };
   const raw = await loader.load(run_hash, req);
   if (!raw.found) return { status: "unknown_run", unknown_run: true, latest_run_of_bill: isRunHash(raw.latest_run_of_bill) ? raw.latest_run_of_bill : null };
+  if (raw.absent) return { status: "refused", refused: true, schema_version: null, run_hash, absent: true };
   let figure: T;
   try {
     figure = parse(await loadValidator(), raw.data, run_hash);
