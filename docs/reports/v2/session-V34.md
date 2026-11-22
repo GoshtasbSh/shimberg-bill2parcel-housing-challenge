@@ -248,3 +248,87 @@ Targeted checks after the merge, with the default data dir (not the scratch expo
 - No full suite or e2e, per the lead.
 
 Nothing was lost for good.
+
+## WP1 BUILT (release assets, 2026-11-22)
+
+Built after the lead message "Lead GO WP1" (V23, V21 and V20-fit merged on main 9d49a68). Branch v3/V34 was fast-forwarded to main 9d49a68, which already holds WP2. graphify was linked and queried first. Only targeted tests ran; no full suite, no e2e.
+
+### What was built
+
+- **engine/b2p/release.py** (new): `plan`, `decide`, `build`, `members`, `tar_size` and `cli`.
+  - Each current data.lock row is decided in this order:
+    1. Counsel: source ids starting `parcels-`, `nal-`, `sdf-`, `atom` or `income-limits-fhfc` are withheld, whatever their class (RUNBOOK-v2 §4 item 30).
+    2. Class: only permissive and attribution ship (`manifests.ships`). This leaves out fetch-only rows (impact-fees, transit-gtfs, transit-gtfs-flix-us, oir-premiums, bebr-projections) and public-record rows.
+    3. Lock-only: a source with no `layers/<source>/manifest.yaml` has no layer object. Vintage raw-file rows, geo build rows and the Flix row are never assets.
+    4. Data: a shipping row whose county folder is missing refuses the build.
+  - Each asset is an uncompressed GNU tar of exactly the Parquet files that data.lock fingerprints, one per source and county (`<source>-<fips|statewide>.tar`). Headers are fixed (mtime 0, uid 0, mode 644, no names), so the bytes are deterministic.
+  - Each file is read once. The content fingerprint (snapshot_of's scheme), the tar sha256 and the size are computed while the tar is written. A fingerprint other than the lock row's sha256 refuses the whole release.
+  - The tar size is computed from the file sizes before any read. An asset of 2 GiB or more is refused before a byte is read.
+  - The release is built in a temporary sibling folder and moved into place with `b2p.io.move_dir_new`. `--out` must not exist. On any problem nothing is written, and no temp folder is left.
+  - Other refusals: a data/current link naming another lock, and any data.lock row with a licence problem.
+  - The folder holds `data.lock` (byte copy), `NOTICE` (`render_notice` of the same lock, equal to the repo NOTICE), `release.json` (assets with lock sha256, file sha256, bytes and members; every withheld row with its reason; no timestamps), `SHA256SUMS` and `assets/`.
+  - Nothing is uploaded. The CLI says so on its last line.
+- **engine/b2p/cli.py**: `b2p release build --out <dir>`.
+- **Makefile**: `make release` (`OUT ?= workspace/release`, which is gitignored) and `release` in .PHONY.
+
+### Tests written first (red, then green)
+
+engine/tests/test_release.py, 25 tests. It failed to collect first (no module). Then 12 failed on a wrong county number in the fixture: CO_NO 11 is Alachua. Then all 25 passed.
+- Tests 10 to 14 from the PREP plan.
+- The lead's WP1 note: `test_fetch_only_layers_are_left_out_of_every_asset[impact-fees]` and `[transit-gtfs]`. Each layer's data is present and its sha matches, yet no asset, tar member or manifest asset ships it, and release.json lists it as withheld for "licence class fetch-only".
+- Over the committed data.lock, no fetch-only, public-record or counsel row is planned as an asset.
+- Determinism (same bytes after an mtime change), the size estimate equals the written tar (including a GNU long-name member), atom tables in runs/ are never read, the out folder must be new, the current-link check, the CLI and the make target.
+- Mutation check: disabling each gate turns tests red. Counsel: 8 failed. Class: 4 failed. Sha check: 1 failed. Size cap: 1 failed. Lock-only: 1 failed.
+- Test 15 (Get the data) needs no new test. Existing e2e already asserts that "Get the data" renders nowhere outside figma mode (results.spec.ts:33, :261; why.spec.ts:54). WP1 builds no app link, because no counsel-held asset is allowed.
+
+### Evidence (2026-11-22, main 9d49a68 plus this commit)
+
+- Targeted pytest: test_release, test_sample_and_docs, test_fit_write, test_notice, test_datalock and test_make_docs, 122 passed.
+- ruff, format, mypy, import lint and call lint: clean. `make docs` leaves git diff empty.
+- Real Alachua data, read only (bill2parcel/data, lock identical to the repo's), output to the session scratchpad:
+  - 13 assets, all fingerprints equal data.lock, 16,762,880 bytes in all. The largest is places-census-statewide at 6.9 MB.
+  - 104 rows withheld. All are counsel, fetch-only, public-record or lock-only; impact-fees and transit-gtfs are withheld as fetch-only.
+  - `shasum -c SHA256SUMS`: all OK. The release NOTICE equals the repo NOTICE.
+- Builder timing only (shared Mac, load average 64, not a judged bench): real 0.90 s, user 0.42 s. No engine stage changed, so `make bench` has no stage to compare. Lead to judge if wanted.
+- WP1 touched no app file, so the D6, D7, M12 and M1 gates were not rerun. They are as at the WP2 merge.
+
+### FOR THE TEAM LEAD
+
+- counties-census, places-census, permits-bps and construction-cost-bps are statewide files in data.lock (no county), so they ship as `-statewide` assets, not per county. All are permissive Census files and far under the cap. Say if you want them withheld until Phase S.
+- The geo build rows (geo-cb-*, geo-tl-*) are permissive, but they have no layer object, so they are treated as lock-only and `b2p geo build` refetches them.
+- Lifting the counsel hold is a code change to `COUNSEL_PREFIXES` after counsel answers. There is no env switch.
+- The V27 row says make publish and its bench wait for V34. They are not in this WP; say if V34 should take them.
+
+### LEAD DECISIONS on WP1 (delegated 2026-11-22; the team lead may override)
+
+1. The 4 statewide Census layers (counties-census, places-census, permits-bps, construction-cost-bps) ship as `-statewide` assets. They are public domain, already statewide rows in data.lock, and small.
+2. Geo build rows (geo-cb-*, geo-tl-*) stay lock-only: OK.
+3. Lifting the counsel hold needs a code change to `COUNSEL_PREFIXES`; there is no env switch: OK.
+4. No: V27 already built make publish (v3/V27). V34 does not take it.
+
+### OTHER-TEAM
+
+Counsel items (a) to (c), the Zenodo upload, any push, and statewide steps are untouched.
+
+## WP1 FIX (checker items, 2026-11-22)
+
+The lead's checker returned PASS on b194d01, with 5 items to fix before merge. I wrote the tests first: 13 failed before the fix. The boundary test of item 5 already passed, because tar_size was right.
+
+1. **Fail closed.** `release.SHIPPABLE_LAYERS` is an explicit allowlist of the 13 layers reviewed in the real build. Any other layer is withheld, even when its class ships: the reason is "not in the reviewed shippable allowlist" and the short label is `not-allowlisted`. Adding a layer is a reviewed code change.
+   - A schema guard also refuses any asset that has an owner, parcel id, situs (physical address) or mailing column. It matches `owner|(^|_)own_|parcel_?id|situs|phy_addr|mail` on the lowercased column name and reads only the Parquet schema.
+   - Tests: the allowlist equals the 13 layers; a permissive flood-nfhl row is withheld; 8 planted column names are refused (OWN_NAME, owner_addr, parcel_id, PARCELID, situs_addr, PHY_ADDR1, mail_city, MAILING_ZIP).
+2. **Symbolic links.** `members()` never follows a link, whether a linked file or a file under a linked folder. members() is the only file list the fingerprint walk and the tar use. A linked file is neither read nor packed. If the lock counted it, its absence fails the sha check.
+3. **Lock read once.** `build` parses the bytes it read once. `_assemble` gets those bytes and the parsed lock, so data.lock and NOTICE in the release come from the same bytes. Test: the lock file is swapped while assets are written, and the release keeps the first bytes and their NOTICE.
+4. **Parent folders.** Any parent of `--out` that the build creates is removed when the build fails. This includes an unexpected exception, because the problem list starts as "stopped before it finished". Test: a failed build into new/deeper/out leaves no new/.
+5. **Long names.** tar_size was tested at member names of 99, 100, 101 and 180 bytes. It equals the written tar in every case, and the names are kept.
+
+Mutation check: disabling each new gate turns tests red. Allowlist: 1 failed. Column guard: 8 failed. Link check: 1 failed. Parent cleanup: 1 failed.
+
+Evidence: test_release has 42 passed. With test_notice, test_datalock and test_make_docs, 100 passed. ruff, format, mypy, import lint and call lint are clean.
+
+Real Alachua rerun (read only, output to scratchpad):
+- 13 assets, no personal column found, and `shasum -c` all OK.
+- Every tar is byte-identical to the b194d01 run.
+- Builder timing 0.72 s real (shared Mac, not judged).
+
+No full suite, no e2e.
