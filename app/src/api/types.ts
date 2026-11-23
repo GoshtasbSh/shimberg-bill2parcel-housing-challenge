@@ -799,7 +799,9 @@ export interface paths {
         };
         /**
          * Export Run
-         * @description Answer 501 for every export kind until Session 12; no file is ever served.
+         * @description Answer 501 for every export kind: downloads come from the published site.
+         *
+         *     No file is served here.
          *     V21 3b (lead condition 2): a 2.x run with no beta sweep answers 409
          *     sweep_missing first, naming `b2p run sweep`.
          */

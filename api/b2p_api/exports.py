@@ -1,6 +1,7 @@
 """This file holds the export placeholder, the evidence routes and the calibrate job.
 
-Session 08 made it. Exports answer 501 until Session 12 and never serve a file; the
+Session 08 made it. Exports answer 501 and never serve a file (downloads come from the
+published site); the
 evidence library, its priors and the compiler accuracy are read from the evidence files
 and cached until a file changes; calibrate runs the engine's calibrate on the job worker
 and the calibration route serves the run's calibration.json under the API's label.
@@ -52,7 +53,10 @@ from b2p_api.runs import read_manifest, run_dir, sentence
 
 COMPILER_ACCURACY = ARTIFACT  # module constants, so tests can point them elsewhere
 COMPILER_FIXTURES = FIXTURES
-NOT_AVAILABLE = "Exports are not available until Session 12."
+NOT_AVAILABLE = (
+    "The workbench serves no files. Publish the run (`b2p publish`) and download "
+    "the PDF, CSV and note from its published results pages."
+)
 NOT_CALIBRATED = "This run has not been calibrated yet."
 CALIBRATION_MAX = 16 * 1024 * 1024
 LABELED_PARTS = ("backtest", "proxy_accuracy")
@@ -97,7 +101,9 @@ def _json(body: bytes) -> Response:
 def export_run(
     project_id: str, run_id: str, kind: ExportKind, s: SettingsDep
 ) -> NoReturn:
-    """Answer 501 for every export kind until Session 12; no file is ever served.
+    """Answer 501 for every export kind: downloads come from the published site.
+
+    No file is served here.
     V21 3b (lead condition 2): a 2.x run with no beta sweep answers 409
     sweep_missing first, naming `b2p run sweep`."""
     folder = run_dir(s, store.read_project(s, project_id), run_id)

@@ -92,7 +92,8 @@ def test_every_export_kind_answers_not_available_until_session_12(
             f"/api/projects/{run_project}/runs/{run_id}/exports/{kind}"
         )
         body = refused(response, 501, "not_available")
-        assert body["reason"] == "Exports are not available until Session 12."
+        assert body["reason"] == exports.NOT_AVAILABLE
+        assert "b2p publish" in body["reason"]
         assert not response.headers["content-type"].startswith(
             "application/octet-stream"
         )
