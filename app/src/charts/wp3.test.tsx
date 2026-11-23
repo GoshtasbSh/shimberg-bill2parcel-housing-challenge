@@ -3,13 +3,34 @@
 // (beta 0 plus a labelled sweep on [0, beta_cap]) with the flip input line. Session V30 made them; every number is planted test data.
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ABOVE_ZERO_LINE, chanceLine, drillLine, flipLine } from "./differenceText";
+import { ABOVE_ZERO_LINE, chanceLine, drillLine, flipLine, seOfChance } from "./differenceText";
 import { RankAcrossBeta, ranksAcrossBeta, type BetaSweep } from "./RankAcrossBeta";
 import { DotWhisker } from "./DotWhisker";
 import { BuildOutCurve } from "./BuildOutCurve";
 import { vocabLabel } from "../api/vocab";
 
 const fig = { p_meaningful: 0.62, threshold: 40, threshold_rule: { share: 0.01, min_homes: 10 }, p_gt0: 1, se: "SE pending" as const };
+
+// Session V23 (lead GO 2026-11-23, D-3.9, FI-26): the chance's own SE (RQMC, D-4.7) when the Figure carries it; an SE below the
+// resolution of 1,024 draws reads "< 1 in 1,024", never "0"; without it, "SE pending".
+describe("the chance's SE (D-3.9)", () => {
+  it("an SE of 0, or one that rounds below 1/1024, reads SE < 1 in 1,024; never SE 0", () => {
+    for (const se of [0, 0.0004, 1 / 1024 - 1e-12]) {
+      expect(seOfChance(se)).toBe("SE < 1 in 1,024");
+      expect(chanceLine({ ...fig, se_p_meaningful: se }, "state")).toContain("6 in 10 (SE < 1 in 1,024).");
+    }
+    expect(chanceLine({ ...fig, se_p_meaningful: 0 }, "state")).not.toMatch(/SE 0\b|SE pending/);
+  });
+  it("a larger SE reads in tenths with two significant figures; a missing one stays SE pending", () => {
+    expect(seOfChance(0.0188672953327)).toBe("SE 0.19 in 10");
+    expect(seOfChance(1 / 1024)).toBe("SE 0.0098 in 10");
+    expect(seOfChance(0.25)).toBe("SE 2.5 in 10");
+    expect(seOfChance(null)).toBe("SE pending");
+    expect(seOfChance(undefined)).toBe("SE pending");
+    expect(chanceLine({ ...fig, se_p_meaningful: 0.0188672953327 }, "state")).toContain("6 in 10 (SE 0.19 in 10).");
+    expect(chanceLine({ ...fig, se_p_meaningful: null }, "state")).toContain("(SE pending).");
+  });
+});
 
 describe("difference Figure lines (D-3.16)", () => {
   it("the chance line gives X in 10 above T, renders T and the rule that set it, and says SE pending", () => {
