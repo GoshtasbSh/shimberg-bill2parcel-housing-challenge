@@ -124,6 +124,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
     # V30 (A2-10 UI): the place rollup unit file the API serves.
     "b2p.places": ("PLACE_UNIT_FILE",),
     "b2p.manifests": (
+        "AduResult",
         "CountyResult",
         "Level",
         "FunnelStage",
@@ -325,6 +326,7 @@ if TYPE_CHECKING:
         lot_run,
     )
     from b2p.manifests import (
+        AduResult,
         BetaSweepRow,
         CountyResult,
         FunnelStage,
@@ -497,6 +499,7 @@ __all__ = [
     "RunManifest",
     "Snapshot",
     "StateResult",
+    "AduResult",
     "BetaSweepRow",
     "BETA_SWEEP_FILE",
     "require_sweep",

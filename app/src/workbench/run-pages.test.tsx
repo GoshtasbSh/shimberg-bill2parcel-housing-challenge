@@ -286,6 +286,14 @@ describe("W6 static results", () => {
     expect(await screen.findByText(note)).toBeInTheDocument();
   });
 
+  it("lead walk: the run's ADU line shows next to the headline (ADUs are never part of the permits change)", async () => {
+    const adu = { scenario: "syn-bill", county_fips: "12001", median: 5.1, p10: 3.7, p90: 6.6, bill: { median: 158.6, p10: 115, p90: 202.7 }, today: { median: 153.4, p10: 111.3, p90: 196.2 }, units_basis: "ADUs built (most are not counted in Census permits)", label: "ADU response: estimate, not backtested", badge: "adu_response_estimate", no_estimate_reason: null };
+    const other = { ...adu, scenario: "other-bill", median: 99, p10: 90, p90: 120 };
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 0, 0, 0)], beta_sweep_status: "not_applicable", beta_sweep: null, adu: [adu, other] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("ADUs built (most are not counted in Census permits): about 5 more; in 8 of 10 futures between 4 and 7. ADU response: estimate, not backtested.")).toBeInTheDocument();
+    expect(screen.queryByText(/about 99 more/)).toBeNull();
+  });
+
   it("V21 3b: a 1.x run has no sensitivity block", async () => {
     mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "not_applicable", beta_sweep: null }) })), `/workbench/projects/p1/runs/${RUN}`);
     await screen.findByRole("img", { name: /8 in 10 futures/ });

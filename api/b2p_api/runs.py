@@ -36,6 +36,7 @@ from b2p.public import (
     PLACE_UNIT_FILE,
     RESULT_FILES,
     STORE,
+    AduResult,
     BetaSweepRow,
     CountyResult,
     FunnelStage,
@@ -335,6 +336,9 @@ class RunDetail(BaseModel):
     # V21 (team lead decision 2026-11-22): "<scenario>: <label>" per demand-limited
     # state row; the rows in state carry the share and the uncapped supply bands
     demand_limited_labels: list[str] = Field(default_factory=list)
+    # Lead walk 2026-11-23: the run's ADU line (adu.json, 2.x, D-1.41). ADUs are never
+    # part of the permits headline, so an ADU bill reads 0 there; [] when absent.
+    adu: list[AduResult] = Field(default_factory=list)
 
 
 class InputCheck(BaseModel):
@@ -385,6 +389,7 @@ class RunDiff(BaseModel):
 
 
 _STATE = TypeAdapter(list[StateResult])
+_ADU = TypeAdapter(list[AduResult])
 _COUNTIES = TypeAdapter(list[CountyResult])
 _FUNNELS = TypeAdapter(dict[str, list[FunnelStage]])
 # Small caches keyed by (path, mtime_ns, size): run files never change after the run,
@@ -1294,6 +1299,7 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
     reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
     sweep_status, sweep = beta_sweep_of(folder)
     state = _results(folder, "state.json", _STATE)
+    adu = _results(folder, "adu.json", _ADU) if (folder / "adu.json").exists() else []
     return RunDetail(
         manifest=m,
         status=run_status(project, run_id),
@@ -1310,6 +1316,7 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
             for r in state
             if r.demand_limited_label is not None
         ],
+        adu=adu,
     )
 
 

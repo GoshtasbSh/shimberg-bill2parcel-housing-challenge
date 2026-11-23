@@ -1047,6 +1047,45 @@ export interface components {
             use_codes: string[];
         };
         /**
+         * AduResult
+         * @description One county and scenario's ADU class on the 2.x path (V21 WP2, D-1.41): the
+         *     bill minus today expected five-year ADUs (median, p10, p90 of the per-draw
+         *     difference) and each side's level. ADUs are never part of the BPS permits.
+         *     no_estimate_reason (for example adu_rate NOT FOUND) leaves every number None.
+         */
+        AduResult: {
+            /**
+             * Badge
+             * @default adu_response_estimate
+             * @constant
+             */
+            badge: "adu_response_estimate";
+            bill?: components["schemas"]["Level"] | null;
+            /** County Fips */
+            county_fips: string;
+            /**
+             * Label
+             * @constant
+             */
+            label: "ADU response: estimate, not backtested";
+            /** Median */
+            median: number | null;
+            /** No Estimate Reason */
+            no_estimate_reason: string | null;
+            /** P10 */
+            p10: number | null;
+            /** P90 */
+            p90: number | null;
+            /** Scenario */
+            scenario: string;
+            today?: components["schemas"]["Level"] | null;
+            /**
+             * Units Basis
+             * @constant
+             */
+            units_basis: "ADUs built (most are not counted in Census permits)";
+        };
+        /**
          * AduStatusCount
          * @description One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many
          *     eligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)
@@ -2825,6 +2864,8 @@ export interface components {
          *     "computing" until it exists, then "ready" with its rows; a 1.x run has none.
          */
         RunDetail: {
+            /** Adu */
+            adu?: components["schemas"]["AduResult"][];
             /** Beta Sweep */
             beta_sweep?: components["schemas"]["BetaSweepRow"][] | null;
             /**

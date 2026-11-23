@@ -22,7 +22,7 @@ import { createLiveLever, type LiveLever, type LiveState } from "./liveLever";
 import { barHeights, formatLevel, type LeverPoint, pointOf } from "./levers";
 import { type LeverCardData, LeverPanel } from "./LeverPanel";
 import { designOr, FIGMA, keyer, useApi, useLoad } from "./client";
-import { COPY, NEW_COPY, RUN_FIGMA } from "./copy";
+import { COPY, NEW_COPY, RUN_FIGMA, RUN_FIGMA_RERUNNING } from "./copy";
 import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
@@ -100,6 +100,14 @@ function Counties({ rows }: { rows: CountyResult[] }): React.JSX.Element {
 // The engine's last funnel stage is a key (engine/b2p/aggregate.py LAST_STAGE); the page says what it is (lead walk 2026-11-23).
 const STAGE_LABEL: Record<string, string> = { permits_authorized_median: "homes permitted under the bill, 5 years (median)" };
 
+/** Lead walk 2026-11-23: one county's ADU line (adu.json, D-1.41) in words; ADUs are never part of the permits change above it. */
+function aduLine(r: NonNullable<RunDetail["adu"]>[number]): string {
+  if (r.median === null || r.p10 === null || r.p90 === null) return `${r.units_basis}: no estimate (${r.no_estimate_reason ?? ""}). ${r.label}.`;
+  const m = Math.round(r.median);
+  const dir = m < 0 ? `about ${num(-m)} fewer` : `about ${num(m)} more`;
+  return `${r.units_basis}: ${dir}; in 8 of 10 futures between ${num(Math.round(r.p10))} and ${num(Math.round(r.p90))}. ${r.label}.`;
+}
+
 function Funnel({ stages }: { stages: FunnelStage[] }): React.JSX.Element {
   const head = useId();
   return (
@@ -168,6 +176,7 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
       </div>
       {isPartial(s) && s.partial_label ? <p className="wb-fnote">{s.partial_label}</p> : null}
       {(run.fit_notes ?? []).map((n) => <p key={n} className="wb-fnote">{n}</p>)}
+      {(run.adu ?? []).filter((r) => r.scenario === scenario).map((r) => <p key={r.county_fips} className="wb-fnote">{aduLine(r)}</p>)}
       {live.busy ? (
         <p className="wb-fbusy" role="status" {...fk(k(`${FIG}/Frame[0]`))}>
           <span {...fk(k(`${FIG}/Frame[0]/${live.busyText}[0]`))}>{live.busyText}</span>
@@ -320,7 +329,7 @@ function useLevers({ api, projectId, run, scenario, frame, k }: { api: Workbench
     };
   });
   const moved = active && st && !st.busy && st.shown.level !== list.find((x) => x.id === active.lever)?.default ? st.shown : null;
-  const busyText = FIGMA ? RUN_FIGMA.rerunning : st ? NEW_COPY.leverBusy(st.shownRunHash) : "";
+  const busyText = import.meta.env.MODE === "figma" ? RUN_FIGMA_RERUNNING : st ? NEW_COPY.leverBusy(st.shownRunHash) : "";
   const view: LiveView = {
     shown: moved,
     busy,

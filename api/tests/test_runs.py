@@ -1656,6 +1656,32 @@ def test_run_detail_shows_the_runs_fit_notes(
     assert client.get(f"/api/projects/{pid}/runs/{a}").json()["fit_notes"] == [note]
 
 
+def test_run_detail_shows_the_runs_adu_line(
+    client: TestClient, settings: Settings, run_project: str
+) -> None:
+    """Lead walk 2026-11-23: an ADU bill's permits change is 0 by design (ADUs are
+    their own line, D-1.41), so the run detail carries adu.json for the results page."""
+    pid = run_project
+    a = run_done(client, pid, seed=17)
+    folder = run_folder(settings, pid, a)
+    (folder / "adu.json").unlink(missing_ok=True)
+    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["adu"] == []
+    row = {
+        "scenario": "adu-benchmark", "county_fips": "12001",
+        "median": 5.1, "p10": 3.7, "p90": 6.6,
+        "bill": {"median": 158.6, "p10": 115.0, "p90": 202.7},
+        "today": {"median": 153.4, "p10": 111.3, "p90": 196.2},
+        "units_basis": "ADUs built (most are not counted in Census permits)",
+        "label": "ADU response: estimate, not backtested",
+        "badge": "adu_response_estimate", "no_estimate_reason": None,
+    }  # fmt: skip
+    (folder / "adu.json").write_text(json.dumps([row]), encoding="utf-8")
+    got = client.get(f"/api/projects/{pid}/runs/{a}").json()["adu"]
+    assert [(r["scenario"], r["median"], r["p10"], r["p90"]) for r in got] == [
+        ("adu-benchmark", 5.1, 3.7, 6.6)
+    ]
+
+
 # -- Session V25 BN-2: the pre-imported standby run child (V08 CARRYOVER) ------------
 
 # A standby-safe planted child: it reads its arguments before any work, then reports

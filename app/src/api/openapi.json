@@ -34,6 +34,113 @@
         "title": "AduBaseline",
         "type": "object"
       },
+      "AduResult": {
+        "additionalProperties": false,
+        "description": "One county and scenario's ADU class on the 2.x path (V21 WP2, D-1.41): the\nbill minus today expected five-year ADUs (median, p10, p90 of the per-draw\ndifference) and each side's level. ADUs are never part of the BPS permits.\nno_estimate_reason (for example adu_rate NOT FOUND) leaves every number None.",
+        "properties": {
+          "badge": {
+            "const": "adu_response_estimate",
+            "default": "adu_response_estimate",
+            "title": "Badge",
+            "type": "string"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "county_fips": {
+            "pattern": "^(09|12|49)[0-9]{3}$",
+            "title": "County Fips",
+            "type": "string"
+          },
+          "label": {
+            "const": "ADU response: estimate, not backtested",
+            "title": "Label",
+            "type": "string"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "no_estimate_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Estimate Reason"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "units_basis": {
+            "const": "ADUs built (most are not counted in Census permits)",
+            "title": "Units Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "county_fips",
+          "median",
+          "p10",
+          "p90",
+          "units_basis",
+          "label",
+          "no_estimate_reason"
+        ],
+        "title": "AduResult",
+        "type": "object"
+      },
       "AduStatusCount": {
         "additionalProperties": false,
         "description": "One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many\neligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)\nany of them lie in.",
@@ -5291,6 +5398,13 @@
       "RunDetail": {
         "description": "One run: its frozen manifest, status, cheap staleness and state results.\nV21 3b: a 2.x run's beta sensitivity sweep (its own job, queued after the run):\n\"computing\" until it exists, then \"ready\" with its rows; a 1.x run has none.",
         "properties": {
+          "adu": {
+            "items": {
+              "$ref": "#/components/schemas/AduResult"
+            },
+            "title": "Adu",
+            "type": "array"
+          },
           "beta_sweep": {
             "anyOf": [
               {
