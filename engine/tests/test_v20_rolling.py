@@ -33,9 +33,10 @@ def _mixed(seed: int = 5, lots: int = 60) -> Any:
 # --- the dispersion and the forecast --------------------------------------------------
 
 
-def test_the_fitted_nb_k_is_an_overdispersion_and_becomes_the_nb_size() -> None:
-    # fit_inputs.nb_dispersion stores r with variance mu + r mu^2; the NegBin size of
-    # passrule.nb_mixture_cdf is 1 / r; r <= 0 or NaN is Poisson.
+def test_the_fitted_nb_k_is_one_over_the_nb_size() -> None:
+    # fit_inputs.nb_dispersion stores k = 1 / r, r the NegBin size (NB_NOTE): the
+    # variance is mu + k mu^2, so passrule.nb_mixture_cdf takes 1 / k; k <= 0 or NaN
+    # is Poisson.
     assert rolling.nb_size(0.25) == pytest.approx(4.0)
     assert rolling.nb_size(0.0) == rolling.POISSON_SIZE
     assert rolling.nb_size(float("nan")) == rolling.POISSON_SIZE
@@ -70,8 +71,8 @@ def test_a_cell_inside_a_tight_predictive_is_covered_and_beats_a_far_persistence
 ):
     rng = np.random.default_rng(passrule.PIT_SEED)
     draws = np.full(64, 40.0)  # units per draw; upb 2 gives 20 buildings
-    cell = rolling.score_cell(draws, r=0.0, upb=2.0, y=20, members=[80, 81, 79, 80, 82],
-                              rng=rng)  # fmt: skip
+    cell = rolling.score_cell(draws, nb_k=0.0, upb=2.0, y=20,
+                              members=[80, 81, 79, 80, 82], rng=rng)  # fmt: skip
     assert cell.covered
     assert 0.1 <= cell.pit <= 0.9
     assert cell.crps_model < cell.crps_persistence
@@ -79,7 +80,7 @@ def test_a_cell_inside_a_tight_predictive_is_covered_and_beats_a_far_persistence
 
 def test_a_cell_far_from_the_predictive_is_not_covered() -> None:
     rng = np.random.default_rng(passrule.PIT_SEED)
-    cell = rolling.score_cell(np.full(64, 40.0), r=0.0, upb=2.0, y=60,
+    cell = rolling.score_cell(np.full(64, 40.0), nb_k=0.0, upb=2.0, y=60,
                               members=[20, 20, 20, 20, 20], rng=rng)  # fmt: skip
     assert not cell.covered
     assert cell.pit > 0.9
@@ -88,7 +89,7 @@ def test_a_cell_far_from_the_predictive_is_not_covered() -> None:
 def test_a_cell_is_scored_the_same_way_for_the_same_seed() -> None:
     def one() -> Any:
         rng = np.random.default_rng(passrule.PIT_SEED)
-        return rolling.score_cell(np.linspace(30, 50, 64), r=0.3, upb=1.0, y=37,
+        return rolling.score_cell(np.linspace(30, 50, 64), nb_k=0.3, upb=1.0, y=37,
                                   members=[30, 41, 35, 50, 44], rng=rng)  # fmt: skip
 
     assert one() == one()
@@ -134,7 +135,7 @@ def test_persistence_takes_the_five_years_before_the_origin(tmp_path: Path) -> N
 
 def _forecast(scale: float = 1.0, label: str = "pseudo-out-of-sample (x)") -> Any:
     units = np.tile([700.0 * scale, 4.0, 0.0, 900.0 * scale], (64, 1))
-    return rolling.Forecast(units=units, r=np.array([0.01, 0.2, 0.0, 0.3]),
+    return rolling.Forecast(units=units, nb_k=np.array([0.01, 0.2, 0.0, 0.3]),
                             upb=np.array([1.0, 2.0, np.nan, 45.0]),
                             sample_label=label)  # fmt: skip
 
@@ -225,7 +226,7 @@ def test_the_hook_forecasts_from_the_fitted_file_at_beta_0() -> None:
     want = rolling.class_forecast(a, u, np.array(_fitted().alpha_smooth_by_beta[
         "0.0"]["12001"]), 0.3, np.array([10.0, 1.0, 0.0, 5.0]))  # fmt: skip
     assert np.allclose(got.units, want)
-    assert got.r.tolist() == [0.02, 0.7, 0.0, 0.36]
+    assert got.nb_k.tolist() == [0.02, 0.7, 0.0, 0.36]
     assert got.upb.tolist() == [1.0, 2.0, 3.0, 43.7]
     assert got.sample_label == "label"
 

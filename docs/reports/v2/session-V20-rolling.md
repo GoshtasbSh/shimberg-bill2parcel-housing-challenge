@@ -5,7 +5,7 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
 ## What was built
 
 - engine/b2p/rolling.py (new):
-  - `nb_size`: the fitted nb_k is the overdispersion r of fit_inputs.nb_dispersion (variance mu + r mu^2). The NegBin size of passrule.nb_mixture_cdf is 1 / r, and r <= 0 is Poisson. The NB_NOTE text calls the stored value "k = 1/r", but the code stores r. Without the inversion the 1-unit cell would use size 0.025 instead of 39.4.
+  - `nb_size`: the fitted nb_k is k = 1 / r, with r the NegBin size (fit_inputs NB_NOTE; variance mu + k mu^2). The size passrule.nb_mixture_cdf takes is therefore 1 / k, and k <= 0 is Poisson. Passing nb_k as the size would give the 1-unit cell size 0.025 instead of 39.4.
   - `class_forecast`: expected annual units per draw and class at beta 0. It runs smooth.class_units on the origin's today atoms, with the 3-4 options on the pooled 2-4 intercept (as hazard_run._smooth_alpha does), plus the new-plat line. The two classes add to the pooled fit exactly (test).
   - `cap`: scales a draw down in proportion above the origin's annual ceiling (estimate: the engine caps totals only).
   - `score_cell`: the D-4.8 (0) mixture predictive on buildings, randomized PIT, coverage of the central 80%, and CRPS in units for the model and for the 5-year persistence ensemble. It uses the registered b2p.passrule functions, unchanged.
@@ -38,6 +38,23 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
 
 - Scoring six synthetic origins at 1,024 draws took 4.5 s (median of 5). No existing code path changed, so there is no regression to measure.
 
+## nb_k audit (lead, 2026-11-22)
+
+| consumer | reads nb_k as | right? |
+|---|---|---|
+| fit_inputs.nb_dispersion and NB_NOTE (writer) | k = 1 / r, r the NegBin size: the moment estimate sum((y - mu)^2 - y) / sum(mu^2) | yes; test_nb_dispersion_recovers_a_planted_k draws size 1 / k and recovers k |
+| fit_write._wp3_inputs and assemble | writes nb.k (clipped at 0) into the fitted file | yes |
+| fitted._check | at least 0 per class | yes |
+| b2p.rolling (this branch) | size = 1 / nb_k (nb_size); it named the value r in 95e366d, renamed nb_k here to match NB_NOTE | yes |
+| passrule_sim.size_from_r and tools/v26_passrule_sim.py --alachua-r | size = 1 / value | yes (its docstring calls the value r, the overdispersion; numbers unchanged) |
+| passrule_sim.fit_cells | its own size m^2 / (s^2 - m), not nb_k | n/a |
+| hazard, hazard_run, runs, hazard_draws, inspect, api, app | do not read nb_k | n/a |
+| docs (method section 28) | now says size 1 / nb_k, NB_NOTE convention | fixed here |
+
+- There is no wrong-output bug, so there is no red test. The rename is a naming change only: the 17 rolling tests pass unchanged in value.
+- NB_NOTE is not shown in any output. Dispersion.note is printed only by tools/v20_fit_inputs.py, and it is not in the fitted file's labels. Its text is correct, so it is unchanged.
+- My earlier message that NB_NOTE was a slip was wrong. The note uses r for the size, I had used r for its inverse.
+
 ## For the quiet window (the lead's schedule)
 
 1. Refits for origins 2021-2025 on fit years 2016 to t-1. fit_write.build reads the constant YEARS (2016-2019), so it needs a years parameter, or one fit-year spec per origin. That is not built here.
@@ -46,7 +63,7 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
 ## FOR THE TEAM LEAD
 
 - Label: the lead's text says "origins before 2024" are pseudo-out-of-sample. Origin 2025 also has no prior-year NAL (2024F was not fetched), and the BEBR and ACS inputs are dated 2026 for every origin. So each origin also carries its own sample label from its store's protocol. Expect every origin, 2024 included, to read pseudo-out-of-sample.
-- The fitted nb_k naming (NB_NOTE "k = 1/r", value r) is a documentation slip in fit_inputs. The value is used correctly here. I left NB_NOTE alone because it is part of the fitted file's labels.
+- nb_k audit (lead, 2026-11-22): no consumer misreads it, and NB_NOTE is right (k = 1 / r, r the size); see the audit section.
 - On v3/V20-numbers2, the 1.x lines quoting 2015-2020 should also carry "in-sample for 2.x". I add that there as a separate commit, to keep this branch free of conflicts.
 - graphify: 3 queries.
   - (1) pass rule, PIT, CRPS, persistence: it found test_protocol and assumptions, which led to validation/protocol.yaml pass_rule and b2p.passrule.

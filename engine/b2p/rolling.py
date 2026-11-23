@@ -36,7 +36,7 @@ FIT_YEARS_2X = (2016, 2019)
 IN_SAMPLE_2X = "in-sample for 2.x: the fit years are 2016-2019, not a backtest"
 BLOCKS = {"2020-21": (2020, 2021), "2022-25": (2022, 2023, 2024, 2025)}
 PERSISTENCE_YEARS = 5  # protocol pass_rule.persistence.years_before_origin
-# The NegBin size used for a Poisson class (r <= 0): the variance excess r mu^2 is
+# The NegBin size used for a Poisson class (nb_k <= 0): the variance excess k mu^2 is
 # below 1e-6 mu^2 there (as b2p.passrule_sim.POISSON_K).
 POISSON_SIZE = 1e6
 # The cdf must reach 1 within this tail mass; a predictive wider than MAX_UPTO counts
@@ -45,13 +45,13 @@ TAIL = 1e-9
 MAX_UPTO = 2_000_000
 
 
-def nb_size(r: float) -> float:
-    """Return the NegBin size k of passrule.nb_mixture_cdf from the fitted
-    overdispersion r: fit_inputs.nb_dispersion stores r = sum((y - mu)^2 - y) /
-    sum(mu^2), so the variance is mu + r mu^2 and k = 1 / r. r <= 0 or not finite is
-    Poisson (POISSON_SIZE)."""
-    r = float(r)
-    return 1.0 / r if np.isfinite(r) and r > 0 else POISSON_SIZE
+def nb_size(nb_k: float) -> float:
+    """Return the NegBin size of passrule.nb_mixture_cdf from the fitted nb_k.
+    fit_inputs.nb_dispersion stores k = 1 / r with r the NegBin size (NB_NOTE): the
+    moment estimate sum((y - mu)^2 - y) / sum(mu^2), so the variance is mu + k mu^2
+    and the size is 1 / k. k <= 0 or not finite is Poisson (POISSON_SIZE)."""
+    k = float(nb_k)
+    return 1.0 / k if np.isfinite(k) and k > 0 else POISSON_SIZE
 
 
 def class_forecast(
@@ -105,15 +105,15 @@ def _upto(means: Array, size: float, y: int, members: Sequence[int]) -> int:
 
 
 def score_cell(
-    units_draws: Array, *, r: float, upb: float, y: int, members: Sequence[int],
+    units_draws: Array, *, nb_k: float, upb: float, y: int, members: Sequence[int],
     rng: np.random.Generator,
 ) -> CellScore:  # fmt: skip
     """Score one origin x class cell (D-4.8 (0)): buildings ~ the equal-weight mixture
-    over draws of NegBin(units_d / upb, size 1 / r); y the observed year-t buildings,
+    over draws of NegBin(units_d / upb, size 1 / nb_k); y the observed year-t buildings,
     members the persistence ensemble (observed buildings of the 5 years before t, no
     NegBin noise). CRPS is in units (buildings x upb), as passrule.crps_units."""
     means = np.asarray(units_draws, dtype=np.float64) / float(upb)
-    size = nb_size(r)
+    size = nb_size(nb_k)
     upto = _upto(means, size, y, members)
     f = passrule.nb_mixture_cdf(means, size, upto)
     u = float(passrule.randomized_pit(f, np.array([int(y)]), rng)[0])
@@ -165,11 +165,11 @@ def persistence(counts: Mapping[int, Array], origin: int) -> Array:
 @dataclass(frozen=True)
 class Forecast:
     """One origin's forecast: units (n, C) expected annual units per draw and class
-    (new plats and the origin ceiling included), r and upb per class from the
+    (new plats and the origin ceiling included), nb_k and upb per class from the
     origin's fit on years <= t-1, and the origin's sample label (D-1.38)."""
 
     units: Array
-    r: Array
+    nb_k: Array
     upb: Array
     sample_label: str
 
@@ -191,7 +191,7 @@ def score_origin(
                           "reason": "units per building NOT FOUND (no buildings in "
                                     "the fit years)"})  # fmt: skip
             continue
-        s = score_cell(fc.units[:, c], r=float(fc.r[c]), upb=upb,
+        s = score_cell(fc.units[:, c], nb_k=float(fc.nb_k[c]), upb=upb,
                        y=int(counts[origin][c]), members=members[:, c].tolist(),
                        rng=rng)  # fmt: skip
         cells.append({"class": name, "scored": True, "observed": int(counts[origin][c]),
@@ -320,7 +320,7 @@ def forecast_from(
     ceiling: float | None, sample_label: str,
 ) -> Forecast | str:  # fmt: skip
     """Return origin t's Forecast from its today atoms, its fitted file f (beta 0
-    alpha of alpha_smooth_by_beta, shock_sd, new-plat line, nb_k as r and upb) and the
+    alpha of alpha_smooth_by_beta, shock_sd, new-plat line, nb_k and upb) and the
     run's draws u; a reason text when f's fit years do not end before t (a fit that
     saw year t would leak it, D-1.8)."""
     years = fit_years_of(f)
@@ -336,9 +336,9 @@ def forecast_from(
     alpha = np.asarray(f.alpha_smooth_by_beta["0.0"][FIPS], dtype=np.float64)
     plat = np.asarray(f.new_plat_units_per_year, dtype=np.float64)
     units = cap(class_forecast(atoms, u, alpha, float(f.shock_sd), plat), ceiling)
-    r = np.array([float(f.nb_k[c]) for c in hazard.CLASSES])
+    nb_k = np.array([float(f.nb_k[c]) for c in hazard.CLASSES])
     upb = np.array([float(f.upb[c]) for c in hazard.CLASSES])
-    return Forecast(units=units, r=r, upb=upb, sample_label=sample_label)
+    return Forecast(units=units, nb_k=nb_k, upb=upb, sample_label=sample_label)
 
 
 def origin_forecaster(
