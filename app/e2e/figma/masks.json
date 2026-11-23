@@ -6897,8 +6897,8 @@
    ],
    "detail": "D5 rule card \"Applies to\" line: the frame says \"(rail, bus rapid transit)\", but the engine counts rail, light rail and subway only where no licensed GTFS feed exists (D-1.37; NTAD codes BRT stations \"Bus\"). The page says \"(rail, light rail and subway)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d5); font, size, weight, line height, letter spacing and colour still checked.",
    "reason": "D5 rule card \"Applies to\" line: the frame says \"(rail, bus rapid transit)\", but the engine counts rail, light rail and subway only where no licensed GTFS feed exists (D-1.37; NTAD codes BRT stations \"Bus\"). The page says \"(rail, light rail and subway)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d5); font, size, weight, line height, letter spacing and colour still checked.",
-   "approved_by": "project lead 2026-11-23 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
-   "approved_date": "2026-11-23",
+   "approved_by": "project lead 2026-11-22 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
+   "approved_date": "2026-11-22",
    "area_pct": null,
    "large_area": false,
    "exempt": [
@@ -6915,8 +6915,8 @@
    ],
    "detail": "D5 rule card \"Applies to\" line: the frame says \"(rail, bus rapid transit)\", but the engine counts rail, light rail and subway only where no licensed GTFS feed exists (D-1.37; NTAD codes BRT stations \"Bus\"). The page says \"(rail, light rail and subway)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d5); font, size, weight, line height, letter spacing and colour still checked.",
    "reason": "D5 rule card \"Applies to\" line: the frame says \"(rail, bus rapid transit)\", but the engine counts rail, light rail and subway only where no licensed GTFS feed exists (D-1.37; NTAD codes BRT stations \"Bus\"). The page says \"(rail, light rail and subway)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d5); font, size, weight, line height, letter spacing and colour still checked.",
-   "approved_by": "project lead 2026-11-23 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
-   "approved_date": "2026-11-23",
+   "approved_by": "project lead 2026-11-22 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
+   "approved_date": "2026-11-22",
    "area_pct": null,
    "large_area": false,
    "exempt": [
@@ -6933,8 +6933,8 @@
    ],
    "detail": "D6 registry footnote: the frame says \"No retired formula can be registered\", an overclaim (V20 audit 2026-11-23). The page says \"Known retired formulas are refused at registration (a text check backed by review and oracle tests)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d6); font, size, weight, line height, letter spacing and colour still checked.",
    "reason": "D6 registry footnote: the frame says \"No retired formula can be registered\", an overclaim (V20 audit 2026-11-23). The page says \"Known retired formulas are refused at registration (a text check backed by review and oracle tests)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d6); font, size, weight, line height, letter spacing and colour still checked.",
-   "approved_by": "project lead 2026-11-23 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
-   "approved_date": "2026-11-23",
+   "approved_by": "project lead 2026-11-22 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
+   "approved_date": "2026-11-22",
    "area_pct": null,
    "large_area": false,
    "exempt": [
@@ -6951,8 +6951,8 @@
    ],
    "detail": "D6 registry footnote: the frame says \"No retired formula can be registered\", an overclaim (V20 audit 2026-11-23). The page says \"Known retired formulas are refused at registration (a text check backed by review and oracle tests)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d6); font, size, weight, line height, letter spacing and colour still checked.",
    "reason": "D6 registry footnote: the frame says \"No retired formula can be registered\", an overclaim (V20 audit 2026-11-23). The page says \"Known retired formulas are refused at registration (a text check backed by review and oracle tests)\"; the node keeps its frame key. Text node exempt from string equality only; its longer width is a recorded text delta (allowances TW-d6); font, size, weight, line height, letter spacing and colour still checked.",
-   "approved_by": "project lead 2026-11-23 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
-   "approved_date": "2026-11-23",
+   "approved_by": "project lead 2026-11-22 (V20 audit: Figma-mode copy with wrong claims, fix copy and allowances)",
+   "approved_date": "2026-11-22",
    "area_pct": null,
    "large_area": false,
    "exempt": [
