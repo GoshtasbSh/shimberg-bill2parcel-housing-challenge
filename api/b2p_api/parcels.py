@@ -1196,7 +1196,9 @@ def _summarize(request: ChatRequest, ask: Ask, timeout_s: float) -> Summary:
     except (ProviderError, AnswerError) as exc:
         if isinstance(exc, SummaryTimeout) or _PROVIDER_TIMEOUT.match(str(exc)):
             return _not_available(NOT_AVAILABLE + TIMED_OUT)
-        log.warning("summary call failed: %s: %s", type(exc).__name__, exc)
+        # A1-2: the type only, never the text (an upstream error may hold a key or
+        # a path).
+        log.warning("summary call failed (%s)", type(exc).__name__)
         kind = ANSWER_UNREADABLE if isinstance(exc, AnswerError) else CALL_FAILED
         return _not_available(NOT_AVAILABLE + kind.format(type(exc).__name__))
     except Exception as exc:  # any other failure of the call is not a failed request
@@ -1330,9 +1332,16 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
         log.warning("parcel card refused: %s", type(exc).__name__)
         raise Refusal(409, "card_refused", _sentence_of(exc)) from None
     except Exception as exc:  # noqa: BLE001
-        # The card is optional: a bug in it must not hide the option results. The
-        # traceback stays in the server log; the client gets the type name only.
-        log.exception("parcel card failed")
+        # The card is optional: a bug in it must not hide the option results. The log
+        # names the type and the failing frame (file, line), never the exception's
+        # text (A1-2); the client gets the type name only.
+        tb = exc.__traceback__
+        while tb is not None and tb.tb_next is not None:
+            tb = tb.tb_next
+        at = (
+            f"{Path(tb.tb_frame.f_code.co_filename).name}:{tb.tb_lineno}" if tb else "?"
+        )
+        log.warning("parcel card failed (%s at %s)", type(exc).__name__, at)
         raise Refusal(409, "card_refused", _sentence_of(exc)) from None
     limited = _demand_labels(folder, ctx.manifest, co_no)
     sides = [
@@ -1413,7 +1422,7 @@ def chosen_summary_ask(
             config, timeout_s=s.summary_timeout_s, handlers=SUMMARY_HANDLERS
         )
     except ProviderError as exc:
-        log.warning("summary provider refused: %s: %s", type(exc).__name__, exc)
+        log.warning("summary provider refused (%s)", type(exc).__name__)  # A1-2
         raise Refusal(409, "model_config", MODEL_CONFIG_REFUSED) from None
     return ask, f"{endpoint.host} · {model}"
 

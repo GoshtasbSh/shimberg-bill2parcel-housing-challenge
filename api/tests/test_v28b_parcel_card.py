@@ -63,6 +63,7 @@ def test_the_2x_parcel_card(
     project_maker: Callable[[TestClient], str],
     job_waiter: Callable[..., dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     client, _ = client2x
     pid = project_maker(client)
@@ -179,6 +180,8 @@ def test_the_2x_parcel_card(
         )
         assert bad.status_code == 200, (exc, bad.text)
         assert server_path not in bad.text and a_value not in bad.text, bad.text
+        # A1-2: the server log names the type only, never the exception's text.
+        assert server_path not in caplog.text and a_value not in caplog.text
         assert "/srv" not in bad.text
         out = bad.json()
         assert out["card"] is None
