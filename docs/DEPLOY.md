@@ -98,6 +98,53 @@ On a match it prints:
 
 Measured 2026-11-22 on this Mac: `make reproduce-sample` 33.5 s wall (not judged), last lines `1,000 simulated futures, seed 42`, `outputs match published run_hash 99bf5516...`, `reproduce: run 99bf5516... matches (20 output hashes compared)`. A real run needs its run folder and the Alachua data it read; a layer from a live web service can change upstream, and then reproduce refuses and names each changed input. Reproduce checks one run; it is not a claim that one command reproduces every number on the site.
 
+### 1.4 Release the judged site from a real run
+
+The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA_DIR`, built from `data.lock`). They publish a real run, so no flag is needed and the site shows no synthetic label. Times are from a dry run on 2026-11-22 on this Mac with a scratch copy of the store (not judged).
+
+1. Make the run (12.2 s). `--out` must be an absolute path: a path with a `..` part is refused. `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
+
+   ```sh
+   uv run b2p run simulate --counties 11 --scenarios livelocal-sb1730-2025 \
+     --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<FITTED> \
+     --out "$PWD/workspace/runs/sb1730"
+   ```
+
+   The run's `manifest.json` must name `lock_sha` (the sha256 of `data.lock`) and `git_dirty: false`.
+2. Run its beta sweep (15.3 s). `publish-run` refuses a 2.x run without one.
+
+   ```sh
+   uv run b2p run sweep <run folder>
+   ```
+3. Reproduce it. **It must print `reproduce: run <id> matches (<k> output hashes compared)`. This step is blocked until the options.parquet fix lands:** today a re-run gives the same run_hash but different `options.parquet` bytes (the `causing_rules` column), so it prints `does not reproduce; 1 of 16 output hashes differ`. Do not publish until it matches.
+
+   ```sh
+   make reproduce RUN=<run folder>
+   ```
+4. Mark it the bill's published run (3.3 s). The title is the team lead's wording.
+
+   ```sh
+   uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"
+   ```
+5. Write the site (3.0 s), with no `PUBLISH_CONFIG` and no `PUBLISH_ALLOW_SYNTHETIC`. While k is null it prints `publish: 1 published runs, k null (grid not published: small-cell limit not set), to <folder>`.
+
+   ```sh
+   make publish
+   ```
+
+   Check: `publish.json` lists the run with `"data_kind": "real"`; its `source.json` and `run.json` say `real` too; no grid file. The dry run wrote 7 files, 66,659 B, every sha matching `publish.json`.
+6. Build the pages and add the data. Add `--base /<path>/` (no `--`) when the site is not at the host root.
+
+   ```sh
+   pnpm -C app build:static
+   cp -R publish app/dist-static/data
+   ```
+7. Test that exact site, then host `app/dist-static/`. On the dry run: 31 passed, 3 skipped, no synthetic label on any page.
+
+   ```sh
+   B2P_STATIC_SITE="$PWD/publish" pnpm -C app e2e:static
+   ```
+
 ## 2. The API and the workbench on one host
 
 The workbench is the full app: the public pages plus the bill review, run and parcel screens. It talks to the FastAPI server under `/api`. Run both on one host, behind one origin.
