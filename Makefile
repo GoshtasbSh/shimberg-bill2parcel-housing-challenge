@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local run2 setup-tool quick-check
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local run2 setup-tool quick-check judge-walk
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -230,6 +230,13 @@ OUT ?= workspace/release
 SBOM_DIR ?= sbom/local
 release: sbom-local
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)" --sbom "$(SBOM_DIR)"
+# Session F7 (lead, 2026-11-22): the fresh-clone judge walk of REF (default main) in a new
+# folder under worktrees/: setup, reproduce-sample, both app builds, a synthetic published
+# site on a free port, every public route curled and its h1 checked; times per step.
+# No real data, no lock; see tools/judge_walk.sh.
+REF ?= main
+judge-walk:
+	bash tools/judge_walk.sh "$(REF)"
 # Session 08: the API on 127.0.0.1:8000. Without B2P_WORKSPACE, make api first seeds the
 # synthetic sample workspace (workspace/sample, labeled "synthetic sample (illustrative)")
 # when workspace/sample/projects is absent; with B2P_WORKSPACE set it serves that
