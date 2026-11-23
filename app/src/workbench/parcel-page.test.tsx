@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
-import { PARCEL } from "./copy";
+import { NAV, PARCEL } from "./copy";
 import { forgetKey, holdChoice, holdKey } from "./keyStore";
 
 const P = "/api/projects/{project_id}";
@@ -164,6 +164,13 @@ describe("W7 Parcel lookup", () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
     fireEvent.click(screen.getByRole("button", { name: PARCEL.close }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /SYN-1/ })));
+  });
+
+  it("has one h1 naming the page, as every workbench page does (QA 2026-11-23)", async () => {
+    mount(fake([runRow]));
+    expect(await screen.findByRole("heading", { level: 1, name: NAV.parcel })).toBeTruthy();
+    mount(fake([]));
+    expect((await screen.findAllByRole("heading", { level: 1, name: NAV.parcel })).length).toBeGreaterThan(0);
   });
 
   it("asks for a run first when the project has none", async () => {

@@ -85,12 +85,21 @@ def test_a_cost_point_changes_the_bill_and_records_the_run(
     assert "synthetic" not in point
 
 
-def test_a_level_that_is_not_registered_is_refused(
+def test_a_level_outside_the_range_or_off_the_beta_sweep_is_refused(
     run: Path,  # noqa: F811
     data: Path,  # noqa: F811
 ) -> None:
-    with pytest.raises(ValueError, match="not a registered level"):
-        levers.evaluate_point(run, "cost_scale", 1.17, data=data)
+    """V25 walk (2026-11-23): a continuous lever takes any level inside its range;
+    beta_quantile only its registered sweep positions."""
+    with pytest.raises(ValueError, match="not a level of cost_scale: from 0.8 to 1.2"):
+        levers.evaluate_point(run, "cost_scale", 1.3, data=data)
+    with pytest.raises(ValueError, match="not a level of beta_quantile: one of"):
+        levers.evaluate_point(run, "beta_quantile", 0.1, data=data)
+    table = levers.load_levers()
+    assert levers.level_ok(table["cost_scale"], 1.17)
+    assert levers.level_ok(table["r_dev"], 0.6)
+    assert not levers.level_ok(table["beta_quantile"], 0.1)
+    assert not levers.level_ok(table["fee_multiplier"], float("nan"))
     with pytest.raises(ValueError, match="unknown lever"):
         levers.evaluate_point(run, "height", 1.0, data=data)
 

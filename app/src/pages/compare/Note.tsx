@@ -9,31 +9,37 @@ import { usePhone } from "../../layout/DesktopShell";
 import { FIGMA } from "../public/chrome";
 import { NOTE_TITLE, NoteSpecimen } from "./NoteSpecimen";
 import { RunFrame } from "./RunFrame";
-import { about } from "../../charts/chartUtil";
+import { scopeName } from "../../content/scope";
+import { saveFile } from "./exports";
+import { ANSWER, DISCLAIMER, EXCLUDED, LIMITS, answerLines, faceLines, noteCsv, notePdf } from "./noteExports";
 import "./note-rules.css";
 
-const DISCLAIMER = "This is not an official legislative staff analysis.";
-const LIMITS = "4. What this analysis cannot tell you";
-// V23: the results pages' rounding ("about 200"); the exact numbers are in the compare page's CSV and PDF downloads.
-const formatted = (n: number | null) => n === null ? vocabLabel("empty_value", "no_value") : about(n);
-
-function NoteBody({ figure, places }: { figure: StateFigure; places: Place[] }): React.JSX.Element {
+function NoteBody({ figure, places, run_hash }: { figure: StateFigure; places: Place[]; run_hash: string }): React.JSX.Element {
   const countyNames = new Map(places.flatMap((place) => place.kind === "county" ? [[place.fips, place.name]] : []));
+  const name = `note-${run_hash.slice(0, 8)}`;
   return (
     <main className="f4-note">
       <article className="f4-note-sheet">
         <header>
           <h1 className="t-heading-h1">{NOTE_TITLE}</h1>
           <p className="f4-note-disclaimer">{DISCLAIMER}</p>
+          {/* V23 (D-3.8): the Note as a tagged PDF and as a CSV of the same Figure, built in the browser from the page's own data. */}
+          <div className="f4-note-exports">
+            <button type="button" className="btn primary" onClick={() => saveFile(`${name}.pdf`, notePdf(figure, run_hash, countyNames, scopeName(places)), "application/pdf")}>
+              Download the note (PDF)
+            </button>
+            <button type="button" className="btn secondary" onClick={() => saveFile(`${name}.csv`, noteCsv(figure, run_hash), "text/csv;charset=utf-8")}>
+              Download the note (CSV)
+            </button>
+          </div>
         </header>
         <section aria-labelledby="f4-note-answer">
-          <h2 id="f4-note-answer">1. The answer</h2>
-          <p>Median {vocabLabel("terms", "change_in_homes")}: about {formatted(figure.median)}.</p>
-          {figure.p10 !== null && figure.p90 !== null ? <p>80% simulation interval: {formatted(figure.p10)} to {formatted(figure.p90)}.</p> : null}
+          <h2 id="f4-note-answer">{ANSWER}</h2>
+          {[...answerLines(figure), ...faceLines(figure)].map((line) => <p key={line}>{line}</p>)}
         </section>
         {figure.excluded_counties.length > 0 ? (
           <section aria-labelledby="f4-note-excluded">
-            <h2 id="f4-note-excluded">Excluded counties</h2>
+            <h2 id="f4-note-excluded">{EXCLUDED}</h2>
             <ul>{figure.excluded_counties.map((fips) => <li key={fips}>{countyNames.get(fips) ?? fips}</li>)}</ul>
           </section>
         ) : null}
@@ -58,7 +64,7 @@ export default function Note(): React.JSX.Element {
       <PageState result={result}>
         {(shell) => {
           const figure = shell.state.find((f) => f.side === null && f.source_status !== "benchmark");
-          if (figure) return import.meta.env.MODE === "figma" && slug ? <NoteSpecimen figure={figure} slug={slug} citation={shell.noteCitation} /> : <NoteBody figure={figure} places={shell.places} />;
+          if (figure) return import.meta.env.MODE === "figma" && slug ? <NoteSpecimen figure={figure} slug={slug} citation={shell.noteCitation} /> : <NoteBody figure={figure} places={shell.places} run_hash={shell.run_hash} />;
           return (
             <main className="f4-note"><h1>{NOTE_TITLE}</h1><p>{DISCLAIMER}</p><Card>{vocabLabel("source_status", "not_found")}</Card></main>
           );

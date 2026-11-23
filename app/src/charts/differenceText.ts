@@ -12,7 +12,19 @@ type Chance = {
   /** The run's own rule behind threshold, from protocol.yaml via the Figure (lead 2026-11-16): the words follow that one value. */
   threshold_rule?: { share: number; min_homes?: number | null } | null;
   se?: number | "SE pending" | null;
+  /** The chance's own RQMC standard error (D-4.7, FI-26), when the Figure carries it; Figure.se is the median's and is never used here. */
+  se_p_meaningful?: number | null;
 };
+
+/** The resolution of a share from 1,024 simulated futures (D-3.9: an SE below it reads "< 1 in 1,024", never 0). */
+const RESOLUTION = 1 / 1024;
+
+/** The chance's SE in the line's own unit (X in 10), two significant figures; below 1/1024 "SE < 1 in 1,024"; none "SE pending". */
+export function seOfChance(se: number | null | undefined): string {
+  if (se === null || se === undefined || !Number.isFinite(se)) return "SE pending";
+  if (se < RESOLUTION) return "SE < 1 in 1,024";
+  return `SE ${String(Number((se * 10).toPrecision(2)))} in 10`;
+}
 
 /** X in 10 from a share: a small positive share reads "under 1", a share just below 1 reads "over 9", never 0 or 10 by rounding. */
 function tenths(p: number): string {
@@ -26,15 +38,15 @@ const about = (n: number) => Math.round(n).toLocaleString("en-US");
 
 const percent = (share: number) => `${Number((share * 100).toFixed(2)).toLocaleString("en-US")}%`;
 
-/** "Chance it adds more than about T homes (T: <share>% of today's five-year total[, at least <min> homes]): X in 10 (SE pending)", or
+/** "Chance it adds more than about T homes (T: <share>% of today's five-year total[, at least <min> homes]): X in 10 (<SE>)", or
  * null when the Figure has no p_meaningful, threshold or rule share. The share and the county minimum come from the Figure (protocol.yaml),
- * never a copy. The Figure's se is the median's; the chance's own SE (FI-26) has no field yet (V21), so it is pending. */
+ * never a copy. The Figure's se is the median's; the chance's own SE is se_p_meaningful (FI-26, seOfChance), else "SE pending". */
 export function chanceLine(f: Chance, scope: "state" | "county"): string | null {
   const r = f.threshold_rule;
   if (f.p_meaningful == null || f.threshold == null || !r) return null;
   const floor = scope === "county" && r.min_homes != null ? `, at least ${r.min_homes.toLocaleString("en-US")} homes` : "";
   const rule = `${percent(r.share)} of today's five-year total${floor}`;
-  return `Chance it adds more than about ${about(f.threshold)} homes (T: ${rule}): ${tenths(f.p_meaningful)} in 10 (SE pending).`;
+  return `Chance it adds more than about ${about(f.threshold)} homes (T: ${rule}): ${tenths(f.p_meaningful)} in 10 (${seOfChance(f.se_p_meaningful)}).`;
 }
 
 /** The drill line: P(> 0) with its assumption line; null without p_gt0. */

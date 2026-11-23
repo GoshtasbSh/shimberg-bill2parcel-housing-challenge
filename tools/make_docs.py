@@ -230,6 +230,16 @@ def block_take_up(s: Sources) -> str:
     )
 
 
+def equation_problems(eqs: list[dict[str, str]]) -> list[str]:
+    """Every equation that cites no source (AMENDMENT-A1 A1-5: every formula cites an
+    opened source); empty when each one names it."""
+    return [
+        f"equation {eq.get('title')!r}: no source (A1-5)"
+        for eq in eqs
+        if not str(eq.get("source") or "").strip()
+    ]
+
+
 def block_equations(s: Sources) -> str:
     lines = [
         "## 27. Model equations and code map",
@@ -242,7 +252,10 @@ def block_equations(s: Sources) -> str:
         "",
     ]
     rows = []
-    for eq in hazard.equations():
+    eqs = hazard.equations()
+    if problems := equation_problems(eqs):
+        raise ValueError("; ".join(problems))
+    for eq in eqs:
         code = EQUATION_CODE.get(eq["title"])
         if code is None:
             raise ValueError(f"equation map: no code for {eq['title']!r}")
@@ -593,6 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="write nothing")
     args = parser.parse_args(argv)
     problems = registry_problems(methods.REGISTRY, ROOT)
+    problems += equation_problems(hazard.equations())
     if problems:
         for p in problems:
             print(f"make docs: registry gate: {p}", file=sys.stderr)

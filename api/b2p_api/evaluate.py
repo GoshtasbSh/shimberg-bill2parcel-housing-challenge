@@ -8,8 +8,9 @@ runner) evaluates it over the live store's mapped tables within LIVE_TIME_S; a
 point past that limit, or a worker that is busy, crashed or over its cap, becomes
 a job that runs the same handler code in a one-shot supervised worker and saves
 the point, so a slider and a job give the same bytes (D-4.5). GET .../points/
-{lever}/{level} reads a saved point. Only lever ids and levels from
-assumptions/levers.yaml are accepted, checked before any child is asked.
+{lever}/{level} reads a saved point. Only lever ids from assumptions/levers.yaml and
+levels inside a lever's registered range are accepted (beta_quantile: its registered
+levels only; b2p level_ok), checked before any child is asked.
 
 After each 2.x run the run job queues one "levers" job (lead decision 2026-11-22, like
 the beta sweep: queued from the worker thread, so it holds no user quota slot). It
@@ -28,8 +29,10 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from b2p.public import (
+    GRID_ONLY,
     LEVER_IDS,
     atomic_write,
+    level_ok,
     load_levers,
     point_file,
     saved_point,
@@ -41,7 +44,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from b2p_api import live, store, supervisor
 from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
-from b2p_api.jobs import Job, JobContext, RunnerDep
+from b2p_api.jobs import Job, JobCancelled, JobContext, RunnerDep
 from b2p_api.runs import read_manifest, run_dir
 
 log = logging.getLogger("b2p_api.evaluate")
@@ -82,10 +85,12 @@ def h_evaluate(args):
     return _levers.evaluate_point(
         run, args["lever"], float(args["level"]), data=_P(args["data"]),
         tables=tables, synthetic=bool(args["synthetic"]),
+        roots=[_P(r) for r in args["roots"]],
     ).decode("utf-8")
 def h_bake(args):
     return _levers.bake(
         _P(args["run"]), data=_P(args["data"]), synthetic=bool(args["synthetic"]),
+        roots=[_P(r) for r in args["roots"]],
     )
 HANDLERS["evaluate"] = h_evaluate
 HANDLERS["bake"] = h_bake
@@ -94,7 +99,7 @@ _live_lock = threading.Lock()
 
 
 class EvaluateRequest(BaseModel):
-    """One slider point: a lever id and one of its registered levels."""
+    """One slider point: a lever id and a level (b2p level_ok)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -108,17 +113,20 @@ def level_name(level: float) -> str:
 
 
 def _checked(lever: str, level: float) -> float:
-    """Return level when it is a registered level of lever; refuse 400 otherwise."""
+    """Return level when it is an exact point of lever (b2p level_ok: inside the
+    registered range, or a registered level of a grid-only lever); refuse 400
+    otherwise, listing the registered levels."""
     table = load_levers()
     if lever not in table:
         raise Refusal(400, "unknown_lever", "No such lever.", list(LEVER_IDS))
-    if float(level) not in table[lever].levels:
-        raise Refusal(
-            400,
-            "not_a_level",
-            "Only the registered levels of a lever can be evaluated.",
-            [level_name(x) for x in table[lever].levels],
+    if not level_ok(table[lever], level):
+        levels = table[lever].levels
+        reason = (
+            "This lever takes only its registered levels."
+            if lever in GRID_ONLY
+            else f"A level of this lever lies from {levels[0]} to {levels[-1]}."
         )
+        raise Refusal(400, "not_a_level", reason, [level_name(x) for x in levels])
     return float(level) + 0.0  # -0.0 is the 0.0 level: one point, one file (D-4.5)
 
 
@@ -146,6 +154,14 @@ def _fresh(s: Settings, folder: Path, lever: str, level: float) -> bytes | None:
     return saved_point(folder, lever, level, synthetic=s.label == SAMPLE_LABEL)
 
 
+def _roots(s: Settings, folder: Path) -> list[str]:
+    """The input roots an API run's atoms load may read besides the repo and data
+    (V25 walk): its project folder (the committed rules) and the assumption set
+    folder, as the variant job passes them (V25b). Without them every point of a run
+    whose workspace or assumption set lies outside the repo is refused."""
+    return [str(folder.parent.parent), str(s.assumptions.resolve().parent)]
+
+
 def _args(s: Settings, folder: Path, lever: str, level: float) -> dict[str, Any]:
     return {
         "run": str(folder),
@@ -153,6 +169,7 @@ def _args(s: Settings, folder: Path, lever: str, level: float) -> dict[str, Any]
         "level": level,
         "data": str(s.data_dir),
         "synthetic": s.label == SAMPLE_LABEL,
+        "roots": _roots(s, folder),
     }
 
 
@@ -206,14 +223,23 @@ def _point_job(
     if _fresh(s, folder, lever, level) is None:
         worker = _worker(s, time_limit_s=JOB_TIME_S, lane="job")
         try:
+            # the job owns its worker child, so a cancel kills it (V25 walk: before,
+            # a cancel waited 30 s and the point job ran on to done)
+            ctx.attach(worker.child(), folder)
             args = {**_args(s, folder, lever, level), "mapped": False}
             body = str(worker.evaluate(args, time_limit_s=JOB_TIME_S))
         except live.LiveError as exc:
+            if ctx.cancelled:
+                raise JobCancelled from None
             ctx.fail("evaluate_refused", str(exc), [])
         except live.LiveFallback as exc:
+            if ctx.cancelled:
+                raise JobCancelled from None
             ctx.fail("evaluate_failed", f"the point did not finish: {exc}", [])
         finally:
             worker.close()
+        if ctx.cancelled:  # a cancel that came as the answer did: nothing saved
+            raise JobCancelled
         _save(path, body.encode("utf-8"))
     return {"run_id": folder.name, "lever": lever, "level": level_name(level)}
 
@@ -227,6 +253,7 @@ def levers_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
         "run": str(folder),
         "data": str(s.data_dir),
         "synthetic": s.label == SAMPLE_LABEL,
+        "roots": _roots(s, folder),
     }
     try:
         report = worker.request("bake", args, time_limit_s=LEVERS_TIME_S)

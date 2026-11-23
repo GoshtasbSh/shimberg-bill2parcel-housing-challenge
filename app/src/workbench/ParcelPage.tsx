@@ -54,6 +54,8 @@ export default function ParcelPage(): React.JSX.Element {
   const side = sideState(d);
   return (
     <Shell frame={FRAME} active="parcel" project={d.project} side={side} title={NAV.parcel} tray={trayFor(d.jobs)} contentClass="wb-parcels">
+      {/* QA 2026-11-23: one h1 per page like every workbench page; the W7 frame draws no title, so it is visually hidden. */}
+      <h1 className="sr">{NAV.parcel}</h1>
       {side.latestRun ? <Lookup projectId={id} runId={side.latestRun} k={k} /> : <p className="wpl-none" role="status">{PARCEL.noRun}</p>}
     </Shell>
   );

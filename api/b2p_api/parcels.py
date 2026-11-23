@@ -86,7 +86,11 @@ from b2p_api.app import (
     settings_of,
 )
 from b2p_api.projects import NO_KEY, request_key
-from b2p_api.runs import _STATE, _results, cached, is_2x, project_run, scenario_of
+from b2p_api.runs import cached, is_2x, project_run, read_state, scenario_of
+
+# The card's state.json reader, kept under the name test_v28b_parcel_card plants
+# (V20-implint: it was the private runs._results; runs.read_state is the public one).
+_results = read_state
 
 router = APIRouter(
     responses={
@@ -1384,7 +1388,7 @@ def _demand_labels(folder: Path, m: Any, co_no: int) -> dict[str, str]:
     if [int(c) for c in m.counties] != [int(co_no)]:
         return {}
     try:
-        state = _results(folder, "state.json", _STATE)
+        state = _results(folder)
     except Refusal:
         return {}
     return {
