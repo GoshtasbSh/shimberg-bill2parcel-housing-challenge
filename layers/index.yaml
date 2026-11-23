@@ -7,7 +7,7 @@
 # Session V14b added nfip-policies (OpenFEMA NFIP policies) and oir-premiums (OIR, fetch-only), D-1.18.
 # Session V22 added roads-tiger and transit-ntad for the walk network distance (D-1.29).
 # Session V20-vac: rents-acs and permits-bps also feed the demand ceiling (take_up, D-1.14).
-# Session V11b added parcels-fgio-rest, the REST pbf parcel fetch (D-2.2), used by no step yet.
+# Session V11b added parcels-fgio-rest, the REST pbf parcel fetch (D-2.2); the parcels-fgio fetch reads it without a geodatabase (V25 row 18).
 # Session V11b added parcels-mapdata-dor and databook-dor, the backtest vintage inputs (D-1.38).
 # Session V15 added census-vintages, the ACS and BPS vintage inputs of the backtest (D-1.38).
 # Session V15 added nal-prior-dor, the prior-year NAL roll 2023F, Alachua rows (D-1.38).
