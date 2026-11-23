@@ -278,28 +278,36 @@ class _Resolver:
     parcels: Any
     extra: tuple[str, ...]
     cfg: Any
+    stamps: tuple[tuple[str, int, int, int] | None, ...]
 
 
 _RESOLVERS: dict[tuple[str, int, str], _Resolver] = {}
 
 
-def _resolver(ctx: LotRun, co_no: int, data: Path | None) -> _Resolver:
-    """The run's rules files (by scenario id), baseline, default settings and the
-    county's store rows (with every rule parcel column), loaded once per run and
-    county; refuse (ValueError) when a rules or baseline input changed."""
-    from b2p.assumptions import load_assumptions
-    from b2p.download import data_dir
-    from b2p.pipeline import RunSettings, read_parcels_and_lock
-    from b2p.rules import load_rules
-    from b2p.runs import check_inputs, resolve_input
-    from b2p.scenario import load_baseline, rule_parcel_columns
+def _stamps(m: Any, root: Path) -> tuple[tuple[str, int, int, int] | None, ...]:
+    """The stat stamp (path, mtime_ns, size, inode) of each rules and baseline input,
+    None when it cannot be read: a cached resolver is used only while every stamp
+    is the one its files were hashed at."""
+    from b2p.runs import resolve_input
 
-    m = ctx.manifest
-    root = (data or data_dir()).resolve()
-    key = (str(m.run_id), int(co_no), str(root))
-    hit = _RESOLVERS.get(key)
-    if hit is not None:
-        return hit
+    out: list[tuple[str, int, int, int] | None] = []
+    for i in m.inputs:
+        if i.role in ("rules", "baseline"):
+            path = resolve_input(i.path, root)
+            try:
+                st = path.stat()
+            except OSError:
+                out.append(None)
+                continue
+            out.append((str(path), st.st_mtime_ns, st.st_size, st.st_ino))
+    return tuple(out)
+
+
+def _check_rules_and_baseline(m: Any, root: Path) -> None:
+    """Refuse (ValueError) when a rules or baseline input differs from its hash in
+    the manifest."""
+    from b2p.runs import check_inputs
+
     kept = m.model_copy(
         update={"inputs": [i for i in m.inputs if i.role in ("rules", "baseline")]}
     )
@@ -308,6 +316,40 @@ def _resolver(ctx: LotRun, co_no: int, data: Path | None) -> _Resolver:
         raise ValueError(
             f"refused: run {m.run_id} rules or baseline changed: {changed}"
         )
+
+
+def _resolver(ctx: LotRun, co_no: int, data: Path | None) -> _Resolver:
+    """The run's rules files (by scenario id), baseline, default settings and the
+    county's store rows (with every rule parcel column), loaded once per run and
+    county; refuse (ValueError) when a rules or baseline input changed. Every call
+    checks the inputs: a cache hit stats them (about 10 us a file) and hashes them
+    again only when a stamp moved, so a file edited after the first card refuses
+    the next one."""
+    from b2p.assumptions import load_assumptions
+    from b2p.download import data_dir
+    from b2p.pipeline import RunSettings, read_parcels_and_lock
+    from b2p.rules import load_rules
+    from b2p.runs import resolve_input
+    from b2p.scenario import load_baseline, rule_parcel_columns
+
+    m = ctx.manifest
+    root = (data or data_dir()).resolve()
+    key = (str(m.run_id), int(co_no), str(root))
+    hit = _RESOLVERS.get(key)
+    if hit is not None:
+        now = _stamps(m, root)
+        if now == hit.stamps:
+            return hit
+        try:
+            _check_rules_and_baseline(m, root)
+        except ValueError:
+            _RESOLVERS.pop(key, None)
+            raise
+        hit = dataclasses.replace(hit, stamps=now)
+        _RESOLVERS[key] = hit
+        return hit
+    stamps = _stamps(m, root)
+    _check_rules_and_baseline(m, root)
     rules = {}
     for i in m.inputs:
         if i.role == "rules":
@@ -321,7 +363,7 @@ def _resolver(ctx: LotRun, co_no: int, data: Path | None) -> _Resolver:
         baseline = baseline.with_overrides(cfg.baseline_overrides)
     extra = tuple(sorted({c for rf in rules.values() for c in rule_parcel_columns(rf)}))
     parcels, _ = read_parcels_and_lock(root, [int(co_no)], extra=extra)
-    got = _Resolver(rules, baseline, parcels, extra, cfg)
+    got = _Resolver(rules, baseline, parcels, extra, cfg, stamps)
     if len(_RESOLVERS) >= 4:
         _RESOLVERS.clear()
     _RESOLVERS[key] = got

@@ -165,3 +165,79 @@ def test_the_store_facts_of_one_lot(
     assert place.acres is None or place.acres >= 0
     assert not any("own" in f for f in place.__dataclass_fields__)
     assert lot.lot_place(ctx, 11, "no-such-parcel", data) is None
+
+
+def test_a_rules_file_edited_after_the_first_card_refuses_the_next(
+    ctx: lot.LotRun,
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The resolver cache checks the rules and baseline inputs on every hit, not only
+    on a miss (lead checker 2026-11-22): a copy of the run whose rules input is a
+    file in tmp serves one card, the file is edited in place, the next card refuses
+    and the refused entry leaves the cache."""
+    import dataclasses
+
+    from b2p.runs import resolve_input
+
+    monkeypatch.setattr(lot, "_RESOLVERS", {})
+    inputs = []
+    copied: Path | None = None
+    for i in ctx.manifest.inputs:
+        if i.role == "rules" and copied is None:
+            copied = tmp_path / "rules.yaml"
+            copied.write_bytes(resolve_input(i.path, data).read_bytes())
+            i = i.model_copy(update={"path": str(copied)})
+        inputs.append(i)
+    assert copied is not None
+    mine = dataclasses.replace(
+        ctx, manifest=ctx.manifest.model_copy(update={"inputs": inputs})
+    )
+    pid = lots_of(run)[0]
+    assert lot.lot_changes(mine, 11, pid, data) is not None
+    assert lot.lot_changes(mine, 11, pid, data) is not None  # a hit, files unchanged
+    copied.write_bytes(copied.read_bytes() + b"\n# edited after the first card\n")
+    with pytest.raises(ValueError, match="rules or baseline changed"):
+        lot.lot_changes(mine, 11, pid, data)
+    assert not lot._RESOLVERS
+    with pytest.raises(ValueError, match="rules or baseline changed"):
+        lot.lot_changes(mine, 11, pid, data)  # a miss refuses too
+
+
+def test_the_yearly_chance_is_the_five_year_chance_of_the_units_annualised(
+    ctx: lot.LotRun,
+    run: Path,  # noqa: F811
+) -> None:
+    """p = 1 - keep^(1/5) (lead checker 2026-11-22): the run's option rule gives the
+    chance of no permit in five years (keep) beside the five-year units; undoing the
+    annualisation, 1 - (1 - p)^5 must give back 1 - keep. The synthetic lots here
+    have no valid option (keep = 1, p = 0), so the rule is wrapped to hand back a
+    known keep in (0, 1) per draw and slot, and the units it gives pass through."""
+    import dataclasses
+
+    rng = np.random.default_rng(5)
+    seen: list[tuple[np.ndarray, np.ndarray]] = []
+    rule = ctx.methods.option_rule
+
+    def known(*a: object) -> tuple[np.ndarray, np.ndarray]:
+        by_class, keep = rule(*a)
+        fake = rng.uniform(0.05, 0.999, size=np.shape(keep))
+        seen.append((by_class, fake))
+        return by_class, fake
+
+    mine = dataclasses.replace(ctx, methods=ctx.methods._replace(option_rule=known))
+    for pid in lots_of(run)[:10]:
+        seen.clear()
+        got = lot.lot_outlook(mine, 11, pid)
+        assert got is not None and seen
+        by_class, keep = seen[-1]
+        for a, s in enumerate(got.sides.values()):
+            np.testing.assert_allclose(s.p, 1.0 - keep[:, a] ** 0.2, rtol=1e-12)
+            five = 1.0 - np.power(1.0 - s.p, 5)
+            np.testing.assert_allclose(five, 1.0 - keep[:, a], rtol=1e-12, atol=1e-15)
+            np.testing.assert_allclose(
+                s.units, by_class[:, a, :].sum(axis=1), rtol=1e-9, atol=1e-12
+            )
+            assert s.p_band.p10 <= s.p_band.median <= s.p_band.p90
