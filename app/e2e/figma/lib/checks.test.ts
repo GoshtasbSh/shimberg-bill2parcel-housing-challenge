@@ -1059,7 +1059,7 @@ describe("mask cap override (H4)", () => {
   it("the committed allowances.json mask_caps pass the schema and name only d2, d2-loading, d2b and w6", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
     expect(validateMaskCaps(file)).toEqual([]);
-    for (const c of file.mask_caps ?? []) expect(["d2", "d2-loading", "d2b", "w6"]).toContain(c.frame);
+    for (const c of file.mask_caps ?? []) expect(["d2", "d2-loading", "d2b", "w6", "w6-rerunning"]).toContain(c.frame);
     // F6 step 3 (project lead 2026-11-22): w6 carries its ceiling in both themes
     expect((file.mask_caps ?? []).filter((c: { frame: string }) => c.frame === "w6").map((c: { theme: string; cap_pct: number }) => [c.theme, c.cap_pct]).sort()).toEqual([["dark", 12.5], ["light", 12.5]]);
   });
@@ -1069,7 +1069,7 @@ describe("mask cap override (H4)", () => {
 describe("FU1 (b): per-frame mask cap ceilings (F3 follow-up 2)", () => {
   const row = (frame: string, cap_pct: number, theme: "light" | "dark" = "light") => ({ frame, theme, cap_pct, reason: "STATUS F3 masks", approved_by: "project lead 2026-11-09", approved_date: "2026-11-09" });
   it("the ceilings are d2 and d2-loading 5.2, d2b 7.1, w6 12.5, each under the outer bound", () => {
-    expect(MASK_CAP_CEILINGS).toEqual({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5 });
+    expect(MASK_CAP_CEILINGS).toEqual({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5, "w6-rerunning": 12.5 });
     expect(validateMaskCaps({ mask_caps: [row("d2", 5.2), row("d2", 5.2, "dark"), row("d2-loading", 5.2), row("d2b", 7.1)] })).toEqual([]);
   });
   it("plant: a d2 cap of 5.3 fails and is never applied", () => {

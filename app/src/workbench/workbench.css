@@ -493,3 +493,8 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-fchip{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 8px;margin-left:10px;border-radius:11px;background:var(--accent-soft);color:var(--accent-text);font-size:12px;line-height:16px}
 .wb-fbusy{margin:0;padding:8px 12px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:13px;line-height:18px;font-weight:500}
 .wb-linkbtn{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+/* While a point re-runs the figure card reads as stale (W6-rerunning frame): its border is a 1 px dashed --status-warn-text line, 6 px on
+   and 4 px off, round the 12 px corners (an SVG rect, since a CSS dashed border cannot draw that pattern). */
+.wb-figure[data-busy]{position:relative;border-color:transparent}
+.wb-fstale{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);pointer-events:none;overflow:visible}
+.wb-fstale rect{x:0.5px;y:0.5px;width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke:var(--status-warn-text);stroke-width:1px;stroke-dasharray:6 4}

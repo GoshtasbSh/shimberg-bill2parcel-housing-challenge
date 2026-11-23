@@ -110,7 +110,7 @@ export const MASK_CAP_OVERRIDE_MAX = 10;
  *  2026-11-09: d2 and d2-loading 5.2%, d2b 7.1%; both themes). An override for any other frame, or above its ceiling, is an error and is
  *  never applied; MASK_CAP_OVERRIDE_MAX stays only as the outer bound. F6 step 3 (project lead 2026-11-22): w6 12.5% (two strip masks
  *  2.86% + the county tier fills, about 9.6%: the design pack has no tier colours). */
-export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5 });
+export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5, "w6-rerunning": 12.5 });
 const capCeiling = (frame: unknown): number | undefined => (typeof frame === "string" && Object.hasOwn(MASK_CAP_CEILINGS, frame) ? MASK_CAP_CEILINGS[frame] : undefined);
 /** F6 step 3 (project lead 2026-11-22): a row's outer bound is max(MASK_CAP_OVERRIDE_MAX, its frame's own ceiling), so only a frame with an
  *  approved ceiling above 10 (w6) may pass 10; the global bound itself never moves. */

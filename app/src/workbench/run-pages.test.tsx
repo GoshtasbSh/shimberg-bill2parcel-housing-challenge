@@ -430,10 +430,12 @@ describe("W6 live sliders (F6)", () => {
     fireEvent.change(await slider(), { target: { value: "2" } });
     expect(await screen.findByText(`Re-running; values shown are from previous settings (run ${RUN})`)).toBeInTheDocument();
     expect(screen.queryByText("exact pre-computed point")).toBeNull();
+    expect(document.querySelector(".wb-figure[data-busy] .wb-fstale")).not.toBeNull(); // the figure reads as stale (dashed border)
     expect(screen.getByText(/^About 1,234/)).toBeInTheDocument(); // the previous values stay while it runs
     expect(JSON.parse(String(JSON.stringify(t.calls.find((c) => c.method === "POST")?.body)))).toEqual({ lever: "fee_multiplier", level: 1.5 });
     release();
     expect(await screen.findByText(/^About 1,600 more homes; in 8 of 10 futures between 1,500 and 1,700\./)).toBeInTheDocument();
+    expect(document.querySelector(".wb-figure[data-busy]")).toBeNull();
     expect(screen.getByText("exact pre-computed point")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Run default: about 1,234. Reset" }));
     expect(await screen.findByText(/^About 1,234/)).toBeInTheDocument();

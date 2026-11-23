@@ -351,7 +351,10 @@ function Results({ projectId, run, k, frame }: { projectId: string; run: RunDeta
             </select>
           </p>
         ) : null}
-        <section className="wb-card wb-figure" aria-label={NEW_COPY.resultsTitle} {...fk(k(FIG))}>{figure}</section>
+        <section className="wb-card wb-figure" aria-label={NEW_COPY.resultsTitle} data-busy={levers.view.busy ? "" : undefined} {...fk(k(FIG))}>
+          {levers.view.busy ? <svg className="wb-fstale" aria-hidden="true"><rect rx="12" ry="12" /></svg> : null}
+          {figure}
+        </section>
         {levers.panel}
         {tables}
       </div>
