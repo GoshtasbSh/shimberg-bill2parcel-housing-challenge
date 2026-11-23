@@ -197,6 +197,9 @@ groups:
       - id: hazard
         label: hazard
         gloss: the chance each year that a feasible parcel is built on, given it was not built on before
+      - id: adu_fewer_than_today
+        label: fewer ADUs than today
+        gloss: "the bill minus today is below 0: redevelopment the bill makes likelier takes lots that would have added an ADU (D-1.41 competing risk), or the bill lowers ADU margins"
   map:
     note: Words of the ARCH-20 county map, its legend and the county table (Session V29); every map wording is edited here only.
     entries:

@@ -75,6 +75,7 @@ export const VOCAB = {
     residual: { label: "residual", gloss: "what is left of a project's value after paying every cost except the land" },
     margin: { label: "margin", gloss: "how far a project's value is above or below what it needs to go ahead" },
     hazard: { label: "hazard", gloss: "the chance each year that a feasible parcel is built on, given it was not built on before" },
+    adu_fewer_than_today: { label: "fewer ADUs than today", gloss: "the bill minus today is below 0: redevelopment the bill makes likelier takes lots that would have added an ADU (D-1.41 competing risk), or the bill lowers ADU margins" },
   },
   map: {
     about: { label: "about", gloss: "a table count rounded to two significant figures from 100 up, signed when it is a change" },
