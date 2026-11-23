@@ -31,6 +31,8 @@ export type FunnelStage = S["FunnelStage"];
 export type InputCheck = S["InputCheck"];
 export type RemovedLayer = S["RemovedLayer"];
 export type Providers = S["Providers"];
+export type ParcelHit = S["ParcelHit"];
+export type ParcelPayload = S["ParcelPayload"];
 export type ProviderChoice = S["ProviderChoice"];
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
@@ -130,6 +132,10 @@ export function workbenchApi(t: Transport) {
     compile: (id: string, auth: { provider?: ProviderChoice; key?: string } = {}) =>
       call<Job>("POST", `${P}/compile`, { project_id: id }, { ...(auth.provider ? { body: { provider: auth.provider } } : {}), ...(auth.key !== undefined ? { key: auth.key } : {}) }),
     listProviders: () => call<Providers>("GET", "/api/llm/providers"),
+    // V28b (WP3, A1-7): parcel search by id or site address, and one parcel's card (summary off; Q2 adds the chosen provider).
+    findParcels: (id: string, runId: string, q: string) => call<ParcelHit[]>("GET", `${P}/runs/{run_id}/parcels`, { project_id: id, run_id: runId }, { query: { q } }),
+    inspectParcel: (id: string, runId: string, coNo: number, parcelId: string, scenario: string) =>
+      call<ParcelPayload>("GET", `${P}/runs/{run_id}/parcels/{co_no}/{parcel_id}`, { project_id: id, run_id: runId, co_no: String(coNo), parcel_id: parcelId }, { query: { scenario, summary: "false" } }),
     // Session F5 (WP2): the review writes. base_hash always comes from the last GET /draft or the DraftView a PATCH returned.
     patchRule: (id: string, ruleId: string, body: RulePatch) => call<DraftView>("PATCH", `${P}/draft/rules/{rule_id}`, { project_id: id, rule_id: ruleId }, { body }),
     commitRules: (id: string, body: CommitRequest) => call<RulesVersion>("POST", `${P}/rules/commit`, { project_id: id }, { body }),

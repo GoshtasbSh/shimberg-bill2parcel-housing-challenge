@@ -28,7 +28,7 @@ const SECTIONS: Array<{ id: NavId; icon: IconName; to: string | null }> = [
   { id: "data", icon: "layers", to: null },
   { id: "check", icon: "play", to: "/check" },
   { id: "results", icon: "chart", to: null },
-  { id: "parcel", icon: "pin", to: null },
+  { id: "parcel", icon: "pin", to: "/parcels" }, // V28b WP3
   { id: "settings", icon: "sliders", to: "/workbench/settings" }, // V28b: global, not under the project
 ];
 

@@ -2,7 +2,7 @@
 // Session F1 made it (WP3) so the public and workbench sessions never edit the same file.
 // Session F5 (WP1) added /workbench (entry), /workbench/projects/:id (W1), /draft (W2, W2b) and /review (M8); every page is a React.lazy
 // chunk, so the public first route "/" ships none of the workbench code or CSS. WP3 added /check (W5) and /runs/:run (W6 static).
-// Session V28b (WP1) added /workbench/settings (W8, global).
+// Session V28b (WP1) added /workbench/settings (W8, global) and (WP3) /parcels (W7).
 import { lazy, Suspense, type ComponentType } from "react";
 import type { AppRoute } from "./types";
 
@@ -29,4 +29,5 @@ export const workbenchRoutes: AppRoute[] = [
   { path: `${P}/review`, element: page(() => import("../workbench/ReviewPage")) },
   { path: `${P}/check`, element: page(() => import("../workbench/CheckPage")) },
   { path: `${P}/runs/:run`, element: page(() => import("../workbench/ResultsPage")) },
+  { path: `${P}/parcels`, element: page(() => import("../workbench/ParcelPage")) },
 ];

@@ -336,3 +336,79 @@ export const PILL = {
   offSub: "drafting by hand",
   noKey: "no key in this tab",
 } as const;
+
+/** W7 Parcel lookup (Session V28b, WP3): the live strings; figma mode draws the frame's own texts. */
+/** V28b: the source-status labels the parcel card shows, from vocab.ts (D-3.12: never typed elsewhere). */
+const PROXY_LABEL = vocabLabel("source_status", "proxy");
+const NOT_FOUND = vocabLabel("source_status", "not_found");
+
+export const PARCEL = {
+  searchLabel: "Search parcels by parcel ID or site address",
+  searchHint: "parcel ID or address",
+  hits: "Parcels found",
+  noHits: "No parcel of this run matches.",
+  noRun: "No run yet: start a run on Check and run, then look up its parcels.",
+  pick: "Search a parcel ID or a site address, then open a result.",
+  sketch: (id: string) => `Sketch of parcel ${id} and its neighbours, from the store's shapes`,
+  title: (id: string) => `Parcel ${id}`,
+  close: "Close the parcel",
+  a17: "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
+  noCard: "This run is not a 2.x run, so it has no parcel card.",
+  county: "County",
+  zoning: "Zoning today",
+  zoningText: (cls: string | null, code: string | null, source: string | null) =>
+    [cls ?? NOT_FOUND, code ? `(${code})` : null].filter(Boolean).join(" ") + (source ? `, ${source}` : ""),
+  lot: "Lot",
+  lotText: (acres: number | null, use: string | null) => [acres === null ? `size ${NOT_FOUND}` : `${acres.toFixed(2)} acres`, use ? `DOR use code ${use}` : null].filter(Boolean).join(" · "),
+  inScope: (bill: string) => `In scope of ${bill}`,
+  yes: "Yes",
+  no: "No",
+  notFound: NOT_FOUND,
+  bestOver: "Best option: today vs the bill",
+  today: "Today",
+  under: (bill: string) => `Under ${bill}`,
+  nothing: "Nothing worth building",
+  gBelow: "g below zero in every future",
+  option: (name: string, units: number) => `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${units.toFixed(units % 1 ? 1 : 0)} units`,
+  gPositive: (n: number) => `g positive in ${n} of 10 futures`,
+  chance: (m: string, lo: string, hi: string) => `yearly chance ${m} (80% interval ${lo} to ${hi})`,
+  homes5: (m: string, lo: string, hi: string) => `five-year homes ${m} (80% interval ${lo} to ${hi})`,
+  why: "What changed here and why",
+  noChange: "The bill changes no field of this lot.",
+  todayVal: (v: string) => `Today ${v}`,
+  billVal: (v: string) => `→ bill ${v}`,
+  rule: (id: string, clause: string) => `${id} · ${clause} · quote`,
+  noQuote: "no evidence quote recorded",
+  priced: "Priced options under the bill (USD)",
+  option0: "Option",
+  value: "Value",
+  costs: "Costs",
+  margin: "Margin",
+  proxy: PROXY_LABEL,
+  usd: (x: number | null) => (x === null ? NOT_FOUND : x.toLocaleString("en-US", { maximumFractionDigits: 0 })),
+  workbenchOnly: "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+} as const;
+
+/** W7 copy the frame draws in figma mode only (Session V28b, WP3): its labels and its sample change rows; the live page writes the
+ *  run's own fields (PARCEL). */
+export const PARCEL_FIGMA = {
+  a17: PARCEL.a17,
+  county: "County",
+  zoning: "Zoning today",
+  lot: "Lot",
+  scopeYes: "Yes: commercial zoning",
+  over: "Best option: today vs the bill",
+  today: "Today",
+  nothing: "Nothing worth building",
+  gBelow: "g below zero",
+  why: "What changed here and why",
+  c1: "Max density",
+  c2: "Parking per unit",
+  relaxing: "relaxing",
+  t1: "Today A du/acre",
+  t2: "Today A",
+  cite: "code § cite",
+  proxy: PROXY_LABEL,
+  b1: "→ bill B du/acre",
+} as const;
+

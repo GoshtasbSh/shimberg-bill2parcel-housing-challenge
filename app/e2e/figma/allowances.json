@@ -285380,6 +285380,6042 @@
    "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06; STATUS \"F2/F5 text width\" APPROVED 2026-11-08): the text runs and the boxes that hug them follow the text width; text boxes and the edge strips that follow the text width are masked from the pixel diff. Figma fixed-width TEXT box, Range ink narrower (lead ruling 2026-11-08): the fixed-width TEXT keys are recorded as geometry with the measured dx/dw.",
    "approved_by": "team lead",
    "approved_date": "2026-11-08"
+  },
+  {
+   "id": "TW-w7-light",
+   "kind": "text-width",
+   "target": "frame:w7",
+   "theme": "light",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Bill2Parcel",
+     "line": 0,
+     "figma": [
+      56,
+      20,
+      91,
+      24
+     ],
+     "build_w": 91.02,
+     "delta_w": 0.02,
+     "size": 18,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      },
+      {
+       "text": "2",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      },
+      {
+       "text": "Parcel",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node I28:1206;13:65 fills and range overrides (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Workbench",
+     "line": 0,
+     "figma": [
+      161,
+      24,
+      65,
+      16
+     ],
+     "build_w": 65.09,
+     "delta_w": 0.09,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Workbench",
+       "rgba": [
+        255,
+        255,
+        255,
+        1
+       ],
+       "token": "text/inverse"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1208 fills (pack, light mode)",
+     "dx": 0.02,
+     "dy": -0.5
+    },
+    {
+     "text": "Project",
+     "line": 0,
+     "figma": [
+      25,
+      63,
+      40,
+      16
+     ],
+     "build_w": 39.88,
+     "delta_w": -0.12,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Project",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1211 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "HB 1389 · Live Local 2026",
+     "line": 0,
+     "figma": [
+      25,
+      79,
+      174,
+      20
+     ],
+     "build_w": 173.36,
+     "delta_w": -0.64,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "HB 1389 · Live Local 2026",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1212 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Project tasks",
+     "line": 0,
+     "figma": [
+      52,
+      132,
+      88,
+      20
+     ],
+     "build_w": 86.61,
+     "delta_w": -1.39,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Project tasks",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1218 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Bill",
+     "line": 0,
+     "figma": [
+      52,
+      172,
+      20,
+      20
+     ],
+     "build_w": 19.78,
+     "delta_w": -0.22,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1222 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Draft rules (AI)",
+     "line": 0,
+     "figma": [
+      52,
+      212,
+      99,
+      20
+     ],
+     "build_w": 97.64,
+     "delta_w": -1.36,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Draft rules (AI)",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1227 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Review rules",
+     "line": 0,
+     "figma": [
+      52,
+      252,
+      85,
+      20
+     ],
+     "build_w": 84.86,
+     "delta_w": -0.14,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Review rules",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1232 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "2 left",
+     "line": 0,
+     "figma": [
+      195,
+      254,
+      30,
+      16
+     ],
+     "build_w": 28.56,
+     "delta_w": -1.44,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "2 left",
+       "rgba": [
+        138,
+        83,
+        0,
+        1
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1235 fills (pack, light mode)",
+     "dx": 1.44,
+     "dy": -0.5
+    },
+    {
+     "text": "Data and methods",
+     "line": 0,
+     "figma": [
+      52,
+      292,
+      123,
+      20
+     ],
+     "build_w": 121.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Data and methods",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1238 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Check and run",
+     "line": 0,
+     "figma": [
+      52,
+      332,
+      98,
+      20
+     ],
+     "build_w": 97.58,
+     "delta_w": -0.42,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Check and run",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1243 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Results",
+     "line": 0,
+     "figma": [
+      52,
+      372,
+      50,
+      20
+     ],
+     "build_w": 48.98,
+     "delta_w": -1.02,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Results",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1248 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "3 runs",
+     "line": 0,
+     "figma": [
+      189,
+      374,
+      36,
+      16
+     ],
+     "build_w": 35.83,
+     "delta_w": -0.17,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "3 runs",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1251 fills (pack, light mode)",
+     "dx": 0.17,
+     "dy": -0.5
+    },
+    {
+     "text": "Parcel lookup",
+     "line": 0,
+     "figma": [
+      53,
+      413,
+      91,
+      20
+     ],
+     "build_w": 90.94,
+     "delta_w": -0.06,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parcel lookup",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1254 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Settings",
+     "line": 0,
+     "figma": [
+      52,
+      454,
+      56,
+      20
+     ],
+     "build_w": 54.91,
+     "delta_w": -1.09,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Settings",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1258 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "AI: UF NaviGator",
+     "line": 0,
+     "figma": [
+      49,
+      903,
+      103,
+      18
+     ],
+     "build_w": 102.95,
+     "delta_w": -0.05,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "AI: UF NaviGator",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1264 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "key in this tab only",
+     "line": 0,
+     "figma": [
+      49,
+      921,
+      107,
+      16
+     ],
+     "build_w": 105.66,
+     "delta_w": -1.34,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "key in this tab only",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1265 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Parcel lookup",
+     "line": 0,
+     "figma": [
+      284,
+      17.5,
+      91,
+      20
+     ],
+     "build_w": 90.94,
+     "delta_w": -0.06,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parcel lookup",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1268 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Go to rule, parcel, county…",
+     "line": 0,
+     "figma": [
+      862,
+      18.5,
+      166,
+      18
+     ],
+     "build_w": 167.73,
+     "delta_w": 1.73,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Go to rule, parcel, county…",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1272 fills (pack, light mode)",
+     "dx": -1.25,
+     "dy": 0
+    },
+    {
+     "text": "K",
+     "line": 0,
+     "figma": [
+      1041,
+      19.5,
+      15,
+      16
+     ],
+     "build_w": 14.39,
+     "delta_w": -0.61,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "⌘K",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1274 fills (pack, light mode)",
+     "dx": 0.48,
+     "dy": 0
+    },
+    {
+     "text": "No jobs running",
+     "line": 0,
+     "figma": [
+      1116,
+      18.5,
+      98,
+      18
+     ],
+     "build_w": 98.42,
+     "delta_w": 0.42,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "No jobs running",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1277 fills (pack, light mode)",
+     "dx": -0.12,
+     "dy": 0
+    },
+    {
+     "text": "Preview as published",
+     "line": 0,
+     "figma": [
+      1269,
+      18.5,
+      132,
+      18
+     ],
+     "build_w": 131.7,
+     "delta_w": -0.3,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Preview as published",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1280 fills (pack, light mode)",
+     "dx": 0.3,
+     "dy": 0
+    },
+    {
+     "text": "01234-005-000 · parcel ID or address",
+     "line": 0,
+     "figma": [
+      321,
+      93,
+      297,
+      20
+     ],
+     "build_w": 296.41,
+     "delta_w": -0.59,
+     "size": 13,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "01234-005-000  ·  parcel ID or address",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1557 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Parcel 01234-005-000",
+     "line": 0,
+     "figma": [
+      1051,
+      80,
+      245,
+      28
+     ],
+     "build_w": 242.06,
+     "delta_w": -2.94,
+     "size": 22,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parcel 01234-005-000",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1563 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
+     "line": 0,
+     "figma": [
+      1061.69,
+      132,
+      330.12,
+      36
+     ],
+     "build_w": 330.73,
+     "delta_w": 0.61,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
+       "rgba": [
+        138,
+        83,
+        0,
+        1
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1571 fills (pack, light mode)",
+     "dx": -0.69,
+     "dy": 0
+    },
+    {
+     "text": "County",
+     "line": 0,
+     "figma": [
+      1039.75,
+      206,
+      43.81,
+      18
+     ],
+     "build_w": 45.2,
+     "delta_w": 1.39,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "County",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1574 fills (pack, light mode)",
+     "dx": -0.75,
+     "dy": 0
+    },
+    {
+     "text": "Alachua · Tier 1",
+     "line": 0,
+     "figma": [
+      1189,
+      206,
+      95,
+      18
+     ],
+     "build_w": 94.56,
+     "delta_w": -0.44,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Alachua · Tier 1",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1575 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Zoning today",
+     "line": 0,
+     "figma": [
+      1039.75,
+      230,
+      80.37,
+      18
+     ],
+     "build_w": 81.47,
+     "delta_w": 1.1,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Zoning today",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1577 fills (pack, light mode)",
+     "dx": -0.75,
+     "dy": 0
+    },
+    {
+     "text": "Commercial (C-2), own code",
+     "line": 0,
+     "figma": [
+      1189,
+      230,
+      178,
+      18
+     ],
+     "build_w": 178.56,
+     "delta_w": 0.56,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Commercial (C-2), own code",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1578 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Lot",
+     "line": 0,
+     "figma": [
+      1040,
+      254,
+      18.44,
+      18
+     ],
+     "build_w": 19.64,
+     "delta_w": 1.2,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Lot",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1580 fills (pack, light mode)",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "text": "0.48 acres · vacant",
+     "line": 0,
+     "figma": [
+      1189,
+      254,
+      119,
+      18
+     ],
+     "build_w": 119.36,
+     "delta_w": 0.36,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0.48 acres · vacant",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1581 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "In scope of HB 1389",
+     "line": 0,
+     "figma": [
+      1040,
+      278,
+      122.88,
+      18
+     ],
+     "build_w": 124.17,
+     "delta_w": 1.29,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "In scope of HB 1389",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1583 fills (pack, light mode)",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "text": "Yes: commercial zoning",
+     "line": 0,
+     "figma": [
+      1189,
+      278,
+      147,
+      18
+     ],
+     "build_w": 147.59,
+     "delta_w": 0.59,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Yes: commercial zoning",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1584 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "BEST OPTION: TODAY VS THE BILL",
+     "line": 0,
+     "figma": [
+      1025,
+      322,
+      205,
+      16
+     ],
+     "build_w": 205.97,
+     "delta_w": 0.97,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "BEST OPTION: TODAY VS THE BILL",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1585 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Today",
+     "line": 0,
+     "figma": [
+      1040.69,
+      370,
+      36.69,
+      18
+     ],
+     "build_w": 38.03,
+     "delta_w": 1.34,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Today",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1587 fills (pack, light mode)",
+     "dx": -0.69,
+     "dy": 0
+    },
+    {
+     "text": "Nothing worth building",
+     "line": 0,
+     "figma": [
+      1160,
+      361,
+      154,
+      20
+     ],
+     "build_w": 152.42,
+     "delta_w": -1.58,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Nothing worth building",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1589 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "g below zero",
+     "line": 0,
+     "figma": [
+      1160,
+      381,
+      73,
+      16
+     ],
+     "build_w": 73.13,
+     "delta_w": 0.13,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "g below zero",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1590 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Under HB 1389",
+     "line": 0,
+     "figma": [
+      1041,
+      440,
+      92.38,
+      18
+     ],
+     "build_w": 93.2,
+     "delta_w": 0.82,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Under HB 1389",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1592 fills (pack, light mode)",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "text": "Small apartments, 24 units",
+     "line": 0,
+     "figma": [
+      1160,
+      431,
+      179,
+      20
+     ],
+     "build_w": 178.28,
+     "delta_w": -0.72,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Small apartments, 24 units",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1594 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "g positive in 7 of 10 futures",
+     "line": 0,
+     "figma": [
+      1160,
+      451,
+      154,
+      16
+     ],
+     "build_w": 152.81,
+     "delta_w": -1.19,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "g positive in 7 of 10 futures",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1595 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "What changed here and why",
+     "line": 0,
+     "figma": [
+      1038,
+      499,
+      192,
+      20
+     ],
+     "build_w": 191.44,
+     "delta_w": -0.56,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "What changed here and why",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2513 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Max density",
+     "line": 0,
+     "figma": [
+      1038,
+      538,
+      76,
+      18
+     ],
+     "build_w": 75.89,
+     "delta_w": -0.11,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Max density",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2516 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "relaxing",
+     "line": 0,
+     "figma": [
+      1350,
+      539,
+      45,
+      16
+     ],
+     "build_w": 44.88,
+     "delta_w": -0.12,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "relaxing",
+       "rgba": [
+        23,
+        102,
+        63,
+        1
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2519 fills (pack, light mode)",
+     "dx": 0.13,
+     "dy": -0.5
+    },
+    {
+     "text": "Today A du/acre",
+     "line": 0,
+     "figma": [
+      1038,
+      565,
+      93,
+      16
+     ],
+     "build_w": 92.97,
+     "delta_w": -0.03,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Today A du/acre",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2521 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "code § cite",
+     "line": 0,
+     "figma": [
+      1145,
+      565,
+      63,
+      16
+     ],
+     "build_w": 62.53,
+     "delta_w": -0.47,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "code § cite",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2523 fills (pack, light mode)",
+     "dx": -0.03,
+     "dy": -0.5
+    },
+    {
+     "text": "bill B du/acre",
+     "line": 0,
+     "figma": [
+      1222,
+      565,
+      89,
+      16
+     ],
+     "build_w": 89.33,
+     "delta_w": 0.33,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "→ bill B du/acre",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2524 fills (pack, light mode)",
+     "dx": -0.5,
+     "dy": -0.5
+    },
+    {
+     "text": "R-04 · (7)(c) · quote",
+     "line": 0,
+     "figma": [
+      1038,
+      588,
+      166,
+      16
+     ],
+     "build_w": 170.41,
+     "delta_w": 4.41,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "R-04 · (7)(c) · quote ▸",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2525 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Parking per unit",
+     "line": 0,
+     "figma": [
+      1038,
+      623,
+      99,
+      18
+     ],
+     "build_w": 98.28,
+     "delta_w": -0.72,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parking per unit",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2528 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "relaxing",
+     "line": 0,
+     "figma": [
+      1350,
+      624,
+      45,
+      16
+     ],
+     "build_w": 44.88,
+     "delta_w": -0.12,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "relaxing",
+       "rgba": [
+        23,
+        102,
+        63,
+        1
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2531 fills (pack, light mode)",
+     "dx": 0.13,
+     "dy": -0.5
+    },
+    {
+     "text": "Today A",
+     "line": 0,
+     "figma": [
+      1038,
+      650,
+      47,
+      16
+     ],
+     "build_w": 46.31,
+     "delta_w": -0.69,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Today A",
+       "rgba": [
+        79,
+        95,
+        103,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2533 fills (pack, light mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "PROXY",
+     "line": 0,
+     "figma": [
+      1099,
+      650,
+      40,
+      16
+     ],
+     "build_w": 40.48,
+     "delta_w": 0.48,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "PROXY",
+       "rgba": [
+        138,
+        83,
+        0,
+        1
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2535 fills (pack, light mode)",
+     "dx": -0.69,
+     "dy": -0.5
+    },
+    {
+     "text": "bill B (15% less)",
+     "line": 0,
+     "figma": [
+      1153,
+      650,
+      103,
+      16
+     ],
+     "build_w": 104.53,
+     "delta_w": 1.53,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "→ bill B (15% less)",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2536 fills (pack, light mode)",
+     "dx": -0.2,
+     "dy": -0.5
+    },
+    {
+     "text": "R-05 · (7)(e) · quote",
+     "line": 0,
+     "figma": [
+      1038,
+      673,
+      166,
+      16
+     ],
+     "build_w": 170.41,
+     "delta_w": 4.41,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "R-05 · (7)(e) · quote ▸",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 54:2537 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Why this result: top 3 drivers",
+     "line": 0,
+     "figma": [
+      1047,
+      710,
+      179,
+      18
+     ],
+     "build_w": 178.73,
+     "delta_w": -0.27,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Why this result: top 3 drivers",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1638 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+     "line": 0,
+     "figma": [
+      1055.5,
+      746,
+      332.63,
+      32
+     ],
+     "build_w": 335.08,
+     "delta_w": 2.45,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w7.json node 28:1643 fills (pack, light mode)",
+     "dx": -0.5,
+     "dy": -0.5
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      829,
+      23,
+      1,
+      9
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      18,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      20,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      22,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      32,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      34,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      36,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      830,
+      38,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      831,
+      40,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      832,
+      41,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      834,
+      42,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1068,
+      13,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1069,
+      14,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1070,
+      15,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1066,
+      42,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      21,
+      5,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      22,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      846,
+      22,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      23,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      23,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      23,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      24,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      847,
+      24,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      25,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      26,
+      3,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      28,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      29,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      29,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      30,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      30,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      30,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      31,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      845,
+      31,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      31,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      32,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      33,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      24,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      28,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      31,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      32,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1240,
+      12,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1239,
+      13,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1237,
+      15,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      229,
+      218,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      224,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      226,
+      2,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      226,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      229,
+      298,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      304,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      306,
+      2,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      306,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1251,
+      21,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1258,
+      21,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1249,
+      22,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1253,
+      22,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1248,
+      23,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1255,
+      23,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1250,
+      24,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1253,
+      24,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1256,
+      24,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1253,
+      30,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1258,
+      30,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1249,
+      31,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1254,
+      31,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1256,
+      31,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1259,
+      31,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1251,
+      32,
+      3,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1258,
+      32,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1248,
+      33,
+      3,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1405,
+      94,
+      1,
+      1
+     ],
+     "delta": -2.94,
+     "why": "INSTANCE \"Icon/x\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Icon/x[0]) moves with the text run \"Parcel 01234-005-000\" (shift -2.94; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1408,
+      94,
+      1,
+      1
+     ],
+     "delta": -2.94,
+     "why": "INSTANCE \"Icon/x\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Icon/x[0]) moves with the text run \"Parcel 01234-005-000\" (shift -2.94; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1406,
+      95,
+      2,
+      1
+     ],
+     "delta": -2.94,
+     "why": "INSTANCE \"Icon/x\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Icon/x[0]) moves with the text run \"Parcel 01234-005-000\" (shift -2.94; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1035,
+      760,
+      1,
+      1
+     ],
+     "delta": -0.5,
+     "why": "INSTANCE \"Icon/info\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Icon/info[0]) moves with the text run \"Workbench only. Not shown on t\" (shift -0.5; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1048,
+      760,
+      1,
+      1
+     ],
+     "delta": -0.5,
+     "why": "INSTANCE \"Icon/info\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Icon/info[0]) moves with the text run \"Workbench only. Not shown on t\" (shift -0.5; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1039,
+      766,
+      1,
+      1
+     ],
+     "delta": -0.5,
+     "why": "INSTANCE \"Icon/info\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Icon/info[0]) moves with the text run \"Workbench only. Not shown on t\" (shift -0.5; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    }
+   ],
+   "geometry": [
+    {
+     "key": "w7/Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0]",
+     "dx": 0,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0]",
+     "dx": 0,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Review rules[0]/Frame[1]",
+     "dx": 1.4,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0]",
+     "dx": 1.4,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0]",
+     "dx": 0,
+     "dw": -1.2
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Results[0]/Results[0]",
+     "dx": 0,
+     "dw": -1
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Settings[0]/Settings[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/AI pill[0]/Frame[0]",
+     "dx": 0,
+     "dw": -1.3
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0]",
+     "dx": 0,
+     "dw": -1.3
+    },
+    {
+     "key": "w7/Main[0]/Workbench top bar[0]/Frame[1]",
+     "dx": -1.2,
+     "dw": 1.1
+    },
+    {
+     "key": "w7/Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0]",
+     "dx": -1.2,
+     "dw": 0
+    },
+    {
+     "key": "w7/Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0]",
+     "dx": -1.2,
+     "dw": 1.7
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Parcel 01234-005-000[0]",
+     "dx": 0,
+     "dw": -2.9
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[1]/This is the chance for a lot with these characteristics, not a prediction that this lot will be built.[0]",
+     "dx": 0,
+     "dw": -12.3
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[0]/County[0]",
+     "dx": 0,
+     "dw": -94.8
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[1]/Zoning today[0]",
+     "dx": 0,
+     "dw": -58.5
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[2]/Lot[0]",
+     "dx": 0,
+     "dw": -120.4
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[3]/In scope of HB 1389[0]",
+     "dx": 0,
+     "dw": -15.8
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Today[0]",
+     "dx": 0,
+     "dw": -72
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0]/Nothing worth building[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Under HB 1389[0]",
+     "dx": 0,
+     "dw": -16.8
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Frame[0]/g positive in 7 of 10 futures[0]",
+     "dx": 0,
+     "dw": -1.2
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[1]/R-04 · (7)(c) · quote ▸[0]",
+     "dx": 0,
+     "dw": 4.4
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]",
+     "dx": 0,
+     "dw": 1.3
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/→ bill B (15% less)[0]",
+     "dx": -0.2,
+     "dw": 1.5
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/R-05 · (7)(e) · quote ▸[0]",
+     "dx": 0,
+     "dw": 4.4
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.[0]",
+     "dx": 0,
+     "dw": -14.9
+    }
+   ],
+   "measured": "estimate, measured 2026-11-22 on this Mac (macOS, Chromium of the gate, FIGMA_REQUIRED=1 B2P_SESSION=V28b make figma-diff): \"Bill2Parcel\" box 91.02 vs Figma 91 (+0.02); \"Workbench\" box 65.09 vs Figma 65 (+0.09); \"Project\" box 39.88 vs Figma 40 (-0.12); \"HB 1389 · Live Local 202\" box 173.36 vs Figma 174 (-0.64); \"Project tasks\" box 86.61 vs Figma 88 (-1.39); \"Bill\" box 19.78 vs Figma 20 (-0.22); \"Draft rules (AI)\" box 97.64 vs Figma 99 (-1.36); \"Review rules\" box 84.86 vs Figma 85 (-0.14); \"2 left\" box 28.56 vs Figma 30 (-1.44); \"Data and methods\" box 121.84 vs Figma 123 (-1.16); \"Check and run\" box 97.58 vs Figma 98 (-0.42); \"Results\" box 48.98 vs Figma 50 (-1.02); \"3 runs\" box 35.83 vs Figma 36 (-0.17); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Settings\" box 54.91 vs Figma 56 (-1.09); \"AI: UF NaviGator\" box 102.95 vs Figma 103 (-0.05); \"key in this tab only\" box 105.66 vs Figma 107 (-1.34); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Go to rule, parcel, coun\" box 167.73 vs Figma 166 (+1.73); \"K\" box 14.39 vs Figma 15 (-0.61); \"No jobs running\" box 98.42 vs Figma 98 (+0.42); \"Preview as published\" box 131.7 vs Figma 132 (-0.3); \"01234-005-000 · parcel I\" box 296.41 vs Figma 297 (-0.59); \"Parcel 01234-005-000\" box 242.06 vs Figma 245 (-2.94); \"This is the chance for a\" ink 330.73 vs Figma 330.12 (+0.61); \"County\" ink 45.2 vs Figma 43.81 (+1.39); \"Alachua · Tier 1\" box 94.56 vs Figma 95 (-0.44); \"Zoning today\" ink 81.47 vs Figma 80.37 (+1.1); \"Commercial (C-2), own co\" box 178.56 vs Figma 178 (+0.56); \"Lot\" ink 19.64 vs Figma 18.44 (+1.2); \"0.48 acres · vacant\" box 119.36 vs Figma 119 (+0.36); \"In scope of HB 1389\" ink 124.17 vs Figma 122.88 (+1.29); \"Yes: commercial zoning\" box 147.59 vs Figma 147 (+0.59); \"BEST OPTION: TODAY VS TH\" box 205.97 vs Figma 205 (+0.97); \"Today\" ink 38.03 vs Figma 36.69 (+1.34); \"Nothing worth building\" box 152.42 vs Figma 154 (-1.58); \"g below zero\" box 73.13 vs Figma 73 (+0.13); \"Under HB 1389\" ink 93.2 vs Figma 92.38 (+0.82); \"Small apartments, 24 uni\" box 178.28 vs Figma 179 (-0.72); \"g positive in 7 of 10 fu\" box 152.81 vs Figma 154 (-1.19); \"What changed here and wh\" box 191.44 vs Figma 192 (-0.56); \"Max density\" box 75.89 vs Figma 76 (-0.11); \"relaxing\" box 44.88 vs Figma 45 (-0.12); \"Today A du/acre\" box 92.97 vs Figma 93 (-0.03); \"code § cite\" box 62.53 vs Figma 63 (-0.47); \"bill B du/acre\" box 89.33 vs Figma 89 (+0.33); \"R-04 · (7)(c) · quote\" box 170.41 vs Figma 166 (+4.41); \"Parking per unit\" box 98.28 vs Figma 99 (-0.72); \"relaxing\" box 44.88 vs Figma 45 (-0.12); \"Today A\" box 46.31 vs Figma 47 (-0.69); \"PROXY\" box 40.48 vs Figma 40 (+0.48); \"bill B (15% less)\" box 104.53 vs Figma 103 (+1.53); \"R-05 · (7)(e) · quote\" box 170.41 vs Figma 166 (+4.41); \"Why this result: top 3 d\" box 178.73 vs Figma 179 (-0.27); \"Workbench only. Not show\" ink 335.08 vs Figma 332.63 (+2.45); keyed boxes: Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0] dx 0 dw -1.2; Workbench sidebar[0]/nav Results[0]/Results[0] dx 0 dw -1; Workbench sidebar[0]/nav Settings[0]/Settings[0] dx 0 dw -1.1; Workbench sidebar[0]/AI pill[0]/Frame[0] dx 0 dw -1.3; Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0] dx 0 dw -1.3; Main[0]/Workbench top bar[0]/Frame[1] dx -1.2 dw 1.1; Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0] dx -1.2 dw 0; Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0] dx -1.2 dw 1.7; Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Parcel 01234-005-000[0] dx 0 dw -2.9; Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0] dx 0 dw -1.6; Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0]/Nothing worth building[0] dx 0 dw -1.6; Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Frame[0]/g positive in 7 of 10 futures[0] dx 0 dw -1.2; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[1]/R-04 · (7)(c) · quote ▸[0] dx 0 dw 4.4; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1] dx 0 dw 1.3; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/→ bill B (15% less)[0] dx -0.2 dw 1.5; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/R-05 · (7)(e) · quote ▸[0] dx 0 dw 4.4; fixed-width TEXT (Range ink vs fixed Figma box): Main[0]/Content[0]/Parcel drawer[0]/Frame[1]/This is the chance for a lot with these characteristics, not a prediction that this lot will be built.[0] dx 0 dw -12.3; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[0]/County[0] dx 0 dw -94.8; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[1]/Zoning today[0] dx 0 dw -58.5; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[2]/Lot[0] dx 0 dw -120.4; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[3]/In scope of HB 1389[0] dx 0 dw -15.8; Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Today[0] dx 0 dw -72; Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Under HB 1389[0] dx 0 dw -16.8; Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.[0] dx 0 dw -14.9; strips: 89 rects, 169 px",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06; STATUS \"F2/F5 text width\" APPROVED 2026-11-08): the text runs and the boxes that hug them follow the text width; text boxes and the edge strips that follow the text width are masked from the pixel diff. Figma fixed-width TEXT box, Range ink narrower (lead ruling 2026-11-08): the fixed-width TEXT keys are recorded as geometry with the measured dx/dw.",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-08"
+  },
+  {
+   "id": "TW-w7-dark",
+   "kind": "text-width",
+   "target": "frame:w7",
+   "theme": "dark",
+   "tol_px": 0.25,
+   "label": "estimate",
+   "runs": [
+    {
+     "text": "Bill2Parcel",
+     "line": 0,
+     "figma": [
+      56,
+      20,
+      91,
+      24
+     ],
+     "build_w": 91.02,
+     "delta_w": 0.02,
+     "size": 18,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      },
+      {
+       "text": "2",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      },
+      {
+       "text": "Parcel",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node I74:4906;13:65 fills and range overrides (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Workbench",
+     "line": 0,
+     "figma": [
+      161,
+      24,
+      65,
+      16
+     ],
+     "build_w": 65.09,
+     "delta_w": 0.09,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Workbench",
+       "rgba": [
+        11,
+        18,
+        21,
+        1
+       ],
+       "token": "text/inverse"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4908 fills (pack, dark mode)",
+     "dx": 0.02,
+     "dy": -0.5
+    },
+    {
+     "text": "Project",
+     "line": 0,
+     "figma": [
+      25,
+      63,
+      40,
+      16
+     ],
+     "build_w": 39.88,
+     "delta_w": -0.12,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Project",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4911 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "HB 1389 · Live Local 2026",
+     "line": 0,
+     "figma": [
+      25,
+      79,
+      174,
+      20
+     ],
+     "build_w": 173.36,
+     "delta_w": -0.64,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "HB 1389 · Live Local 2026",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4912 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Project tasks",
+     "line": 0,
+     "figma": [
+      52,
+      132,
+      88,
+      20
+     ],
+     "build_w": 86.61,
+     "delta_w": -1.39,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Project tasks",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4918 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Bill",
+     "line": 0,
+     "figma": [
+      52,
+      172,
+      20,
+      20
+     ],
+     "build_w": 19.78,
+     "delta_w": -0.22,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bill",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4922 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Draft rules (AI)",
+     "line": 0,
+     "figma": [
+      52,
+      212,
+      99,
+      20
+     ],
+     "build_w": 97.64,
+     "delta_w": -1.36,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Draft rules (AI)",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4927 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Review rules",
+     "line": 0,
+     "figma": [
+      52,
+      252,
+      85,
+      20
+     ],
+     "build_w": 84.86,
+     "delta_w": -0.14,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Review rules",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4932 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "2 left",
+     "line": 0,
+     "figma": [
+      195,
+      254,
+      30,
+      16
+     ],
+     "build_w": 28.56,
+     "delta_w": -1.44,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "2 left",
+       "rgba": [
+        240,
+        180,
+        90,
+        1
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4935 fills (pack, dark mode)",
+     "dx": 1.44,
+     "dy": -0.5
+    },
+    {
+     "text": "Data and methods",
+     "line": 0,
+     "figma": [
+      52,
+      292,
+      123,
+      20
+     ],
+     "build_w": 121.84,
+     "delta_w": -1.16,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Data and methods",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4938 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Check and run",
+     "line": 0,
+     "figma": [
+      52,
+      332,
+      98,
+      20
+     ],
+     "build_w": 97.58,
+     "delta_w": -0.42,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Check and run",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4943 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Results",
+     "line": 0,
+     "figma": [
+      52,
+      372,
+      50,
+      20
+     ],
+     "build_w": 48.98,
+     "delta_w": -1.02,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Results",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4947 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "3 runs",
+     "line": 0,
+     "figma": [
+      189,
+      374,
+      36,
+      16
+     ],
+     "build_w": 35.83,
+     "delta_w": -0.17,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "3 runs",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4950 fills (pack, dark mode)",
+     "dx": 0.17,
+     "dy": -0.5
+    },
+    {
+     "text": "Parcel lookup",
+     "line": 0,
+     "figma": [
+      53,
+      413,
+      91,
+      20
+     ],
+     "build_w": 90.94,
+     "delta_w": -0.06,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parcel lookup",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4953 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Settings",
+     "line": 0,
+     "figma": [
+      52,
+      454,
+      56,
+      20
+     ],
+     "build_w": 54.91,
+     "delta_w": -1.09,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Settings",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4957 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "AI: UF NaviGator",
+     "line": 0,
+     "figma": [
+      49,
+      903,
+      103,
+      18
+     ],
+     "build_w": 102.95,
+     "delta_w": -0.05,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "AI: UF NaviGator",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4963 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "key in this tab only",
+     "line": 0,
+     "figma": [
+      49,
+      921,
+      107,
+      16
+     ],
+     "build_w": 105.66,
+     "delta_w": -1.34,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "key in this tab only",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4964 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Parcel lookup",
+     "line": 0,
+     "figma": [
+      284,
+      17.5,
+      91,
+      20
+     ],
+     "build_w": 90.94,
+     "delta_w": -0.06,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parcel lookup",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4967 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Go to rule, parcel, county…",
+     "line": 0,
+     "figma": [
+      862,
+      18.5,
+      166,
+      18
+     ],
+     "build_w": 167.73,
+     "delta_w": 1.73,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Go to rule, parcel, county…",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4971 fills (pack, dark mode)",
+     "dx": -1.25,
+     "dy": 0
+    },
+    {
+     "text": "K",
+     "line": 0,
+     "figma": [
+      1041,
+      19.5,
+      15,
+      16
+     ],
+     "build_w": 14.39,
+     "delta_w": -0.61,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "⌘K",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4973 fills (pack, dark mode)",
+     "dx": 0.48,
+     "dy": 0
+    },
+    {
+     "text": "No jobs running",
+     "line": 0,
+     "figma": [
+      1116,
+      18.5,
+      98,
+      18
+     ],
+     "build_w": 98.42,
+     "delta_w": 0.42,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "No jobs running",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4976 fills (pack, dark mode)",
+     "dx": -0.12,
+     "dy": 0
+    },
+    {
+     "text": "Preview as published",
+     "line": 0,
+     "figma": [
+      1269,
+      18.5,
+      132,
+      18
+     ],
+     "build_w": 131.7,
+     "delta_w": -0.3,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Preview as published",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:4979 fills (pack, dark mode)",
+     "dx": 0.3,
+     "dy": 0
+    },
+    {
+     "text": "01234-005-000 · parcel ID or address",
+     "line": 0,
+     "figma": [
+      321,
+      93,
+      297,
+      20
+     ],
+     "build_w": 296.41,
+     "delta_w": -0.59,
+     "size": 13,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "01234-005-000  ·  parcel ID or address",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5117 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Parcel 01234-005-000",
+     "line": 0,
+     "figma": [
+      1051,
+      80,
+      245,
+      28
+     ],
+     "build_w": 242.06,
+     "delta_w": -2.94,
+     "size": 22,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parcel 01234-005-000",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5121 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
+     "line": 0,
+     "figma": [
+      1061.69,
+      132,
+      330.13,
+      36
+     ],
+     "build_w": 330.73,
+     "delta_w": 0.6,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
+       "rgba": [
+        240,
+        180,
+        90,
+        1
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5126 fills (pack, dark mode)",
+     "dx": -0.69,
+     "dy": 0
+    },
+    {
+     "text": "County",
+     "line": 0,
+     "figma": [
+      1039.75,
+      206,
+      43.81,
+      18
+     ],
+     "build_w": 45.2,
+     "delta_w": 1.39,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "County",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5129 fills (pack, dark mode)",
+     "dx": -0.75,
+     "dy": 0
+    },
+    {
+     "text": "Alachua · Tier 1",
+     "line": 0,
+     "figma": [
+      1189,
+      206,
+      95,
+      18
+     ],
+     "build_w": 94.56,
+     "delta_w": -0.44,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Alachua · Tier 1",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5130 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Zoning today",
+     "line": 0,
+     "figma": [
+      1039.75,
+      230,
+      80.37,
+      18
+     ],
+     "build_w": 81.47,
+     "delta_w": 1.1,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Zoning today",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5132 fills (pack, dark mode)",
+     "dx": -0.75,
+     "dy": 0
+    },
+    {
+     "text": "Commercial (C-2), own code",
+     "line": 0,
+     "figma": [
+      1189,
+      230,
+      178,
+      18
+     ],
+     "build_w": 178.56,
+     "delta_w": 0.56,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Commercial (C-2), own code",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5133 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Lot",
+     "line": 0,
+     "figma": [
+      1040,
+      254,
+      18.44,
+      18
+     ],
+     "build_w": 19.64,
+     "delta_w": 1.2,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Lot",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5135 fills (pack, dark mode)",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "text": "0.48 acres · vacant",
+     "line": 0,
+     "figma": [
+      1189,
+      254,
+      119,
+      18
+     ],
+     "build_w": 119.36,
+     "delta_w": 0.36,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0.48 acres · vacant",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5136 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "In scope of HB 1389",
+     "line": 0,
+     "figma": [
+      1040,
+      278,
+      122.87,
+      18
+     ],
+     "build_w": 124.17,
+     "delta_w": 1.3,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "In scope of HB 1389",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5138 fills (pack, dark mode)",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "text": "Yes: commercial zoning",
+     "line": 0,
+     "figma": [
+      1189,
+      278,
+      147,
+      18
+     ],
+     "build_w": 147.59,
+     "delta_w": 0.59,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Yes: commercial zoning",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5139 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "BEST OPTION: TODAY VS THE BILL",
+     "line": 0,
+     "figma": [
+      1025,
+      322,
+      205,
+      16
+     ],
+     "build_w": 205.97,
+     "delta_w": 0.97,
+     "size": 11,
+     "weight": 600,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "BEST OPTION: TODAY VS THE BILL",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5140 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Today",
+     "line": 0,
+     "figma": [
+      1040.69,
+      370,
+      36.69,
+      18
+     ],
+     "build_w": 38.03,
+     "delta_w": 1.34,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Today",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5142 fills (pack, dark mode)",
+     "dx": -0.69,
+     "dy": 0
+    },
+    {
+     "text": "Nothing worth building",
+     "line": 0,
+     "figma": [
+      1160,
+      361,
+      154,
+      20
+     ],
+     "build_w": 152.42,
+     "delta_w": -1.58,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Nothing worth building",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5144 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "g below zero",
+     "line": 0,
+     "figma": [
+      1160,
+      381,
+      73,
+      16
+     ],
+     "build_w": 73.13,
+     "delta_w": 0.13,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "g below zero",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5145 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Under HB 1389",
+     "line": 0,
+     "figma": [
+      1041,
+      440,
+      92.38,
+      18
+     ],
+     "build_w": 93.2,
+     "delta_w": 0.82,
+     "size": 13,
+     "weight": 500,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Under HB 1389",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5147 fills (pack, dark mode)",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "text": "Small apartments, 24 units",
+     "line": 0,
+     "figma": [
+      1160,
+      431,
+      179,
+      20
+     ],
+     "build_w": 178.28,
+     "delta_w": -0.72,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Small apartments, 24 units",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5149 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "g positive in 7 of 10 futures",
+     "line": 0,
+     "figma": [
+      1160,
+      451,
+      154,
+      16
+     ],
+     "build_w": 152.81,
+     "delta_w": -1.19,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "g positive in 7 of 10 futures",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5150 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "What changed here and why",
+     "line": 0,
+     "figma": [
+      1038,
+      499,
+      192,
+      20
+     ],
+     "build_w": 191.44,
+     "delta_w": -0.56,
+     "size": 14,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "What changed here and why",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5153 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "Max density",
+     "line": 0,
+     "figma": [
+      1038,
+      538,
+      76,
+      18
+     ],
+     "build_w": 75.89,
+     "delta_w": -0.11,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Max density",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5156 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "relaxing",
+     "line": 0,
+     "figma": [
+      1350,
+      539,
+      45,
+      16
+     ],
+     "build_w": 44.88,
+     "delta_w": -0.12,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "relaxing",
+       "rgba": [
+        111,
+        211,
+        155,
+        1
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5159 fills (pack, dark mode)",
+     "dx": 0.13,
+     "dy": -0.5
+    },
+    {
+     "text": "Today A du/acre",
+     "line": 0,
+     "figma": [
+      1038,
+      565,
+      93,
+      16
+     ],
+     "build_w": 92.97,
+     "delta_w": -0.03,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Today A du/acre",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5161 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "code § cite",
+     "line": 0,
+     "figma": [
+      1145,
+      565,
+      63,
+      16
+     ],
+     "build_w": 62.53,
+     "delta_w": -0.47,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "code § cite",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5163 fills (pack, dark mode)",
+     "dx": -0.03,
+     "dy": -0.5
+    },
+    {
+     "text": "bill B du/acre",
+     "line": 0,
+     "figma": [
+      1222,
+      565,
+      89,
+      16
+     ],
+     "build_w": 89.33,
+     "delta_w": 0.33,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "→ bill B du/acre",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5164 fills (pack, dark mode)",
+     "dx": -0.5,
+     "dy": -0.5
+    },
+    {
+     "text": "R-04 · (7)(c) · quote",
+     "line": 0,
+     "figma": [
+      1038,
+      588,
+      166,
+      16
+     ],
+     "build_w": 170.41,
+     "delta_w": 4.41,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "R-04 · (7)(c) · quote ▸",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5165 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Parking per unit",
+     "line": 0,
+     "figma": [
+      1038,
+      623,
+      99,
+      18
+     ],
+     "build_w": 98.28,
+     "delta_w": -0.72,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parking per unit",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5168 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "relaxing",
+     "line": 0,
+     "figma": [
+      1350,
+      624,
+      45,
+      16
+     ],
+     "build_w": 44.88,
+     "delta_w": -0.12,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "relaxing",
+       "rgba": [
+        111,
+        211,
+        155,
+        1
+       ],
+       "token": "status/good-text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5171 fills (pack, dark mode)",
+     "dx": 0.13,
+     "dy": -0.5
+    },
+    {
+     "text": "Today A",
+     "line": 0,
+     "figma": [
+      1038,
+      650,
+      47,
+      16
+     ],
+     "build_w": 46.31,
+     "delta_w": -0.69,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Today A",
+       "rgba": [
+        169,
+        183,
+        190,
+        1
+       ],
+       "token": "text/secondary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5173 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": -0.5
+    },
+    {
+     "text": "PROXY",
+     "line": 0,
+     "figma": [
+      1099,
+      650,
+      40,
+      16
+     ],
+     "build_w": 40.48,
+     "delta_w": 0.48,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "PROXY",
+       "rgba": [
+        240,
+        180,
+        90,
+        1
+       ],
+       "token": "status/warn-text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5175 fills (pack, dark mode)",
+     "dx": -0.69,
+     "dy": -0.5
+    },
+    {
+     "text": "bill B (15% less)",
+     "line": 0,
+     "figma": [
+      1153,
+      650,
+      103,
+      16
+     ],
+     "build_w": 104.53,
+     "delta_w": 1.53,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "→ bill B (15% less)",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5176 fills (pack, dark mode)",
+     "dx": -0.2,
+     "dy": -0.5
+    },
+    {
+     "text": "R-05 · (7)(e) · quote",
+     "line": 0,
+     "figma": [
+      1038,
+      673,
+      166,
+      16
+     ],
+     "build_w": 170.41,
+     "delta_w": 4.41,
+     "size": 12,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "R-05 · (7)(e) · quote ▸",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5177 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Why this result: top 3 drivers",
+     "line": 0,
+     "figma": [
+      1047,
+      710,
+      179,
+      18
+     ],
+     "build_w": 178.73,
+     "delta_w": -0.27,
+     "size": 13,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Why this result: top 3 drivers",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5180 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+     "line": 0,
+     "figma": [
+      1055.5,
+      746,
+      332.63,
+      32
+     ],
+     "build_w": 335.08,
+     "delta_w": 2.45,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w7.json node 74:5183 fills (pack, dark mode)",
+     "dx": -0.5,
+     "dy": -0.5
+    }
+   ],
+   "strips": [
+    {
+     "rect": [
+      828,
+      23,
+      2,
+      9
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      836,
+      11,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      834,
+      12,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      831,
+      14,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      830,
+      15,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      17,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      19,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      21,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      32,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      34,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      36,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      37,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      830,
+      38,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      39,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      831,
+      40,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      832,
+      41,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      834,
+      42,
+      6,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1060,
+      11,
+      5,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1066,
+      12,
+      2,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1068,
+      13,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1069,
+      14,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1070,
+      15,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1071,
+      17,
+      1,
+      2
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1069,
+      40,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1067,
+      41,
+      2,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1060,
+      42,
+      4,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1066,
+      42,
+      1,
+      1
+     ],
+     "delta": -0.1,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      21,
+      5,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      22,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      846,
+      22,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      23,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      23,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      23,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      24,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      24,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      847,
+      24,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      25,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      26,
+      3,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      28,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      29,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      29,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      29,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      30,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      30,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      31,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      845,
+      31,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      31,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      32,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      33,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      24,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      28,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      30,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      31,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      33,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1243,
+      11,
+      5,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1240,
+      12,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1239,
+      13,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1238,
+      14,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1237,
+      15,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1236,
+      18,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1237,
+      38,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1238,
+      40,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1239,
+      41,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1241,
+      42,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1244,
+      42,
+      4,
+      1
+     ],
+     "delta": 0.3,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1236) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1096,
+      647,
+      1,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1093,
+      648,
+      2,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1092,
+      649,
+      2,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1092,
+      650,
+      1,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1090,
+      656,
+      1,
+      2
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1090,
+      658,
+      1,
+      2
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1092,
+      665,
+      1,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1092,
+      666,
+      2,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1093,
+      667,
+      2,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1096,
+      668,
+      1,
+      1
+     ],
+     "delta": -0.7,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1091) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1140,
+      647,
+      2,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1142,
+      648,
+      3,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1143,
+      649,
+      3,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1144,
+      650,
+      2,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1145,
+      651,
+      1,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1146,
+      652,
+      1,
+      2
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1146,
+      662,
+      1,
+      2
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1145,
+      664,
+      1,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1144,
+      665,
+      2,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1143,
+      666,
+      3,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1142,
+      667,
+      3,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1140,
+      668,
+      2,
+      1
+     ],
+     "delta": -0.2,
+     "why": "right edge of FRAME \"Frame\" (Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/Frame[0], Figma x 1147) moves with the text delta (measured 2026-11-22 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      229,
+      218,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      223,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      224,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      226,
+      2,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      226,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      227,
+      227,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      229,
+      298,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      303,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      304,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      306,
+      2,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      306,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      227,
+      307,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1251,
+      21,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1258,
+      21,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1249,
+      22,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1253,
+      22,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1248,
+      23,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1255,
+      23,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1250,
+      24,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1253,
+      24,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1256,
+      24,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1251,
+      30,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1253,
+      30,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1258,
+      30,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1249,
+      31,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1254,
+      31,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1256,
+      31,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1259,
+      31,
+      1,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1251,
+      32,
+      3,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1258,
+      32,
+      2,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1248,
+      33,
+      3,
+      1
+     ],
+     "delta": 0.3,
+     "why": "INSTANCE \"Icon/map\" (Main[0]/Workbench top bar[0]/Frame[2]/Icon/map[0]) moves with the text run \"Preview as published\" (shift 0.3; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1405,
+      94,
+      1,
+      1
+     ],
+     "delta": -2.94,
+     "why": "INSTANCE \"Icon/x\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Icon/x[0]) moves with the text run \"Parcel 01234-005-000\" (shift -2.94; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1408,
+      94,
+      1,
+      1
+     ],
+     "delta": -2.94,
+     "why": "INSTANCE \"Icon/x\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Icon/x[0]) moves with the text run \"Parcel 01234-005-000\" (shift -2.94; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1406,
+      95,
+      2,
+      1
+     ],
+     "delta": -2.94,
+     "why": "INSTANCE \"Icon/x\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Icon/x[0]) moves with the text run \"Parcel 01234-005-000\" (shift -2.94; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1035,
+      760,
+      1,
+      1
+     ],
+     "delta": -0.5,
+     "why": "INSTANCE \"Icon/info\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Icon/info[0]) moves with the text run \"Workbench only. Not shown on t\" (shift -0.5; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1048,
+      760,
+      1,
+      1
+     ],
+     "delta": -0.5,
+     "why": "INSTANCE \"Icon/info\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Icon/info[0]) moves with the text run \"Workbench only. Not shown on t\" (shift -0.5; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    },
+    {
+     "rect": [
+      1039,
+      766,
+      1,
+      1
+     ],
+     "delta": -0.5,
+     "why": "INSTANCE \"Icon/info\" (Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Icon/info[0]) moves with the text run \"Workbench only. Not shown on t\" (shift -0.5; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-22 on this Mac)"
+    }
+   ],
+   "geometry": [
+    {
+     "key": "w7/Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0]",
+     "dx": 0,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0]",
+     "dx": 0,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Review rules[0]/Frame[1]",
+     "dx": 1.4,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0]",
+     "dx": 1.4,
+     "dw": -1.4
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0]",
+     "dx": 0,
+     "dw": -1.2
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Results[0]/Results[0]",
+     "dx": 0,
+     "dw": -1
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/nav Settings[0]/Settings[0]",
+     "dx": 0,
+     "dw": -1.1
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/AI pill[0]/Frame[0]",
+     "dx": 0,
+     "dw": -1.3
+    },
+    {
+     "key": "w7/Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0]",
+     "dx": 0,
+     "dw": -1.3
+    },
+    {
+     "key": "w7/Main[0]/Workbench top bar[0]/Frame[1]",
+     "dx": -1.2,
+     "dw": 1.1
+    },
+    {
+     "key": "w7/Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0]",
+     "dx": -1.2,
+     "dw": 0
+    },
+    {
+     "key": "w7/Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0]",
+     "dx": -1.2,
+     "dw": 1.7
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Parcel 01234-005-000[0]",
+     "dx": 0,
+     "dw": -2.9
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[1]/This is the chance for a lot with these characteristics, not a prediction that this lot will be built.[0]",
+     "dx": 0,
+     "dw": -12.3
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[0]/County[0]",
+     "dx": 0,
+     "dw": -94.8
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[1]/Zoning today[0]",
+     "dx": 0,
+     "dw": -58.5
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[2]/Lot[0]",
+     "dx": 0,
+     "dw": -120.4
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[3]/In scope of HB 1389[0]",
+     "dx": 0,
+     "dw": -15.8
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Today[0]",
+     "dx": 0,
+     "dw": -72
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0]/Nothing worth building[0]",
+     "dx": 0,
+     "dw": -1.6
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Under HB 1389[0]",
+     "dx": 0,
+     "dw": -16.8
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Frame[0]/g positive in 7 of 10 futures[0]",
+     "dx": 0,
+     "dw": -1.2
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[1]/R-04 · (7)(c) · quote ▸[0]",
+     "dx": 0,
+     "dw": 4.4
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]",
+     "dx": 0,
+     "dw": 1.3
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/→ bill B (15% less)[0]",
+     "dx": -0.2,
+     "dw": 1.5
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/R-05 · (7)(e) · quote ▸[0]",
+     "dx": 0,
+     "dw": 4.4
+    },
+    {
+     "key": "w7/Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.[0]",
+     "dx": 0,
+     "dw": -14.9
+    }
+   ],
+   "measured": "estimate, measured 2026-11-22 on this Mac (macOS, Chromium of the gate, FIGMA_REQUIRED=1 B2P_SESSION=V28b make figma-diff): \"Bill2Parcel\" box 91.02 vs Figma 91 (+0.02); \"Workbench\" box 65.09 vs Figma 65 (+0.09); \"Project\" box 39.88 vs Figma 40 (-0.12); \"HB 1389 · Live Local 202\" box 173.36 vs Figma 174 (-0.64); \"Project tasks\" box 86.61 vs Figma 88 (-1.39); \"Bill\" box 19.78 vs Figma 20 (-0.22); \"Draft rules (AI)\" box 97.64 vs Figma 99 (-1.36); \"Review rules\" box 84.86 vs Figma 85 (-0.14); \"2 left\" box 28.56 vs Figma 30 (-1.44); \"Data and methods\" box 121.84 vs Figma 123 (-1.16); \"Check and run\" box 97.58 vs Figma 98 (-0.42); \"Results\" box 48.98 vs Figma 50 (-1.02); \"3 runs\" box 35.83 vs Figma 36 (-0.17); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Settings\" box 54.91 vs Figma 56 (-1.09); \"AI: UF NaviGator\" box 102.95 vs Figma 103 (-0.05); \"key in this tab only\" box 105.66 vs Figma 107 (-1.34); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Go to rule, parcel, coun\" box 167.73 vs Figma 166 (+1.73); \"K\" box 14.39 vs Figma 15 (-0.61); \"No jobs running\" box 98.42 vs Figma 98 (+0.42); \"Preview as published\" box 131.7 vs Figma 132 (-0.3); \"01234-005-000 · parcel I\" box 296.41 vs Figma 297 (-0.59); \"Parcel 01234-005-000\" box 242.06 vs Figma 245 (-2.94); \"This is the chance for a\" ink 330.73 vs Figma 330.13 (+0.6); \"County\" ink 45.2 vs Figma 43.81 (+1.39); \"Alachua · Tier 1\" box 94.56 vs Figma 95 (-0.44); \"Zoning today\" ink 81.47 vs Figma 80.37 (+1.1); \"Commercial (C-2), own co\" box 178.56 vs Figma 178 (+0.56); \"Lot\" ink 19.64 vs Figma 18.44 (+1.2); \"0.48 acres · vacant\" box 119.36 vs Figma 119 (+0.36); \"In scope of HB 1389\" ink 124.17 vs Figma 122.87 (+1.3); \"Yes: commercial zoning\" box 147.59 vs Figma 147 (+0.59); \"BEST OPTION: TODAY VS TH\" box 205.97 vs Figma 205 (+0.97); \"Today\" ink 38.03 vs Figma 36.69 (+1.34); \"Nothing worth building\" box 152.42 vs Figma 154 (-1.58); \"g below zero\" box 73.13 vs Figma 73 (+0.13); \"Under HB 1389\" ink 93.2 vs Figma 92.38 (+0.82); \"Small apartments, 24 uni\" box 178.28 vs Figma 179 (-0.72); \"g positive in 7 of 10 fu\" box 152.81 vs Figma 154 (-1.19); \"What changed here and wh\" box 191.44 vs Figma 192 (-0.56); \"Max density\" box 75.89 vs Figma 76 (-0.11); \"relaxing\" box 44.88 vs Figma 45 (-0.12); \"Today A du/acre\" box 92.97 vs Figma 93 (-0.03); \"code § cite\" box 62.53 vs Figma 63 (-0.47); \"bill B du/acre\" box 89.33 vs Figma 89 (+0.33); \"R-04 · (7)(c) · quote\" box 170.41 vs Figma 166 (+4.41); \"Parking per unit\" box 98.28 vs Figma 99 (-0.72); \"relaxing\" box 44.88 vs Figma 45 (-0.12); \"Today A\" box 46.31 vs Figma 47 (-0.69); \"PROXY\" box 40.48 vs Figma 40 (+0.48); \"bill B (15% less)\" box 104.53 vs Figma 103 (+1.53); \"R-05 · (7)(e) · quote\" box 170.41 vs Figma 166 (+4.41); \"Why this result: top 3 d\" box 178.73 vs Figma 179 (-0.27); \"Workbench only. Not show\" ink 335.08 vs Figma 332.63 (+2.45); keyed boxes: Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0] dx 0 dw -1.2; Workbench sidebar[0]/nav Results[0]/Results[0] dx 0 dw -1; Workbench sidebar[0]/nav Settings[0]/Settings[0] dx 0 dw -1.1; Workbench sidebar[0]/AI pill[0]/Frame[0] dx 0 dw -1.3; Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0] dx 0 dw -1.3; Main[0]/Workbench top bar[0]/Frame[1] dx -1.2 dw 1.1; Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0] dx -1.2 dw 0; Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0] dx -1.2 dw 1.7; Main[0]/Content[0]/Parcel drawer[0]/Frame[0]/Parcel 01234-005-000[0] dx 0 dw -2.9; Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0] dx 0 dw -1.6; Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Frame[0]/Nothing worth building[0] dx 0 dw -1.6; Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Frame[0]/g positive in 7 of 10 futures[0] dx 0 dw -1.2; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[1]/R-04 · (7)(c) · quote ▸[0] dx 0 dw 4.4; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1] dx 0 dw 1.3; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/Frame[1]/→ bill B (15% less)[0] dx -0.2 dw 1.5; Main[0]/Content[0]/Parcel drawer[0]/What changed here and why[0]/Frame[2]/R-05 · (7)(e) · quote ▸[0] dx 0 dw 4.4; fixed-width TEXT (Range ink vs fixed Figma box): Main[0]/Content[0]/Parcel drawer[0]/Frame[1]/This is the chance for a lot with these characteristics, not a prediction that this lot will be built.[0] dx 0 dw -12.3; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[0]/County[0] dx 0 dw -94.8; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[1]/Zoning today[0] dx 0 dw -58.5; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[2]/Lot[0] dx 0 dw -120.4; Main[0]/Content[0]/Parcel drawer[0]/Frame[2]/Frame[3]/In scope of HB 1389[0] dx 0 dw -15.8; Main[0]/Content[0]/Parcel drawer[0]/Frame[3]/Today[0] dx 0 dw -72; Main[0]/Content[0]/Parcel drawer[0]/Frame[4]/Under HB 1389[0] dx 0 dw -16.8; Main[0]/Content[0]/Parcel drawer[0]/Frame[6]/Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.[0] dx 0 dw -14.9; strips: 138 rects, 283 px",
+   "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06; STATUS \"F2/F5 text width\" APPROVED 2026-11-08): the text runs and the boxes that hug them follow the text width; text boxes and the edge strips that follow the text width are masked from the pixel diff. Figma fixed-width TEXT box, Range ink narrower (lead ruling 2026-11-08): the fixed-width TEXT keys are recorded as geometry with the measured dx/dw.",
+   "approved_by": "team lead",
+   "approved_date": "2026-11-08"
   }
  ],
  "component_icons": [
@@ -289859,7 +295895,9 @@
   "frame:d5/dark": 4.13,
   "frame:d5/light": 4.96,
   "frame:w8/light": 4.22,
-  "frame:w8/dark": 2.69
+  "frame:w8/dark": 2.69,
+  "frame:w7/light": 3.8,
+  "frame:w7/dark": 5.76
  },
  "tile_baselines_frames": "F1 run 13 (bug 2, label estimate): the frame gate runs the same per-tile coverage check as the components (lib/checks.ts tileDiffMisses), with the pixel-diff masks (masks.json rects and ring bands, text boxes and strips) and the rounded corner arcs of each ring box (ringCornerRects: the Spec draws the ring in accent, the build in --mark-core, and the straight ring bands leave the arcs in the diff; measured before the arcs were masked: light 4.97, dark 6.61, ring corners). Baseline = the worst 8 x 8 tile of the signed coverage diff on the approved build of 2026-11-07 (tileDiffWorst): spec-focus-states light 1.38 at (36,76), dark 1.51 at (276,88); the gate fails above baseline + TILE_MARGIN 1. F2r (team lead decision 'F2/F5 text width' 2026-11-08, label estimate): the worst 8 x 8 tile of the signed coverage diff on the F2r build of 2026-11-08 (macOS, tileDiffWorst, with the masks.json rects, the text_widths text boxes and strips): d6 light 5.98 at (1056,1596); d6 dark 4.86 at (1064,648); d7 light 4.96 at (52,32); d7 dark 4.13 at (28,32); d10 light 4.96 at (52,32); d10 dark 4.13 at (28,32); m1 light 5.18 at (268,464); m1 dark 4.17 at (268,464); m15 light 4.96 at (40,28); m15 dark 4.13 at (16,28). Not recorded, above the TILE_BASELINE_MAX 6 (real differences left red): d1 light 9.31 at (728,796); d1 dark 7.7 at (728,796); m12 light 10.82 at (140,2972); m12 dark 8.34 at (148,2972). F2r resume (project lead rulings 2026-11-08, STATUS F2r pixel items: 3 county masks, Districts and Counties labels at the Figma box width, m12 nav and citation masks), measured on the final build: m12 light 4.96 at (40,28); m12 dark 4.13 at (16,28). Not recorded, above TILE_BASELINE_MAX 6: d1 light 6.98 at (736,816), V06 county edges inside the D1 mini map; d1 dark (4.95 at (736,816)) is held back too, because a frame baseline needs both themes (checks.test.ts). F2r pixel items 2 (project lead 2026-11-08: the 8 x 8 tile box [736,816,8,8] masked on d1 both themes, V06 county geometry of 12071 Lee, 12015 Charlotte, 12021 Collier), measured on the final build: d1 light 5.83 at (196,1380); d1 dark 4.32 at (844,512). F5r (lead ruling C, 2026-11-08, label estimate, macOS): after the 8x8 tile masks F5-tile-* (masks.json), the worst tiles are w2 light 5.11 at (816,24), w3 dark 5.73 at (608,132), m8 light 5.55 at (336,788). w3 light 5.98 at (608,112) after the w3 final-list masks (lead decision F5r w3 final list). F3 (WP1 fix-up, 2026-11-09, macOS, estimate): the worst 8 x 8 tile per F3 frame after the PENDING F3-tile masks (masks.json): d2-loading/dark 5, d2-loading/light 4.96, d2-zoom200/dark 4.63, d2-zoom200/light 5.59, d2/dark 6.26, d2/light 5.74, d2b/dark 5.82, d2b/light 5.87, d2c/dark 5.92, d2c/light 5.97, m10/dark 5.75, m10/light 5.68, m16/dark 5.93, m16/light 5, m2/dark 4.13, m2/light 5.18, m3/dark 5.83, m3/light 5.73, m9/dark 5.22, m9/light 4.96; values over 6 are recorded at the schema cap 6. F3 round 1 WP2 (team lead decision 'F2/F5 text width' 2026-11-08, label estimate, macOS 2026-11-09): after the F3-tile-d3-* and F3-tile-m4-* masks (PENDING), the worst tiles are d3 light 5.94 at (1284,432), d3 dark 5.03 at (1284,432), m4 light 4.96 at (40,28), m4 dark 4.13 at (16,28), m5 light 4.96 at (40,28), m5 dark 4.13 at (16,28). F3 run 10 (R1, lead ruling 'F3 lead rulings' 2026-11-09: text-width tiles are not masks; label estimate, macOS 2026-11-09): the 209 F3-tile masks removed; the text_widths records of these frames re-measured (strips also on corner-arc rows, icons and pills that move with their text run, app/scripts/measure-text-widths.mjs); map-edge tiles kept as masks (STATUS 'F3 masks round 2' and 'round 3'); worst tiles: d2/light 5.8, d2/dark 4.99, d2b/light 5.13, d2b/dark 4.38, d2c/light 5.97, d2c/dark 4.13, d2-loading/light 4.96, d2-loading/dark 5.47, d2-zoom200/light 5.13, d2-zoom200/dark 3.83, d3/light 4.96, d3/dark 4.13, m3/light 5.73, m3/dark 4.19, m4/light 4.96, m4/dark 4.13, m9/light 5.58, m9/dark 5.31, m16/light 5, m16/dark 5.93. component:map-florida-counties (H2, component masks STATUS 'F3 component map masks'): light 5.93, dark 5.79.",
  "mask_caps": [
