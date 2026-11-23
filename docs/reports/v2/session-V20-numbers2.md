@@ -23,8 +23,8 @@ Every figure checked is reproduced by current main. No number in the docs was wr
 |---|---|---|---|
 | docs/MODEL_AND_ASSUMPTIONS.md:13 | reference run `08d346a2` | the same, plus "reproduced unchanged on main 594ccd5 as run 5ee27c64 (2.x) and run bbb4c5d1 (1.x)" | run2x.log, run1x.log |
 | docs/MODEL_AND_ASSUMPTIONS.md:179 | ADU line 2.7 (1.9 to 3.4) only | adds missing-middle -8.5 (-19.8 to -3.1) and transit -2.9 (-6.2 to -1.1), fewer ADUs than today, D-1.41 competing risk | run2x.log ADU lines |
-| docs/method.md section 24 (current run) | run 08d346a2 only | adds a bullet: reproduced on main 594ccd5 as run 5ee27c64, every value of sections 24 and 25 unchanged, 63,478 atoms, the same sweep; 1.x run bbb4c5d1 | run.log, sweep.log |
-| docs/method.md section 25 (2.x result) | no ADU lines | adu 2.7 (1.9 to 3.4), missing-middle -8.5, transit -2.9, fees and parking 0.0 | run2x.log |
+| docs/method.md section 25 (was the second 24; current run) | run 08d346a2 only | adds a bullet: reproduced on main 594ccd5 as run 5ee27c64, every value of sections 25 and 27 (old numbers 24 and 25) unchanged, 63,478 atoms, the same sweep; 1.x run bbb4c5d1 | run.log, sweep.log |
+| docs/method.md section 27 (was the second 25; 2.x result) | no ADU lines | adu 2.7 (1.9 to 3.4), missing-middle -8.5, transit -2.9, fees and parking 0.0 | run2x.log |
 | docs/method.md section 18 (backtest) | historical 1,971 only (run 8a1d94ab, 2026-10-11) | adds the current values: 6 years observed (2015-2020), mean 1,672.2 (1-unit 680.5, 2-units 3.3, 3-4 units 0.5, 5+ units 987.8), today median 1.8 (p10 0.4, p90 4.3), error -1,670.4, -99.9% | calibration.json of run bbb4c5d1 |
 | docs/method.md section 19 | historical 1,971 (run b2e31b7d) | the same, plus a pointer to the current values in sections 18 and 24 | as above |
 | docs/defaults-review.md:853 | "measured on the Alachua sample, 2026-10-11", 1,971, no run id | labelled historical with run `20261011T162426881288Z-8a1d94ab` and assumptions 1.6.0, pointing to the dated note of 16.2 | method.md section 18 |
@@ -37,10 +37,10 @@ Every figure checked is reproduced by current main. No number in the docs was wr
 ## Checked, no change (current main gives the same value)
 
 - 2.x headlines: missing-middle 4,345.7 (808.8 to 6,381.0) and transit 3,432.4 (792.5 to 5,087.7), both demand-limited. Bind shares 0.80859 / 0.58301 / 0.06738. adu, fees and parking 0.0. Uncapped today 6,700.0, missing-middle 19,138.2, transit 12,745.9. Builder floor e0 0.512592832849 against 0.4741. 63,478 atoms.
-- Sweep rows (MODEL_AND_ASSUMPTIONS table, method section 25): every median and p90 at the five betas, and the fees p10 32.3 to 71.2.
+- Sweep rows (MODEL_AND_ASSUMPTIONS table, method section 27): every median and p90 at the five betas, and the fees p10 32.3 to 71.2.
 - 1.x: adu 4.8 (2.2 to 7.5), fees 1.8, missing-middle 0.2, parking 3.6, transit 0.0.
 - Ceiling: BEBR column 1,389.2, identity 1,374.5 (v 0.05707, GQ 0.06709), observed 2021-2025 11,648, ceiling 2,329.6.
-- Origin ceilings 2020 to 2025 (method section 25): 1,653.2, 1,772.4, 1,996.2, 2,119.4, 2,129.8 and 2,015.8, all binding observed, BEBR and ACS NOT FOUND by date.
+- Origin ceilings 2020 to 2025 (method section 27): 1,653.2, 1,772.4, 1,996.2, 2,119.4, 2,129.8 and 2,015.8, all binding observed, BEBR and ACS NOT FOUND by date.
 - Fitted alphas at beta 0: -4.263, -8.578, -2.802. beta_cap 0.082005.
 - Proxy accuracy: 63,746 of 108,795 (58.6%); 63,034 of 85,879 (73.4%); 1,005 two_family; single-family 39,202 of 70,432 and of 43,086 (the 56 and 91 of the gloss).
 - Parcel cleaning (MODEL_AND_ASSUMPTIONS 3): 118,535 polygon rows, 7,898 parcels from 17,495 rows, 101,040 single rows; 108,938 parcels, 15 without a roll row (so 108,923 joined); 58,445 in 9 places and 50,493 outside. The 451 roll rows without a polygon were not rechecked: the store keeps no unjoined roll rows.
@@ -55,10 +55,12 @@ Every figure checked is reproduced by current main. No number in the docs was wr
 
 ## FOR THE TEAM LEAD
 
-- docs/method.md has two "## 24." and two "## 25." headings: "Demand-limited 2.x headlines" and "Current real Alachua 2.x run", then the generated "Model equations" and "The demand ceiling". So "method §24" and "§25" in MODEL_AND_ASSUMPTIONS are ambiguous. Renumbering moves generated anchors, so it is not done here. Your call.
+- Headings renumbered (lead, 2026-11-22): docs/method.md had two "## 24." and two "## 25.". Now 24 Demand-limited 2.x headlines, 25 Current real Alachua 2.x run, 26 Model equations and code map (generated; tools/make_docs.py emits the new heading and its two "section 26" lines), 27 The demand ceiling. No in-repo link uses a method.md anchor (git grep for method.md# and #2N-), so no anchor link moved. Every prose reference was repointed: MODEL_AND_ASSUMPTIONS (4), data.md (4), defaults-review (1), method.md (10, 5 of them the historical banners), vocab.yaml comment, the proxy evidence file, the bebr manifest (and the generated DATA_PROVENANCE), make_docs.py (2). engine/tests/test_v20_method_headings.py was written first: it failed on [.., 24, 24, 25, 25] and passes after. make_docs --check exits 0. docs/reports keep the old numbers as history.
+- 1.x backtest limit (lead question): no. The -99.9% (1.8 a year against 1,672.2 observed, 2015-2020) is stated only in method section 18 and defaults-review 16.2. Where 1.x results appear (MODEL_AND_ASSUMPTIONS:179, method section 27's 1.x line, the README Run (1.x) rows) no backtest caveat is given. 2.x gives no number on that window: `b2p calibrate` refuses a 2.x set ("assumption set fl-2026q3 2.0.0 lacks take_up_rate_adu", run 5ee27c64), and the six-origin 2.x backtest is not built yet. The nearest 2.x figure is the forward today side of run 5ee27c64, 6,700.0 five-year homes (4,164.2 to 10,839.2), that is 1,340.0 a year (832.8 to 2,167.8) from origin 2026. It is not a backtest.
 - STATUS.md:530 (your row) is unchanged.
 
-- graphify: 2 queries (readers of the bebr manifest and the proxy evidence file; the provenance render path). Both returned unrelated nodes (session reports, app kit), so the readers were found with git grep instead (tools/data_provenance.py, test_proxy_gloss).
+- Tests for the renumber: the heading test and every doc test file (no layer or registry files), 684 passed. One timing test, test_licence_classes linear time, failed once at load 50 to 85 and passed on rerun (544 passed); its code is unchanged.
+- graphify: 3 queries (readers of the bebr manifest and the proxy evidence file; the provenance render path). All three, including one for method.md anchors and links, returned unrelated nodes (session reports, app kit), so the readers were found with git grep instead (tools/data_provenance.py, test_proxy_gloss).
 
 ## NEXT
 
