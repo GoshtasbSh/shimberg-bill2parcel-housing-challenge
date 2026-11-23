@@ -90,7 +90,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
 | `make guard-tests` | The shell guard tests in `tests/guard-*.sh` (run first by `make test`) |
 | `make fetch-sample` | `b2p data fetch --all --counties 11 --sample`: every layer for Alachua into `data/`, plus the small statewide tables; `--sample` skips a layer that lists a single download over 100 MB and prints its command |
-| `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3) |
+| `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3); like `make fetch-sample` it skips, and names, a layer that lists a single download over 100 MB unless `--allow-large` is given (ask the team lead first) |
 | `make geo-context` | The Georgia and Alabama context band of the results maps (one Census file), then `b2p data notice` |
 | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` (not backtested as a fit: 1.8 a year against 1,672.2 observed, docs/method.md section 18) |
 | `make run2` | A 2.x run (the headline model) for Alachua: `assumptions/fl-2026q3-v2.yaml` and the fitted file `validation/fitted/12001-<sha>.json`; `FITTED=<sha>` picks another |

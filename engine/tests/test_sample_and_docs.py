@@ -74,7 +74,9 @@ def test_fetch_target_fetches_alachua_only_on_the_local_machine(
     monkeypatch.delenv("B2P_STATEWIDE", raising=False)
     assert "fetch" in phony()
     assert run_target("fetch", monkeypatch) == [[11]]
-    assert caps == [None]  # make fetch is not capped
+    # V20-alachua (lead, 2026-11-22): make fetch is capped at 100 MB too; a larger
+    # single download needs --allow-large (CLAUDE.md: ask first)
+    assert caps == [100_000_000]
 
 
 def test_fetch_target_fetches_every_county_only_on_the_statewide_server(

@@ -361,6 +361,13 @@ def refresh_layer(
     if state is None or state.manifest is None or state.status == "proposed":
         why = state.status if state else "not a known layer"
         raise Refusal(409, "refresh_refused", f"Cannot fetch {layer_id!r}: {why}.")
+    big = registry.listed_over(layer_id, layers=s.layers_dir)
+    if big is not None:  # V20-alachua: ask before any single download over 100 MB
+        raise Refusal(
+            409, "refresh_refused",
+            f"{layer_id} lists a single download of {big:,} bytes, over 100 MB; ask "
+            "the team lead first and fetch it on purpose from the command line.",
+        )  # fmt: skip
     counties = sorted(set(body.counties))
     work = functools.partial(_refresh_work, s=s, layer_id=layer_id, counties=counties)
     with _LOCK:  # submit and register together, so a removal sees the job
