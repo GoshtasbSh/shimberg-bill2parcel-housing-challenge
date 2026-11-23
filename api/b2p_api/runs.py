@@ -1575,6 +1575,8 @@ def create_variant(
     """Queue a layer- or method-variant run of a run (a new run, the parent is never
     edited); the engine's refusal fails the job variant_refused with its reason."""
     _, folder, _ = project_run(s, project_id, run_id)
+    if exposed(s):  # ARCH-24 (f): a variant reruns the parent's counties
+        refuse_statewide(s, read_manifest(folder).counties)
     work = functools.partial(_variant_work, s=s, folder=folder, req=body)
     return runner.submit("variant", project_id, work, pins=submit_pins(s))
 
