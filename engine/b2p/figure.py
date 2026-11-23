@@ -395,6 +395,19 @@ def _far_recorded(m: RunManifest, scenario: str) -> bool:
     return rules is not None and any(r.field == FAR_FIELD for r in rules.not_simulated)
 
 
+# D-3.10 (V25 row 9, 2026-11-23): the two who-benefits lines of every Live Local
+# Figure (a bill whose rules carry the set-aside term). Sources: s.196.1978(3), Fla.
+# Stat. (2026), http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute
+# &URL=0100-0199/0196/Sections/0196.1978.html, accessed 2026-11-23 (the exemption
+# for set-aside units of households up to 120 percent of median income); the set-aside
+# "affordable" of s.166.04151(7)(a)1. and s.125.01055(7)(a)1. (06-DESIGN D-3.10).
+EXEMPTION_LINE = (
+    "the Live Local property-tax exemption (s.196.1978(3)) is not modelled, so the "
+    "bill's effect is understated"
+)
+AMI_LINE = "up to 120% of area median income; this is not low-income housing"
+
+
 def term_line(years: float) -> str:
     """V25 (lead decision 2026-11-22): the affordability term no number reads."""
     return (
@@ -575,6 +588,7 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
             lines.append(BY_RIGHT_LINE)
         if rules.term_years is not None:
             lines.append(term_line(rules.term_years))
+            lines.extend((EXEMPTION_LINE, AMI_LINE))
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
