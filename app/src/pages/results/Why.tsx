@@ -20,6 +20,7 @@ import { key } from "../public/T";
 import { cannotSay } from "./County";
 import { headlineOf } from "./data";
 import { Breadcrumb, useRouteParams } from "./Desk";
+import { scopeName } from "../../content/scope";
 import { FRAME_WHY, type StatusKind } from "./figmaWhy";
 import { clauseCount, ledgerEntries, statusKind, type LedgerEntry } from "./ledger";
 import { FIGMA, frameOf, type Frame, type Val } from "./parts";
@@ -298,7 +299,7 @@ function Body({ f, params, result, ledger }: { f: Frame; params: RouteParams; re
         const lines = cannotSay(f.slug, headlineOf(shell));
         return (
           <>
-            <Breadcrumb f={f} params={params} run={run} last={{ key: f.k(`Breadcrumb[0]/${RESULTS_WHY.crumb}[0]`), value: RESULTS_WHY.crumb }} />
+            <Breadcrumb f={f} params={params} run={run} scope={scopeName(shell.places)} last={{ key: f.k(`Breadcrumb[0]/${RESULTS_WHY.crumb}[0]`), value: RESULTS_WHY.crumb }} />
             <main id="main" className="wy-main">
               <header className="wy-head">
                 {overline ? <p className="t-label-overline wy-acc" data-src={overline.src} {...key(overline.key)}>{overline.value}</p> : null}

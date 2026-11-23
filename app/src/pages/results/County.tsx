@@ -515,9 +515,9 @@ export function CountyPhone({ result, fips, params: route }: CountyProps): React
             return (
               <main id="main" className="cy-ph-main">
                 {back ? (
-                  <a className="cy-back" href={back} aria-label={RESULTS_COUNTY.backLabel} {...key(f.k(`${S}/Frame[0]`))}>
+                  <a className="cy-back" href={back} aria-label={scopeName(shell.places) ? `Back to the ${scopeName(shell.places)} results` : RESULTS_COUNTY.backLabel} {...key(f.k(`${S}/Frame[0]`))}>
                     <IconChevronRight size={16} {...key(f.k(`${S}/Frame[0]/Icon/chevron-right[0]`))} />
-                    <span {...key(f.k(`${S}/Frame[0]/${RESULTS_COUNTY.backToFlorida}[0]`))}>{RESULTS_COUNTY.backToFlorida}</span>
+                    <span {...key(f.k(`${S}/Frame[0]/${RESULTS_COUNTY.backToFlorida}[0]`))}>{scopeName(shell.places) ?? RESULTS_COUNTY.backToFlorida}</span>
                   </a>
                 ) : null}
                 <h1 className="t-heading-h1 cy-ph-h1" tabIndex={-1} {...key(h1?.key)}>{h1?.value}</h1>

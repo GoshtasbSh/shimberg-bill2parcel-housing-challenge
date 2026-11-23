@@ -323,7 +323,7 @@ export function M1Body({ shell, nodes, k, to, fixture }: BodyProps): React.JSX.E
   return (
     <main className="hm-pmain" id="main">
       {overline ? <Txt cls="t-label-overline hm-over" k={overline.key}>{overline.value}</Txt> : null}
-      <Txt as="h1" cls="t-display-l hm-ptitle" k={k(`${S}/${HOME.phone.title}[0]`)}>{HOME.phone.title}</Txt>
+      <Txt as="h1" cls="t-display-l hm-ptitle" k={k(`${S}/${HOME.phone.title}[0]`)}>{scopeName(shell.places) ? `What would this bill change for homes in ${scopeName(shell.places)}?` : HOME.phone.title}</Txt>
       <div className="hm-pstamps" {...(k(`${S}/Frame[0]`) ? { "data-figma-key": k(`${S}/Frame[0]`) } : {})}>
         <Stamp kind={FIGMA ? "not-passed" : backtestStampKind(figuresBacktestState(shell.state))} figmaKey={k(`${S}/Frame[0]/Stamp[0]`)}>{FIGMA ? FIGMA_ONLY.baselineShort : backtestText(figuresBacktestState(shell.state))}</Stamp>
         {FIGMA && fixture ? <Stamp kind="illustrative" figmaKey={k(`${S}/Frame[0]/Stamp[1]`)}>{FIGMA_ONLY.illustrativeShort}</Stamp> : null}

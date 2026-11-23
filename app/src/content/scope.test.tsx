@@ -34,8 +34,8 @@ function withPlaces(places: Place[]): DataSource {
   };
 }
 
-function show(path: string) {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+function show(path: string, phone = false) {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: phone && q.includes("max-width"), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
   return render(
     <DataSourceProvider source={withPlaces(ONE)}>
       <MemoryRouter initialEntries={[path]}>
@@ -63,6 +63,24 @@ describe("a one-county run never reads as Florida or statewide (V23)", () => {
     expect(within(crumb).getByText("Alachua County")).toBeInTheDocument();
     expect(within(crumb).queryByText("Florida")).toBeNull();
     expect(screen.getAllByRole("link", { name: "Alachua County results" }).length).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+  it("why: the breadcrumb starts at Alachua County", async () => {
+    show(`/fl/hb9999/cafecafe/why?run_hash=${SYNTHETIC_RUNS.ok}`);
+    const crumb = await screen.findByRole("navigation", { name: "Breadcrumb" }, { timeout: 8000 });
+    expect(within(crumb).getByText("Alachua County")).toBeInTheDocument();
+    expect(within(crumb).queryByText("Florida")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+  it("phone home: the title asks about Alachua County homes", async () => {
+    show("/", true);
+    expect(await screen.findByRole("heading", { level: 1, name: "What would this bill change for homes in Alachua County?" }, { timeout: 8000 })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+  it("phone county page: the back link goes back to Alachua County, not Florida", async () => {
+    show(`/fl/hb9999/cafecafe?run_hash=${SYNTHETIC_RUNS.ok}&geo=county:12001`, true);
+    const back = await screen.findByRole("link", { name: /back/i }, { timeout: 8000 });
+    expect(back.textContent).toBe("Alachua County");
     vi.unstubAllGlobals();
   });
 });
