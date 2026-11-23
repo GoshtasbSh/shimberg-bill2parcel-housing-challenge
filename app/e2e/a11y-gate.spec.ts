@@ -24,7 +24,10 @@ const PUBLIC = [
   { name: "/fl/:bill/:run?geo=county:12001", url: fillPath("/fl/:bill/:run?geo=county:12001", bill.latest_run_of_bill) },
 ];
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
-const WORKBENCH = ["/workbench", "/workbench/projects/:id", "/workbench/projects/:id/draft", "/workbench/projects/:id/review", "/workbench/projects/:id/check", "/workbench/projects/:id/runs/:run"];
+// V31-gate2: every workbench route in the registry (routes/workbench.tsx), so a new route is gated without editing this list.
+const wbSrc = readFileSync(join(APP_DIR, "src", "routes", "workbench.tsx"), "utf8");
+const wbP = /const P = "([^"]+)"/.exec(wbSrc)?.[1] ?? "";
+const WORKBENCH = [...wbSrc.matchAll(/path: (`[^`]*`|"[^"]*"|P)\s*,/g)].map((m) => (m[1] === "P" ? wbP : m[1].slice(1, -1).replace("${P}", wbP)));
 
 /** The seeded sample's project and run ids, read once through the preview's /api proxy. */
 async function sampleIds(page: Page): Promise<{ id: string; run: string }> {
@@ -52,6 +55,12 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 const one = (name: string) => name !== "desktop-1440x900";
+
+test("the workbench route list is the whole registry", () => {
+  expect(WORKBENCH.length).toBe((wbSrc.match(/\bpath: /g) ?? []).length);
+  expect(WORKBENCH).toContain("/workbench/settings");
+  expect(WORKBENCH.every((p) => p.startsWith("/workbench"))).toBe(true);
+});
 
 test("the gate turns red on a planted unlabeled control", async ({ page }, info) => {
   test.skip(one(info.project.name), "viewport set here; one project is enough");
@@ -139,7 +148,14 @@ async function keyboardProblems(page: Page): Promise<string[]> {
   const out = (await page.locator("[tabindex]").evaluateAll((els) => els.filter((e) => Number(e.getAttribute("tabindex")) > 0).map((e) => e.outerHTML.slice(0, 80)))).map((h) => `positive tabindex: ${h}`);
   const wanted = await page.evaluate((sel) => {
     document.querySelectorAll("[data-kb-order]").forEach((el) => el.removeAttribute("data-kb-order"));
-    const list = [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
+    // V31-gate2: only Tab stops count. A tabindex=-1 control (roving tabindex, reached by arrow keys) is not one, and a radio group has
+    // one Tab stop: its checked radio, else its first radio.
+    const radioStop = (el: HTMLElement) => {
+      if (!(el instanceof HTMLInputElement) || el.type !== "radio" || !el.name) return true;
+      const group = [...document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(el.name)}"]`)].filter((r) => r.form === el.form && !r.disabled);
+      return el === (group.find((r) => r.checked) ?? group[0]);
+    };
+    const list = [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && el.getAttribute("tabindex") !== "-1" && radioStop(el));
     list.forEach((el, i) => el.setAttribute("data-kb-order", String(i)));
     const w = window as unknown as { kbSeen: number[]; kbOn?: boolean };
     w.kbSeen = [];
@@ -206,6 +222,19 @@ test("the keyboard gate passes when the load focus is itself a control (Tab star
   test.skip(one(info.project.name), "viewport set here; one project is enough");
   await open(page, PUBLIC.find((r) => r.name === "/fl/:bill/:run")!.url, "light", 1280);
   await page.evaluate((sel) => document.querySelectorAll<HTMLElement>(sel)[2]?.focus(), FOCUSABLE);
+  expect(await keyboardProblems(page)).toEqual([]);
+});
+
+// Green proof (session V31-gate2): roving tabindex (a tablist whose inactive tab has tabindex=-1, reached by arrow keys) and a radio group
+// (one Tab stop, the checked radio) are correct keyboard patterns, so the walk must not report their non-Tab-stop members.
+test("the keyboard gate passes a roving-tabindex tablist and a radio group", async ({ page }, info) => {
+  test.skip(one(info.project.name), "viewport set here; one project is enough");
+  await open(page, PUBLIC[0].url, "light", 1280);
+  await page.evaluate(() => {
+    const box = document.createElement("div"); box.className = "v31-planted";
+    box.innerHTML = '<div role="tablist" aria-label="planted tabs"><button role="tab" aria-selected="true">One</button><button role="tab" aria-selected="false" tabindex="-1">Two</button></div><fieldset><legend>planted radios</legend><label><input type="radio" name="v31p" value="a"> A</label><label><input type="radio" name="v31p" value="b" checked> B</label><label><input type="radio" name="v31p" value="c"> C</label></fieldset>';
+    document.querySelector("main")?.append(box);
+  });
   expect(await keyboardProblems(page)).toEqual([]);
 });
 
