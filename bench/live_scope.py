@@ -87,9 +87,10 @@ def _assumptions(data: Path) -> Path:
     """The illustrative v2 assumption set, written under the data root (reproduce
     reads a run's inputs only from the repo or the data root)."""
     import yaml
+    from b2p.rules import read_yaml  # the guarded loader (test_yaml_guarded_sites)
 
     _, synth_store, _, v21 = _helpers()
-    content = yaml.safe_load(v21.V2.read_text(encoding="utf-8"))
+    content: Any = read_yaml(v21.V2)
     for item in content["assumptions"]:
         change = synth_store.ILLUSTRATIVE_CHANGES.get(item["key"])
         if isinstance(change, dict):
