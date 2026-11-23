@@ -276,6 +276,11 @@ def ingest_url(
     return ingest_bytes(fetch_url(url, handlers=handlers), url)
 
 
+# flsenate.gov answers 403 to Python's default agent (Python-urllib/3.x), so a bill
+# fetch names itself, as the data downloads do (lead walk 2026-11-23).
+FETCH_HEADERS = {"User-Agent": "bill2parcel-b2p"}
+
+
 def _download(
     url: str,
     handlers: Sequence[urllib.request.BaseHandler],
@@ -290,7 +295,7 @@ def _download(
     try:
         with open_url(
             url,
-            {},
+            FETCH_HEADERS,
             False,
             FETCH_TIMEOUT_S,
             guard,

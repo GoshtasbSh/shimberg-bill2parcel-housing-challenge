@@ -311,3 +311,17 @@ def test_the_site_check_cookie_is_not_carried_across_a_redirect() -> None:
 def test_ordinary_text_naming_fls_st_is_not_mistaken_for_the_site_check() -> None:
     body = b"Statute text mentions document.cookie='fls_st=abc' once."
     assert ingest.ingest_url(HOME, handlers=[serve(body)]).text == body.decode()
+
+
+def test_a_bill_fetch_names_bill2parcel_as_its_user_agent() -> None:
+    # Lead walk 2026-11-23: flsenate.gov answers 403 to Python's default agent
+    # (Python-urllib/3.x), so "Fetch the bill" failed for every real bill URL.
+    seen: list[str | None] = []
+
+    def reply(req: urllib.request.Request) -> urllib.response.addinfourl:
+        seen.append(req.get_header("User-agent"))
+        return response(b"Section 1. A bill text.", req.full_url)
+
+    url = "https://www.flsenate.gov/Session/Bill/2025/1730/BillText/er/HTML"
+    ingest.fetch_url(url, handlers=[FakeHTTPS(reply)])
+    assert seen and all(a and a.startswith("bill2parcel") for a in seen), seen
