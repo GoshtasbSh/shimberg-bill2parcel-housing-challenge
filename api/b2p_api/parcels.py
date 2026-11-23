@@ -1251,14 +1251,15 @@ def _address(con: duckdb.DuckDBPyConnection, county: int, parcel_id: str) -> str
     return None if row is None or row[0] is None else str(row[0])
 
 
-_LOT_RUNS: OrderedDict[tuple[str, int, str], Any] = OrderedDict()
+_LOT_RUNS: OrderedDict[tuple[str, tuple[int, int, int], str], Any] = OrderedDict()
 _LOT_LOCK = threading.Lock()
 
 
 def _lot_ctx(s: Settings, folder: Path) -> Any:
     """The run's draws for lot_outlook, built once per run folder and manifest
     state (about 0.4 s on real Alachua), at most 2 kept."""
-    key = (str(folder), (folder / "manifest.json").stat().st_mtime_ns, str(s.data_dir))
+    st = (folder / "manifest.json").stat()
+    key = (str(folder), (st.st_mtime_ns, st.st_ctime_ns, st.st_ino), str(s.data_dir))
     with _LOT_LOCK:
         hit = _LOT_RUNS.get(key)
         if hit is not None:
@@ -1305,6 +1306,11 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
     except CARD_REFUSALS as exc:
         log.warning("parcel card refused: %s", type(exc).__name__)
         raise Refusal(409, "card_refused", _sentence_of(exc)) from None
+    except Exception as exc:  # noqa: BLE001
+        # The card is optional: a bug in it must not hide the option results. The
+        # traceback stays in the server log; the client gets the type name only.
+        log.exception("parcel card failed")
+        raise Refusal(409, "card_refused", _sentence_of(exc)) from None
     limited = _demand_labels(folder, ctx.manifest, co_no)
     sides = [
         LotSideOut(
@@ -1332,6 +1338,10 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
 CARD_UNREADABLE = (
     "The run's files for this lot could not be read ({}), so it has no card."
 )
+CARD_CHANGED = (
+    "The run's rules or baseline changed since the run, so this lot has no card."
+)
+CHANGED_MARK = "rules or baseline changed"  # b2p.lot's changed-input refusal
 
 
 def _demand_labels(folder: Path, m: Any, co_no: int) -> dict[str, str]:
@@ -1353,13 +1363,13 @@ def _demand_labels(folder: Path, m: Any, co_no: int) -> dict[str, str]:
 
 
 def _sentence_of(exc: BaseException) -> str:
-    """An engine refusal as one sentence: the message of an OSError or ValueError
-    (they name the input), else a plain sentence naming only the error type."""
-    if not isinstance(exc, OSError | ValueError) or isinstance(exc, pa.ArrowException):
-        return CARD_UNREADABLE.format(type(exc).__name__)
-    text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-    text = text[:1].upper() + text[1:]
-    return text if text.endswith(".") else text + "."
+    """An engine refusal as one sentence for the client: never the exception's text,
+    which can hold a server path or a value (hosted mode, lead checker 2026-11-22).
+    The engine's changed-input refusal is CARD_CHANGED; any other names only the
+    error type."""
+    if isinstance(exc, ValueError) and CHANGED_MARK in str(exc):
+        return CARD_CHANGED
+    return CARD_UNREADABLE.format(type(exc).__name__)
 
 
 def chosen_summary_ask(

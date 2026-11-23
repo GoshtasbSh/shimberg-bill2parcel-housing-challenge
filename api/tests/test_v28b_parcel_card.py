@@ -151,7 +151,23 @@ def test_the_2x_parcel_card(
     import pyarrow as pa
     from b2p_api import parcels
 
-    for exc in (KeyError("units"), pa.lib.ArrowKeyError("no column"), OSError("gone")):
+    # Hosted mode (lead checker 2026-11-22): no server path and no value reaches the
+    # client; the note names only the error type, or says the inputs changed.
+    server_path = "/srv/b2p/private/rules/alachua.yaml"
+    a_value = "max_units=7.25"
+    cases = [
+        KeyError(a_value),
+        pa.lib.ArrowKeyError(server_path),
+        OSError(2, "No such file or directory", server_path),
+        RuntimeError(server_path),
+        AttributeError(a_value),
+        ZeroDivisionError(a_value),
+        ValueError(f"bad value {a_value} in {server_path}"),
+        ValueError(
+            f"refused: run x rules or baseline changed: ['rules: {server_path}']"
+        ),
+    ]
+    for exc in cases:
 
         def refuse(*_a: Any, _e: BaseException = exc, **_k: Any) -> Any:
             raise _e
@@ -162,12 +178,15 @@ def test_the_2x_parcel_card(
             params={"scenario": scenario, "summary": "false"},
         )
         assert bad.status_code == 200, (exc, bad.text)
+        assert server_path not in bad.text and a_value not in bad.text, bad.text
+        assert "/srv" not in bad.text
         out = bad.json()
         assert out["card"] is None
-        assert out["card_note"] and out["card_note"].endswith("."), out["card_note"]
         assert out["results"] == body["results"]
         assert out["not_computed"] == body["not_computed"]
-        if isinstance(exc, KeyError):
+        if "rules or baseline changed" in str(exc):
+            assert out["card_note"] == parcels.CARD_CHANGED
+        else:
             assert out["card_note"] == parcels.CARD_UNREADABLE.format(
                 type(exc).__name__
             )
