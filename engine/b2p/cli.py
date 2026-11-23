@@ -789,10 +789,17 @@ def _other_county_run(folder: Path, command: str) -> int | None:
     path = Path(folder)
     path = path if path.name == "manifest.json" else path / "manifest.json"
     try:
-        counties = json.loads(path.read_text(encoding="utf-8")).get("counties")
-    except (OSError, ValueError, AttributeError):
-        return None
-    if not isinstance(counties, list) or sorted(set(counties)) == [ALACHUA]:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None  # no readable manifest: the command reports its own error
+    # checker low 1: a manifest that names no county list cannot be shown to be
+    # Alachua, so it is refused, never let through
+    counties = body.get("counties") if isinstance(body, dict) else None
+    ints = isinstance(counties, list) and all(
+        type(c) is int
+        for c in counties  # bool and float are not county numbers
+    )
+    if ints and counties and set(counties) == {ALACHUA}:
         return None
     print(f"b2p {command}: {LOCAL_ONLY} (the run's counties: {counties})",
           file=sys.stderr)  # fmt: skip

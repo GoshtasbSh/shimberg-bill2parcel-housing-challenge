@@ -19,7 +19,9 @@ from b2p.registry import data_dir
 
 DEFAULT_BASE = "https://www2.census.gov/geo/tiger/TIGER2025"
 ZIP_NAME = "tl_2025_us_county.zip"
-MAX_ZIP_BYTES = 200_000_000
+# V20-alachua: no single download over 100 MB without asking (CLAUDE.md); the
+# listed national zip is 83,989,800 bytes (manifest download entry).
+MAX_ZIP_BYTES = 100_000_000
 MAX_UNZIPPED_BYTES = 1_000_000_000
 FLORIDA_COUNTIES = 67
 
