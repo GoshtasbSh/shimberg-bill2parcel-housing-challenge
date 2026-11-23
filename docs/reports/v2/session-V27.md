@@ -585,4 +585,18 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 
 - The lead ran `app/scripts/static-first-load.mjs` on the real sb1730 site in the quiet window (CPU 4x, Fast 4G, cache off, cold context, median of 5). LCP at 1440 / 390 wide: home 1,520 / 1,496 ms, results 1,780 / 1,748, why 1,740 / 1,744, compare 936 / 936. TBT 0. Every page is under the 2,000 ms target (D-4.12, gate 5.7).
 
+
+## wp1c and F6 before V25 merges (lead (a) 2026-11-22, v3/V27-wp1c-main from main 2595fe2)
+
+- V25 (levers.py, the evaluate and points routes) is not on main 2595fe2, so wp1c (the lever point export) and the F6 wiring wait for its merge. v3/V25 is not merged into this branch.
+- 64c4506, `app/src/workbench/liveLever.ts`: the W6 live-slider controller, with the evaluate, job-follow and point-read calls injected, so it needs no V25 code.
+  - A move keeps the previous values shown, busy, with their run_hash and no "exact pre-computed point" chip, until the point settles (D-3.2).
+  - The latest move wins: an overtaken answer, job state or read is dropped.
+  - V25's POST evaluate answers 200 with the point or 202 with a job when live work would be too slow (D-4.6, decided by the server). The controller follows the job, shows its state and reads GET points when it is done.
+  - A point that fails its check (run_hash, validator, cannot_say line) is never shown; a failed job or an evaluate error keeps the previous values and names the error.
+  - Each settled point is announced once (median and range, polite).
+  - Tests first: liveLever.test.ts, 9 cases; 7 mutants killed (one survived at first, so a stale-read test was added).
+- F6 design after V25 merges: workbench.ts gets evaluate(project, run, lever, level), readPoint and the job follow from the V25 types. W6 (ResultsPage) renders one GridSlider per lever from the run's lever grid, busy and runHash from this controller, and the exact-point chip from state.chip. Then the masks.json W6 mask goes, the pixel and axe gates run (the design pack must be restored first), and slider == job byte-equal for 3 grid points (D-4.5).
+- Gap for the lead: D-3.2 says every slider Figure carries the cannot_say line "holds rents, land prices and the permit trend fixed: no price or demand feedback" (G142). On v3/V25 the engine does not write it into a point's cannot_say; the line exists only as Figma-mode copy (app/src/workbench/copy.ts RUN_FIGMA.holds). It must come from the engine (V25) for the controller's check to pass on real points.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
