@@ -61,3 +61,15 @@ def test_no_doc_says_the_run_id_holds_a_time_or_that_interest_rate_is_unused() -
         assert "UTC start time plus" not in text
         assert "`interest_rate` is not read" not in text
         assert "drawn but not consumed" not in text
+
+
+def test_the_three_omissions_are_documented() -> None:
+    # V20-judgetext (lead, 2026-11-22): the state_pack manifest role, calibrate's
+    # ceiling-changed refusal and the rounding-noise snap, each named as in the code.
+    from b2p import calibrate, rqmc
+
+    assert "`state_pack`" in METHOD
+    assert "the store's demand ceiling changed since the run" in METHOD
+    assert "rqmc.sign_tol" in METHOD and "1e-9 x" in METHOD
+    assert rqmc.SIGN_TOL_REL == 1e-9
+    assert hasattr(calibrate, "CalibrateError")

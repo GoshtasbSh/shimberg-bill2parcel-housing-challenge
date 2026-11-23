@@ -283,6 +283,23 @@ for (const name of ALL) for (const width of WIDTHS) {
   });
 }
 
+// Heading order (session V31-headings, WCAG 1.3.1 and 2.4.6): every route at 390 and 1280 px has exactly one visible h1 and never
+// skips a level going down (h1 then h3 is a skip). Hidden headings (aria-hidden, display none) are not read and are not counted.
+for (const name of ALL) for (const width of WIDTHS) {
+  test(`headings ${name} ${width}: one h1, no skipped level`, async ({ page }, info) => {
+    test.skip(one(info.project.name), "viewport set here; one project is enough");
+    const r = (await every(page)).find((x) => x.name === name)!;
+    await open(page, r.url, "light", width);
+    const h = await page.evaluate(() => {
+      const hs = [...document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")].filter((e) => e.getClientRects().length > 0 && !e.closest("[aria-hidden='true']"));
+      const levels = hs.map((e) => Number(e.tagName[1]));
+      const skips = levels.flatMap((l, i) => (i > 0 && l > levels[i - 1] + 1 ? [`h${levels[i - 1]} -> h${l} "${(hs[i].textContent ?? "").trim().slice(0, 30)}"`] : []));
+      return { h1: levels.filter((l) => l === 1).length, skips };
+    });
+    expect(h).toEqual({ h1: 1, skips: [] });
+  });
+}
+
 /** The WP2 slider keyboard script, per visible range input: Home reaches the minimum, End the maximum, ArrowRight from the minimum
  *  moves up one step, and aria-valuetext is set and follows the value (W6 sliders once F6 merges; RUNBOOK-v3 W20). */
 async function sliderProblems(page: Page): Promise<string[]> {

@@ -293,7 +293,7 @@ describe("W6 static results", () => {
   it("shows the gate fields as they are: no backtest has run, so the baseline reads not run yet, never not passed and never a pass", async () => {
     mount(fake(w6()), `/workbench/projects/p1/runs/${RUN}`);
     // V30 (LEAD DECISION 2026-11-16): pooled gate false and every county backtest_pass null is "not run", not "not passed".
-    expect(await screen.findByText("Baseline: backtest not run yet")).toBeInTheDocument();
+    expect(await screen.findByText("Baseline: backtest held for the sealed statewide read")).toBeInTheDocument();
     expect(screen.queryByText(/backtest not passed/i)).toBeNull();
     expect(screen.getByText("Builder response from studies, not backtested")).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: /Counties/ });

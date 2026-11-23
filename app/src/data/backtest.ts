@@ -1,5 +1,5 @@
 // The one backtest-state rule (LEAD DECISION 2026-11-16) for every page: "not passed" only for a backtest that ran and failed; when none
-// has run (the pooled gate false and no county result) the words are the vocab "Baseline: backtest not run yet" on the dashed
+// has run (the pooled gate false and no county result) the words are the vocab "Baseline: backtest held for the sealed statewide read" on the dashed
 // "not backtested" Stamp, never the not-passed one.
 // Session V30 made it; V29 (map) shares it, so the rule lives in one place.
 import { vocabLabel } from "../api/vocab";

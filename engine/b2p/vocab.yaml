@@ -84,7 +84,7 @@ groups:
         gloss: how much builders respond comes from published studies; our check against past permits does not test it
       - id: method_variant_not_backtested
         label: "method variant: not backtested"
-        gloss: a method other than the pre-registered default; only the default is checked against past permits, unlike data sensitivity, which keeps the checked method
+        gloss: a method other than the pre-registered default; only the default is the method the past-permits check is registered for, unlike data sensitivity, which keeps that method
   band_basis:
     note: What the shown 80% band includes (D-3.17).
     entries:
@@ -132,7 +132,7 @@ groups:
         gloss: too little local history; this county borrows most of its check from the state
       - id: rail_only
         label: rail only
-        gloss: only rail and bus rapid transit stations count as major transit stops here; bus stop frequency could not be checked
+        gloss: only rail, light rail (tram, streetcar) and subway stations count as major transit stops here; bus rapid transit and bus stop frequency could not be checked
       - id: builder_response_at_floor
         label: builder response at floor
         gloss: the builder response is held at the lowest value the model can represent, because the published study value is below it
@@ -168,8 +168,8 @@ groups:
         label: not backtested
         gloss: how much builders respond comes from published studies; our check against past permits does not test it
       - id: backtest_not_run
-        label: "Baseline: backtest not run yet"
-        gloss: the six-origin check against past permits has not run, so no pass or fail is claimed
+        label: "Baseline: backtest held for the sealed statewide read"
+        gloss: held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed
       - id: confidence
         label: confidence
         gloss: the model's own rating, not measured accuracy; it only orders the review queue
@@ -214,7 +214,7 @@ groups:
         gloss: a table count rounded to two significant figures from 100 up, signed when it is a change
       - id: about_zero
         label: about zero
-        gloss: the measured change rounds to zero homes; it is a real result, not a missing value
+        gloss: rounds to zero homes, or the 8-in-10 range crosses zero; a real result, not a missing value
       - id: over_cap
         label: over
         gloss: the count is above the largest number the app prints, 999,999,999
@@ -232,7 +232,7 @@ groups:
         gloss: the county has no backtest result yet, so it is not counted as passed
       - id: not_passed
         label: not passed, no outcome colour
-        gloss: the county's backtest did not pass (or has not run), so the map draws its pattern and no outcome colour
+        gloss: the county's backtest ran and did not pass, so the map draws its pattern and no outcome colour (a backtest not run yet has its own words)
       - id: no_outcome_colour
         label: no outcome colour until a backtest runs
         gloss: the outcome map colours only counties whose backtest passed; this county's backtest has not run yet

@@ -14,10 +14,15 @@ export const fixtureBill = (): string | undefined => bill || undefined;
 // site's index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published, never the fixture's.
 let staticLatest = "";
 let staticBill = "";
-export function setStaticLatest(run_hash: string | null, bill_alias: string | null = null): void {
+let titles: ReadonlyMap<string, string> = new Map();
+export function setStaticLatest(run_hash: string | null, bill_alias: string | null = null, bill_titles?: ReadonlyMap<string, string>): void {
   staticLatest = run_hash ?? "";
   staticBill = bill_alias ?? "";
+  titles = bill_titles ?? new Map();
 }
+
+/** V23 (lead decision 3): a bill's published title (bills.json) by its route alias, else the alias; undefined without one. */
+export const billTitle = (alias: string | null | undefined): string | undefined => (alias ? (titles.get(alias) ?? alias) : undefined);
 
 /** The active build's bill alias: the static build's first published bill (set by boot), else the fixture's. The app-wide lazy
  *  source's bill() (context.tsx) is this, so pages read it through DataSource.bill() (V28b x V27). */

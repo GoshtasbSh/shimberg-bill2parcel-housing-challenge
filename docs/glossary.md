@@ -47,7 +47,7 @@ The status stamp on a Figure face (D-3.17); level Figures carry a baseline stamp
 | Baseline: backtest passed (6 origins) | checked against past permits from six starting years, and the check passed | `backtest_passed` |
 | Baseline: backtest not passed (6 origins) | checked against past permits from six starting years, and the check did not pass | `backtest_not_passed` |
 | Builder response from studies, not backtested | how much builders respond comes from published studies; our check against past permits does not test it | `builder_response_not_backtested` |
-| method variant: not backtested | a method other than the pre-registered default; only the default is checked against past permits, unlike data sensitivity, which keeps the checked method | `method_variant_not_backtested` |
+| method variant: not backtested | a method other than the pre-registered default; only the default is the method the past-permits check is registered for, unlike data sensitivity, which keeps that method | `method_variant_not_backtested` |
 
 ## band_basis
 
@@ -93,7 +93,7 @@ Flags shown in the drill or as a chip, never more than two badges on a Figure fa
 | Label | Meaning | id |
 |---|---|---|
 | mostly pooled | too little local history; this county borrows most of its check from the state | `mostly_pooled` |
-| rail only | only rail and bus rapid transit stations count as major transit stops here; bus stop frequency could not be checked | `rail_only` |
+| rail only | only rail, light rail (tram, streetcar) and subway stations count as major transit stops here; bus rapid transit and bus stop frequency could not be checked | `rail_only` |
 | builder response at floor | the builder response is held at the lowest value the model can represent, because the published study value is below it | `builder_response_at_floor` |
 | today's zoning NOT FOUND: PROXY and ADU rules today unknown | the county's own zoning was not found, so state proxy zoning is used and today's ADU rules are unknown | `zoning_today_not_found` |
 | ADU response estimate | how many owners add an ADU is our estimate, not a measured rate | `adu_response_estimate` |
@@ -117,7 +117,7 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | simulated futures | the model's many runs with different plausible inputs; user copy never calls them draws | `simulated_futures` |
 | backtest | checked against past permits | `backtest` |
 | not backtested | how much builders respond comes from published studies; our check against past permits does not test it | `not_backtested` |
-| Baseline: backtest not run yet | the six-origin check against past permits has not run, so no pass or fail is claimed | `backtest_not_run` |
+| Baseline: backtest held for the sealed statewide read | held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed | `backtest_not_run` |
 | confidence | the model's own rating, not measured accuracy; it only orders the review queue | `confidence` |
 | method | one way of computing a step of the model, named with its version; unlike data sensitivity, it changes how the model computes, not its inputs | `method` |
 | method sensitivity, not a policy effect | the change from swapping one method for another; it is not an effect of the bill, and unlike data sensitivity it moves no input | `method_sensitivity` |
@@ -138,13 +138,13 @@ Words of the ARCH-20 county map, its legend and the county table (Session V29); 
 | Label | Meaning | id |
 |---|---|---|
 | about | a table count rounded to two significant figures from 100 up, signed when it is a change | `about` |
-| about zero | the measured change rounds to zero homes; it is a real result, not a missing value | `about_zero` |
+| about zero | rounds to zero homes, or the 8-in-10 range crosses zero; a real result, not a missing value | `about_zero` |
 | over | the count is above the largest number the app prints, 999,999,999 | `over_cap` |
 | under | the count is below the smallest number the app prints, -999,999,999 | `under_cap` |
 | % of today | the change as a share of today's median homes permitted, in the table and the county page only, never on the map | `pct_of_today` |
 | today too small to compare | today's median is under 10 homes, so a share of it would mislead and is not shown | `today_too_small` |
 | backtest not run yet | the county has no backtest result yet, so it is not counted as passed | `backtest_not_run` |
-| not passed, no outcome colour | the county's backtest did not pass (or has not run), so the map draws its pattern and no outcome colour | `not_passed` |
+| not passed, no outcome colour | the county's backtest ran and did not pass, so the map draws its pattern and no outcome colour (a backtest not run yet has its own words) | `not_passed` |
 | no outcome colour until a backtest runs | the outcome map colours only counties whose backtest passed; this county's backtest has not run yet | `no_outcome_colour` |
 | to under | joins the two ends of an outcome class range in the map legend (per 1,000 residential parcels); the upper end belongs to the next class | `range_to` |
 | and over | the top outcome class holds every value from its lower end up | `range_and_over` |

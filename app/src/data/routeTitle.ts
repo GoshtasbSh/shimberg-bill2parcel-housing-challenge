@@ -7,6 +7,7 @@ import { SHELL } from "../content/shell";
 import { TITLES } from "../content/titles";
 import { useDataSource } from "./context";
 import { isRunHash } from "./source";
+import { billTitle } from "./defaultRun";
 
 export const TITLE_SEP = " · ";
 
@@ -40,7 +41,7 @@ export function billOf(pathname: string): string | null {
     const m = matchPath(pattern, pathname);
     if (!m) continue;
     const bill = m.params.bill;
-    return typeof bill === "string" && ALIAS.test(bill) ? bill : null;
+    return typeof bill === "string" && ALIAS.test(bill) ? (billTitle(bill) ?? bill) : null; // V23: the bills.json title when known
   }
   return null;
 }

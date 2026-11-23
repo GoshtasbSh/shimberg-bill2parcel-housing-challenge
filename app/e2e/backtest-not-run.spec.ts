@@ -9,7 +9,7 @@ import { APP_DIR, fillPath, staticPaths } from "./static-routes";
 const bill = JSON.parse(readFileSync(join(APP_DIR, "src", "fixtures", "synthetic", "public", "bill.json"), "utf8")) as { latest_run_of_bill: string };
 const group = (name: string) => join(APP_DIR, "src", "routes", "public", `${name}.tsx`);
 const paths = [...new Set([...staticPaths(), ...staticPaths(group("results")), ...staticPaths(group("compare"))])];
-const NOT_RUN = /backtest not run yet/i;
+const NOT_RUN = /backtest held for the sealed statewide read/i; // V23 (lead decision 4): the stamp says why it has not run
 
 for (const path of paths) {
   test(`${path}: no "backtest not passed" claim for a run with no backtest`, async ({ page }) => {

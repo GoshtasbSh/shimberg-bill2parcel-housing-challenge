@@ -102,7 +102,7 @@ Measured 2026-11-22 on this Mac: `make reproduce-sample` 33.5 s wall (not judged
 
 The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA_DIR`, built from `data.lock`). They publish a real run, so no flag is needed and the site shows no synthetic label. Times are from a dry run of `main` 2595fe2 on 2026-11-22 on this Mac with a scratch copy of the store (not judged).
 
-1. Make the run (25.3 s). `--out` must be an absolute path: a path with a `..` part is refused. `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
+1. Make the run (25.3 s). `--out` may be relative or absolute; a path with a `..` part, a symbolic link or a file in its place is refused (`runs._check_out`). `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
 
    ```sh
    uv run b2p run simulate --counties 11 --scenarios livelocal-sb1730-2025 \
@@ -205,7 +205,7 @@ Static site:
 - [ ] A deep link (for example `/<base>/fl/hb/r/rules`) loads directly, not as the host's 404 page.
 - [ ] Every navigation link stays under the base path.
 - [ ] No request goes to `/api/` (the browser network panel is empty for it).
-- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run.
+- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest held for the sealed statewide read" until the backtest has run (team lead 2026-11-22).
 - [ ] No page shows "Synthetic data, not real." on the judged site; if one does, a synthetic run was published (`publish.json` `data_kind`).
 
 API and workbench:

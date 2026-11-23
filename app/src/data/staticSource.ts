@@ -19,7 +19,7 @@ const SWEEP_FILE = "beta_sweep.json";
 const OWN_FILE: Partial<Record<UnitRequest["unit"], string>> = { places: PLACES_FILE, rules: "rules.json", ledger: "ledger.json" };
 
 /** One published run as publish.json lists it: its file shas by name. */
-type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null; synthetic: boolean };
+type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null; synthetic: boolean; titles: Map<string, string> };
 /** A bill alias as a route may hold it (publish.py _slug_id and project ids). */
 const ALIAS = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -46,6 +46,7 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
   let latest: string | null = null;
   let bill: string | null = null;
   let synthetic = false;
+  const titles = new Map<string, string>();
   const raw = await fetchBytes("publish.json");
   let site: unknown = null;
   try {
@@ -68,10 +69,14 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
     const first = isObj(bills) && Array.isArray(bills.bills) ? bills.bills.find((b) => isObj(b) && isRunHash(b.run_id) && runs.has(b.run_id)) : undefined;
     latest = isObj(first) && isRunHash(first.run_id) ? first.run_id : null;
     bill = latest !== null && isObj(first) && typeof first.project_id === "string" && ALIAS.test(first.project_id) ? first.project_id : null;
+    // V23 (lead decision 3): each bill's title by its alias, for the breadcrumb and citations (text only, at most 200 characters).
+    if (isObj(bills) && Array.isArray(bills.bills))
+      for (const b of bills.bills)
+        if (isObj(b) && typeof b.project_id === "string" && ALIAS.test(b.project_id) && typeof b.title === "string" && b.title.length > 0 && b.title.length <= 200) titles.set(b.project_id, b.title);
   } catch {
     latest = null;
   }
-  return { runs, latest, bill, synthetic };
+  return { runs, latest, bill, synthetic, titles };
 }
 
 /** A listed run file's parsed JSON, or null when it is not listed, absent, not matching its sha, or not JSON (the unit is refused). */
@@ -119,6 +124,8 @@ export type StaticLoader = UnitLoader & {
   bill(): string | null;
   /** True when publish.json lists a run not stated as real data (V23); run.json is checked per page through onSynthetic. */
   synthetic(): Promise<boolean>;
+  /** Each published bill's title by its alias once the index is read (V23), else empty. */
+  titles(): ReadonlyMap<string, string>;
 };
 
 /** run.json states real data only as run.data_kind "real"; anything else, or a refused file, counts as not real (V23). */
@@ -129,6 +136,7 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: 
   let index: Promise<Index> | null = null;
   let known: string | null = null;
   let alias: string | null = null;
+  let named: ReadonlyMap<string, string> = new Map();
   const runs = new Map<string, Promise<unknown>>();
   const runFile = (run_hash: string, files: Record<string, string>): Promise<unknown> => {
     let r = runs.get(run_hash);
@@ -143,6 +151,7 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: 
       .then((i) => {
         known = i.latest;
         alias = i.bill;
+        named = i.titles;
         return i;
       })
       .catch((e: unknown) => {
@@ -175,6 +184,7 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: 
     latestKnown: () => known,
     ready: () => getIndex().then((i) => i.latest),
     bill: () => alias,
+    titles: () => named,
     // publish.json only: no run file is fetched at boot (a real site's unknown-run page fetches nothing under runs/); a run.json
     // that is not stated real labels its page through onSynthetic when the page loads it.
     synthetic: () => getIndex().then((i) => i.synthetic),
@@ -195,10 +205,10 @@ export function siteSource(): DataSource {
   return (siteDs ??= createSource(theSite()));
 }
 /** Read the index and record the default run; never throws (a site with no index renders the unknown-run page). */
-export async function boot(setLatest: (run_hash: string | null, bill_alias: string | null) => void): Promise<void> {
+export async function boot(setLatest: (run_hash: string | null, bill_alias: string | null, titles?: ReadonlyMap<string, string>) => void): Promise<void> {
   try {
     const run = await theSite().ready();
-    setLatest(run, theSite().bill() ?? null);
+    setLatest(run, theSite().bill() ?? null, theSite().titles());
     showDataKind(document, await theSite().synthetic());
   } catch {
     setLatest(null, null);

@@ -24,6 +24,11 @@ import { Brand, Seal, SourceMarker, TierChip, type Tier } from "../../kit/Marks"
 import { toggleTheme } from "../../kit/PublicBars";
 import { Stamp, stampFor } from "../../kit/Stamp";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { billTitle } from "../../data/defaultRun";
+import { resultsLabel, scopeName } from "../../content/scope";
+
+/** "What changes in Alachua County?" for a run that is not statewide, else the frame's statewide question (V23). */
+export const questionOf = (scope: string | null): string => (scope ? `What changes in ${scope}?` : RESULTS.question);
 import { DemandNote } from "../../data/demand";
 import { FRAME_COLUMNS } from "../home/figmaHome";
 import { linkTo, type RouteParams } from "../home/links";
@@ -60,16 +65,17 @@ const figmaTableCopy = (): TableCopy => ({ ...tableCopy, noValue: () => FRAME_TE
 // -------------------------------------------------------------------------------------------------------------------------------
 
 /** The results breadcrumb: Florida, bill, run, then the question (D2 family) or the place (D3, last: add-only for WP2). */
-export function Breadcrumb({ f, params, run, last }: { f: Frame; params: RouteParams; run: RunUnit | null; last?: { key?: string; value: string } | null }): React.JSX.Element {
+export function Breadcrumb({ f, params, run, last, scope = null }: { f: Frame; params: RouteParams; run: RunUnit | null; last?: { key?: string; value: string } | null; scope?: string | null }): React.JSX.Element {
   const B = "Breadcrumb[0]";
-  const bill = pick(f, B, params.bill ?? null, "number");
+  const bill = pick(f, B, billTitle(params.bill) ?? null, "number"); // V23: the bills.json title, not the route alias
   const runV = pick(f, B, run ? `Run ${run.run_id}` : null, "run_id");
   const status = f.at(B, "date");
   const items: Array<{ v: { key?: string; value: string }; current?: boolean }> = [
-    { v: { key: f.k(`${B}/${RESULTS.florida}[0]`), value: RESULTS.florida } },
+    // V23 (lead decision 5): a run that is not statewide starts the trail at its county, never at Florida
+    { v: { key: f.k(`${B}/${RESULTS.florida}[0]`), value: scope ?? RESULTS.florida } },
     ...(bill ? [{ v: bill }] : []),
     ...(runV ? [{ v: runV }] : []),
-    ...(last === undefined ? [{ v: { key: f.k(`${B}/${RESULTS.question}[0]`), value: RESULTS.question }, current: true }] : last ? [{ v: last, current: true }] : []),
+    ...(last === undefined ? [{ v: { key: f.k(`${B}/${RESULTS.question}[0]`), value: questionOf(scope) }, current: true }] : last ? [{ v: last, current: true }] : []),
   ];
   return (
     <nav className="rs-crumb" aria-label={RESULTS_FIGMA.breadcrumb} {...key(f.k(B))}>
@@ -133,12 +139,12 @@ function AnswerPanel({ f, AP, shell, info, methods, params, announce }: { f: Fra
   const methodsText = FIGMA ? FRAME_TEXT.methods : RESULTS_TEMPLATES.methods(Object.entries(methods.methods).map(([k, v]) => `${k} ${v}`).join(", "));
   const note = linkTo("d8", params);
   const compare = linkTo("d4", params);
-  const bill = params.bill ?? "";
+  const bill = billTitle(params.bill) ?? "";
   const stamp = stampFor(head?.stamp);
   return (
     <section className="rs-answer" aria-labelledby="rs-h1" {...key(f.k(AP))}>
       {overline ? <p className="t-label-overline rs-over" {...key(overline.key)}>{overline.value}</p> : null}
-      <h1 id="rs-h1" tabIndex={-1} className="rs-title" {...key(title?.key)}>{title?.value ?? RESULTS.question}</h1>
+      <h1 id="rs-h1" tabIndex={-1} className="rs-title" {...key(title?.key)}>{title?.value ?? questionOf(scopeName(shell.places))}</h1>
       {stamp || isPartial(head) ? (
         <div className="rs-stamps" {...key(f.k(`${AP}/Frame[0]`))}>
           {stamp ? <Stamp kind={stamp.kind} figmaKey={f.k(`${AP}/Frame[0]/Stamp[0]`)} data-study-answer={FIGMA && answer ? `T1:${head?.source_status}` : undefined}>{stamp.label}</Stamp> : null}
@@ -398,11 +404,11 @@ export function TableFoot({ f, base, n, csv }: { f: Frame; base: string; n: numb
 // -------------------------------------------------------------------------------------------------------------------------------
 // D2-zoom200: the 720 px reflow (one column; the nav, the Map/Table toggle and the footer links move into the menu).
 
-export function ZoomBar({ f, params, view, onView }: { f: Frame; params: RouteParams; view: View; onView: (v: View) => void }): React.JSX.Element {
+export function ZoomBar({ f, params, view, onView, scope = null }: { f: Frame; params: RouteParams; view: View; onView: (v: View) => void; scope?: string | null }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const nav: Array<[string, string | null]> = [
     [SHELL.nav.questions, "/"],
-    [SHELL.nav.results, linkTo("d2", params)],
+    [resultsLabel(scope, SHELL.nav.results), linkTo("d2", params)],
     [SHELL.nav.rules, linkTo("d5", params)],
     [SHELL.nav.how, linkTo("d6", params)],
     [SHELL.nav.reproduce, linkTo("d7", params)],
@@ -417,7 +423,7 @@ export function ZoomBar({ f, params, view, onView }: { f: Frame; params: RoutePa
       {open ? (
         <div id="rs-zmenu" className="rs-zmenu">
           <nav aria-label={SHELL.mainNav}>
-            {nav.map(([label, href]) => (href ? <a key={label} className="ps-nav-item" href={href} aria-current={label === SHELL.nav.results ? "page" : undefined}>{label}</a> : null))}
+            {nav.map(([label, href]) => (href ? <a key={label} className="ps-nav-item" href={href} aria-current={label === resultsLabel(scope, SHELL.nav.results) ? "page" : undefined}>{label}</a> : null))}
           </nav>
           <div role="group" aria-label={RESULTS.viewLabel} className="rs-zviews">
             <button type="button" className="ps-nav-item" aria-pressed={view === "map"} onClick={() => onView("map")}>{RESULTS.map}</button>
@@ -472,7 +478,7 @@ export function DeskBody({ slug, result, view, onView, passed, zoom, params }: D
         const canvas = !zoom && <Canvas f={f} view={view} onView={onView} shell={shell} info={info} rows={rows} passed={passed} />;
         return (
           <>
-            {zoom ? null : <Breadcrumb f={f} params={params} run={info} />}
+            {zoom ? null : <Breadcrumb f={f} params={params} run={info} scope={scopeName(shell.places)} />}
             <main id="main" className={zoom ? "rs-zbody" : "rs-body"} {...key(zoom ? undefined : f.k("Body[0]"))}>
               {mapFirst && canvas}
               <AnswerPanel f={f} AP={AP} shell={shell} info={info} methods={methods} params={params} announce={announce} />

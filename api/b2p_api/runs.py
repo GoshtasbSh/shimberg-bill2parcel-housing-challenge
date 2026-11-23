@@ -78,6 +78,7 @@ from b2p_api.app import (
     Refusal,
     Settings,
     exposed,
+    refuse_other_counties,
     refuse_statewide,
     settings_of,
 )
@@ -1558,8 +1559,10 @@ def create_variant(
     """Queue a layer- or method-variant run of a run (a new run, the parent is never
     edited); the engine's refusal fails the job variant_refused with its reason."""
     _, folder, _ = project_run(s, project_id, run_id)
-    if exposed(s):  # ARCH-24 (f): a variant reruns the parent's counties
-        refuse_statewide(s, read_manifest(folder).counties)
+    parent = read_manifest(folder).counties  # a variant reruns the parent's counties
+    if exposed(s):  # ARCH-24 (f)
+        refuse_statewide(s, parent)
+    refuse_other_counties(s, parent)  # V20-alachua (A3), local servers too
     work = functools.partial(_variant_work, s=s, folder=folder, req=body)
     return runner.submit("variant", project_id, work, pins=submit_pins(s))
 
@@ -1599,8 +1602,10 @@ def create_sensitivity(
     """Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a
     1.x run is refused not_a_2x_run."""
     _, folder, _ = project_run(s, project_id, run_id)
-    if exposed(s):  # ARCH-24 (f): the run's own counties, read only when hosted
-        refuse_statewide(s, read_manifest(folder).counties)
+    own = read_manifest(folder).counties  # the run's own counties
+    if exposed(s):  # ARCH-24 (f)
+        refuse_statewide(s, own)
+    refuse_other_counties(s, own)  # V20-alachua (A3), local servers too
     if not _is_2x(folder):
         raise Refusal(409, "not_a_2x_run", NOT_2X)
     work = functools.partial(

@@ -42,6 +42,7 @@ from b2p_api.app import (
     Refusal,
     Settings,
     exposed,
+    refuse_other_counties,
     refuse_statewide,
     settings_of,
 )
@@ -215,8 +216,10 @@ def calibrate_run(
 ) -> Job:
     """Queue the engine's calibrate for a run; its refusal ends the job failed."""
     folder = run_dir(s, store.read_project(s, project_id), run_id)
-    if exposed(s):  # ARCH-24 (f): the run's own counties, read only when hosted
-        refuse_statewide(s, read_manifest(folder).counties)
+    own = read_manifest(folder).counties  # the run's own counties
+    if exposed(s):  # ARCH-24 (f)
+        refuse_statewide(s, own)
+    refuse_other_counties(s, own)  # V20-alachua (A3), local servers too
     work = functools.partial(_calibrate_work, s=s, project_id=project_id, run_id=run_id)
     return runner.submit("calibrate", project_id, work)
 
