@@ -1,6 +1,7 @@
 // The body of the home page (D1 desktop and M1 phone): hero, the question cards and the audience row, rendered only once the run's
 // shell and run units passed the V09 validator (inside PageState). Session F2 made it (WP1). It is its own chunk, fetched while the data
 // loads, so the first route ships only the shell (ARCH-18 budget). Figma-mode values come from the later fields (later.ts).
+// Session V31-headings: M1Body carries a hidden h2 (HOME.questions) so the phone outline never skips from h1 to h3.
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { vocabLabel } from "../../api/vocab";
 import type { StateFigure } from "../../api/figure";
@@ -326,6 +327,8 @@ export function M1Body({ shell, nodes, k, to, fixture }: BodyProps): React.JSX.E
         <Stamp kind={FIGMA ? "not-passed" : backtestStampKind(figuresBacktestState(shell.state))} figmaKey={k(`${S}/Frame[0]/Stamp[0]`)}>{FIGMA ? FIGMA_ONLY.baselineShort : backtestText(figuresBacktestState(shell.state))}</Stamp>
         {FIGMA && fixture ? <Stamp kind="illustrative" figmaKey={k(`${S}/Frame[0]/Stamp[1]`)}>{FIGMA_ONLY.illustrativeShort}</Stamp> : null}
       </div>
+      {/* V31-headings: M1 has no visible "Questions" heading, so a hidden h2 keeps the outline h1 > h2 > h3 (WCAG 1.3.1) like D1. */}
+      <h2 className="sr">{HOME.questions}</h2>
       <QCard id="p-statewide" short k={k(`${S}/Frame[1]`)} overline={HOME.cards.statewide.overline} question={at(`${S}/Frame[1]`, "number")}
         visual={FIGMA ? <FuturesStrip figmaBoxes scale={0.86} figmaKey={k(`${S}/Frame[1]/Futures strip (20 dots)[0]`)} columns={FRAME_COLUMNS} zeroLabel={at(`${S}/Frame[1]/Futures strip (20 dots)[0]`, "number")?.value} bracketLabel={HOME.bracket} thresholdLabel={HOME.threshold} /> : null}
         body={at(`${S}/Frame[1]`, "range") ?? (head ? { text: statewideSentence(head) } : null)} href={to("m3")} />
