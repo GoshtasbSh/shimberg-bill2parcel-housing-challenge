@@ -529,5 +529,42 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Phone wording, corrected: a comma-separated number list passes; a space-separated 352 555 0147 is a phone form and is refused (kept on purpose).
 - Tests first: test_publish_pii.py 57 -> 90 (the 10 checker texts plus 6 that only one guard stops, 4 addresses still found, 8 store values out of context, 5 in context), test_release.py +6 tenure columns. 13 mutants of the new code, all killed. test_publish*.py and test_release*.py 205 passed; ruff, format, mypy, import and call lint clean.
 - Real sites with the real store: 0 hits on sb1730 cc337278, livelocal d4e26040, benchmarks 656c391f. Store read 0.99 s cold; scan 31, 65 and 27 ms per site.
+## Dated-bill clause ledgers (lead GO 2026-11-22, v3/V27-ledgers)
+
+- `b2p clause-ledger <rules> --statutes <texts> --subsection 7` (instead of --log) builds a ledger from the split of the statute texts alone: provider none, no compile, zero model calls. The Source line names each text with its sha256, Input sha256 lists the text shas, and the Regenerate line gives the command. A rule citing a clause the split lacks is refused (names the clause, writes nothing).
+- rules/livelocal-{sb102-2023,sb328-2024,sb1730-2025}-clause-ledger.csv and .md, from engine/tests/fixtures/v19/statutes/{166.04151,125.01055}-{year}.txt:
+
+| Bill | Clauses | Modelled | Not modelled with rules | No rule (human check) |
+|---|---|---|---|---|
+| SB 102 (2023) | 18 | 10 | 6 | 2 |
+| SB 328 (2024) | 42 | 20 | 6 | 16 |
+| SB 1730 (2025) | 68 | 22 | 6 | 40 |
+
+- Baseline 2020-2022 has no Live Local (7) clauses and keeps no ledger; its why page says "not computed". make docs adds the three totals to docs/method.md.
+- Tests first: engine/tests/test_dated_ledgers.py, 11 cases (split holds every cited clause; committed ledger byte-identical to two rebuilds; rows are the split joined to the rules file, with the Source shas; a bad clause is refused; a run of livelocal-sb1730-2025 records the ledger sha and publish ships its rows).
+- Real Alachua sb1730 dry run (scratch store, k null): rc 0, 8 files, 87,669 B, 6/6 sha checks, manifest ledgers recorded, ledger.json 21,129 B listed. The run_hash moved (b6f367e2 to cc337278) because tree_hash covers the engine code. Static e2e on that site: 29 passed, 3 skipped.
+- A new run of each dated bill is needed for the judged site to ship its ledger (the sha is recorded at run time).
+
+## First load, option (b) (lead decision 2026-11-22, v3/V27-ledgers)
+
+- dist-static/index.html now has `<link rel="preload" as="fetch" crossorigin>` for data/publish.json and data/bills.json under the Vite base. When the build is given the site folder (B2P_PRELOAD_SITE), it also preloads the default run's run.json (the first bill whose run publish.json lists, as staticSource picks it). The build cannot know the default run otherwise: the data is copied in after the build.
+- On a run page (/fl/...) the entry starts the lazy validator import with the index instead of after the run file.
+- No modulepreload: perf-bytes counts those links as first-route JS. staticSource (1,426 B gz) would put the static first route at 92,533 B, over the 92,160 cap; the validator (10,995 B gz) far more.
+- Default dist byte-identical (diff -r of two builds). Static first route 91,136 -> 91,179 B gz.
+- Tests first: app/src/static-preload.test.ts, 4 cases (links under --base with the site; index only without it; the entry starts the validator and index.html does not link it; the default build preloads no data file). perf-budget, static-build: 21 passed; typecheck clean; static e2e on the synthetic site 29 passed, 3 skipped.
+- Measure (app/scripts/static-first-load.mjs, now passing the site to the build), real sb1730 site, before and after back to back, machine load about 165:
+
+| Page | Width | LCP before ms | LCP after ms | FCP before ms | FCP after ms |
+|---|---|---|---|---|---|
+| home | 1440 | 2,076 | 1,560 | 1,336 | 992 |
+| home | 390 | 2,060 | 1,540 | 1,344 | 1,008 |
+| results | 1440 | 2,524 | 1,844 | 2,088 | 1,744 |
+| results | 390 | 2,496 | 1,800 | 2,076 | 1,744 |
+| why | 1440 | 2,520 | 1,780 | 2,048 | 1,720 |
+| why | 390 | 2,552 | 1,784 | 2,076 | 1,728 |
+| compare | 1440 | 2,524 | 1,800 | 1,948 | 1,580 |
+| compare | 390 | 2,528 | 1,812 | 1,940 | 1,588 |
+
+- Every page is now under the 2 s target (D-4.12), with 156 to 460 ms to spare. TBT 0 to 7 ms; bytes over the wire unchanged within 130 B. The lead runs (c), the quiet-window measure.
 
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
