@@ -36,7 +36,15 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from b2p_api import store
-from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
+from b2p_api.app import (
+    SAMPLE_LABEL,
+    ApiError,
+    Refusal,
+    Settings,
+    exposed,
+    refuse_statewide,
+    settings_of,
+)
 from b2p_api.jobs import Job, JobContext, RunnerDep
 from b2p_api.parcels import read_small
 from b2p_api.runs import read_manifest, run_dir, sentence
@@ -206,7 +214,9 @@ def calibrate_run(
     project_id: str, run_id: str, s: SettingsDep, runner: RunnerDep
 ) -> Job:
     """Queue the engine's calibrate for a run; its refusal ends the job failed."""
-    run_dir(s, store.read_project(s, project_id), run_id)
+    folder = run_dir(s, store.read_project(s, project_id), run_id)
+    if exposed(s):  # ARCH-24 (f): the run's own counties, read only when hosted
+        refuse_statewide(s, read_manifest(folder).counties)
     work = functools.partial(_calibrate_work, s=s, project_id=project_id, run_id=run_id)
     return runner.submit("calibrate", project_id, work)
 
