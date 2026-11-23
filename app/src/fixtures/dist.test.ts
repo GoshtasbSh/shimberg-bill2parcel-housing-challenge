@@ -35,9 +35,10 @@ function designValues(): string[] {
   return vals;
 }
 
-/** The design values the dist grep looks for, minus bare 4-digit years 1900-2099 (dates; V34 WP2 FIX2). */
+/** The design values the dist grep looks for, minus bare 4-digit years 1900-2099 (dates; V34 WP2 FIX2) and "100%", a CSS width in
+ * every build (lead 2026-11-23: a W6 lever fixture holds it as a label). */
 export function leakValues(values: string[]): string[] {
-  return values.filter((v) => !/^(19|20)\d\d$/.test(v));
+  return values.filter((v) => !/^(19|20)\d\d$/.test(v) && v !== "100%");
 }
 
 let prod: ReturnType<typeof build>;

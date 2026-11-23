@@ -627,7 +627,7 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wpl-cvals{flex-wrap:nowrap}
 .wpl-cvals>span,.wpl-rule,.wpl-cname{white-space:nowrap}
 /* lead walk 2026-11-23: a long best-option line wraps inside its box instead of running past the drawer edge */
-.wpl-bval{flex:1}.wpl-bmain,.wpl-bsub{overflow-wrap:anywhere}
+.wpl-bmain,.wpl-bsub{overflow-wrap:anywhere}
 .wpl-rule{width:fit-content}
 .wpl-kind.proxy{font-weight:400}
 .wpl-drivers{width:fit-content}

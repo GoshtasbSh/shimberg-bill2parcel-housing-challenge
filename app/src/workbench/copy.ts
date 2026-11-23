@@ -244,9 +244,11 @@ export const RUN_FIGMA = {
   levers: ["Parking cut near transit", "Impact fees, multiplier"],
   leverNotes: ["", "Scales each county's own fee schedule, not a state average."],
   between: "Need a value between points?",
-  // Session V27 (F6): the W6-rerunning frame's line (the live page prints D-3.2's words with the full run_hash, NEW_COPY.leverBusy).
-  rerunning: "Re-running; values shown are from the previous settings (run 7e3b…c41a).",
 } as const;
+
+// Session V27 (F6): the W6-rerunning frame's line (the live page prints D-3.2's words with the full run_hash, NEW_COPY.leverBusy).
+// Its own const, read only under FIGMA, so the production build drops it (lead 2026-11-23: dist fixture grep).
+export const RUN_FIGMA_RERUNNING = "Re-running; values shown are from the previous settings (run 7e3b…c41a).";
 
 export const FIGMA_COPY = {
   shortcuts: "Shortcuts on · ? lists them",
