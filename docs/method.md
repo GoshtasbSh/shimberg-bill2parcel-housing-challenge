@@ -170,6 +170,17 @@ feasible = computed and residual >= T
 ```
 
 - `unit_sqft` is `unit_sqft_adu` or `unit_sqft_multi`.
+- `builder_margin` (0.15, `estimate`, swept 0.10 to 0.20) is the builder's margin on
+  the whole cost total C. Recorded deviation (lead decision 2026-11-23, design D-1.19
+  "FHFC 16% PROXY"): Florida Housing's cap, rule 67-48.0072(16)(a) F.A.C., in force
+  from 2026-08-13 (https://flrules.org/gateway/ruleNo.asp?id=67-48.0072, read
+  2026-11-23), says "the Developer Fee shall be limited to 16 percent of Development
+  Cost", excluding land, operating deficit reserves and acquisition cash reserves or
+  deposits; up to 21 percent for some Competitive Housing Credit developments; and
+  (16)(b) limits the general contractor fee to 14 percent of the actual construction
+  cost. It is not the source of `builder_margin`: it caps a developer fee on
+  Development Cost excluding land, while the margin here applies to the whole cost
+  total, so citing it would mislabel the key. The key stays `estimate`.
 - `fee` (Session V13, D-1.20, `b2p.fees`) is the option's impact-fee known_sum per
   unit on the parcel: the rows of the impact-fees layer that apply where the parcel
   sits (countywide plus unincorporated outside every place, or the city rows of its
