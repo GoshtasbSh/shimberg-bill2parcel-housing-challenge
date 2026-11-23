@@ -943,11 +943,15 @@ _MAX_GROWTH = 40.0
 
 
 def _seconds(func, *args) -> float:  # type: ignore[no-untyped-def]
+    # Lead (2026-11-22, load 165): the CPU time of this thread, not the wall clock. Wall
+    # time also counts the time other programs hold the cores, which at a high load made
+    # the 1 MB run 40 to 72 times the 100 KB one while each did the same work; the
+    # thread's CPU time counts only the steps the regex takes.
     import time
 
-    start = time.perf_counter()
+    start = time.thread_time()
     func(*args)
-    return time.perf_counter() - start
+    return time.thread_time() - start
 
 
 def _best(func, *args, runs: int = 5) -> float:  # type: ignore[no-untyped-def]
@@ -955,28 +959,47 @@ def _best(func, *args, runs: int = 5) -> float:  # type: ignore[no-untyped-def]
     return min(_seconds(func, *args) for _ in range(runs))
 
 
-def _assert_linear(build, small: int, ceiling: float, name: str) -> None:  # type: ignore[no-untyped-def]
+_CALLS = (
+    (classify_licence, ()),
+    (license_problem, ("free path",)),
+    (license_problem, (None,)),
+)
+
+
+def _assert_linear(build, small: int, ceiling: float, name: str, calls=_CALLS) -> None:  # type: ignore[no-untyped-def]
     short, long_ = build(small), build(small * 10)
     classify_licence("cc by nc")  # warm-up
-    for func, extra in (
-        (classify_licence, ()),
-        (license_problem, ("free path",)),
-        (license_problem, (None,)),
-    ):
+    for func, extra in calls:
         # A floor of 20 microseconds keeps a near-zero short time from inflating
         # the ratio.
         t_short = max(_best(func, short, *extra), 2e-5)
         # The long input is timed again (up to 5 times, keeping the fastest) only
         # while it fails, so a quiet machine pays for one long run and a busy one
-        # gets retries.
+        # gets retries. Each retry also times the short input again, so both sizes
+        # are measured under the same load (the cache and core sharing that CPU time
+        # still feels).
         t_long = float("inf")
         for _ in range(5):
             t_long = min(t_long, _seconds(func, long_, *extra))
             if t_long < ceiling and t_long / t_short < _MAX_GROWTH:
                 break
+            t_short = max(min(t_short, _seconds(func, short, *extra)), 2e-5)
         assert t_long < ceiling, (name, func.__name__, extra, t_long)
         growth = t_long / t_short
         assert growth < _MAX_GROWTH, (name, func.__name__, extra, t_short, t_long)
+
+
+def test_the_linear_time_check_fails_on_a_quadratic_regex() -> None:
+    """Lead (2026-11-22): the load-robust timing must not weaken the check. A regex
+    that backtracks from every start (x+y on x * n, about n * n / 2 steps; growth
+    about 100 over 10 x the input) must fail it."""
+    import re
+
+    def quadratic(text: str) -> object:
+        return re.search(r"x+y", text)
+
+    with pytest.raises(AssertionError):
+        _assert_linear(lambda n: "x" * n, 2000, 60.0, "quadratic", ((quadratic, ()),))
 
 
 @pytest.mark.parametrize("name", sorted(BUG_J_BUILDERS))
