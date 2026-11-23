@@ -1521,6 +1521,12 @@ def build_parser() -> argparse.ArgumentParser:
     rb.add_argument(
         "--out", type=Path, required=True, help="a folder that must not exist"
     )
+    rb.add_argument(
+        "--sbom",
+        type=Path,
+        required=True,
+        help="the make sbom-local folder; its SBOM files ship in sbom/ (gate 1.7)",
+    )
     fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")
     fp_sub = fp.add_subparsers(dest="action", required=True)
     cmp = fp_sub.add_parser(
@@ -1600,7 +1606,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "release":
         from b2p import release
 
-        return release.cli(args.out)
+        return release.cli(args.out, args.sbom)
     if args.command == "fingerprint":
         return _fingerprint_compare(args.a, args.b, args.rule)
     for path in export_schemas(args.dir):

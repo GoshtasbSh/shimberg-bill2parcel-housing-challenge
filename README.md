@@ -36,8 +36,8 @@ Run from a clean checkout. Each command is a Makefile target.
 | Reproduce | `make reproduce` or `make reproduce RUN=<run id or folder>` | Re-runs the newest run in `workspace/runs` (or the named one) and compares its hashes; on a match it prints the data.lock sha it verified, the simulated futures and seed, and that the outputs match the run_hash in the run's manifest. A real run needs its run folder and the Alachua data it read (Data step); a layer served by a live web service can change upstream, and then it refuses and names each changed input. On a fresh clone with no data, `make reproduce-sample` runs the same check on a synthetic store |
 | Tool (local) | `make api` in one terminal, then `pnpm -C app dev` in another | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173; the app proxies `/api` to port 8000 (or `B2P_E2E_API_PORT`) |
 | Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
-| Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); refused while `k` is null in `assumptions/publish.yaml` |
-| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server -d app/dist-static 8080`. The static data adapter (`app/src/data/staticSource.ts`) reads the `make publish` output from `app/dist-static/data/` and checks each file against `publish.json`; see Publishing the judged site |
+| Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); while `k` is null in `assumptions/publish.yaml` it publishes without the 1 km grid and refuses every grid export |
+| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server --bind 127.0.0.1 -d app/dist-static 8080` (without `--bind` it listens on every network interface). The static data adapter (`app/src/data/staticSource.ts`) reads the `make publish` output from `app/dist-static/data/` and checks each file against `publish.json`; see Publishing the judged site |
 | Test (full suite) | `make test` | Guard tests, engine and API tests, app unit tests, then the Playwright end-to-end tests (needs `make setup` for Chromium; several minutes) |
 | Lint | `make lint` | ruff, mypy, import and call lints, NOTICE, generated types and docs |
 
@@ -84,6 +84,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make setup` | Checks Node 22.22.2 or newer, uv and pnpm, installs Python and app dependencies and Playwright Chromium, and sets the git hooks path. If the shell's node is older, make uses the newest Node 22 installed with nvm |
 | `make setup-tool` | Installs what running the tool needs (`uv sync --frozen`, `pnpm -C app install --frozen-lockfile`) without the Playwright browser; `OFFLINE=1` installs from the local caches only |
 | `make quick-check` | First-look check, no download: every layer manifest valid, then `make reproduce-sample` |
+| `make judge-walk` | The judge's path on a fresh clone of `REF` (default `main`) in a new folder under `worktrees/`: `make setup`, `make reproduce-sample`, both app builds, a synthetic published site on a free 127.0.0.1 port, every public route checked (HTTP 200, one non-empty h1), each step's time and PASS or FAIL; no real data (`tools/judge_walk.sh`) |
 | `make test` | The full suite: guard tests, engine and API tests (pytest), app unit tests (vitest), then the Playwright end-to-end tests (needs Chromium) |
 | `make lint` | ruff, ruff format, mypy, import and call lints, the uv.lock digest, NOTICE, generated types and figure files, generated docs, app typecheck and the hex-colour lint |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
@@ -102,10 +103,10 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make api-sample` | Builds the synthetic sample workspace in `workspace/sample` (refused when `B2P_WORKSPACE` or `B2P_DATA_DIR` is set) |
 | `make types` | Regenerates `app/src/api/types.ts` from the API schema; `make lint` fails when the committed file is stale |
 | `make docs` | Writes the parts of `docs/method.md`, this README and `docs/method/ADDING-A-METHOD.md` that come from code (after the methods registry gate), `app/src/content/model-sources.ts` and `docs/DATA_PROVENANCE.md`; `make lint` fails when they are stale |
-| `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; refused while `k` is null in `assumptions/publish.yaml` |
-| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS` and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
+| `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; while `k` is null in `assumptions/publish.yaml` it publishes without the 1 km grid and refuses every grid export |
+| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS`, the offline SBOM in `sbom/` (it runs `make sbom-local` first; `b2p release build` refuses without `--sbom`) and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
 | `make sbom` | CycloneDX SBOMs of the Python workspace and the app in `sbom/` (CI; cdxgen is fetched by npx) |
-| `make sbom-local` | The same SBOMs built offline in `sbom/local/`, every licence filled from the installed package metadata or flagged, with `sbom/local/licences.md` |
+| `make sbom-local` | The same SBOMs built offline in `SBOM_DIR` (default `sbom/local/`), every licence filled from the installed package metadata or flagged, with `sbom/local/licences.md` |
 | `make bench` | The benchmark protocol of `bench/README.md` (5 warm runs, median per stage) against `bench/baseline.json`; `SESSION=Vnn` names the session |
 | `make bench-baseline` | Rewrites `bench/baseline.json` for `SESSION=Vnn` |
 | `make bench-scale` | Opt-in scale bench on synthetic replica stores (`SIZES` above 1 only on the statewide server) |
@@ -130,7 +131,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | [docs/method/ADDING-A-METHOD.md](docs/method/ADDING-A-METHOD.md) | Steps to add a method to the engine's methods registry |
 | [docs/hand-written-rules.md](docs/hand-written-rules.md) | Writing a bill's rules by hand (provider none) |
 | [docs/defaults-review.md](docs/defaults-review.md), [docs/glossary.md](docs/glossary.md) | Provisional defaults for review; terms |
-| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them) |
+| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them, and `make release` ships the offline ones in the release folder) |
 | Model and Assumptions Overview, Policy Scenario Comparison, presentation and demo video | Not written yet |
 
 ## Publishing the judged site
@@ -141,7 +142,7 @@ The judged site is static and read-only (06-DESIGN D-4.12). It shows each projec
 2. Mark one run as a bill's published run:
    - CLI: `uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"`. This makes a new project. Use `--project <id>` to use an existing one. The run is checked as publish checks it. The run and its beta sweep folder are copied into `workspace/projects/<id>/runs/`, and `published_run_id` is set in `project.json`.
    - API: `POST /api/projects/{project_id}/runs/{run_id}/publish`. The project's previous published run is unpublished.
-3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`). It refuses, and writes nothing, while `k` in `assumptions/publish.yaml` is null. The team lead sets k with counsel. Tests use a test-only k through `PUBLISH_CONFIG`.
+3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`). While `k` in `assumptions/publish.yaml` is null it writes every page of the run without the 1 km grid (`publish.json` says the grid is not published) and refuses every grid export. The team lead sets k with counsel. Tests use a test-only k through `PUBLISH_CONFIG`.
 4. Build the pages with `pnpm -C app build:static` and put the `make publish` output under `app/dist-static/data/`. The static pages read only those files, and check each against the sha256 that `publish.json` lists.
 
 ## API

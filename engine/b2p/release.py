@@ -80,6 +80,9 @@ _BLOCK = 512  # tar block
 _RECORD = 20 * _BLOCK  # tarfile.RECORDSIZE: a tar file is padded to whole records
 _NAME_MAX = 100  # a longer member name takes a GNU long name entry
 _CHUNK = 1 << 20  # bytes copied at a time
+# Gate 1.7 (R7d7, 2026-11-22): make release copies the offline SBOM (make sbom-local,
+# tools/sbom_local.py) into sbom/ of the release, listed in release.json and SHA256SUMS.
+SBOM_FILES: tuple[str, ...] = ("app.cdx.json", "licences.md", "python.cdx.json")
 NOT_UPLOADED = "not uploaded: Zenodo upload is a team lead step after counsel answers"
 
 Action = Literal["asset", "withheld", "missing"]
@@ -270,12 +273,40 @@ def _write_asset(
     return fingerprint.hexdigest(), out.sha.hexdigest(), out.size
 
 
+def read_sbom(folder: Path) -> tuple[dict[str, bytes], list[str]]:
+    """Return the SBOM files by release path, or the problems (missing file, a .cdx.json
+    that is not CycloneDX JSON); fail closed, nothing is partly copied."""
+    out: dict[str, bytes] = {}
+    problems: list[str] = []
+    for name in SBOM_FILES:
+        try:
+            body = (folder / name).read_bytes()
+        except OSError:
+            why = f"refused: sbom {folder / name} is missing; run make sbom-local"
+            problems.append(why)
+            continue
+        if name.endswith(".cdx.json"):
+            try:
+                ok = json.loads(body).get("bomFormat") == "CycloneDX"
+            except (ValueError, AttributeError):
+                ok = False
+            if not ok:
+                problems.append(f"refused: sbom {folder / name} is not CycloneDX JSON")
+                continue
+        out[f"sbom/{name}"] = body
+    return out, problems
+
+
 def _json(data: object) -> bytes:
     return (json.dumps(data, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
 
 def _assemble(
-    tmp: Path, body: bytes, lock: DataLock, decisions: list[Decision]
+    tmp: Path,
+    body: bytes,
+    lock: DataLock,
+    decisions: list[Decision],
+    sbom: dict[str, bytes] | None = None,
 ) -> list[str]:
     """Write the release into tmp; return the problems (none: the folder is whole)."""
     problems: list[str] = []
@@ -323,6 +354,10 @@ def _assemble(
         "assets": assets,
         "data_lock_sha256": hashlib.sha256(body).hexdigest(),
         "note": NOT_UPLOADED,
+        "sbom": [
+            {"bytes": len(b), "file": name, "sha256": hashlib.sha256(b).hexdigest()}
+            for name, b in sorted((sbom or {}).items())
+        ],
         "schema_version": 1,
         "size_cap_bytes": SIZE_CAP,
         "withheld": withheld,
@@ -331,7 +366,10 @@ def _assemble(
         "data.lock": body,
         "NOTICE": render_notice(lock),
         "release.json": _json(manifest),
+        **(sbom or {}),
     }
+    if sbom:
+        (tmp / "sbom").mkdir()
     for name, data in files_out.items():
         (tmp / name).write_bytes(data)
     sums = {name: hashlib.sha256(data).hexdigest() for name, data in files_out.items()}
@@ -341,9 +379,10 @@ def _assemble(
     return []
 
 
-def build(out: Path, lock_file: Path, root: Path) -> Result:
+def build(out: Path, lock_file: Path, root: Path, sbom: Path | None = None) -> Result:
     """Build the release in a temporary sibling of out and move it to out only when
-    every asset is whole and matches data.lock (fail closed: nothing on a problem)."""
+    every asset is whole and matches data.lock (fail closed: nothing on a problem).
+    sbom is the make sbom-local folder; its files ship in sbom/ (None: no SBOM)."""
     if out.exists() or out.is_symlink():
         return Result([], [f"refused: {out} exists; give a new folder"])
     try:
@@ -361,6 +400,10 @@ def build(out: Path, lock_file: Path, root: Path) -> Result:
         )
     for row in lock.entries:
         problems += [f"{label(row)}: {p}" for p in row_problems(row)]
+    sbom_files: dict[str, bytes] | None = None
+    if sbom is not None:
+        sbom_files, sbom_problems = read_sbom(sbom)
+        problems += sbom_problems
     if problems:
         return Result([], problems)
     try:
@@ -380,7 +423,7 @@ def build(out: Path, lock_file: Path, root: Path) -> Result:
     tmp.mkdir()
     problems = ["refused: the build stopped before it finished"]  # until it returns
     try:
-        problems = _assemble(tmp, body, lock, decisions)
+        problems = _assemble(tmp, body, lock, decisions, sbom_files)
         if not problems:
             move_dir_new(tmp, out)
     except FileExistsError:
@@ -398,12 +441,20 @@ def build(out: Path, lock_file: Path, root: Path) -> Result:
     return Result(decisions, problems)
 
 
-def cli(out: Path) -> int:
-    """b2p release build --out <dir>: one line per row; exit 1 on any problem."""
+def cli(out: Path, sbom: Path | None = None) -> int:
+    """b2p release build --out <dir> --sbom <dir>: one line per row; exit 1 on any
+    problem. A release always carries its SBOM (gate 1.7), so no sbom refuses."""
+    if sbom is None:
+        print(
+            "release refused: no SBOM folder; run make sbom-local and pass --sbom "
+            "(make release does both); nothing was written",
+            file=sys.stderr,
+        )
+        return 1
     from b2p.datalock import lock_path
     from b2p.download import data_dir
 
-    result = build(out, lock_path(), data_dir())
+    result = build(out, lock_path(), data_dir(), sbom)
     if result.problems:
         for line in result.problems:
             print(line, file=sys.stderr)

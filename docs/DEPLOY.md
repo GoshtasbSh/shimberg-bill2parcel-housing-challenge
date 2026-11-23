@@ -71,7 +71,7 @@ The output:
 - `publish.json` names each run with its sha, so the site checks every file it loads.
 
 Two conditions:
-- **k must be set.** `make publish` is refused while `k` is null in `assumptions/publish.yaml`; `k` is the minimum number of residential parcels in a published 1 km grid cell. The team lead sets it with counsel, and until then every publish is refused with a message naming k. Measured on the synthetic sample with a temporary config holding a fixture k: 0.7 s.
+- **No grid until k is set.** `k` in `assumptions/publish.yaml` is the minimum number of residential parcels in a published 1 km grid cell; the team lead sets it with counsel. While it is null, `make publish` writes every page of the run without the grid (`publish.json` says "grid": "not published: small-cell limit not set") and every grid export is refused (lead decision 2026-11-22). Measured on the synthetic sample with a temporary config holding a fixture k: 0.7 s.
 - **Mark a run published first.** CLI: `uv run b2p publish-run <run folder> --workspace <workspace> --title "<bill title>"`. API: `POST /api/projects/{id}/runs/{run_id}/publish`. Only marked runs are written. With none marked, `publish.json` lists no runs.
 
 Copy the publish folder into the static build as `data/`: `cp -R <folder> app/dist-static/data` (README, "Publishing the judged site"). A rebuild empties `app/dist-static/`, so copy again after each build.
@@ -118,7 +118,7 @@ location /     { root /srv/bill2parcel/app/dist; try_files $uri /index.html; }
 - **A proxy needs the login file.** On an open loopback API (no `B2P_API_CREDENTIALS`), any request carrying a proxy header such as `X-Forwarded-For` is refused with `proxied_without_login`, so a proxy cannot expose an open API by mistake. With the credential file set, a proxied request works after login.
 - **The proxy must use TLS.** The session cookie is `HttpOnly; Secure; SameSite=Strict`, so it is sent only over https.
 - **CrossSiteGuard.** A write needs an allowed Origin or the header `X-B2P-Client: app`, which the app sends. Since V32 F10, any request a browser marks `Sec-Fetch-Site: cross-site` is also refused unless its Origin is in `B2P_API_ORIGINS`. Serving the app and `/api` from one origin needs no setting. If the app is served from another origin, list that origin in `B2P_API_ORIGINS`.
-- **The app has no login screen yet.** With `B2P_API_CREDENTIALS` set, the workbench shows "Log in to use this workbench." with no form (checked 2026-11-22). Until a login screen ships:
+- **The app has no login screen yet on main.** With `B2P_API_CREDENTIALS` set, the workbench shows "Log in to use this workbench." with no form (checked 2026-11-22). A login page (`/workbench?login`) is on branch v3/V23-login, not merged. Until it ships:
   - keep the workbench on loopback;
   - reach it from another machine through an SSH tunnel (`ssh -L 4731:127.0.0.1:4731 <host>`), which is still a loopback request (not tested in V23).
 
@@ -148,6 +148,8 @@ API and workbench:
 - [ ] No key appears in the API log (`grep -i key` on the log shows only variable names).
 
 ## 4. Fresh-clone walk (2026-11-22, macOS)
+
+To repeat the judge's path in one command: `make judge-walk` (or `make judge-walk REF=<ref>`, `tools/judge_walk.sh`). It clones the ref into a new folder under `worktrees/`, runs `make setup` and `make reproduce-sample`, builds both app builds, serves a synthetic published site on a free 127.0.0.1 port, checks every public route (HTTP 200, one non-empty h1) and prints each step's time and PASS or FAIL. It uses no real data. The walk below was done by hand before it existed.
 
 The walk:
 - **Clone:** `git clone` of the local repository at main d557aac into a new folder, with no data folder copied. Branch v3/V23-deploy.
