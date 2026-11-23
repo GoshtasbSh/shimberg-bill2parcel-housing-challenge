@@ -27,8 +27,9 @@ async function newProject(page: Page, title: string): Promise<string> {
   await page.goto("/workbench");
   await page.getByLabel("Project title").fill(title);
   await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page).toHaveURL(/\/workbench\/projects\/[^/]+$/);
-  return new URL(page.url()).pathname.split("/").pop() as string;
+  // V28 BN-4: a new project lands on its draft page (W2), where the bill goes first (QA 2026-11-23: the spec predated BN-4).
+  await expect(page).toHaveURL(/\/workbench\/projects\/[^/]+\/draft$/);
+  return new URL(page.url()).pathname.split("/").slice(-2)[0];
 }
 async function pasteBill(page: Page, id: string, text: string): Promise<void> {
   await page.goto(`/workbench/projects/${id}/draft`);
@@ -79,11 +80,13 @@ test("new project -> fixture bill -> fake compile -> review -> commit -> check -
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(page).toHaveURL(new RegExp(`/workbench/projects/${id}/runs/[^/]+$`), { timeout: 120_000 });
   await expect(page.getByText(/homes; in 8 of 10 futures between /)).toBeVisible();
-  await expect(page.getByText("Baseline: backtest not passed (6 origins)")).toBeVisible();
+  // V30 (lead 2026-11-16): no backtest has run on this run, so no backtest stamp is claimed (the spec predated V30, QA 2026-11-23).
+  await expect(page.getByText(/backtest (not )?passed/i)).toHaveCount(0);
 
-  // Second visit: /workbench reopens this project.
+  // Second visit: the V28 dashboard lists the bills; its Open link reopens this project.
   await page.goto("/workbench");
-  await expect(page).toHaveURL(new RegExp(`/workbench/projects/${id}$`));
+  await page.getByRole("link", { name: new RegExp(`^Open F5 flow `) }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/workbench/projects/[^/]+$`));
   // Zero provider calls: the browser spoke only to the app, and the compile ran on the replay provider.
   expect([...hosts]).toEqual([`127.0.0.1:${ports().preview}`]);
 });
