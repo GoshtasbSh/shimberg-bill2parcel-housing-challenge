@@ -92,3 +92,34 @@ def test_financed_cols_on_contiguous_columns_keeps_financed_g_bytes(
         cols[4] if ncol > 4 else None, cols[5] if ncol > 5 else None, *tail,
     )  # fmt: skip
     assert got.shape == want.shape and got.tobytes() == want.tobytes()
+
+
+@pytest.mark.parametrize("k", [1, 2, 6, 7, 8, 11])
+def test_smooth_max_keeps_the_bytes_at_every_slot_count(k: int) -> None:
+    # slot-major below 8 slots, the (d, m, K) path from 8 on: both keep the bytes
+    args = _inputs(20 + k, k=k)
+    got, keep = methods.smooth_max(*args)
+    want, want_keep = _reference(*args)
+    assert got.tobytes() == want.tobytes() and np.array_equal(keep, want_keep)
+
+
+def test_slot_major_lse_shares_keep_lse_shares_bytes() -> None:
+    g, alpha, _, beta, county, _, cls, valid = _inputs(31)
+    v = (
+        g * beta[:, None, None]
+        + alpha[np.arange(7)[:, None, None], county[None, :, None], cls[None]]
+    )
+    want_lse, want_share = methods.lse_shares(v, valid)
+    lse, share = methods._lse_shares_slots(
+        np.ascontiguousarray(np.moveaxis(v, 2, 0)), valid.T[:, None, :]
+    )
+    assert lse.tobytes() == want_lse.tobytes()
+    got = np.ascontiguousarray(np.moveaxis(share, 0, 2))
+    assert got.tobytes() == np.ascontiguousarray(want_share).tobytes()
+
+
+def test_slot_major_lse_shares_refuse_a_nan_valid_option() -> None:
+    v = np.zeros((3, 2, 4))
+    v[1, 0, 2] = np.nan
+    with pytest.raises(ValueError, match="NaN or \\+inf"):
+        methods._lse_shares_slots(v, np.ones((3, 1, 4), bool))
