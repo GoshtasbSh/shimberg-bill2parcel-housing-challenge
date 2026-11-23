@@ -140,11 +140,9 @@ location /     { root /srv/bill2parcel/app/dist; try_files $uri /index.html; }
 - **A proxy needs the login file.** On an open loopback API (no `B2P_API_CREDENTIALS`), any request carrying a proxy header such as `X-Forwarded-For` is refused with `proxied_without_login`, so a proxy cannot expose an open API by mistake. With the credential file set, a proxied request works after login.
 - **The proxy must use TLS.** The session cookie is `HttpOnly; Secure; SameSite=Strict`, so it is sent only over https.
 - **CrossSiteGuard.** A write needs an allowed Origin or the header `X-B2P-Client: app`, which the app sends. Since V32 F10, any request a browser marks `Sec-Fetch-Site: cross-site` is also refused unless its Origin is in `B2P_API_ORIGINS`. Serving the app and `/api` from one origin needs no setting. If the app is served from another origin, list that origin in `B2P_API_ORIGINS`.
-- **The app has no login screen yet.** With `B2P_API_CREDENTIALS` set, the workbench shows "Log in to use this workbench." with no form (checked 2026-11-22). Until a login screen ships:
-  - keep the workbench on loopback;
-  - reach it from another machine through an SSH tunnel (`ssh -L 4731:127.0.0.1:4731 <host>`), which is still a loopback request (not tested in V23).
-
-  The login itself works (`POST /api/login`, checked through the proxy with a test user).
+- **The login page.** With `B2P_API_CREDENTIALS` set, a refused workbench page says "Log in to use this workbench." and links to `/workbench?login`. The page posts the user name and password to `POST /api/login` and then returns to the page that was refused; it follows only a `/workbench` path on the same site (`app/src/workbench/login.ts` `safeReturn`). A wrong login shows one message for every case. The password is read from the field once and cleared; the page stores nothing in the browser; the only thing kept is the API's HttpOnly session cookie. "Log out" on the same page calls `POST /api/logout`.
+- **Login rate limit.** At most `B2P_API_LOGIN_PER_MIN` login attempts per minute (default 5, an `estimate`), counted per client address; over it the API answers 429 with Retry-After and the page shows that reason. There is no per-account lockout. Behind a reverse proxy every request comes from the proxy's address, so the limit counts all users together: one client can use up the minute for everyone.
+- **Checked:** `pnpm -C app e2e:login` (`app/playwright.login.config.ts`) runs the login against the real API with a test-only credential file in a temp folder, at 1440 and 390 px with axe.
 
 ### 2.4 Docker
 
@@ -164,6 +162,7 @@ Static site:
 API and workbench:
 - [ ] `GET /api/health` answers 200 with `{"status":"ok","label":...}`, and the label is the expected workspace ("synthetic sample (illustrative)" or "Alachua sample").
 - [ ] `GET /api/projects` without login answers 401 when `B2P_API_CREDENTIALS` is set, and 200 on loopback without it.
+- [ ] `/workbench` without a session shows "Log in to use this workbench." and a Log in link; logging in on `/workbench?login` returns to the workbench and lists the projects.
 - [ ] Login answers 204 and sets `b2p_session`. Over https, the cookie is then sent.
 - [ ] A request with `Sec-Fetch-Site: cross-site` and no allowed Origin answers 403 `cross_site`.
 - [ ] A request with `Host: other.example` answers 400 `bad_host`.

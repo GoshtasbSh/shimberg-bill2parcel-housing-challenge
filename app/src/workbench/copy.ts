@@ -273,3 +273,19 @@ export const DASH = {
   noRuns: "No runs yet.",
   notStarted: NEW_COPY.notStarted,
 } as const;
+
+/** The login page (V23, ARCH-24 (b), TL12): the API's password login. No Figma frame; built from F1 components and tokens. */
+export const LOGIN_COPY = {
+  title: "Log in to the workbench",
+  intro: "This workbench is behind a password login. The session cookie the server sets is the only thing kept; this page stores nothing.",
+  user: "User name",
+  password: "Password",
+  submit: "Log in",
+  busy: "Logging in",
+  wrong: "The user name or password is wrong.",
+  goLogin: "Log in",
+  logoutHead: "Done for now?",
+  logout: "Log out",
+  loggedOut: "You are logged out.",
+  loginOff: "This server has no login: the workbench is open on this machine only (loopback).",
+} as const;
