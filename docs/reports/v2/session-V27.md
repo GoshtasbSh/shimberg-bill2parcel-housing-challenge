@@ -466,4 +466,43 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 
 - Static e2e: 29 passed, 3 skipped on each of the synthetic site and the three real sites.
 
+
+## Gate audit 4.6 (personal data) and 5.7 (first load), v3/V27-nogrid
+
+- e372e4a, personal-data gate in publish_site. Every published run file, bills.json and publish.json is refused when it holds any of:
+  - an email (the domain must end in letters, so smooth_max@2.0.0 is not one);
+  - a phone number;
+  - a DOR parcel id (00000-000-000);
+  - a NAL-form street address (3609 NW 108TH BLVD);
+  - a JSON key named like an owner, parcel id, situs, physical or mailing column (b2p.release.PERSONAL_COLUMN).
+- The refusal names the kind and the byte offset, never the value.
+- Tests: engine/tests/test_publish_pii.py, 20 tests (12 planted kinds, a bill title, ordinary site text that must pass, no value in the message).
+- Cost: 10 to 25 ms per real site.
+- Real sites (sb1730 b6f367e200e2, livelocal d4e26040779c, benchmarks 656c391f3ae1): 0 pattern hits. Exact check against the scratch store, 212,815 parcel ids (NAL, SDF, FGIO, Map Data) and 87,475 phy_addr1 values: 0 hits on all three.
+- The store has no owner-name column (dropped at read, D-2.3).
+- app/scripts/static-first-load.mjs (5.7) builds `vite build --mode static`, serves the site under /data with vite preview, and measures home, results, why and compare at 1440x900 and 390x844.
+  - Profile: perf-budget.json's, CPU 4x, Fast 4G (165 ms latency, 1,012,500 B/s down), cache off, cold context, median of 5.
+  - Measured: LCP, FCP, TBT (long tasks over 50 ms after FCP, until 3 s after load) and bytes over the wire (CDP encodedDataLength).
+  - Target: D-4.12 first load <= 2 s (caps.firstLoadMs 2000, read as LCP).
+- Real sb1730 site, machine load 57 to 85, so CPU-bound numbers are inflated:
+
+| Page | Width | LCP ms | FCP ms | TBT ms | Bytes |
+|---|---|---|---|---|---|
+| home | 1440 | 2,128 | 1,352 | 19 | 224,067 |
+| home | 390 | 2,052 | 1,340 | 0 | 201,915 |
+| results | 1440 | 2,508 | 2,080 | 19 | 291,812 |
+| results | 390 | 2,504 | 2,088 | 0 | 269,660 |
+| why | 1440 | 2,488 | 2,064 | 0 | 268,353 |
+| why | 390 | 2,476 | 2,052 | 0 | 268,353 |
+| compare | 1440 | 2,496 | 1,920 | 0 | 222,130 |
+| compare | 390 | 2,516 | 1,936 | 0 | 222,130 |
+
+- Every page misses the 2 s target by 50 to 520 ms.
+- TBT is about 0, so the cost is the request chain, not the main thread. The static build renders only after the published index is read (main.tsx boot), and results, why and compare then read run.json and the lazy validator before the first number. That is why their FCP is about 2.0 s against 1.35 s on home.
+- The bytes are vite preview's, uncompressed. A static host that gzips sends fewer bytes; the round trips stay.
+- Not built, lead to decide:
+  - (a) render the shell before boot and let boot fill the default run;
+  - (b) `<link rel=preload>` for data/publish.json and data/bills.json in index.html, plus modulepreload for the staticSource chunk;
+  - (c) re-measure at low load and on the host's compression.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
