@@ -9,11 +9,13 @@ import { usePhone } from "../../layout/DesktopShell";
 import { FIGMA } from "../public/chrome";
 import { NOTE_TITLE, NoteSpecimen } from "./NoteSpecimen";
 import { RunFrame } from "./RunFrame";
+import { about } from "../../charts/chartUtil";
 import "./note-rules.css";
 
 const DISCLAIMER = "This is not an official legislative staff analysis.";
 const LIMITS = "4. What this analysis cannot tell you";
-const formatted = (n: number | null) => n === null ? vocabLabel("empty_value", "no_value") : n.toLocaleString("en-US");
+// V23: the results pages' rounding ("about 200"); the exact numbers are in the compare page's CSV and PDF downloads.
+const formatted = (n: number | null) => n === null ? vocabLabel("empty_value", "no_value") : about(n);
 
 function NoteBody({ figure, places }: { figure: StateFigure; places: Place[] }): React.JSX.Element {
   const countyNames = new Map(places.flatMap((place) => place.kind === "county" ? [[place.fips, place.name]] : []));
@@ -26,7 +28,7 @@ function NoteBody({ figure, places }: { figure: StateFigure; places: Place[] }):
         </header>
         <section aria-labelledby="f4-note-answer">
           <h2 id="f4-note-answer">1. The answer</h2>
-          <p>Median {vocabLabel("terms", "change_in_homes")}: {formatted(figure.median)}.</p>
+          <p>Median {vocabLabel("terms", "change_in_homes")}: about {formatted(figure.median)}.</p>
           {figure.p10 !== null && figure.p90 !== null ? <p>80% simulation interval: {formatted(figure.p10)} to {formatted(figure.p90)}.</p> : null}
         </section>
         {figure.excluded_counties.length > 0 ? (
