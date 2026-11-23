@@ -79,6 +79,7 @@ def _brute(rows: list[tuple[str, Any]], pid: str) -> str:
     near = near[order][: parcels.NEIGHBORS_MAX]
     drawn = [("parcel", parcels._simplified(target))]
     drawn += [("neighbor", parcels._simplified(g)) for g in shapes[near]]
+    drawn = parcels._to_mercator(drawn)  # the sketch is drawn in Web Mercator (basemap)
     bounds = tuple(shapely.total_bounds([g for _, g in drawn]).tolist())
     return parcels._svg(pid, drawn, bounds)
 
