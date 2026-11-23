@@ -33,6 +33,8 @@ const app = (
 // Session V27 (static adapter, D-4.12): the judged static build reads the published site's index first (lazy chunk), so pages
 // without ?run_hash= open the latest published run; every other build renders at once (the branch folds away, adding no bytes).
 if (import.meta.env.MODE === "static") {
+  // Gate audit 5.7 (b): a run page needs the lazy V09 validator after its run file; start it with the index, not after it.
+  if (location.pathname.startsWith(`${import.meta.env.BASE_URL}fl/`)) void import("./api/validate");
   void import("./data/staticSource")
     .then((s) => s.boot(setStaticLatest))
     .finally(() => createRoot(rootElement).render(app));

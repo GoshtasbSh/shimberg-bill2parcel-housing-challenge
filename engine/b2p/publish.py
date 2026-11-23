@@ -35,6 +35,7 @@ from b2p.grid_export import (
     run_bundle,
 )
 from b2p.io import atomic_write, move_dir_new, swap_dir
+from b2p.personal import StoreSets, personal_data, store_hit, store_values
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
 BILLS_FILE = "bills.json"
@@ -450,6 +451,22 @@ def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, st
 GRID_NOT_PUBLISHED = "not published: small-cell limit not set"
 
 
+def _no_personal_data(
+    name: str,
+    data: bytes,
+    where: str,
+    store: StoreSets | None = None,
+) -> None:
+    found = personal_data(data)
+    if found is None and store is not None:
+        found = store_hit(data, store)
+    if found is not None:
+        raise ExportRefused(
+            f"refused: {name} of {where} holds personal data ({found}); the site "
+            "carries no names, addresses, parcel ids or contact details (D-2.3)"
+        )
+
+
 def _site(
     chosen: list[Published],
     k: int | None,
@@ -545,6 +562,9 @@ def publish_site(
         if key in seen:
             raise ExportRefused(f"refused: run id {p.run_id!r} is published twice")
         seen.add(key)
+    from b2p.download import data_dir
+
+    store = store_values(data_dir())
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:
@@ -568,10 +588,13 @@ def publish_site(
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
+                _no_personal_data(name, data, f"run {p.run_id!r}", store)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
         bills, manifest = _site(chosen, k, shas, kinds)
+        _no_personal_data(BILLS_FILE, bills, "the site", store)
+        _no_personal_data(MANIFEST_FILE, manifest, "the site", store)
         (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back

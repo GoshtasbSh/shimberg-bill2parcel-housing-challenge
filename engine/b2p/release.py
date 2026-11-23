@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import shutil
 import sys
 import tarfile
@@ -50,6 +49,7 @@ from b2p.download import REPO
 from b2p.io import move_dir_new
 from b2p.manifests import ships
 from b2p.notice import render_notice
+from b2p.personal import personal_key
 
 SIZE_CAP = 2 * 1024**3  # bytes; an asset must be under 2 GiB (RUNBOOK-v2 V34 WP1)
 # RUNBOOK-v2 section 4 item 30 and the V34 prompt: no Florida parcel (FGIO, DOR map
@@ -74,7 +74,6 @@ SHIPPABLE_LAYERS: frozenset[str] = frozenset({
 })  # fmt: skip
 # A column whose name looks like an owner, parcel id, situs (physical) address or
 # mailing address refuses the asset (checked on each file's Parquet schema only).
-PERSONAL_COLUMN = re.compile(r"owner|(^|_)own_|parcel_?id|situs|phy_addr|mail")
 LAYERS = REPO / "layers"
 _BLOCK = 512  # tar block
 _RECORD = 20 * _BLOCK  # tarfile.RECORDSIZE: a tar file is padded to whole records
@@ -194,14 +193,15 @@ def members(scope: Path) -> list[tuple[str, Path, int]]:
 
 
 def personal_columns(files: Sequence[tuple[str, Path, int]]) -> list[str]:
-    """Return 'file: column' for each owner, parcel id, situs or mail column."""
+    """Return 'file: column' for each owner, parcel id, situs or mail column (by
+    token, b2p.personal.personal_key: the publish gate's rule, lead 2026-11-22)."""
     import pyarrow.parquet as pq  # type: ignore[import-untyped]  # loaded when used
 
     return [
         f"{rel}: {name}"
         for rel, path, _ in files
         for name in pq.read_schema(path).names
-        if PERSONAL_COLUMN.search(name.lower())
+        if personal_key(name)
     ]
 
 

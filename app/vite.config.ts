@@ -8,6 +8,8 @@
 // defined true or false (all true in the Vite mode figma), so the claim of an unbuilt feature is compiled out of the bundle.
 // Session F3 added ENTRY_SHARED: one code-splitting group for the modules the first route owns, so a lazy page that shares them
 // (the results page is the third consumer) no longer splits them into six small preloaded chunks (first route 93,046 -> 91,600 B gz).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
@@ -49,6 +51,39 @@ function fontPreload(): Plugin {
   };
 }
 
+// Session V27 (gate audit 5.7, lead decision (b) 2026-11-22): the static build starts its data requests from index.html, so they no
+// longer wait for the entry and the staticSource chunk: a fetch preload (crossorigin, like staticSource's same-origin fetch) for
+// data/publish.json and data/bills.json under the Vite base, and for the default run's run.json when the build is given the site
+// folder (B2P_PRELOAD_SITE; the default run is staticSource's: the first bill whose run publish.json lists, with run.json listed).
+// No modulepreload: perf-bytes counts those links as first-route JS, and the cap holds.
+const HEX64 = /^[0-9a-f]{64}$/;
+function defaultRunJson(site: string | undefined): string | null {
+  if (!site) return null;
+  const read = (name: string): unknown => JSON.parse(readFileSync(join(site, name), "utf8"));
+  const pub = read("publish.json") as { runs?: Array<{ run_id?: unknown; files?: Record<string, unknown> }> };
+  const listed = new Map((pub.runs ?? []).filter((r) => typeof r.run_id === "string" && HEX64.test(r.run_id) && r.files).map((r) => [r.run_id as string, r.files ?? {}]));
+  const bills = (read("bills.json") as { bills?: Array<{ run_id?: unknown }> }).bills ?? [];
+  const first = bills.find((b) => typeof b.run_id === "string" && listed.has(b.run_id));
+  return first && typeof listed.get(first.run_id as string)?.["run.json"] === "string" ? `runs/${first.run_id as string}/run.json` : null;
+}
+function staticDataPreload(): Plugin {
+  let base = "/";
+  return {
+    name: "b2p-static-data-preload",
+    apply: "build",
+    configResolved(c) {
+      base = c.base;
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler() {
+        const run = defaultRunJson(process.env.B2P_PRELOAD_SITE);
+        return ["publish.json", "bills.json", ...(run ? [run] : [])].map((f) => ({ tag: "link", attrs: { rel: "preload", as: "fetch", crossorigin: "", href: `${base}data/${f}` }, injectTo: "head" as const }));
+      },
+    },
+  };
+}
+
 /** Modules the first route loads that lazy pages share: node_modules, figmaKey and the icons of the D1/M1 bars (F5 follow-up 1).
  * Session V27 (first-route bytes): only the runtime packages the first route needs (react, react-dom, react-router, scheduler), so
  * a package only a lazy chunk imports (the ajv runtime of the lazy V09 validator) no longer lands in the first route (-157 B gz). */
@@ -77,7 +112,7 @@ const proxy = { "/api": { target: `http://127.0.0.1:${process.env.B2P_E2E_API_PO
 export default defineConfig(({ mode }) => {
   const figma = mode === "figma";
   return {
-    plugins: [react(), fontPreload(), ...(mode === "static" ? [staticNoWorkbench()] : [])],
+    plugins: [react(), fontPreload(), ...(mode === "static" ? [staticNoWorkbench(), staticDataPreload()] : [])],
     define: featureDefines(figma),
     server: { proxy },
     preview: { proxy, ...(figma ? { port: 4393, strictPort: true } : {}) },
