@@ -6,7 +6,16 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// F6: the W6 slider tests plant small point bodies; the V09 validator is stood in by one that accepts answers with a run_hash and a
+// figures list (the real validator's own tests live in src/api; pointOf's checks are in levers.test.ts).
+vi.mock("../data/source", async (orig) => ({
+  ...(await orig<typeof import("../data/source")>()),
+  loadValidator: async () => ({
+    parseAnswers: (a: { run_hash?: unknown; figures?: unknown }) => (typeof a?.run_hash === "string" && Array.isArray(a.figures) ? { ok: true, answers: a } : { ok: false }),
+  }),
+}));
 import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
@@ -379,3 +388,95 @@ describe("W1 links now that /check and /runs/:run exist", () => {
     expect(within(screen.getByRole("main")).queryByRole("link", { name: "Check and run" })).toBeNull();
   });
 });
+
+// Session V27 (F6): the W6 live sliders over V25's evaluate, saved points and the job lane (06-DESIGN D-3.2, D-4.5, D-4.6).
+const HOLDS = "holds rents, land prices and the permit trend fixed: no price or demand feedback";
+const LEVER = { id: "fee_multiplier", label: "Fee multiplier", unit: "x each jurisdiction's impact fees", levels: [0.5, 1, 1.5], default: 1, source: "estimate" };
+const point = (level: number, median: number, extra: Record<string, unknown> = {}, cannot_say = ["x", HOLDS]) => ({
+  schema: "b2p.lever_point/2", run_hash: RUN, lever: "fee_multiplier", level,
+  answers: { run_hash: RUN, figures: [{ level: "state", scenario: "syn-bill", stamp_scope: "difference", median, p10: median - 100, p90: median + 100, cannot_say, run_hash: RUN }] },
+  ...extra,
+}); // prettier-ignore
+const saved: Record<string, number> = { "0.5": 900, "1": 1234, "1.5": 1500 };
+function live(extra: Record<string, Reply> = {}): Record<string, Reply> {
+  return w6({
+    [`GET ${R}/levers`]: ok([LEVER]),
+    [`GET ${R}/points/{lever}/{level}`]: (req) => {
+      const lv = req.path.split("/").pop() ?? "";
+      return lv in saved ? ok(point(Number(lv), saved[lv])) : { status: 404, body: { code: "no_point", reason: "not yet", items: [] } };
+    },
+    ...extra,
+  });
+}
+const slider = () => screen.findByRole("slider", { name: "Fee multiplier" });
+
+describe("W6 live sliders (F6)", () => {
+  it("draws one slider per lever over its exact levels, the value in its unit, the exact-point chip and bars from the saved points", async () => {
+    mount(fake(live()), `/workbench/projects/p1/runs/${RUN}`);
+    const s = await screen.findByRole("slider", { name: "Fee multiplier" });
+    expect(s).toHaveAttribute("aria-valuetext", "1.00 × (x each jurisdiction's impact fees)");
+    expect(s).toHaveAttribute("max", "2");
+    expect(screen.getByText("exact pre-computed point")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: /0\.50: 900; 1\.00: 1,234; 1\.50: 1,500/ })).toBeInTheDocument();
+  });
+
+  it("a move re-runs one exact point: busy with the D-3.2 line naming the shown run, no chip, then the point's own values and a reset", async () => {
+    let release!: () => void;
+    const t = fake(live({
+      [`POST ${R}/evaluate`]: () => new Promise((res) => (release = () => res(ok(point(1.5, 1600))))),
+    }));
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    fireEvent.change(await slider(), { target: { value: "2" } });
+    expect(await screen.findByText(`Re-running; values shown are from previous settings (run ${RUN})`)).toBeInTheDocument();
+    expect(screen.queryByText("exact pre-computed point")).toBeNull();
+    expect(screen.getByText(/^About 1,234/)).toBeInTheDocument(); // the previous values stay while it runs
+    expect(JSON.parse(String(JSON.stringify(t.calls.find((c) => c.method === "POST")?.body)))).toEqual({ lever: "fee_multiplier", level: 1.5 });
+    release();
+    expect(await screen.findByText(/^About 1,600 more homes; in 8 of 10 futures between 1,500 and 1,700\./)).toBeInTheDocument();
+    expect(screen.getByText("exact pre-computed point")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Run default: about 1,234. Reset" }));
+    expect(await screen.findByText(/^About 1,234/)).toBeInTheDocument();
+  });
+
+  it("a point the server makes a job is followed in the job lane, its state shown, then read back as a saved point", async () => {
+    let n = 0;
+    const t = fake(live({
+      [`POST ${R}/evaluate`]: { status: 202, body: job("queued", { id: "jp" }) },
+      "GET /api/jobs/{job_id}": () => ok(job(n++ ? "done" : "running", { id: "jp" })),
+    }));
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    fireEvent.change(await slider(), { target: { value: "0" } });
+    // the busy line names the job state (the live region reads it too)
+    await waitFor(() => expect(screen.getAllByText(/Re-run job running\./).some((e) => e.closest(".wb-fbusy"))).toBe(true));
+    expect(await screen.findByText(/^About 900 more homes/)).toBeInTheDocument();
+    expect(t.calls.some((c) => c.path === `/api/projects/p1/runs/${RUN}/points/fee_multiplier/0.5`)).toBe(true);
+  });
+
+  it("a point without the no-feedback line (G142) is never shown: the run's values stay and the reason is named", async () => {
+    mount(fake(live({ [`POST ${R}/evaluate`]: ok(point(1.5, 1600, {}, ["x"])) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    fireEvent.change(await slider(), { target: { value: "2" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("lacks the no-feedback line");
+    expect(screen.getByText(/^About 1,234/)).toBeInTheDocument();
+  });
+
+  it("the number field snaps to the nearest exact level and re-runs that point", async () => {
+    const t = fake(live({ [`POST ${R}/evaluate`]: ok(point(1.5, 1600)) }));
+    mount(t, `/workbench/projects/p1/runs/${RUN}`);
+    const field = await screen.findByRole("spinbutton", { name: "Fee multiplier, exact value" });
+    fireEvent.change(field, { target: { value: "1.4" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await screen.findByText(/^About 1,600/);
+    expect(t.calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([{ lever: "fee_multiplier", level: 1.5 }]);
+  });
+
+  it("a 1.x run lists no lever, so no slider is drawn; a missing levers route draws none either", async () => {
+    mount(fake(live({ [`GET ${R}/levers`]: ok([]) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByText("exact pre-computed point")).toBeInTheDocument(); // the run's own values are an exact point too
+  });
+});
+

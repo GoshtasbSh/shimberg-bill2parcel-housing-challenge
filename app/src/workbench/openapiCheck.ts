@@ -36,7 +36,9 @@ const lines = (prefix: string, v: ReturnType<typeof ajv.compile>): string[] =>
 export function responseSchema(key: string): object | null {
   const m = /^(GET|POST|PATCH|PUT|DELETE) (\S+) (\d{3})$/.exec(key);
   if (!m) return null;
-  const schema = openapi.paths[m[2]]?.[m[1].toLowerCase()]?.responses[m[3]]?.content?.["application/json"]?.schema;
+  // F6: an exact-path key ("GET /api/jobs/j1 200") is checked against the template it fills ("/api/jobs/{job_id}").
+  const path = openapi.paths[m[2]] ? m[2] : Object.keys(openapi.paths).find((t) => new RegExp(`^${t.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\\\{[^/]+\\\}|\{[^/]+\}/g, "[^/]+")}$`).test(m[2]));
+  const schema = path ? openapi.paths[path]?.[m[1].toLowerCase()]?.responses[m[3]]?.content?.["application/json"]?.schema : undefined;
   return schema ? local(schema) : null;
 }
 

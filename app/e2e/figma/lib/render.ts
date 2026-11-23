@@ -57,7 +57,9 @@ export async function openFrame(browser: Browser, r: RouteSpec, o: OpenOptions):
   await page.goto(frameUrl(r, o.state === undefined ? (r.figma_state?.value ?? null) : o.state));
   // Lazy routes (WP2: /gallery is a React.lazy chunk) render a Suspense fallback with aria-busy first; wait until the route is in.
   await page.waitForLoadState("networkidle");
-  await page.waitForFunction(() => !!document.querySelector("#root > *") && !document.querySelector("[aria-busy='true']"));
+  // Session V27 (F6): a live slider re-running a point is busy by design (D-3.2, the W6-rerunning frame); it carries data-live-busy and
+  // does not hold the shot. Any other aria-busy (a loading route or fetch) still does.
+  await page.waitForFunction(() => !!document.querySelector("#root > *") && !document.querySelector("[aria-busy='true']:not([data-live-busy])"));
   return { ctx, page };
 }
 

@@ -69,8 +69,12 @@ export function fixtureTransport(list: WbFixture[], where: () => Where): Transpo
     },
     async send(req: WbRequest): Promise<WbResponse> {
       const f = current();
-      const prefix = `${req.method} ${req.template} `;
-      const hit = Object.entries(f.workbench?.responses ?? {}).find(([k]) => k.startsWith(prefix) && /^\d{3}$/.test(k.slice(prefix.length)));
+      // Session V27 (F6): a response keyed by the exact path (one saved lever point per level) wins over the template's.
+      const responses = Object.entries(f.workbench?.responses ?? {});
+      const find = (prefix: string) => responses.find(([k]) => k.startsWith(prefix) && /^\d{3}$/.test(k.slice(prefix.length)));
+      let prefix = `${req.method} ${req.path} `;
+      let hit = find(prefix);
+      if (!hit) hit = find((prefix = `${req.method} ${req.template} `));
       if (!hit) throw new Error(`figma fixture: no design fixture response for ${req.method} ${req.template} in ${f.frame}`);
       // A write changes nothing: it only returns the response the fixture holds for it.
       return { status: Number(hit[0].slice(prefix.length)), body: structuredClone(hit[1]) };

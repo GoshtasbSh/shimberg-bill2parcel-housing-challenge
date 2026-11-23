@@ -403,7 +403,7 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-rlead{margin:0;max-width:640px}
 .wb-figure{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:22px}
 .wb-stamps{display:flex;flex-wrap:wrap;gap:8px}
-.wb-fover{display:flex;align-items:center;min-height:22px;width:100%}
+.wb-fover{display:flex;align-items:center;width:100%}
 .wb-fover .wb-over{color:var(--text-tertiary)}
 .wb-rhead{margin:0;max-width:670px;font-size:var(--type-heading-h2-size);line-height:var(--type-heading-h2-line);font-weight:600;letter-spacing:var(--type-heading-h2-tracking);color:var(--text-primary)}
 .wb-freset{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;line-height:18px;font-weight:500;color:var(--text-tertiary)}
@@ -460,3 +460,36 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-bill-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;line-height:18px}
 .wb-bill-step.blocked{color:var(--text-secondary)}
 .wb-bill-actions{display:flex;flex-wrap:wrap;gap:8px}
+/* W6 lever panel (Session V27, F6): boxes from docs/design/figma-v2/nodes/{light,dark}/w6.json, Frame[0]/Frame[0] (cards 350 px, gap 16,
+   padding 20 + 1 px border; header 32, bars, track 17.5, note; 10 px between rows; bars and track 310 px wide). The native range input lies
+   over the drawn track (opacity 0, so pointer and keyboard reach it); its focus ring is drawn on the thumb. */
+.wb-levers{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px}
+.wb-lever{flex:none;box-sizing:border-box;width:350px;display:flex;flex-direction:column;gap:10px;padding:20px}
+.wb-lever-head{display:flex;align-items:center;width:308px;height:32px}
+.wb-lever-label{font-size:var(--type-body-strong-size);line-height:var(--type-body-strong-line);font-weight:500;color:var(--text-primary)}
+.wb-lever-fill{flex:1;height:1px;margin:0 8px}
+.wb-lever-chip{position:relative;display:inline-flex;align-items:center;box-sizing:border-box;height:32px;padding:0 10px;border:1px solid var(--line-control);border-radius:8px;background:var(--bg-surface)}
+.wb-lever-chip output{font-family:var(--font-mono);font-size:13px;line-height:20px;color:var(--text-primary);white-space:nowrap}
+.wb-lever-num{position:absolute;inset:-1px;box-sizing:border-box;width:calc(100% + 2px);border:1px solid var(--accent-default);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font-family:var(--font-mono);font-size:13px;text-align:center;opacity:0}
+.wb-lever-num:focus{opacity:1;outline:2px solid var(--accent-default);outline-offset:1px}
+.wb-lever-bars{display:flex;align-items:flex-end;gap:5.2px;width:310px}
+.wb-lever-bar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3.6px}
+.wb-lever-rect{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--data-seq-5)}
+.wb-lever-bar[data-on] .wb-lever-rect{background:var(--accent-default)}
+.wb-lever-lvl{display:block;box-sizing:border-box;height:15px;padding-top:0.9px;font-size:10.508474px;line-height:14.0113px;color:var(--text-tertiary)}
+.wb-lever-bar[data-on] .wb-lever-lvl{color:var(--accent-text)}
+.wb-lever-track{position:relative;width:310px;height:17.5px}
+.wb-lever-line{position:absolute;left:0;right:0;top:7px;height:3.5px;border-radius:1.75px;background:var(--bg-inset)}
+.wb-lever-dot{position:absolute;top:6.1px;width:5.3px;height:5.3px;margin-left:-2.65px;border-radius:50%;background:var(--line-control)}
+.wb-lever-thumb{position:absolute;top:0;width:17.5px;height:17.5px;margin-left:-8.75px;border-radius:50%}
+.wb-lever-thumb svg{display:block}
+.wb-lever-thumb circle{fill:var(--bg-surface);stroke:var(--accent-default);stroke-width:2.625px}
+.wb-lever-range{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.wb-lever-range::-webkit-slider-thumb{width:var(--wb-lever-thumb);height:17.5px}
+.wb-lever-range::-moz-range-thumb{width:var(--wb-lever-thumb);height:17.5px}
+.wb-lever-range:focus-visible ~ .wb-lever-thumb{outline:2px solid var(--accent-default);outline-offset:2px}
+.wb-lever-note{margin:0;width:308px;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wb-fline{flex:1;height:1px;margin-left:10px}
+.wb-fchip{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 8px;margin-left:10px;border-radius:11px;background:var(--accent-soft);color:var(--accent-text);font-size:12px;line-height:16px}
+.wb-fbusy{margin:0;padding:8px 12px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:13px;line-height:18px;font-weight:500}
+.wb-linkbtn{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}

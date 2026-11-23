@@ -813,7 +813,9 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[], yFree: Set<
   for (const r of missing) out.push(`text "${r.text.slice(0, 40)}" line ${r.line}: recorded in ${entry.id} but missing from the build`);
   for (const [r, d] of pairs) {
     const at = `text "${r.text.slice(0, 40)}" line ${r.line}`;
-    if (d.size !== r.size) out.push(`${at}: size ${d.size} != Figma ${r.size}`);
+    // F6: Chromium serialises a computed font size to about six significant digits (10.5085 for 10.508474349975586), so equal within
+    // 0.001 px; any real size difference (0.01 px and up) still fails.
+    if (Math.abs(d.size - r.size) > 0.001) out.push(`${at}: size ${d.size} != Figma ${r.size}`);
     if (d.weight !== r.weight) out.push(`${at}: weight ${d.weight} != Figma ${r.weight}`);
     const fw = r.figma[2];
     const w = d.box[2];

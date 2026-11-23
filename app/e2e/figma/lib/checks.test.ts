@@ -364,6 +364,12 @@ describe("text-width tolerance (ruling 2, team lead 2026-11-06)", () => {
     expect(textRunMisses(entry, dom(44, { weight: 600 })).join()).toMatch(/weight 600/);
     expect(textRunMisses(entry, dom(44, { size: 15 })).join()).toMatch(/size 15/);
   });
+  it("F6: a computed size Chromium rounds (10.5085 for Figma's 10.508474349975586) passes; a size 0.01 px off still fails", () => {
+    const fr = { ...entry, runs: entry.runs.map((r) => ({ ...r, size: 10.508474349975586 })) };
+    const sized = (size: number) => dom(44).map((r) => ({ ...r, size }));
+    expect(textRunMisses(fr, sized(10.5085)).join()).not.toMatch(/size/);
+    expect(textRunMisses(fr, sized(10.52)).join()).toMatch(/size 10.52/);
+  });
   it("an unrecorded run or a missing run fails", () => {
     expect(textRunMisses(entry, [...dom(44), { text: "Other", line: 0, box: [0, 0, 10, 10], size: 14, weight: 500 }]).join()).toMatch(/not recorded/);
     expect(textRunMisses(entry, dom(44).slice(0, 1)).join()).toMatch(/missing/);

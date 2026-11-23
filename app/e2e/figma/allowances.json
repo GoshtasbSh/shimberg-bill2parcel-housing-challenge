@@ -112502,6 +112502,37 @@
      "dy": 0
     },
     {
+     "text": "exact pre-computed point",
+     "line": 0,
+     "figma": [
+      833,
+      286.5,
+      148,
+      16
+     ],
+     "build_w": 147.36,
+     "delta_w": -0.64,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "exact pre-computed point",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1014 fills (pack, light mode)",
+     "dx": 0.64,
+     "dy": -0.5
+    },
+    {
      "text": "About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.",
      "line": 0,
      "figma": [
@@ -112593,6 +112624,564 @@
      "fill_src": "strings/light/w6.json node 28:1054 fills (pack, light mode)",
      "dx": 0,
      "dy": -0.5
+    },
+    {
+     "text": "Parking cut near transit",
+     "line": 0,
+     "figma": [
+      317,
+      617.5,
+      179,
+      24
+     ],
+     "build_w": 178.14,
+     "delta_w": -0.86,
+     "size": 16,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parking cut near transit",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1058 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "25 %",
+     "line": 0,
+     "figma": [
+      582,
+      619.5,
+      32,
+      20
+     ],
+     "build_w": 31.2,
+     "delta_w": -0.8,
+     "size": 13,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "25 %",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1061 fills (pack, light mode)",
+     "dx": 0.8,
+     "dy": -0.5
+    },
+    {
+     "text": "0",
+     "line": 0,
+     "figma": [
+      337.14453125,
+      734.663818359375,
+      7,
+      15
+     ],
+     "build_w": 6.63,
+     "delta_w": -0.37,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1065 fills (pack, light mode)",
+     "dx": 0.21,
+     "dy": 0.01
+    },
+    {
+     "text": "15",
+     "line": 0,
+     "figma": [
+      387.1865234375,
+      734.663818359375,
+      12,
+      15
+     ],
+     "build_w": 10.5,
+     "delta_w": -1.5,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "15",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1068 fills (pack, light mode)",
+     "dx": 0.77,
+     "dy": 0.01
+    },
+    {
+     "text": "25",
+     "line": 0,
+     "figma": [
+      439.2294921875,
+      734.663818359375,
+      13,
+      15
+     ],
+     "build_w": 12.64,
+     "delta_w": -0.36,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "25",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1071 fills (pack, light mode)",
+     "dx": 0.18,
+     "dy": 0.01
+    },
+    {
+     "text": "50",
+     "line": 0,
+     "figma": [
+      491.771484375,
+      734.6640625,
+      13,
+      15
+     ],
+     "build_w": 12.86,
+     "delta_w": -0.14,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "50",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1074 fills (pack, light mode)",
+     "dx": 0.06,
+     "dy": 0.01
+    },
+    {
+     "text": "75",
+     "line": 0,
+     "figma": [
+      544.314453125,
+      734.663818359375,
+      13,
+      15
+     ],
+     "build_w": 12.08,
+     "delta_w": -0.92,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "75",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1077 fills (pack, light mode)",
+     "dx": 0.44,
+     "dy": 0.01
+    },
+    {
+     "text": "100",
+     "line": 0,
+     "figma": [
+      593.8564453125,
+      734.663818359375,
+      19,
+      15
+     ],
+     "build_w": 17.53,
+     "delta_w": -1.47,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "100",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1080 fills (pack, light mode)",
+     "dx": 0.71,
+     "dy": 0.01
+    },
+    {
+     "text": "Bars: median change at each exact point. 15% is the bill as written.",
+     "line": 0,
+     "figma": [
+      318,
+      787.177978515625,
+      292.87,
+      32
+     ],
+     "build_w": 295.23,
+     "delta_w": 2.36,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bars: median change at each exact point. 15% is the bill as written.",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1090 fills (pack, light mode)",
+     "dx": -1,
+     "dy": -0.4
+    },
+    {
+     "text": "Impact fees, multiplier",
+     "line": 0,
+     "figma": [
+      683,
+      617.5,
+      170,
+      24
+     ],
+     "build_w": 169.77,
+     "delta_w": -0.23,
+     "size": 16,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Impact fees, multiplier",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1093 fills (pack, light mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "1.00 ×",
+     "line": 0,
+     "figma": [
+      933,
+      619.5,
+      47,
+      20
+     ],
+     "build_w": 46.81,
+     "delta_w": -0.19,
+     "size": 13,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.00 ×",
+       "rgba": [
+        18,
+        28,
+        34,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1096 fills (pack, light mode)",
+     "dx": 0.19,
+     "dy": -0.5
+    },
+    {
+     "text": "0.50",
+     "line": 0,
+     "figma": [
+      695.14453125,
+      729.93505859375,
+      23,
+      15
+     ],
+     "build_w": 22.09,
+     "delta_w": -0.91,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0.50",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1100 fills (pack, light mode)",
+     "dx": 0.48,
+     "dy": 0
+    },
+    {
+     "text": "0.75",
+     "line": 0,
+     "figma": [
+      748.1865234375,
+      729.93505859375,
+      22,
+      15
+     ],
+     "build_w": 21.31,
+     "delta_w": -0.69,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0.75",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1103 fills (pack, light mode)",
+     "dx": 0.36,
+     "dy": 0
+    },
+    {
+     "text": "1.00",
+     "line": 0,
+     "figma": [
+      801.228515625,
+      729.93505859375,
+      21,
+      15
+     ],
+     "build_w": 20.28,
+     "delta_w": -0.72,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.00",
+       "rgba": [
+        0,
+        92,
+        83,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1106 fills (pack, light mode)",
+     "dx": 0.37,
+     "dy": 0
+    },
+    {
+     "text": "1.25",
+     "line": 0,
+     "figma": [
+      853.771484375,
+      729.93505859375,
+      21,
+      15
+     ],
+     "build_w": 19.94,
+     "delta_w": -1.06,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.25",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1109 fills (pack, light mode)",
+     "dx": 0.53,
+     "dy": 0
+    },
+    {
+     "text": "1.50",
+     "line": 0,
+     "figma": [
+      906.314453125,
+      729.93505859375,
+      21,
+      15
+     ],
+     "build_w": 20.02,
+     "delta_w": -0.98,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.50",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1112 fills (pack, light mode)",
+     "dx": 0.47,
+     "dy": 0
+    },
+    {
+     "text": "2.00",
+     "line": 0,
+     "figma": [
+      957.85546875,
+      729.93505859375,
+      23,
+      15
+     ],
+     "build_w": 22.42,
+     "delta_w": -0.58,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "2.00",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1115 fills (pack, light mode)",
+     "dx": 0.25,
+     "dy": 0
+    },
+    {
+     "text": "Scales each county's own fee schedule, not a state average.",
+     "line": 0,
+     "figma": [
+      683.63,
+      782.44921875,
+      288.69,
+      32
+     ],
+     "build_w": 291.39,
+     "delta_w": 2.7,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Scales each county's own fee schedule, not a state average.",
+       "rgba": [
+        94,
+        109,
+        117,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/light/w6.json node 28:1125 fills (pack, light mode)",
+     "dx": -0.63,
+     "dy": -0.4
     },
     {
      "text": "Counties keep their coverage tier until their backtest passes.",
@@ -112723,42 +113312,402 @@
     {
      "rect": [
       829,
-      18,
+      23,
       1,
-      19
+      9
      ],
      "delta": -1.2,
-     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1070,
-      15,
+      829,
+      18,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      20,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      22,
       1,
       1
      ],
-     "delta": -0.1,
-     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      32,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      34,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      36,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      830,
+      38,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      831,
+      40,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      832,
+      41,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      834,
+      42,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      21,
+      5,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      22,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      846,
+      22,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      23,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      23,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      23,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       840,
       24,
-      1,
-      7
+      4,
+      1
      ],
      "delta": -1.2,
-     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      847,
+      24,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      25,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      26,
+      3,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      28,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      29,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      29,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      30,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      30,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      30,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      31,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      845,
+      31,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      31,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      32,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      33,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       851,
       24,
       1,
-      6
+      2
      ],
      "delta": -1.2,
-     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      28,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -112768,7 +113717,7 @@
       1
      ],
      "delta": -1.2,
-     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -112778,67 +113727,227 @@
       2
      ],
      "delta": -1.2,
-     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1195,
-      597,
+      606,
       1,
-      2
+      13
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1195,
-      599,
+      1197,
+      606,
+      1,
+      13
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1185,
+      594,
+      7,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1185,
+      595,
+      5,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1191,
+      595,
       2,
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1190,
+      596,
+      2,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1193,
+      596,
+      2,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1192,
+      597,
+      4,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1193,
+      598,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1195,
-      600,
-      3,
-      3
+      598,
+      1,
+      1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1193,
+      599,
+      4,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1194,
+      600,
+      4,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      602,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1195,
       603,
       1,
-      18
+      2
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1197,
       603,
       1,
-      18
+      2
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      605,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1197,
+      605,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      619,
+      1,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1197,
+      619,
+      1,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1195,
       621,
       3,
-      3
+      1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1194,
+      622,
+      4,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1194,
+      624,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -112848,67 +113957,77 @@
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1195,
+      1193,
       625,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1192,
+      626,
+      4,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1191,
+      627,
+      4,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1190,
+      628,
       1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1192,
+      628,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1185,
+      629,
+      2,
       2
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1410,
-      15,
-      1,
-      1
-     ],
-     "delta": -0.3,
-     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1412) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      645,
-      243,
-      1,
-      1
-     ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      645,
-      246,
+      1190,
+      629,
       2,
       1
      ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      646,
-      247,
-      1,
-      1
-     ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      646,
-      250,
-      1,
-      3
-     ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -112918,7 +114037,147 @@
       3
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      636,
+      241,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      638,
+      241,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      641,
+      241,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      642,
+      242,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      242,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      643,
+      243,
+      3,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      246,
+      3,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      247,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      247,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      250,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      250,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      252,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      252,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      260,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -112928,30 +114187,655 @@
       2
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      264,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       646,
       264,
       1,
-      3
+      2
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      645,
-      268,
+      644,
+      266,
       1,
       1
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      266,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      643,
+      268,
+      3,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      642,
+      269,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      269,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      636,
+      270,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      638,
+      270,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      641,
+      270,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      643,
+      270,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      625,
+      2,
+      9
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      577,
+      613,
+      6,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      575,
+      614,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      578,
+      614,
+      5,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      615,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      576,
+      615,
+      3,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      572,
+      616,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      575,
+      616,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      572,
+      617,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      574,
+      617,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      618,
+      3,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      620,
+      3,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      621,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      623,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      634,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      636,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      638,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      639,
+      3,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      572,
+      641,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      572,
+      642,
+      3,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      643,
+      3,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      575,
+      644,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      577,
+      644,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      579,
+      644,
+      4,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      928,
+      613,
+      6,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      926,
+      614,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      929,
+      614,
+      5,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      924,
+      615,
+      5,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      923,
+      616,
+      3,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      923,
+      617,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      922,
+      618,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      922,
+      619,
+      1,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      923,
+      640,
+      1,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      924,
+      641,
+      1,
+      2
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      926,
+      643,
+      1,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      926,
+      644,
+      8,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      927,
+      645,
+      7,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      229,
+      218,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      224,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      226,
+      2,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      226,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      229,
+      298,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      304,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      306,
+      2,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      306,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
     }
    ],
    "geometry": [
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[0]",
+     "dx": -0.9,
+     "dw": 1.7
+    },
     {
      "key": "w6/Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0]",
      "dx": 0,
@@ -113028,9 +114912,39 @@
      "dw": 1.3
     },
     {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[0]",
+     "dx": 1.3,
+     "dw": -0.7
+    },
+    {
      "key": "w6/Main[0]/Content[0]/Frame[0]/Figure (live)[0]/About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.[0]",
      "dx": 0,
      "dw": -43.9
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[1]/15[0]",
+     "dx": 0.8,
+     "dw": -1.5
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[5]/100[0]",
+     "dx": 0.7,
+     "dw": -1.5
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Bars: median change at each exact point. 15% is the bill as written.[0]",
+     "dx": 0,
+     "dw": -12.8
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[1]/Frame[3]/1.25[0]",
+     "dx": 0.5,
+     "dw": -1.1
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Scales each county's own fee schedule, not a state average.[0]",
+     "dx": 0,
+     "dw": -16.6
     },
     {
      "key": "w6/Main[0]/Content[0]/Frame[1]/Frame[0]/Counties keep their coverage tier until their backtest passes.[0]",
@@ -113053,7 +114967,7 @@
      "dw": 1.7
     }
    ],
-   "measured": "estimate, measured 2026-11-08 on this Mac (macOS, Chromium of the gate, FIGMA_REQUIRED=1 B2P_SESSION=F5 make figma-diff): \"Bill2Parcel\" box 91.02 vs Figma 91 (+0.02); \"Workbench\" box 65.09 vs Figma 65 (+0.09); \"Project\" box 39.88 vs Figma 40 (-0.12); \"HB 1389 · Live Local 202\" box 173.36 vs Figma 174 (-0.64); \"Project tasks\" box 86.61 vs Figma 88 (-1.39); \"Bill\" box 19.78 vs Figma 20 (-0.22); \"Draft rules (AI)\" box 97.64 vs Figma 99 (-1.36); \"Review rules\" box 84.86 vs Figma 85 (-0.14); \"2 left\" box 28.56 vs Figma 30 (-1.44); \"Data and methods\" box 121.84 vs Figma 123 (-1.16); \"Check and run\" box 97.58 vs Figma 98 (-0.42); \"Results\" box 48.98 vs Figma 50 (-1.02); \"3 runs\" box 35.83 vs Figma 36 (-0.17); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Settings\" box 54.91 vs Figma 56 (-1.09); \"AI: UF NaviGator\" box 102.95 vs Figma 103 (-0.05); \"key in this tab only\" box 105.66 vs Figma 107 (-1.34); \"Results · run 0418\" box 119.16 vs Figma 120 (-0.84); \"Go to rule, parcel, coun\" box 167.73 vs Figma 166 (+1.73); \"K\" box 14.39 vs Figma 15 (-0.61); \"No jobs running\" box 98.42 vs Figma 98 (+0.42); \"Preview as published\" box 131.7 vs Figma 132 (-0.3); \"Try a change to the bill\" box 422.86 vs Figma 425 (-2.14); \"Each slider point is an \" ink 614.73 vs Figma 610.62 (+4.11); \"Builder response from st\" box 286.13 vs Figma 287 (-0.87); \"STATEWIDE CHANGE IN HOME\" box 265.34 vs Figma 264 (+1.34); \"About 11,200 more homes;\" ink 626.14 vs Figma 626.37 (-0.23); \"Run default: about 9,400\" box 196.36 vs Figma 197 (-0.64); \"Holds rents, land prices\" box 461.73 vs Figma 462 (-0.27); \"Counties keep their cove\" ink 296.39 vs Figma 296.5 (-0.11); \"Need a value between poi\" box 259.78 vs Figma 260 (-0.22); \"Run it as a job. It take\" ink 259.39 vs Figma 258.81 (+0.58); \"Run 40% as a job\" box 108.69 vs Figma 107 (+1.69); keyed boxes: Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0] dx 0 dw -1.2; Workbench sidebar[0]/nav Results[0]/Results[0] dx 0 dw -1; Workbench sidebar[0]/nav Settings[0]/Settings[0] dx 0 dw -1.1; Workbench sidebar[0]/AI pill[0]/Frame[0] dx 0 dw -1.3; Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0] dx 0 dw -1.3; Main[0]/Workbench top bar[0]/Frame[1] dx -1.2 dw 1.1; Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0] dx -1.2 dw 0; Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0] dx -1.2 dw 1.7; Main[0]/Content[0]/Frame[0]/Try a change to the bill[0] dx 0 dw -2.1; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Statewide change in homes, five years[0] dx 0 dw 1.3; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0] dx 0 dw 1.7; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0]/Label[0] dx 0 dw 1.7; fixed-width TEXT (Range ink vs fixed Figma box): Main[0]/Content[0]/Frame[0]/Each slider point is an exact engine run made in advance, never a guess between points.[0] dx 0 dw -25.3; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.[0] dx 0 dw -43.9; Main[0]/Content[0]/Frame[1]/Frame[0]/Counties keep their coverage tier until their backtest passes.[0] dx 0 dw -23.6; Main[0]/Content[0]/Frame[1]/Frame[1]/Run it as a job. It takes about 4 minutes statewide and lands in the job tray.[0] dx 0 dw -60.6; strips: 23 rects, 116 px",
+   "measured": "estimate, measured 2026-11-23 on this Mac (macOS, Chromium of the gate, FIGMA_REQUIRED=1 B2P_SESSION=F6 make figma-diff): \"Bill2Parcel\" box 91.02 vs Figma 91 (+0.02); \"Workbench\" box 65.09 vs Figma 65 (+0.09); \"Project\" box 39.88 vs Figma 40 (-0.12); \"HB 1389 · Live Local 202\" box 173.36 vs Figma 174 (-0.64); \"Project tasks\" box 86.61 vs Figma 88 (-1.39); \"Bill\" box 19.78 vs Figma 20 (-0.22); \"Draft rules (AI)\" box 97.64 vs Figma 99 (-1.36); \"Review rules\" box 84.86 vs Figma 85 (-0.14); \"2 left\" box 28.56 vs Figma 30 (-1.44); \"Data and methods\" box 121.84 vs Figma 123 (-1.16); \"Check and run\" box 97.58 vs Figma 98 (-0.42); \"Results\" box 48.98 vs Figma 50 (-1.02); \"3 runs\" box 35.83 vs Figma 36 (-0.17); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Settings\" box 54.91 vs Figma 56 (-1.09); \"AI: UF NaviGator\" box 102.95 vs Figma 103 (-0.05); \"key in this tab only\" box 105.66 vs Figma 107 (-1.34); \"Results · run 0418\" box 119.16 vs Figma 120 (-0.84); \"Go to rule, parcel, coun\" box 167.73 vs Figma 166 (+1.73); \"K\" box 14.39 vs Figma 15 (-0.61); \"No jobs running\" box 98.42 vs Figma 98 (+0.42); \"Preview as published\" box 131.7 vs Figma 132 (-0.3); \"Try a change to the bill\" box 422.86 vs Figma 425 (-2.14); \"Each slider point is an \" ink 614.73 vs Figma 610.62 (+4.11); \"Builder response from st\" box 286.13 vs Figma 287 (-0.87); \"STATEWIDE CHANGE IN HOME\" box 265.34 vs Figma 264 (+1.34); \"exact pre-computed point\" box 147.36 vs Figma 148 (-0.64); \"About 11,200 more homes;\" ink 626.14 vs Figma 626.37 (-0.23); \"Run default: about 9,400\" box 196.36 vs Figma 197 (-0.64); \"Holds rents, land prices\" box 461.73 vs Figma 462 (-0.27); \"Parking cut near transit\" box 178.14 vs Figma 179 (-0.86); \"25 %\" box 31.2 vs Figma 32 (-0.8); \"0\" box 6.63 vs Figma 7 (-0.37); \"15\" box 10.5 vs Figma 12 (-1.5); \"25\" box 12.64 vs Figma 13 (-0.36); \"50\" box 12.86 vs Figma 13 (-0.14); \"75\" box 12.08 vs Figma 13 (-0.92); \"100\" box 17.53 vs Figma 19 (-1.47); \"Bars: median change at e\" ink 295.23 vs Figma 292.87 (+2.36); \"Impact fees, multiplier\" box 169.77 vs Figma 170 (-0.23); \"1.00 ×\" box 46.81 vs Figma 47 (-0.19); \"0.50\" box 22.09 vs Figma 23 (-0.91); \"0.75\" box 21.31 vs Figma 22 (-0.69); \"1.00\" box 20.28 vs Figma 21 (-0.72); \"1.25\" box 19.94 vs Figma 21 (-1.06); \"1.50\" box 20.02 vs Figma 21 (-0.98); \"2.00\" box 22.42 vs Figma 23 (-0.58); \"Scales each county's own\" ink 291.39 vs Figma 288.69 (+2.7); \"Counties keep their cove\" ink 296.39 vs Figma 296.5 (-0.11); \"Need a value between poi\" box 259.78 vs Figma 260 (-0.22); \"Run it as a job. It take\" ink 259.39 vs Figma 258.81 (+0.58); \"Run 40% as a job\" box 108.69 vs Figma 107 (+1.69); keyed boxes: Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0] dx 0 dw -1.2; Workbench sidebar[0]/nav Results[0]/Results[0] dx 0 dw -1; Workbench sidebar[0]/nav Settings[0]/Settings[0] dx 0 dw -1.1; Workbench sidebar[0]/AI pill[0]/Frame[0] dx 0 dw -1.3; Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0] dx 0 dw -1.3; Main[0]/Workbench top bar[0]/Frame[1] dx -1.2 dw 1.1; Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0] dx -1.2 dw 0; Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0] dx -1.2 dw 1.7; Main[0]/Content[0]/Frame[0]/Try a change to the bill[0] dx 0 dw -2.1; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Statewide change in homes, five years[0] dx 0 dw 1.3; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[0] dx 1.3 dw -0.7; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[1]/15[0] dx 0.8 dw -1.5; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[5]/100[0] dx 0.7 dw -1.5; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[1]/Frame[3]/1.25[0] dx 0.5 dw -1.1; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0] dx 0 dw 1.7; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0]/Label[0] dx 0 dw 1.7; fixed-width TEXT (Range ink vs fixed Figma box): Main[0]/Content[0]/Frame[0]/Each slider point is an exact engine run made in advance, never a guess between points.[0] dx 0 dw -25.3; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.[0] dx 0 dw -43.9; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Bars: median change at each exact point. 15% is the bill as written.[0] dx 0 dw -12.8; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Scales each county's own fee schedule, not a state average.[0] dx 0 dw -16.6; Main[0]/Content[0]/Frame[1]/Frame[0]/Counties keep their coverage tier until their backtest passes.[0] dx 0 dw -23.6; Main[0]/Content[0]/Frame[1]/Frame[1]/Run it as a job. It takes about 4 minutes statewide and lands in the job tray.[0] dx 0 dw -60.6; strips: 152 rects, 412 px",
    "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06; STATUS \"F2/F5 text width\" APPROVED 2026-11-08): the text runs and the boxes that hug them follow the text width; text boxes and the edge strips that follow the text width are masked from the pixel diff. Figma fixed-width TEXT box, Range ink narrower (lead ruling 2026-11-08): the fixed-width TEXT keys are recorded as geometry with the measured dx/dw.",
    "approved_by": "team lead",
    "approved_date": "2026-11-08"
@@ -113893,6 +115807,37 @@
      "dy": 0
     },
     {
+     "text": "exact pre-computed point",
+     "line": 0,
+     "figma": [
+      833,
+      286.5,
+      148,
+      16
+     ],
+     "build_w": 147.36,
+     "delta_w": -0.64,
+     "size": 12,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "exact pre-computed point",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4817 fills (pack, dark mode)",
+     "dx": 0.64,
+     "dy": -0.5
+    },
+    {
      "text": "About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.",
      "line": 0,
      "figma": [
@@ -113984,6 +115929,564 @@
      "fill_src": "strings/dark/w6.json node 74:4823 fills (pack, dark mode)",
      "dx": 0,
      "dy": -0.5
+    },
+    {
+     "text": "Parking cut near transit",
+     "line": 0,
+     "figma": [
+      317,
+      617.5,
+      179,
+      24
+     ],
+     "build_w": 178.14,
+     "delta_w": -0.86,
+     "size": 16,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Parking cut near transit",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4827 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "25 %",
+     "line": 0,
+     "figma": [
+      582,
+      619.5,
+      32,
+      20
+     ],
+     "build_w": 31.2,
+     "delta_w": -0.8,
+     "size": 13,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "25 %",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4830 fills (pack, dark mode)",
+     "dx": 0.8,
+     "dy": -0.5
+    },
+    {
+     "text": "0",
+     "line": 0,
+     "figma": [
+      337.14453125,
+      734.663818359375,
+      7,
+      15
+     ],
+     "build_w": 6.63,
+     "delta_w": -0.37,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4834 fills (pack, dark mode)",
+     "dx": 0.21,
+     "dy": 0.01
+    },
+    {
+     "text": "15",
+     "line": 0,
+     "figma": [
+      387.1865234375,
+      734.663818359375,
+      12,
+      15
+     ],
+     "build_w": 10.5,
+     "delta_w": -1.5,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "15",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4837 fills (pack, dark mode)",
+     "dx": 0.77,
+     "dy": 0.01
+    },
+    {
+     "text": "25",
+     "line": 0,
+     "figma": [
+      439.2294921875,
+      734.663818359375,
+      13,
+      15
+     ],
+     "build_w": 12.64,
+     "delta_w": -0.36,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "25",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4840 fills (pack, dark mode)",
+     "dx": 0.18,
+     "dy": 0.01
+    },
+    {
+     "text": "50",
+     "line": 0,
+     "figma": [
+      491.771484375,
+      734.6640625,
+      13,
+      15
+     ],
+     "build_w": 12.86,
+     "delta_w": -0.14,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "50",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4843 fills (pack, dark mode)",
+     "dx": 0.06,
+     "dy": 0.01
+    },
+    {
+     "text": "75",
+     "line": 0,
+     "figma": [
+      544.314453125,
+      734.663818359375,
+      13,
+      15
+     ],
+     "build_w": 12.08,
+     "delta_w": -0.92,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "75",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4846 fills (pack, dark mode)",
+     "dx": 0.44,
+     "dy": 0.01
+    },
+    {
+     "text": "100",
+     "line": 0,
+     "figma": [
+      593.8564453125,
+      734.663818359375,
+      19,
+      15
+     ],
+     "build_w": 17.53,
+     "delta_w": -1.47,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "100",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4849 fills (pack, dark mode)",
+     "dx": 0.71,
+     "dy": 0.01
+    },
+    {
+     "text": "Bars: median change at each exact point. 15% is the bill as written.",
+     "line": 0,
+     "figma": [
+      318,
+      787.177978515625,
+      292.87,
+      32
+     ],
+     "build_w": 295.23,
+     "delta_w": 2.36,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Bars: median change at each exact point. 15% is the bill as written.",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4859 fills (pack, dark mode)",
+     "dx": -1,
+     "dy": -0.4
+    },
+    {
+     "text": "Impact fees, multiplier",
+     "line": 0,
+     "figma": [
+      683,
+      617.5,
+      170,
+      24
+     ],
+     "build_w": 169.77,
+     "delta_w": -0.23,
+     "size": 16,
+     "weight": 500,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Impact fees, multiplier",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4862 fills (pack, dark mode)",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "text": "1.00 ×",
+     "line": 0,
+     "figma": [
+      933,
+      619.5,
+      47,
+      20
+     ],
+     "build_w": 46.81,
+     "delta_w": -0.19,
+     "size": 13,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.00 ×",
+       "rgba": [
+        232,
+        238,
+        241,
+        1
+       ],
+       "token": "text/primary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4865 fills (pack, dark mode)",
+     "dx": 0.19,
+     "dy": -0.5
+    },
+    {
+     "text": "0.50",
+     "line": 0,
+     "figma": [
+      695.14453125,
+      729.93505859375,
+      23,
+      15
+     ],
+     "build_w": 22.09,
+     "delta_w": -0.91,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0.50",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4869 fills (pack, dark mode)",
+     "dx": 0.48,
+     "dy": 0
+    },
+    {
+     "text": "0.75",
+     "line": 0,
+     "figma": [
+      748.1865234375,
+      729.93505859375,
+      22,
+      15
+     ],
+     "build_w": 21.31,
+     "delta_w": -0.69,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "0.75",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4872 fills (pack, dark mode)",
+     "dx": 0.36,
+     "dy": 0
+    },
+    {
+     "text": "1.00",
+     "line": 0,
+     "figma": [
+      801.228515625,
+      729.93505859375,
+      21,
+      15
+     ],
+     "build_w": 20.28,
+     "delta_w": -0.72,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.00",
+       "rgba": [
+        111,
+        211,
+        194,
+        1
+       ],
+       "token": "accent/text"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4875 fills (pack, dark mode)",
+     "dx": 0.37,
+     "dy": 0
+    },
+    {
+     "text": "1.25",
+     "line": 0,
+     "figma": [
+      853.771484375,
+      729.93505859375,
+      21,
+      15
+     ],
+     "build_w": 19.94,
+     "delta_w": -1.06,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.25",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4878 fills (pack, dark mode)",
+     "dx": 0.53,
+     "dy": 0
+    },
+    {
+     "text": "1.50",
+     "line": 0,
+     "figma": [
+      906.314453125,
+      729.93505859375,
+      21,
+      15
+     ],
+     "build_w": 20.02,
+     "delta_w": -0.98,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "1.50",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4881 fills (pack, dark mode)",
+     "dx": 0.47,
+     "dy": 0
+    },
+    {
+     "text": "2.00",
+     "line": 0,
+     "figma": [
+      957.85546875,
+      729.93505859375,
+      23,
+      15
+     ],
+     "build_w": 22.42,
+     "delta_w": -0.58,
+     "size": 10.508474349975586,
+     "weight": 400,
+     "method": "box",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "2.00",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4884 fills (pack, dark mode)",
+     "dx": 0.25,
+     "dy": 0
+    },
+    {
+     "text": "Scales each county's own fee schedule, not a state average.",
+     "line": 0,
+     "figma": [
+      683.63,
+      782.44921875,
+      288.69,
+      32
+     ],
+     "build_w": 291.39,
+     "delta_w": 2.7,
+     "size": 12,
+     "weight": 400,
+     "method": "ink",
+     "label": "estimate",
+     "fill": [
+      {
+       "text": "Scales each county's own fee schedule, not a state average.",
+       "rgba": [
+        135,
+        150,
+        160,
+        1
+       ],
+       "token": "text/tertiary"
+      }
+     ],
+     "fill_src": "strings/dark/w6.json node 74:4894 fills (pack, dark mode)",
+     "dx": -0.63,
+     "dy": -0.4
     },
     {
      "text": "Counties keep their coverage tier until their backtest passes.",
@@ -114113,23 +116616,113 @@
    "strips": [
     {
      "rect": [
+      828,
+      23,
+      2,
+      9
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      836,
+      11,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      834,
+      12,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      831,
+      14,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      830,
+      15,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
       829,
       17,
       1,
       2
      ],
      "delta": -1.2,
-     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       828,
       19,
       2,
-      18
+      2
      ],
      "delta": -1.2,
-     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      21,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      32,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      34,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      36,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114139,67 +116732,477 @@
       1
      ],
      "delta": -1.2,
-     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      830,
+      38,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       829,
       39,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      831,
+      40,
       1,
       1
      ],
      "delta": -1.2,
-     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1070,
-      15,
-      1,
-      1
-     ],
-     "delta": -0.1,
-     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      1071,
-      17,
+      832,
+      41,
       1,
       2
      ],
-     "delta": -0.1,
-     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 1072) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      834,
+      42,
+      6,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[1], Figma x 829) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      21,
+      5,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      22,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      846,
+      22,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      23,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      844,
+      23,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      23,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       840,
       24,
-      1,
-      7
+      2,
+      1
      ],
      "delta": -1.2,
-     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      24,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      847,
+      24,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      25,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      25,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      26,
+      3,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      842,
+      28,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      28,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      29,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      848,
+      29,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      29,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      840,
+      30,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      30,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      841,
+      31,
+      3,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      845,
+      31,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      849,
+      31,
+      2,
+      2
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      843,
+      32,
+      4,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      850,
+      33,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "left edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 840) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       851,
       24,
       1,
-      7
+      2
      ],
      "delta": -1.2,
-     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      26,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      28,
+      1,
+      2
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      30,
+      1,
+      1
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       851,
       31,
       2,
-      3
+      2
      ],
      "delta": -1.2,
-     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      851,
+      33,
+      2,
+      1
+     ],
+     "delta": -1.2,
+     "why": "right edge of INSTANCE \"Icon/search\" (Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0], Figma x 854) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      606,
+      1,
+      13
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1197,
+      606,
+      1,
+      13
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1187,
+      594,
+      5,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1187,
+      595,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1191,
+      595,
+      2,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1190,
+      596,
+      2,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1193,
+      596,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1192,
+      597,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1193,
+      598,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114209,7 +117212,17 @@
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1193,
+      599,
+      2,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114219,7 +117232,17 @@
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1194,
+      600,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114229,47 +117252,127 @@
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1195,
+      1194,
       601,
-      3,
+      4,
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1195,
       602,
       1,
-      20
+      2
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1197,
       602,
       1,
-      20
+      2
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      604,
+      1,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1197,
+      604,
+      1,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      619,
+      1,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1197,
+      619,
+      1,
+      2
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1195,
+      621,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1197,
+      621,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       1195,
       622,
       3,
-      2
+      1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1194,
+      623,
+      4,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1194,
+      624,
+      1,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114279,77 +117382,67 @@
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1195,
+      1193,
       625,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1192,
+      626,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1191,
+      627,
+      3,
+      1
+     ],
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      1190,
+      628,
       1,
       1
      ],
      "delta": 1.7,
-     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1410,
-      15,
+      1192,
+      628,
       1,
       1
      ],
-     "delta": -0.3,
-     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1412) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      1411,
-      17,
-      1,
-      2
-     ],
-     "delta": -0.3,
-     "why": "right edge of FRAME \"Frame\" (Main[0]/Workbench top bar[0]/Frame[2], Figma x 1412) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      645,
-      243,
+      1191,
+      629,
       1,
       1
      ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      645,
-      246,
-      2,
-      1
-     ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      646,
-      247,
-      1,
-      1
-     ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
-    },
-    {
-     "rect": [
-      646,
-      250,
-      1,
-      3
-     ],
-     "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "delta": 1.7,
+     "why": "right edge of INSTANCE \"Button\" (Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0], Figma x 1196) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114359,7 +117452,147 @@
       3
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      636,
+      241,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      638,
+      241,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      641,
+      241,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      642,
+      242,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      242,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      643,
+      243,
+      3,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      246,
+      3,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      247,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      247,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      250,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      250,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      252,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      252,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      260,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
@@ -114369,30 +117602,835 @@
       2
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      264,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
       646,
       264,
       1,
-      3
+      2
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
     },
     {
      "rect": [
-      645,
-      268,
+      644,
+      266,
       1,
       1
      ],
      "delta": -0.9,
-     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-09 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      646,
+      266,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      643,
+      268,
+      3,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      642,
+      269,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      644,
+      269,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      636,
+      270,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      638,
+      270,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      641,
+      270,
+      1,
+      2
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      643,
+      270,
+      1,
+      1
+     ],
+     "delta": -0.9,
+     "why": "right edge of INSTANCE \"Stamp\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Stamp[0], Figma x 646.5) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      828,
+      284,
+      4,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      827,
+      285,
+      4,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      826,
+      286,
+      3,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      826,
+      287,
+      2,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      288,
+      3,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      289,
+      2,
+      2
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      291,
+      1,
+      2
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      293,
+      1,
+      2
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      295,
+      1,
+      2
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      297,
+      1,
+      2
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      825,
+      299,
+      2,
+      2
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      826,
+      301,
+      2,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      826,
+      302,
+      3,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      827,
+      303,
+      2,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      829,
+      304,
+      2,
+      1
+     ],
+     "delta": 0.6,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[1], Figma x 825) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      625,
+      2,
+      9
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      577,
+      613,
+      6,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      575,
+      614,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      579,
+      614,
+      4,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      615,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      576,
+      615,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      616,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      575,
+      616,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      572,
+      617,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      574,
+      617,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      618,
+      3,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      619,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      619,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      620,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      622,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      624,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      634,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      636,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      638,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      571,
+      640,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      640,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      572,
+      641,
+      2,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      573,
+      642,
+      2,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      575,
+      644,
+      1,
+      1
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      579,
+      644,
+      4,
+      2
+     ],
+     "delta": 0.8,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[1], Figma x 571) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      928,
+      613,
+      6,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      926,
+      614,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      929,
+      614,
+      5,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      924,
+      615,
+      4,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      924,
+      616,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      923,
+      617,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      922,
+      618,
+      2,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      923,
+      640,
+      1,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      926,
+      643,
+      1,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      926,
+      644,
+      8,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      927,
+      645,
+      7,
+      1
+     ],
+     "delta": 0.2,
+     "why": "left edge of FRAME \"Frame\" (Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[0]/Frame[1], Figma x 922) moves with the text delta (measured 2026-11-23 on this Mac: pixels that differ, pixelmatch 0.1 with anti-aliasing, outside the text masks)"
+    },
+    {
+     "rect": [
+      229,
+      218,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      219,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      220,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      223,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      224,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      226,
+      2,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      226,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      227,
+      227,
+      1,
+      1
+     ],
+     "delta": -1.36,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Draft rules (AI)[0]/Icon/check-circle[0]) moves with the text run \"Draft rules (AI)\" (shift -1.36; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      229,
+      298,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      299,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      217,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      300,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      230,
+      303,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      228,
+      304,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      221,
+      306,
+      2,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      225,
+      306,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
+    },
+    {
+     "rect": [
+      227,
+      307,
+      1,
+      1
+     ],
+     "delta": -1.16,
+     "why": "INSTANCE \"Icon/check-circle\" (Workbench sidebar[0]/nav Data and methods[0]/Icon/check-circle[0]) moves with the text run \"Data and methods\" (shift -1.16; per row, pixels that differ in runs at most ceil(|shift|) + 2 wide; measured 2026-11-23 on this Mac)"
     }
    ],
    "geometry": [
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[0]/Frame[0]",
+     "dx": -0.9,
+     "dw": 1.7
+    },
     {
      "key": "w6/Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0]",
      "dx": 0,
@@ -114469,9 +118507,39 @@
      "dw": 1.3
     },
     {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[0]",
+     "dx": 1.3,
+     "dw": -0.7
+    },
+    {
      "key": "w6/Main[0]/Content[0]/Frame[0]/Figure (live)[0]/About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.[0]",
      "dx": 0,
      "dw": -43.9
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[1]/15[0]",
+     "dx": 0.8,
+     "dw": -1.5
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[5]/100[0]",
+     "dx": 0.7,
+     "dw": -1.5
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Bars: median change at each exact point. 15% is the bill as written.[0]",
+     "dx": 0,
+     "dw": -12.8
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[1]/Frame[3]/1.25[0]",
+     "dx": 0.5,
+     "dw": -1.1
+    },
+    {
+     "key": "w6/Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Scales each county's own fee schedule, not a state average.[0]",
+     "dx": 0,
+     "dw": -16.6
     },
     {
      "key": "w6/Main[0]/Content[0]/Frame[1]/Frame[0]/Counties keep their coverage tier until their backtest passes.[0]",
@@ -114494,7 +118562,7 @@
      "dw": 1.7
     }
    ],
-   "measured": "estimate, measured 2026-11-08 on this Mac (macOS, Chromium of the gate, FIGMA_REQUIRED=1 B2P_SESSION=F5 make figma-diff): \"Bill2Parcel\" box 91.02 vs Figma 91 (+0.02); \"Workbench\" box 65.09 vs Figma 65 (+0.09); \"Project\" box 39.88 vs Figma 40 (-0.12); \"HB 1389 · Live Local 202\" box 173.36 vs Figma 174 (-0.64); \"Project tasks\" box 86.61 vs Figma 88 (-1.39); \"Bill\" box 19.78 vs Figma 20 (-0.22); \"Draft rules (AI)\" box 97.64 vs Figma 99 (-1.36); \"Review rules\" box 84.86 vs Figma 85 (-0.14); \"2 left\" box 28.56 vs Figma 30 (-1.44); \"Data and methods\" box 121.84 vs Figma 123 (-1.16); \"Check and run\" box 97.58 vs Figma 98 (-0.42); \"Results\" box 48.98 vs Figma 50 (-1.02); \"3 runs\" box 35.83 vs Figma 36 (-0.17); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Settings\" box 54.91 vs Figma 56 (-1.09); \"AI: UF NaviGator\" box 102.95 vs Figma 103 (-0.05); \"key in this tab only\" box 105.66 vs Figma 107 (-1.34); \"Results · run 0418\" box 119.16 vs Figma 120 (-0.84); \"Go to rule, parcel, coun\" box 167.73 vs Figma 166 (+1.73); \"K\" box 14.39 vs Figma 15 (-0.61); \"No jobs running\" box 98.42 vs Figma 98 (+0.42); \"Preview as published\" box 131.7 vs Figma 132 (-0.3); \"Try a change to the bill\" box 422.86 vs Figma 425 (-2.14); \"Each slider point is an \" ink 614.73 vs Figma 610.63 (+4.1); \"Builder response from st\" box 286.13 vs Figma 287 (-0.87); \"STATEWIDE CHANGE IN HOME\" box 265.34 vs Figma 264 (+1.34); \"About 11,200 more homes;\" ink 626.14 vs Figma 626.38 (-0.24); \"Run default: about 9,400\" box 196.36 vs Figma 197 (-0.64); \"Holds rents, land prices\" box 461.73 vs Figma 462 (-0.27); \"Counties keep their cove\" ink 296.39 vs Figma 296.5 (-0.11); \"Need a value between poi\" box 259.78 vs Figma 260 (-0.22); \"Run it as a job. It take\" ink 259.39 vs Figma 258.81 (+0.58); \"Run 40% as a job\" box 108.69 vs Figma 107 (+1.69); keyed boxes: Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0] dx 0 dw -1.2; Workbench sidebar[0]/nav Results[0]/Results[0] dx 0 dw -1; Workbench sidebar[0]/nav Settings[0]/Settings[0] dx 0 dw -1.1; Workbench sidebar[0]/AI pill[0]/Frame[0] dx 0 dw -1.3; Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0] dx 0 dw -1.3; Main[0]/Workbench top bar[0]/Frame[1] dx -1.2 dw 1.1; Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0] dx -1.2 dw 0; Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0] dx -1.2 dw 1.7; Main[0]/Content[0]/Frame[0]/Try a change to the bill[0] dx 0 dw -2.1; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Statewide change in homes, five years[0] dx 0 dw 1.3; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0] dx 0 dw 1.7; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0]/Label[0] dx 0 dw 1.7; fixed-width TEXT (Range ink vs fixed Figma box): Main[0]/Content[0]/Frame[0]/Each slider point is an exact engine run made in advance, never a guess between points.[0] dx 0 dw -25.3; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.[0] dx 0 dw -43.9; Main[0]/Content[0]/Frame[1]/Frame[0]/Counties keep their coverage tier until their backtest passes.[0] dx 0 dw -23.6; Main[0]/Content[0]/Frame[1]/Frame[1]/Run it as a job. It takes about 4 minutes statewide and lands in the job tray.[0] dx 0 dw -60.6; strips: 28 rects, 137 px",
+   "measured": "estimate, measured 2026-11-23 on this Mac (macOS, Chromium of the gate, FIGMA_REQUIRED=1 B2P_SESSION=F6 make figma-diff): \"Bill2Parcel\" box 91.02 vs Figma 91 (+0.02); \"Workbench\" box 65.09 vs Figma 65 (+0.09); \"Project\" box 39.88 vs Figma 40 (-0.12); \"HB 1389 · Live Local 202\" box 173.36 vs Figma 174 (-0.64); \"Project tasks\" box 86.61 vs Figma 88 (-1.39); \"Bill\" box 19.78 vs Figma 20 (-0.22); \"Draft rules (AI)\" box 97.64 vs Figma 99 (-1.36); \"Review rules\" box 84.86 vs Figma 85 (-0.14); \"2 left\" box 28.56 vs Figma 30 (-1.44); \"Data and methods\" box 121.84 vs Figma 123 (-1.16); \"Check and run\" box 97.58 vs Figma 98 (-0.42); \"Results\" box 48.98 vs Figma 50 (-1.02); \"3 runs\" box 35.83 vs Figma 36 (-0.17); \"Parcel lookup\" box 90.94 vs Figma 91 (-0.06); \"Settings\" box 54.91 vs Figma 56 (-1.09); \"AI: UF NaviGator\" box 102.95 vs Figma 103 (-0.05); \"key in this tab only\" box 105.66 vs Figma 107 (-1.34); \"Results · run 0418\" box 119.16 vs Figma 120 (-0.84); \"Go to rule, parcel, coun\" box 167.73 vs Figma 166 (+1.73); \"K\" box 14.39 vs Figma 15 (-0.61); \"No jobs running\" box 98.42 vs Figma 98 (+0.42); \"Preview as published\" box 131.7 vs Figma 132 (-0.3); \"Try a change to the bill\" box 422.86 vs Figma 425 (-2.14); \"Each slider point is an \" ink 614.73 vs Figma 610.63 (+4.1); \"Builder response from st\" box 286.13 vs Figma 287 (-0.87); \"STATEWIDE CHANGE IN HOME\" box 265.34 vs Figma 264 (+1.34); \"exact pre-computed point\" box 147.36 vs Figma 148 (-0.64); \"About 11,200 more homes;\" ink 626.14 vs Figma 626.38 (-0.24); \"Run default: about 9,400\" box 196.36 vs Figma 197 (-0.64); \"Holds rents, land prices\" box 461.73 vs Figma 462 (-0.27); \"Parking cut near transit\" box 178.14 vs Figma 179 (-0.86); \"25 %\" box 31.2 vs Figma 32 (-0.8); \"0\" box 6.63 vs Figma 7 (-0.37); \"15\" box 10.5 vs Figma 12 (-1.5); \"25\" box 12.64 vs Figma 13 (-0.36); \"50\" box 12.86 vs Figma 13 (-0.14); \"75\" box 12.08 vs Figma 13 (-0.92); \"100\" box 17.53 vs Figma 19 (-1.47); \"Bars: median change at e\" ink 295.23 vs Figma 292.87 (+2.36); \"Impact fees, multiplier\" box 169.77 vs Figma 170 (-0.23); \"1.00 ×\" box 46.81 vs Figma 47 (-0.19); \"0.50\" box 22.09 vs Figma 23 (-0.91); \"0.75\" box 21.31 vs Figma 22 (-0.69); \"1.00\" box 20.28 vs Figma 21 (-0.72); \"1.25\" box 19.94 vs Figma 21 (-1.06); \"1.50\" box 20.02 vs Figma 21 (-0.98); \"2.00\" box 22.42 vs Figma 23 (-0.58); \"Scales each county's own\" ink 291.39 vs Figma 288.69 (+2.7); \"Counties keep their cove\" ink 296.39 vs Figma 296.5 (-0.11); \"Need a value between poi\" box 259.78 vs Figma 260 (-0.22); \"Run it as a job. It take\" ink 259.39 vs Figma 258.81 (+0.58); \"Run 40% as a job\" box 108.69 vs Figma 107 (+1.69); keyed boxes: Workbench sidebar[0]/nav Project tasks[0]/Project tasks[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Draft rules (AI)[0]/Draft rules (AI)[0] dx 0 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Review rules[0]/Frame[1]/2 left[0] dx 1.4 dw -1.4; Workbench sidebar[0]/nav Data and methods[0]/Data and methods[0] dx 0 dw -1.2; Workbench sidebar[0]/nav Results[0]/Results[0] dx 0 dw -1; Workbench sidebar[0]/nav Settings[0]/Settings[0] dx 0 dw -1.1; Workbench sidebar[0]/AI pill[0]/Frame[0] dx 0 dw -1.3; Workbench sidebar[0]/AI pill[0]/Frame[0]/key in this tab only[0] dx 0 dw -1.3; Main[0]/Workbench top bar[0]/Frame[1] dx -1.2 dw 1.1; Main[0]/Workbench top bar[0]/Frame[1]/Icon/search[0] dx -1.2 dw 0; Main[0]/Workbench top bar[0]/Frame[1]/Go to rule, parcel, county…[0] dx -1.2 dw 1.7; Main[0]/Content[0]/Frame[0]/Try a change to the bill[0] dx 0 dw -2.1; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Statewide change in homes, five years[0] dx 0 dw 1.3; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/Frame[0]/Frame[0] dx 1.3 dw -0.7; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[1]/15[0] dx 0.8 dw -1.5; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Frame[1]/Frame[5]/100[0] dx 0.7 dw -1.5; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Frame[1]/Frame[3]/1.25[0] dx 0.5 dw -1.1; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0] dx 0 dw 1.7; Main[0]/Content[0]/Frame[1]/Frame[1]/Button[0]/Label[0] dx 0 dw 1.7; fixed-width TEXT (Range ink vs fixed Figma box): Main[0]/Content[0]/Frame[0]/Each slider point is an exact engine run made in advance, never a guess between points.[0] dx 0 dw -25.3; Main[0]/Content[0]/Frame[0]/Figure (live)[0]/About 11,200 more homes; in 8 of 10 futures between 4,000 and 19,800.[0] dx 0 dw -43.9; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Parking cut near transit[0]/Bars: median change at each exact point. 15% is the bill as written.[0] dx 0 dw -12.8; Main[0]/Content[0]/Frame[0]/Frame[0]/Lever: Impact fees, multiplier[0]/Scales each county's own fee schedule, not a state average.[0] dx 0 dw -16.6; Main[0]/Content[0]/Frame[1]/Frame[0]/Counties keep their coverage tier until their backtest passes.[0] dx 0 dw -23.6; Main[0]/Content[0]/Frame[1]/Frame[1]/Run it as a job. It takes about 4 minutes statewide and lands in the job tray.[0] dx 0 dw -60.6; strips: 181 rects, 459 px",
    "reason": "Decision D1 wght-only Inter advance widths against Figma's Inter (team lead ruling 2, 2026-11-06; STATUS \"F2/F5 text width\" APPROVED 2026-11-08): the text runs and the boxes that hug them follow the text width; text boxes and the edge strips that follow the text width are masked from the pixel diff. Figma fixed-width TEXT box, Range ink narrower (lead ruling 2026-11-08): the fixed-width TEXT keys are recorded as geometry with the measured dx/dw.",
    "approved_by": "team lead",
    "approved_date": "2026-11-08"
@@ -282889,7 +286957,9 @@
   "frame:m13/light": 5.2,
   "frame:m13/dark": 4.72,
   "frame:d5/dark": 4.13,
-  "frame:d5/light": 4.96
+  "frame:d5/light": 4.96,
+  "frame:w6/light": 5.49,
+  "frame:w6/dark": 4.13
  },
  "tile_baselines_frames": "F1 run 13 (bug 2, label estimate): the frame gate runs the same per-tile coverage check as the components (lib/checks.ts tileDiffMisses), with the pixel-diff masks (masks.json rects and ring bands, text boxes and strips) and the rounded corner arcs of each ring box (ringCornerRects: the Spec draws the ring in accent, the build in --mark-core, and the straight ring bands leave the arcs in the diff; measured before the arcs were masked: light 4.97, dark 6.61, ring corners). Baseline = the worst 8 x 8 tile of the signed coverage diff on the approved build of 2026-11-07 (tileDiffWorst): spec-focus-states light 1.38 at (36,76), dark 1.51 at (276,88); the gate fails above baseline + TILE_MARGIN 1. F2r (team lead decision 'F2/F5 text width' 2026-11-08, label estimate): the worst 8 x 8 tile of the signed coverage diff on the F2r build of 2026-11-08 (macOS, tileDiffWorst, with the masks.json rects, the text_widths text boxes and strips): d6 light 5.98 at (1056,1596); d6 dark 4.86 at (1064,648); d7 light 4.96 at (52,32); d7 dark 4.13 at (28,32); d10 light 4.96 at (52,32); d10 dark 4.13 at (28,32); m1 light 5.18 at (268,464); m1 dark 4.17 at (268,464); m15 light 4.96 at (40,28); m15 dark 4.13 at (16,28). Not recorded, above the TILE_BASELINE_MAX 6 (real differences left red): d1 light 9.31 at (728,796); d1 dark 7.7 at (728,796); m12 light 10.82 at (140,2972); m12 dark 8.34 at (148,2972). F2r resume (project lead rulings 2026-11-08, STATUS F2r pixel items: 3 county masks, Districts and Counties labels at the Figma box width, m12 nav and citation masks), measured on the final build: m12 light 4.96 at (40,28); m12 dark 4.13 at (16,28). Not recorded, above TILE_BASELINE_MAX 6: d1 light 6.98 at (736,816), V06 county edges inside the D1 mini map; d1 dark (4.95 at (736,816)) is held back too, because a frame baseline needs both themes (checks.test.ts). F2r pixel items 2 (project lead 2026-11-08: the 8 x 8 tile box [736,816,8,8] masked on d1 both themes, V06 county geometry of 12071 Lee, 12015 Charlotte, 12021 Collier), measured on the final build: d1 light 5.83 at (196,1380); d1 dark 4.32 at (844,512). F5r (lead ruling C, 2026-11-08, label estimate, macOS): after the 8x8 tile masks F5-tile-* (masks.json), the worst tiles are w2 light 5.11 at (816,24), w3 dark 5.73 at (608,132), m8 light 5.55 at (336,788). w3 light 5.98 at (608,112) after the w3 final-list masks (lead decision F5r w3 final list). F3 (WP1 fix-up, 2026-11-09, macOS, estimate): the worst 8 x 8 tile per F3 frame after the PENDING F3-tile masks (masks.json): d2-loading/dark 5, d2-loading/light 4.96, d2-zoom200/dark 4.63, d2-zoom200/light 5.59, d2/dark 6.26, d2/light 5.74, d2b/dark 5.82, d2b/light 5.87, d2c/dark 5.92, d2c/light 5.97, m10/dark 5.75, m10/light 5.68, m16/dark 5.93, m16/light 5, m2/dark 4.13, m2/light 5.18, m3/dark 5.83, m3/light 5.73, m9/dark 5.22, m9/light 4.96; values over 6 are recorded at the schema cap 6. F3 round 1 WP2 (team lead decision 'F2/F5 text width' 2026-11-08, label estimate, macOS 2026-11-09): after the F3-tile-d3-* and F3-tile-m4-* masks (PENDING), the worst tiles are d3 light 5.94 at (1284,432), d3 dark 5.03 at (1284,432), m4 light 4.96 at (40,28), m4 dark 4.13 at (16,28), m5 light 4.96 at (40,28), m5 dark 4.13 at (16,28). F3 run 10 (R1, lead ruling 'F3 lead rulings' 2026-11-09: text-width tiles are not masks; label estimate, macOS 2026-11-09): the 209 F3-tile masks removed; the text_widths records of these frames re-measured (strips also on corner-arc rows, icons and pills that move with their text run, app/scripts/measure-text-widths.mjs); map-edge tiles kept as masks (STATUS 'F3 masks round 2' and 'round 3'); worst tiles: d2/light 5.8, d2/dark 4.99, d2b/light 5.13, d2b/dark 4.38, d2c/light 5.97, d2c/dark 4.13, d2-loading/light 4.96, d2-loading/dark 5.47, d2-zoom200/light 5.13, d2-zoom200/dark 3.83, d3/light 4.96, d3/dark 4.13, m3/light 5.73, m3/dark 4.19, m4/light 4.96, m4/dark 4.13, m9/light 5.58, m9/dark 5.31, m16/light 5, m16/dark 5.93. component:map-florida-counties (H2, component masks STATUS 'F3 component map masks'): light 5.93, dark 5.79.",
  "mask_caps": [

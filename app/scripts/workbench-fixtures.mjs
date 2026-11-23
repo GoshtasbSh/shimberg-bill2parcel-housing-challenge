@@ -2,8 +2,10 @@
 // built only from that frame's own strings (titles, counts, statuses, reasons) and written into app/src/fixtures/design-v2/workbench/<slug>.json.
 // Session F5 made it (WP1; WP2 added W3, W3c, W3d, W3e and the M8 write; WP3 added W5, W6 and W6-rerunning, the last only as the
 // pending-state source); scripts/fixtures-design.mjs calls writeWorkbenchFixtures once. Output is gitignored and loads in the Vite mode figma only.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The project id every workbench frame route uses (pack.ts placeholders(): ":id" is "design"). */
 export const DESIGN_PROJECT = "design";
@@ -15,6 +17,56 @@ const MONTHS = { Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06
 const HASH = "0".repeat(64);
 
 class Missing extends Error {}
+
+// Session V27 (F6): the W6 levers. The pack folder (for the bar heights in nodes/) is set by writeWorkbenchFixtures; the run_hash is the
+// pack.ts placeholder (sha256 of a label, no real run); each point is a copy of the synthetic fixture's state difference Figure with the
+// frame's bar height as its median (fixture values, never real) and the no-feedback line the engine writes (vocab terms.no_feedback).
+let PACK_DIR = "";
+const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DESIGN_RUN_HASH = createHash("sha256").update("bill2parcel design fixture (not a run)").digest("hex");
+const HOLDS = /no_feedback: \{ label: "([^"]+)"/.exec(readFileSync(join(APP_DIR, "src/api/vocab.ts"), "utf8"))?.[1] ?? "";
+const SYN = join(APP_DIR, "src/fixtures/synthetic/public/run.cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe.json");
+const LEVERS_ROOT = "Main[0]/Content[0]/Frame[0]/Frame[0]";
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The frame's levers (label, levels, unit from the chip, default) and the saved point of each level, keyed by its exact path. */
+function leverFixtures(r, slug, run, scenario) {
+  const nodes = JSON.parse(readFileSync(join(PACK_DIR, "nodes", "light", `${slug}.json`), "utf8")).nodes;
+  const height = (key) => nodes.find((n) => n.key === `${slug}/${key}`)?.box?.[3] ?? null;
+  const labels = r.all(new RegExp(`^${esc(LEVERS_ROOT)}/Lever: [^/]+\\[0\\]/Frame\\[0\\]/[^/]+\\[0\\]$`)).filter((t) => !/^[\d.]+ ?[%×]$/.test(t));
+  const syn = JSON.parse(readFileSync(SYN, "utf8")).answers;
+  const fig0 = syn.figures.find((f) => f.level === "state" && f.stamp_scope === "difference");
+  const levers = [];
+  const out = {};
+  for (const label of labels) {
+    const K = `${LEVERS_ROOT}/Lever: ${label}[0]`;
+    const levelTexts = [];
+    for (let i = 0; ; i++) {
+      const t = r.all(new RegExp(`^${esc(K)}/Frame\\[1\\]/Frame\\[${i}\\]/[^/]+\\[0\\]$`))[0];
+      if (t === undefined) break;
+      levelTexts.push(t);
+    }
+    const chip = r.byKey(new RegExp(`^${esc(K)}/Frame\\[0\\]/Frame\\[1\\]/[^/]+\\[0\\]$`));
+    const levels = levelTexts.map(Number);
+    const unit = /%$/.test(chip) ? "%" : "x";
+    const bill = /(\d+(?:\.\d+)?)% is the bill as written/.exec(r.all(new RegExp(`^${esc(K)}/[^/]+\\[0\\]$`))[0] ?? "");
+    const def = bill ? Number(bill[1]) : Number(chip.replace(/[^\d.]/g, ""));
+    const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    levers.push({ id, label, unit, levels, default: def, source: "design fixture" });
+    levels.forEach((level, i) => {
+      const h = height(`${K}/Frame[1]/Frame[${i}]/Rectangle[0]`);
+      if (h === null) throw new Missing(`${slug}: no bar ${i} of ${label}`);
+      const median = Math.round(h * 100); // the drawn bar height as the fixture median (never a real number)
+      const fig = { ...fig0, scenario, run_hash: DESIGN_RUN_HASH, median, p10: median, p90: median, cannot_say: [...fig0.cannot_say, HOLDS] };
+      out[`GET /api/projects/${DESIGN_PROJECT}/runs/${run}/points/${id}/${level} 200`] = {
+        schema: "b2p.lever_point/2", run_hash: DESIGN_RUN_HASH, lever: id, level, lock_sha: null, levers_sha: HASH, synthetic: true,
+        answers: { ...syn, run_hash: DESIGN_RUN_HASH, figures: [fig] },
+      };
+    });
+  }
+  out[`GET ${P}/runs/{run_id}/levers 200`] = levers;
+  return out;
+}
 
 /** Text lookup over one frame's visible strings: by a regex on the key (after the slug) or on the characters. */
 function reader(frame, texts) {
@@ -243,7 +295,7 @@ function runFrame(r, kind) {
     out[`GET ${P}/runs/{run_id} 200`] = {
       label: "design fixture",
       manifest: {
-        run_id: parent.run_id, engine_version: "design fixture", git_commit: null, rules: [{ id: "design-fixture", version: committed, hash: HASH }], assumptions: { id: "design-fixture", version: "1.0.0", hash: HASH },
+        run_id: parent.run_id, run_hash: DESIGN_RUN_HASH, engine_version: "design fixture", git_commit: null, rules: [{ id: "design-fixture", version: committed, hash: HASH }], assumptions: { id: "design-fixture", version: "1.0.0", hash: HASH },
         layer_snapshots: [], data_snapshot_date: DAY, scenarios: [scenario], geography: "county_fips", horizon_years: 5, draws: 1, seed: 0, outcome_metric: "permits_authorized",
         started_at: `${DAY}T12:00:00Z`, duration_s: 1, status: "published", counties: [], outputs: {}, inputs: [],
       },
@@ -255,6 +307,7 @@ function runFrame(r, kind) {
     };
     out[`GET ${P}/runs/{run_id}/counties 200`] = [];
     out[`GET ${P}/runs/{run_id}/funnel 200`] = [];
+    Object.assign(out, leverFixtures(r, kind, parent.run_id, scenario));
   }
   const proj = project(title, { bill: bill(billNo, "enrolled", `${YEAR}-10-12T09:00:00Z`), draft: draftInfo(`${YEAR}-10-12T10:00:00Z`), rules_versions: [rulesVersion(committed, `${YEAR}-10-13T11:00:00Z`)] });
   const pendingIds = Array.from({ length: left }, (_, i) => `R-${String(i + 1).padStart(2, "0")}`);
@@ -429,6 +482,7 @@ function routeOf(routes, slug) {
  * test then fails on it, so nothing is skipped silently). Returns the slugs written.
  */
 export function writeWorkbenchFixtures(outDir, frames, packDir) {
+  PACK_DIR = packDir;
   const routesPath = join(packDir, "routes.json");
   const routes = existsSync(routesPath) ? JSON.parse(readFileSync(routesPath, "utf8")).routes ?? [] : [];
   const done = [];
