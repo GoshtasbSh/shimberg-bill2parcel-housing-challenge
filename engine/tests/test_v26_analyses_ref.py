@@ -205,3 +205,65 @@ def test_a_refused_job_never_lists_its_analysis(
     with pytest.raises(ValueError, match="refused|must|points"):
         sensitivity.run_sensitivity(folder, data, addendum=add)
     assert path.read_bytes() == raw
+
+
+def test_a_record_that_cannot_be_stored_never_lists_its_analysis(
+    folder: Path, data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checker gap 1 (lead 2026-11-22): the manifest lists the analysis only after
+    its record is stored; a store that fails leaves the manifest byte for byte."""
+    from b2p import sensitivity
+    from test_v26_sensitivity import _small
+
+    path = folder / "manifest.json"
+    raw = path.read_bytes()
+
+    def broken(*a: object, **k: object) -> Path:
+        raise OSError("planted: the record cannot be written")
+
+    monkeypatch.setattr(sensitivity.analyses, "store", broken)
+    with pytest.raises(OSError, match="planted"):
+        sensitivity.run_sensitivity(folder, data, addendum=_small(tmp_path))
+    assert path.read_bytes() == raw
+
+
+def test_a_writer_that_waited_on_a_replaced_manifest_rereads_it(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checker gap 2 (lead 2026-11-22), deterministic: writer B opens the manifest
+    and waits on its lock while writer A replaces the file. B must lock and read the
+    new file (inode re-check), so A's ref survives; without the re-check B rewrites
+    the old content and drops it, in every run."""
+    import fcntl
+    import types
+
+    opened = threading.Event()
+    real_flock = fcntl.flock
+
+    def flock(fd: int, op: int) -> None:
+        if threading.current_thread().name == "B":
+            opened.set()  # B holds an fd of the file A is about to replace
+        real_flock(fd, op)
+
+    monkeypatch.setattr(
+        runs, "fcntl", types.SimpleNamespace(flock=flock, LOCK_EX=fcntl.LOCK_EX)
+    )
+    real_write = runs.b2p_io.atomic_write
+    b = threading.Thread(
+        target=runs.add_analysis, args=(folder, "tornado_oat"), name="B"
+    )
+    first = [True]
+
+    def write(path: Path, body: bytes) -> None:
+        if first[0] and threading.current_thread().name != "B":
+            first[0] = False
+            b.start()  # A holds the lock: B opens the old file and blocks
+            assert opened.wait(30)
+        real_write(path, body)
+
+    monkeypatch.setattr(runs.b2p_io, "atomic_write", write)
+    runs.add_analysis(folder, "sobol_saltelli_jansen")
+    b.join(30)
+    assert not b.is_alive()
+    got = load_run_manifest(folder / "manifest.json").analyses
+    assert got == [analyses.ref("tornado_oat"), SOBOL]
