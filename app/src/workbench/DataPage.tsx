@@ -3,7 +3,7 @@
 // word with its problem and known limits. The switches show state only: variant runs exist (CLI and API, V25b), with no button here.
 // Session V28b made it (WP2a; lead Q5 and W4-1 to W4-4, 2026-11-22); figma mode draws the frame's texts, rows and the pending variant
 // card from the design fixture, and live mode never shows a Create variant run or Add a layer button.
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { LayerOut } from "../api/workbench";
 import { Button } from "../kit/Controls";
@@ -205,10 +205,7 @@ function Layers({ k }: { k: K }): React.JSX.Element {
               <th scope="row" className="wdl-name">
                 <span {...fk(k(r.name.key))}>{r.name.value}</span>
                 {r.limits.length ? (
-                  <details className="wdl-limits">
-                    <summary>{DATA.limits(r.limits.length)}</summary>
-                    <ul>{r.limits.map((x) => <li key={x}>{x}</li>)}</ul>
-                  </details>
+                  <Limits items={r.limits} />
                 ) : null}
               </th>
               <td className="wdl-src"><span {...fk(k(r.source.key))}>{r.source.value}</span></td>
@@ -226,6 +223,18 @@ function Layers({ k }: { k: K }): React.JSX.Element {
       {!FIGMA && !rows.length ? <p className="wdl-later" role="status">{DATA.none}</p> : null}
       {!FIGMA ? <p className="wdl-later" role="note">{DATA.variantLater}</p> : null}
     </>
+  );
+}
+
+/** A layer's known limits. The list is rendered only while the details are open: Chromium keeps a closed details element's content
+ *  laid out (content-visibility: hidden), so hidden boxes would stack on one spot (V31 a, WCAG 1.4.12 overlap check). */
+function Limits({ items }: { items: string[] }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="wdl-limits" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>{DATA.limits(items.length)}</summary>
+      {open ? <ul>{items.map((x) => <li key={x}>{x}</li>)}</ul> : null}
+    </details>
   );
 }
 

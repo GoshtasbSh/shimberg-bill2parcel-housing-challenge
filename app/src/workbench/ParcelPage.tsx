@@ -220,7 +220,7 @@ function FigmaDrawer({ k }: { k: K }): React.JSX.Element {
         </div>
         <div className="wpl-cvals" {...fk(k(`${ck}/Frame[1]`))}>
           {txt(`${ck}/Frame[1]/${before}[0]`, before)}
-          <span className={`wpl-kind${i === 2 ? " proxy" : ""}`} {...fk(k(`${ck}/Frame[1]/Frame[0]`))}>{txt(`${ck}/Frame[1]/Frame[0]/${kind}[0]`, kind)}</span>
+          <span className={`wpl-kind${i === 2 ? " proxy" : ""}`} data-study-answer={i === 2 ? "T6:proxy" : undefined} {...fk(k(`${ck}/Frame[1]/Frame[0]`))}>{txt(`${ck}/Frame[1]/Frame[0]/${kind}[0]`, kind)}</span>
           {txt(after.key, after.value, "wpl-after")}
         </div>
         {txt(rule.key, rule.value, "wpl-rule")}

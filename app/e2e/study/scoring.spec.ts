@@ -21,9 +21,10 @@ test("scores a visible Figure, a wrong status and an explicit unknown separately
   const scored = scoreStudy([log]);
   expect(scored.n).toBe(1);
   expect(scored.tasks.map(({ outcome }) => outcome)).toEqual([
-    "success", "misread", "dont_know", "not_reached", "not_attempted",
+    "success", "misread", "dont_know", "not_reached", "not_attempted", "not_attempted", // T5 and T6 (V31) were not started
   ]);
   expect(scored.tasks[0]).toMatchObject({ task: "T1", durationMs: 200 });
   expect(scored.chanceByTask).toContainEqual({ task: "T1", m: 13, chanceRate: 1 / 13 });
   expect(scored.chanceByTask).toContainEqual({ task: "T2", m: 4, chanceRate: 1 / 4 });
+  expect(scored.chanceByTask).toContainEqual({ task: "T6", m: 13, chanceRate: 1 / 13 }); // V31: T6 is answered with a source status
 });

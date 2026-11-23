@@ -1566,9 +1566,8 @@ class CountyResult(BaseModel):
     coverage_tier: CoverageTier
     # V26-sobol (D-3.18): the three shares the tier is computed from; None when the
     # run holds none (written before them) or the county is excluded.
-    # A row without shares leaves the key out, so older runs keep their bytes. It is a
-    # field rule, not a wrap serializer returning Any, so the serialization schema
-    # (openapi.json, the app's CountyResult type) keeps every field (V27 merge).
+    # A row without shares leaves the key out, so older runs keep their bytes;
+    # exclude_if, not a wrap serializer, keeps the OpenAPI schema (lead merge fix).
     coverage_shares: CoverageShares | None = Field(
         default=None, exclude_if=lambda v: v is None
     )

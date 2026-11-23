@@ -503,18 +503,21 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 /* Session V28b (WP1): W8 Settings: AI provider. Geometry from frame w8 (1440x960): a 676 px column and the 400 px "Where your key goes"
    panel; picker rows 70 px (the first) and 71 px with a 1 px top line; the key field 46 px; colours from the kit tokens only. */
 .wbs-lead{margin:18px 0 0;max-width:640px;font-size:var(--type-body-default-size);line-height:var(--type-body-default-line);color:var(--text-secondary)}
-.wbs-list{margin:18px 0 0;padding:0;min-width:0;border:1px solid var(--line-default);border-radius:12px;overflow:hidden;background:var(--bg-surface)}
-.wbs-row{box-sizing:border-box;display:flex;align-items:center;gap:12px;height:71px;padding:0 18px;border-top:1px solid var(--line-default);cursor:pointer}
-.wbs-row:first-of-type{height:70px;border-top:0}
+/* V31 b (WCAG 1.4.12): no overflow clip on the list, so spaced-out text is never cut; the first and last rows carry the inner radius
+   (12 px outer minus the 1 px border) so the selected row's fill still follows the corners, and rows grow with their text. */
+.wbs-list{margin:18px 0 0;padding:0;min-width:0;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface)}
+.wbs-row{box-sizing:border-box;display:flex;align-items:center;gap:12px;min-height:71px;padding:0 18px;border-top:1px solid var(--line-default);cursor:pointer}
+.wbs-row:first-of-type{min-height:70px;border-top:0;border-radius:11px 11px 0 0}
+.wbs-row:last-of-type{border-radius:0 0 11px 11px}
 .wbs-row.on{background:var(--accent-soft)}
 .wbs-row.off{cursor:default}
 .wbs-radio{flex:none;box-sizing:border-box;width:18px;height:18px;margin:0;border:1.5px solid var(--line-control);border-radius:50%;background:var(--bg-surface);appearance:none;-webkit-appearance:none;cursor:inherit}
 .wbs-radio:checked{border:5px solid var(--accent-default);background:var(--bg-surface)}
 .wbs-radio:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
-.wbs-text{display:flex;flex-direction:column;gap:2px;flex:none;min-width:0}
+.wbs-text{display:flex;flex-direction:column;gap:2px;flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .wbs-name{font-size:var(--type-body-strong-size);line-height:var(--type-body-strong-line);font-weight:500;color:var(--text-primary)}
 .wbs-sub{font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary)}
-.wbs-score{flex:none;width:220px;text-align:right;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
+.wbs-score{flex:0 1 220px;min-width:0;overflow-wrap:anywhere;text-align:right;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
 .wbs-note{flex:none;font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
 .wbs-key{margin-top:18px}
 .wbs-klabel{display:block;font-size:var(--type-body-small-strong-size);line-height:var(--type-body-small-strong-line);font-weight:500;color:var(--text-primary)}

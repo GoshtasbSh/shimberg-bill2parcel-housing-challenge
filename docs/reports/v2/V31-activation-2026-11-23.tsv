@@ -1,0 +1,545 @@
+# V31 keyboard activation sweep (Session V31, 2026-11-23). Run sha: main 62212a59 (detached worktree, synthetic API sample and synthetic public fixture).
+# Method: every visible control on 12 public + 9 workbench routes (the registry) at 1280 and 390 px; fresh page load per control; focus, then Enter (Space for checkbox, radio, switch); fields listed, not activated.
+# The ?view=table and ?geo=county:12001 rows come from a rerun with corrected URLs on the same sha (the first run's URLs had the query glued into the path, a test-helper bug fixed in v3/V31-gate2).
+# Totals: 539 controls; HTTP >= 400, console errors and page errors on any activation: 0. Link check (column href_check): 310 href ok, 41 mismatch.
+# Documented exceptions: every 'Skip to main content' mismatch is by design (its handler moves focus to the main h1 and cancels the #main jump, so it works under any --base). The county-page 'Bill2Parcel' 1280 row is a harness artifact: re-checked by Enter, by click and after a wait, it lands on /.
+# Columns: route, width, control, label, href, effect, href_check, errors
+/	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/	1280	a	Bill2Parcel	/	navigated /	href ok	
+/	1280	a	Questions	/	navigated /	href ok	
+/	1280	a	2 counties results	/fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	Rules from the bill	/fl/hb9999/synthetic-run/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/	1280	a	Reproduce	/fl/hb9999/synthetic-run/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	button	Toggle light and dark theme		pressed false->true		
+/	1280	a	Open the answer and the map	/fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	Open the answer	/fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	Open the answer	/fl/hb9999/synthetic-run?view=table&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?view=table&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	Open the answer	/fl/hb9999/synthetic-run/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	Open the answer	/fl/hb9999/synthetic-run/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	Open the answer	/fl/hb9999/synthetic-run/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	1280	a	ReproduceThe commands, data lock and seed that reb	/fl/hb9999/synthetic-run/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/how-it-works	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /how-it-works?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /how-it-works?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/how-it-works	1280	a	Bill2Parcel	/	navigated /	href ok	
+/how-it-works	1280	a	Questions	/	navigated /	href ok	
+/how-it-works	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/how-it-works	1280	button	Toggle light and dark theme		pressed false->true		
+/how-it-works	1280	section[region]	Methods registry		NOTHING (dead?)		
+/fl/:bill/:run/reproduce	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/reproduce	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/reproduce	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/reproduce	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/reproduce	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/reproduce	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run/reproduce	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	NOTHING (dead?)	href ok	
+/fl/:bill/:run/reproduce	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run/reproduce	1280	button	Copy		NOTHING (dead?)		
+/ut/:bill/:run	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /ut/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /ut/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/ut/:bill/:run	1280	a	Bill2Parcel	/	navigated /	href ok	
+/ut/:bill/:run	1280	a	Questions	/	navigated /	href ok	
+/ut/:bill/:run	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/ut/:bill/:run	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/ut/:bill/:run	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/ut/:bill/:run	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/ut/:bill/:run	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run	1280	button	Copy sentence		DOM changed (3)		
+/fl/:bill/:run	1280	button	Cite this		DOM changed (3)		
+/fl/:bill/:run	1280	button	Share		DOM changed (3)		
+/fl/:bill/:run	1280	a	Why this number: clause, rule, engine	/fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	1280	a	Read the Housing Impact Note	/fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	1280	a	Compare scenarios	/fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	1280	svg[listbox]	Florida counties by coverage tier		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county%3A12001		
+/fl/:bill/:run	1280	button	Map		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=map		
+/fl/:bill/:run	1280	button	Table		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=table; pressed false->true		
+/fl/:bill/:run	1280	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/why	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/why	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/why	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/why	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/why	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/why	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run/why	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/why	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run/compare	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/compare	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/compare	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/compare	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/compare	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/compare	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run/compare	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/compare	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run/compare	1280	button	Download the comparison (PDF)		download comparison-cafecafe.pdf		
+/fl/:bill/:run/compare	1280	button	Download the comparison (CSV)		download comparison-cafecafe.csv		
+/fl/:bill/:run/compare	1280	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/rules	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/rules	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/rules	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/rules	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/rules	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	NOTHING (dead?)	href ok	
+/fl/:bill/:run/rules	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run/rules	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/rules	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run/rules	1280	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/note	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/note	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/note	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/note	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/note	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/note	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run/note	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/note	1280	button	Toggle light and dark theme		pressed false->true		
+/workbench	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench#main got /workbench	
+/workbench	1280	button	New bill		expanded false->true		
+/workbench	1280	a	Open Benchmarks (synthetic sample, illustrative)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench	1280	a	See results Benchmarks (synthetic sample, illustra	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/settings	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/settings#main got /workbench/settings	
+/workbench/settings	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/settings	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/settings	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/settings	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/settings	1280	a	Review rules6 decided	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/settings	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/settings	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/settings	1280	a	Results1 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/settings	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/settings	1280	a	Settings	/workbench/settings	NOTHING (dead?)	href ok	
+/workbench/settings	1280	a	AI: server defaultno key in this tab	/workbench/settings	NOTHING (dead?)	href ok	
+/workbench/settings	1280	input			NOTHING (dead?)		
+/workbench/settings	1280	input			checked false->true		
+/workbench/settings	1280	input			checked false->true		
+/workbench/settings	1280	input			checked false->true		
+/workbench/settings	1280	input[password]			field (not activated)		
+/workbench/settings	1280	input			field (not activated)		
+/workbench/settings	1280	button	Use this provider		DOM changed (21)		
+/workbench/projects/:id	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	
+/workbench/projects/:id	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	NOTHING (dead?)	href ok	
+/workbench/projects/:id	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	NOTHING (dead?)	href ok	
+/workbench/projects/:id	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id	1280	a	Review rules6 decided	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id	1280	a	Results1 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/projects/:id	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id	1280	a	Add the bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id	1280	a	Draft rules with AI	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id	1280	a	Review rules	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id	1280	a	Commit rules version v0.1.0	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id	1280	a	run fae57944c6a4919e4ca193c3818d34cb03b14c79f44906	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/projects/:id/draft	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	
+/workbench/projects/:id/draft	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/draft	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/draft	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/draft	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	NOTHING (dead?)	href ok	
+/workbench/projects/:id/draft	1280	a	Review rules6 decided	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/draft	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/draft	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/draft	1280	a	Results1 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/projects/:id/draft	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/draft	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/draft	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/draft	1280	button	Draft rules with AI		DOM changed (7)		
+/workbench/projects/:id/draft	1280	a	Start reviewing (6 checked)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/review	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	
+/workbench/projects/:id/review	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/review	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/review	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/review	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/review	1280	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	DOM changed (6)	href ok	
+/workbench/projects/:id/review	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/review	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/review	1280	a	Results1 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/projects/:id/review	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/review	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/review	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/review	1280	input[text]			field (not activated)		
+/workbench/projects/:id/review	1280	input			checked false->true		
+/workbench/projects/:id/review	1280	button	r001REVIEW FIRST: scope rule; flags: not_consumed_		DOM changed (22)		
+/workbench/projects/:id/review	1280	button	r002REVIEW FIRST: thresholdPending		DOM changed (17)		
+/workbench/projects/:id/review	1280	button	r003adu_allowed_by_rightPending		DOM changed (22)		
+/workbench/projects/:id/review	1280	button	r004mm_max_unitsPending		DOM changed (22)		
+/workbench/projects/:id/review	1280	button	r005adu_allowed_by_rightPending		DOM changed (17)		
+/workbench/projects/:id/check	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	
+/workbench/projects/:id/check	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/check	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/check	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/check	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/check	1280	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/check	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/check	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	NOTHING (dead?)	href ok	
+/workbench/projects/:id/check	1280	a	Results1 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/projects/:id/check	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/check	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/check	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/check	1280	button	Start run		DOM changed (3)		
+/workbench/projects/:id/runs/:run	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	
+/workbench/projects/:id/runs/:run	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/runs/:run	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Results1 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/runs/:run	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/runs/:run	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/runs/:run	1280	select	benchmarks-synthetic-sample-illustrative-0883a6adu		field (not activated)		
+/workbench/projects/:id/runs/:run	1280	div[region]	CountiesCountyMedian change8 in 10 futuresCoverage		NOTHING (dead?)		
+/workbench/projects/:id/parcels	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	
+/workbench/projects/:id/parcels	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/parcels	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/parcels	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/parcels	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/parcels	1280	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/parcels	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/parcels	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/parcels	1280	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/parcels	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	DOM changed (3)	href ok	
+/workbench/projects/:id/parcels	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/parcels	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/parcels	1280	input[search]			field (not activated)		
+/workbench/projects/:id/data	1280	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	
+/workbench/projects/:id/data	1280	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/data	1280	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/data	1280	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/data	1280	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/data	1280	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/data	1280	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	NOTHING (dead?)	href ok	
+/workbench/projects/:id/data	1280	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/data	1280	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/data	1280	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/data	1280	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/data	1280	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/data	1280	button[tab]	Layers		navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data?tab=layers		
+/workbench/projects/:id/data	1280	button[tab]	Methods		navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data?tab=methods		
+/workbench/projects/:id/data	1280	div[region]	Data layers: source, version, the steps that use e		NOTHING (dead?)		
+/workbench/projects/:id/data	1280	summary	Known limits (4)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (5)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (15)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (8)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (1)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (11)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (10)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (8)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (14)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (4)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (6)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (4)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (12)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (21)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (16)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (10)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (10)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (11)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (6)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (8)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (5)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (11)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (9)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (5)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (6)		DOM changed (1)		
+/workbench/projects/:id/data	1280	summary	Known limits (6)		DOM changed (1)		
+/	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/	390	a	Bill2Parcel	/	navigated /	href ok	
+/	390	button	Menu		expanded false->true		
+/	390	a	Open the answer	/fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Open the answer	/fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Open the answer	/fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Open the answer and the map	/fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Open the answer	/fl/hb9999/synthetic-run/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Open the answer	/fl/hb9999/synthetic-run/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	ReproduceThe commands, data lock and seed that reb	/fl/hb9999/synthetic-run/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Questions	/	navigated /	href ok	
+/	390	a	Results	/fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/	390	a	Rules	/fl/hb9999/synthetic-run/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/synthetic-run/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/how-it-works	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /how-it-works?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /how-it-works?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/how-it-works	390	a	Bill2Parcel	/	navigated /	href ok	
+/how-it-works	390	button	Menu		expanded false->true		
+/how-it-works	390	section[region]	Methods registry		NOTHING (dead?)		
+/how-it-works	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/reproduce	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/reproduce	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/reproduce	390	button	Menu		expanded false->true		
+/fl/:bill/:run/reproduce	390	div[region]	Reproduce		NOTHING (dead?)		
+/fl/:bill/:run/reproduce	390	button	Copy		NOTHING (dead?)		
+/fl/:bill/:run/reproduce	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/reproduce	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/reproduce	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/ut/:bill/:run	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /ut/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /ut/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/ut/:bill/:run	390	a	Bill2Parcel	/	navigated /	href ok	
+/ut/:bill/:run	390	button	Menu		expanded false->true		
+/ut/:bill/:run	390	a	Questions	/	navigated /	href ok	
+/ut/:bill/:run	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/ut/:bill/:run	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run	390	button	Menu		expanded false->true		
+/fl/:bill/:run	390	svg[listbox]	Florida counties by coverage tier		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county%3A12001		
+/fl/:bill/:run	390	button	Resize the answer sheet		expanded false->null		
+/fl/:bill/:run	390	button	Share		DOM changed (1)		
+/fl/:bill/:run	390	button	Copy sentence		DOM changed (1)		
+/fl/:bill/:run	390	button	Why this number: clause, rule, engine		DOM changed (2)		
+/fl/:bill/:run	390	a	Read the Housing Impact Note	/fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	390	a	Compare scenarios	/fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	390	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	NOTHING (dead?)	href ok	
+/fl/:bill/:run	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/why	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/why	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/why	390	button	Menu		expanded false->true		
+/fl/:bill/:run/why	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/why	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/why	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/compare	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/compare	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/compare	390	button	Menu		expanded false->true		
+/fl/:bill/:run/compare	390	button	Download the comparison (PDF)		download comparison-cafecafe.pdf		
+/fl/:bill/:run/compare	390	button	Download the comparison (CSV)		download comparison-cafecafe.csv		
+/fl/:bill/:run/compare	390	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/compare	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/compare	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/compare	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/rules	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/rules	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/rules	390	button	Menu		expanded false->true		
+/fl/:bill/:run/rules	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/rules	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/rules	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	NOTHING (dead?)	href ok	
+/fl/:bill/:run/note	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe#main got /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	
+/fl/:bill/:run/note	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run/note	390	button	Menu		expanded false->true		
+/fl/:bill/:run/note	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run/note	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run/note	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/workbench	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench#main got /workbench	
+/workbench	390	button	New bill		expanded false->true		
+/workbench	390	a	Open Benchmarks (synthetic sample, illustrative)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench	390	a	See results Benchmarks (synthetic sample, illustra	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/settings	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/settings#main got /workbench/settings	
+/workbench/settings	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/settings	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/settings	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/settings	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/settings	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/settings	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/settings	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/settings	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/settings	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/settings	390	a	Settings	/workbench/settings	NOTHING (dead?)	href ok	
+/workbench/settings	390	a	AI: server defaultno key in this tab	/workbench/settings	NOTHING (dead?)	href ok	
+/workbench/settings	390	input			NOTHING (dead?)		
+/workbench/settings	390	input			checked false->true		
+/workbench/settings	390	input			checked false->true		
+/workbench/settings	390	input			checked false->true		
+/workbench/settings	390	input[password]			field (not activated)		
+/workbench/settings	390	input			field (not activated)		
+/workbench/settings	390	button	Use this provider		DOM changed (21)		
+/workbench/projects/:id	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	
+/workbench/projects/:id	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	NOTHING (dead?)	href ok	
+/workbench/projects/:id	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	NOTHING (dead?)	href ok	
+/workbench/projects/:id	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id	390	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id	390	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id	390	a	Add the bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id	390	a	Draft rules with AI	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id	390	a	Review rules	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id	390	a	Continue review	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id	390	a	run ad77785be36908280ddfdf9ab646b944863b460aa29d9c	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id	390	a	run fae57944c6a4919e4ca193c3818d34cb03b14c79f44906	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/fae57944c6a4919e4ca193c3818d34cb03b14c79f44906c20af6ee679cac8f38	href ok	
+/workbench/projects/:id/draft	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	
+/workbench/projects/:id/draft	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/draft	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/draft	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/draft	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	NOTHING (dead?)	href ok	
+/workbench/projects/:id/draft	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/draft	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/draft	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/draft	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/draft	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/draft	390	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/draft	390	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/draft	390	button	Draft rules with AI		DOM changed (7)		
+/workbench/projects/:id/draft	390	a	Start reviewing (6 checked)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/review	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	
+/workbench/projects/:id/review	390	button	Benchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/review	390	button	Review rules		expanded false->true		
+/workbench/projects/:id/review	390	input			checked false->true		
+/workbench/projects/:id/review	390	input[text]			field (not activated)		
+/workbench/projects/:id/review	390	a	Tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/review	390	a	Review	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	DOM changed (6)	href ok	
+/workbench/projects/:id/check	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	
+/workbench/projects/:id/check	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/check	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/check	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/check	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/check	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/check	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/check	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	NOTHING (dead?)	href ok	
+/workbench/projects/:id/check	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/check	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/check	390	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/check	390	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/check	390	button	Start run		DOM changed (4)		
+/workbench/projects/:id/runs/:run	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	
+/workbench/projects/:id/runs/:run	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/runs/:run	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/runs/:run	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/runs/:run	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/runs/:run	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/runs/:run	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/runs/:run	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/runs/:run	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	NOTHING (dead?)	href ok	
+/workbench/projects/:id/runs/:run	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/runs/:run	390	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/runs/:run	390	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/runs/:run	390	div[region]	CountiesCountyMedian change8 in 10 futuresCoverage		NOTHING (dead?)		
+/workbench/projects/:id/parcels	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	
+/workbench/projects/:id/parcels	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/parcels	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/parcels	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/parcels	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/parcels	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/parcels	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	href ok	
+/workbench/projects/:id/parcels	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/parcels	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/parcels	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	DOM changed (3)	href ok	
+/workbench/projects/:id/parcels	390	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/parcels	390	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/parcels	390	input[search]			field (not activated)		
+/workbench/projects/:id/data	390	a	Skip to main content	#main	DOM changed (1)	HREF MISMATCH want /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data#main got /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	
+/workbench/projects/:id/data	390	button	ProjectBenchmarks (synthetic sample, illustrative)		expanded false->true		
+/workbench/projects/:id/data	390	a	Project tasks	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/data	390	a	Bill	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6	href ok	
+/workbench/projects/:id/data	390	a	Draft rules (AI)	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/draft	href ok	
+/workbench/projects/:id/data	390	a	Review rules6 left	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/review	href ok	
+/workbench/projects/:id/data	390	a	Data and methods	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data	NOTHING (dead?)	href ok	
+/workbench/projects/:id/data	390	a	Check and run	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/check	href ok	
+/workbench/projects/:id/data	390	a	Results2 runs	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/runs/ad77785be36908280ddfdf9ab646b944863b460aa29d9c7a4695da0845be3dc2	href ok	
+/workbench/projects/:id/data	390	a	Parcel lookup	/workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/parcels	href ok	
+/workbench/projects/:id/data	390	a	Settings	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/data	390	a	AI: server defaultno key in this tab	/workbench/settings	navigated /workbench/settings	href ok	
+/workbench/projects/:id/data	390	button[tab]	Layers		navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data?tab=layers		
+/workbench/projects/:id/data	390	button[tab]	Methods		navigated /workbench/projects/benchmarks-synthetic-sample-illustrative-0883a6/data?tab=methods		
+/workbench/projects/:id/data	390	div[region]	Data layers: source, version, the steps that use e		NOTHING (dead?)		
+/workbench/projects/:id/data	390	summary	Known limits (4)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (5)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (15)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (8)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (1)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (11)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (10)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (8)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (14)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (4)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (6)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (4)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (12)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (21)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (16)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (10)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (10)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (11)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (6)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (8)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (5)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (11)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (9)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (5)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (7)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (6)		DOM changed (1)		
+/workbench/projects/:id/data	390	summary	Known limits (6)		DOM changed (1)		
+ACT rc=0 Mon Nov 23 01:40:19 EST 2026  1:40  up 6 days,  3:21, 1 user, load averages: 24.80 32.69 47.96
+/fl/:bill/:run?view=table	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=table#main got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=table	
+/fl/:bill/:run?view=table	1280	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run?view=table	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run?view=table	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run?view=table	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run?view=table	1280	button	Copy sentence		DOM changed (3)		
+/fl/:bill/:run?view=table	1280	button	Cite this		DOM changed (3)		
+/fl/:bill/:run?view=table	1280	button	Share		DOM changed (3)		
+/fl/:bill/:run?view=table	1280	a	Why this number: clause, rule, engine	/fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	1280	a	Read the Housing Impact Note	/fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	1280	a	Compare scenarios	/fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	1280	button	Map		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=map; pressed false->true		
+/fl/:bill/:run?view=table	1280	button	Table		DOM changed (2)		
+/fl/:bill/:run?view=table	1280	div[region]	Counties, sortable table		NOTHING (dead?)		
+/fl/:bill/:run?view=table	1280	button	sort by County		DOM changed (3)		
+/fl/:bill/:run?view=table	1280	button	sort by Coverage tier		DOM changed (5)		
+/fl/:bill/:run?view=table	1280	button	sort by Backtest		DOM changed (3)		
+/fl/:bill/:run?view=table	1280	button	sort by Change in homes, median (8 in 10)		DOM changed (3)		
+/fl/:bill/:run?view=table	1280	button	Download CSV		download counties-cafecafecafe.csv		
+/fl/:bill/:run?view=table	1280	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	1280	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county:12001#main got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county:12001	
+/fl/:bill/:run?geo=county:12001	1280	a	Bill2Parcel	/	NOTHING (dead?)	HREF MISMATCH want / got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county:12001	
+/fl/:bill/:run?geo=county:12001	1280	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run?geo=county:12001	1280	a	2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	1280	a	Rules from the bill	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	1280	a	How it works	/how-it-works	navigated /how-it-works	href ok	
+/fl/:bill/:run?geo=county:12001	1280	a	Reproduce	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	1280	button	Toggle light and dark theme		pressed false->true		
+/fl/:bill/:run?geo=county:12001	1280	button	Download county CSV		download county-12001-cafecafecafe.csv		
+/fl/:bill/:run?geo=county:12001	1280	button	Showing: why this number		expanded true->false		
+/fl/:bill/:run?geo=county:12001	1280	button	Close why this number		DOM changed (3)		
+/fl/:bill/:run?geo=county:12001	1280	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=table#main got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=table	
+/fl/:bill/:run?view=table	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run?view=table	390	button	Menu		expanded false->true		
+/fl/:bill/:run?view=table	390	button	Resize the answer sheet		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=map; expanded true->null		
+/fl/:bill/:run?view=table	390	button	Map		navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&view=map; pressed false->null		
+/fl/:bill/:run?view=table	390	button	Table		NOTHING (dead?)		
+/fl/:bill/:run?view=table	390	div[region]	Counties, sortable table		NOTHING (dead?)		
+/fl/:bill/:run?view=table	390	button	sort by County		DOM changed (1)		
+/fl/:bill/:run?view=table	390	button	sort by Coverage tier		DOM changed (3)		
+/fl/:bill/:run?view=table	390	button	sort by Backtest		DOM changed (1)		
+/fl/:bill/:run?view=table	390	button	sort by Change in homes, median (8 in 10)		DOM changed (1)		
+/fl/:bill/:run?view=table	390	button	Copy sentence		DOM changed (1)		
+/fl/:bill/:run?view=table	390	button	Cite this		DOM changed (1)		
+/fl/:bill/:run?view=table	390	button	Share		DOM changed (1)		
+/fl/:bill/:run?view=table	390	a	Read the Housing Impact Note	/fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/note?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	390	a	Compare scenarios	/fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/compare?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	390	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	390	a	Why this number: clause, rule, engine	/fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/why?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run?view=table	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?view=table	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	390	a	Skip to main content	#main	in-page #main	HREF MISMATCH want /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county:12001#main got /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe&geo=county:12001	
+/fl/:bill/:run?geo=county:12001	390	a	Bill2Parcel	/	navigated /	href ok	
+/fl/:bill/:run?geo=county:12001	390	button	Menu		expanded false->true		
+/fl/:bill/:run?geo=county:12001	390	a	Back to the 2 counties results	/fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?view=map&run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	390	button	Why this number		expanded false->null		
+/fl/:bill/:run?geo=county:12001	390	a	Reproduce this run	/fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/reproduce?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	390	a	Questions	/	navigated /	href ok	
+/fl/:bill/:run?geo=county:12001	390	a	Results	/fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
+/fl/:bill/:run?geo=county:12001	390	a	Rules	/fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	navigated /fl/hb9999/9999/rules?run_hash=cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe	href ok	
