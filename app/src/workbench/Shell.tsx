@@ -150,9 +150,11 @@ function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k
   const href = to !== null && to.startsWith("/workbench") ? to : `${base}${to}`;
   // V31 (e, QA 2026-11-23): a link to the page the user is on is the current page, so Bill (the project URL, like Project tasks) says so.
   const current = s.id === active || (to !== null && href === pathname) ? "page" : undefined;
-  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={href} aria-current={current} {...fk(k(nk))}>{inner}</Link></li>;
+  // Only the active section draws the pill (lead 2026-11-23: Bill shares the project URL, so two pills showed and w1 sat 2 px low).
+  const on = s.id === active ? true : undefined;
+  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={href} aria-current={current} data-on={on} {...fk(k(nk))}>{inner}</Link></li>;
   if (!FIGMA) return null; // pending-V28b / WP2-WP3 route: drawn in figma mode only, never a dead link
-  return <li><span className={`wb-navi${s.id === "tasks" ? " home" : ""}`} aria-current={current} {...fk(k(nk))}>{inner}</span></li>;
+  return <li><span className={`wb-navi${s.id === "tasks" ? " home" : ""}`} aria-current={current} data-on={on} {...fk(k(nk))}>{inner}</span></li>;
 }
 
 /**

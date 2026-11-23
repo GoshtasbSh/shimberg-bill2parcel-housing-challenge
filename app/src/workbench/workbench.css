@@ -19,9 +19,9 @@
 .wb-navi>svg{flex:none}
 .wb-navi .wb-navl{flex:1;min-width:0}
 /* Figma (W1 to W6): every section label is text/secondary, the current one marked by its box only; the project home "Project tasks" is text/primary. */
-.wb-navi[aria-current="page"]{min-height:38px;border:1px solid var(--line-default);background:var(--bg-surface)}
+.wb-navi[data-on]{min-height:38px;border:1px solid var(--line-default);background:var(--bg-surface)}
 .wb-navi.home{color:var(--text-primary)}
-a.wb-navi:not([aria-current="page"]):hover{background:var(--bg-inset)}
+a.wb-navi:not([data-on]):hover{background:var(--bg-inset)}
 .wb-navi .wb-ok{color:var(--status-good-text)}
 .wb-badge{flex:none;padding:1px 6px;border-radius:6px;font-size:12px;line-height:16px;font-weight:400;background:var(--bg-inset);color:var(--text-secondary)}
 .wb-badge.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
