@@ -2,6 +2,10 @@
 
 This report covers the lead's decision of 2026-11-22 on the PREP note (docs/reports/v2/prep-2x-backtest.md on v3/V20-numbers2). The build is the D-1.8 rolling-origin backtest for Alachua as a DIAGNOSTIC, not sealed and with no stamp; the sealed read stays for Phase S, statewide. It is code and tests on synthetic inputs only, with no refit on the real store. Branch v3/V20-rolling from v3/V20-repro 1df6489 (the reproduce fix). bill2parcel/data was not written.
 
+## Status
+
+- Team lead decision 2026-11-22, relayed by the lead: real scoring held for the Phase S sealed read (team lead 2026-11-22). No origin, 2020 included, is scored on real data until the statewide Phase S sealed read. The rolling code stays tested on synthetic inputs only.
+
 ## What was built
 
 - engine/b2p/rolling.py (new):
