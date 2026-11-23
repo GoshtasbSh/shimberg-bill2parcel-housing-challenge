@@ -683,6 +683,13 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
 - Step 4: slider == job byte for byte on a real Alachua 2.x run at cost_scale 1.2, fee_multiplier 0.5, rent_scale 0.9 (22,625 to 22,629 B each; medians include 246.16).
 - Step 5 (c19dbadd): wp1c merged; lever export tests updated (allow_synthetic; a default point adds the no-feedback line); engine 206 and app 679 tests pass.
 - First-route gz: production 91,477 B, static 91,124 B (cap 92,160).
-- NOT DONE: listed in the READY message to the lead (scope freeze).
+- Step 5 real export check (scratch Alachua store, k null): a real 2.x run (f98beb3bd3b4), levers.bake made 25 points (none refused, 291 s), make publish rc 0, 33 files 658,648 B, 31 sha checks with 0 mismatches, levers.json lists all 5 levers with their levels, 25 points shipped. Static e2e on that site 71 passed, 41 skipped; on the synthetic site 34 passed, 78 skipped.
+- 9e046f49 (lead 2026-11-23): on a run where every saved point of cost_scale, fee_multiplier or rent_scale has the run's own median (the headline builder response beta 0), that card says why it moves nothing and points to the builder-response slider; never on another lever, never when a median differs. Tests first, both cases; 2 mutants killed. No model change.
+- Known limits:
+  - the W6 number field snaps to the nearest registered level; the off-grid evaluate of V25-walk is not wired (it waits for that merge);
+  - the bars read every saved point (5 levers x 5 levels per page load, each a full Figure body): correct, heavy statewide; a compact grid route is a follow-up;
+  - the "Need a value between points?" card is figma only; there is no between-points job;
+  - the static-site sliders (D2d, worklist row 7) are not built (scope freeze);
+  - the a11y slider keyboard script ran on the W6 route over the 1.x API sample, which draws no slider, so it exercised none.
 
 CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)
