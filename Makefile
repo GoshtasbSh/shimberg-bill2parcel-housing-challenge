@@ -49,6 +49,8 @@ test: guard-tests
 	pnpm -C app e2e
 	# Session V27: the judged static site over a real make publish output (playwright.static.config.ts, port 4397).
 	pnpm -C app e2e:static
+	# Session V23: the workbench login against an API with a test-only credential file in a temp folder (playwright.login.config.ts).
+	pnpm -C app e2e:login
 
 # Prints the node version that make recipes run with (tests/guard-node.sh checks it).
 node-version:
@@ -226,7 +228,7 @@ fingerprint-sample:
 PUBLISH_WORKSPACE ?= workspace
 PUBLISH_OUT ?= publish
 publish:
-	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",)
+	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",) $(if $(PUBLISH_ALLOW_SYNTHETIC),--allow-synthetic,)
 # Session 07 recheck: compile every compiler gold fixture offline (fake provider replaying
 # the committed recordings), score it and write evidence/compiler-accuracy.json, which
 # calibrate reads after checking its gold, recordings and sources hashes. Rerun and

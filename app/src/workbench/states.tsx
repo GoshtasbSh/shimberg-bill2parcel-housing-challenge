@@ -1,8 +1,10 @@
 // The workbench states without a Figma frame (RUNBOOK-v3 section 5.0): pending (the W6-rerunning notice, aria-busy), error (the W2b
 // error card; its text is the API's own reason and items, never invented) and empty (an F1 Card with a fixed string). Session F5 made it (WP1).
+import { Link, useInRouterContext, useLocation } from "react-router";
 import { ApiError } from "../api/workbench";
 import { Card } from "../kit/Card";
-import { NEW_COPY } from "./copy";
+import { LOGIN_COPY, NEW_COPY } from "./copy";
+import { loginHref } from "./login";
 
 export function Pending(): React.JSX.Element {
   return (
@@ -25,8 +27,18 @@ export function ErrorBox({ error, id, compact = false, heading }: { error: unkno
       {heading ? <p className="wb-err-head">{heading}</p> : null}
       <p className={heading ? undefined : "wb-err-head"} style={heading ? undefined : { marginTop: 0 }}>{reason}</p>
       {items.length ? <ul>{items.map((i, n) => <li key={n}>{i}</li>)}</ul> : null}
+      {error instanceof ApiError && error.code === "login_required" ? <LoginLink /> : null}
     </div>
   );
+}
+
+/** V23: a login_required refusal links to the login page, with this page as the return target (login.ts checks it on the way back). */
+function LoginLink(): React.JSX.Element | null {
+  return useInRouterContext() ? <LoginLinkIn /> : null;
+}
+function LoginLinkIn(): React.JSX.Element {
+  const l = useLocation();
+  return <p><Link to={loginHref(l.pathname + l.search + l.hash)}>{LOGIN_COPY.goLogin}</Link></p>;
 }
 
 /** L7 (WP2): "refused" only for a 4xx the API sent; a 5xx or a network failure gets a neutral heading. */
