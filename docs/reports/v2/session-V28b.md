@@ -158,6 +158,20 @@ Build (failing test first each):
 - fitted.registered(): a listed file edited in place drops out, and every file drops out once the protocol is edited (mutant "no stat in the memo key" fails it).
 - Allowances TW-w8-light, TW-w8-dark and the w8 tile baselines (4.22, 2.69): lead 2026-11-22 reviewed.
 
+## WP2a PREP: Layers-only Data page (frame W4), lead Q5 (V25b not on main)
+What exists (graphify query 4 gave engine layer-test noise; read narrowly instead):
+- GET /api/layers (LayerOut: id, name, status, coverage, snapshot {date, sha256, rows}, has_data, steps, problem, known_limits); GET /api/layers/removed, POST /api/layers (LayerForm), DELETE /api/layers/{id}, POST /api/layers/removed/{id}/accept, POST /api/layers/{id}/refresh (sample county only). The app client has listLayers and listRemovedLayers; no layer form or refresh in the app yet.
+- Layer statuses (registry.py:85): connected, partial, proposed, stale, missing, invalid. LayerManifest has source_url and license, no publisher name and no found / PROXY / estimate label.
+- Frame W4 (/workbench/projects/:id/data?tab=layers, 1440x960): title, the variant line, Layers | Methods tabs, Add a layer, a table (switch, Layer, Source, Version, Used by, Status), a Pending variant card with Create variant run, a Licence check card.
+
+Plan (failing test first each; lazy chunk, no first-route bytes):
+1. API (additive): LayerOut gains source_url and license from the layer manifest (None when none). Test: every listed layer's source_url equals its layer.yaml.
+2. Page /workbench/projects/:id/data (Layers tab): the table from GET /api/layers. Source: the source_url's host (never an invented publisher); Version: the snapshot date, or "not fetched"; Used by: steps; Status: the registry status word with its problem and known limits as detail. The switch shows state only (on when the layer is active with data), read-only, with the line that turning a layer off makes a variant run, which comes with V25b. No Create variant run button and no Pending variant card in live mode. The Licence check card as in the frame. The Methods tab says it comes with V25b.
+3. Figma mode draws the frame's texts, rows and the Pending variant card from the design fixture (that code only in figma mode; measured).
+4. Pixel gate W4, axe light and dark at 1440 and 390 px, vitest and e2e.
+
+Questions (lead decides): see the message of 2026-11-22 (W4-1 to W4-4).
+
 ### Not done
 - WP2 (Data and methods variants, W4 and W4b) waits for V25b (the variant jobs); lead Q5 2026-11-22: wait for V25b; if V25b is not on main when WP3 is done, build the Layers-only Data page (no variant button, state shown).
 - Load flakes seen once each under parallel load and green alone twice: pages.test "remembers the opened project", run-pages "slow input check" (no code of this session).
