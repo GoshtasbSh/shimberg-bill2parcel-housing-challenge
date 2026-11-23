@@ -9,6 +9,7 @@ draws (b2p.lot), its priced options and What changed here and why, workbench onl
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import html
@@ -51,9 +52,12 @@ from b2p.public import (
     FinanceTerms,
     Level,
     ParcelResult,
+    ProviderConfig,
     ProviderError,
     RunManifest,
     assumptions_hash,
+    chat_provider,
+    check_base_url,
     draw_frame,
     inspect_lot,
     load_assumptions,
@@ -65,14 +69,23 @@ from b2p.public import (
     lot_run,
     navigator_provider,
 )
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import (
     BaseModel,
+    SecretStr,
     ValidationError,
 )
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
+from b2p_api.app import (
+    ApiError,
+    Refusal,
+    Settings,
+    register_secret,
+    request_secret,
+    settings_of,
+)
+from b2p_api.projects import NO_KEY, request_key
 from b2p_api.runs import cached, is_2x, project_run, scenario_of
 
 router = APIRouter(
@@ -172,6 +185,8 @@ class Summary(BaseModel):
     model_written: bool = True
     status: Literal["ok", "off", "not_available", "dropped"]
     reason: str | None
+    # V28b (Q2): "host · model" of a summary written by the user's chosen provider.
+    written_by: str | None = None
 
 
 class LotOptionOut(BaseModel):
@@ -1179,14 +1194,20 @@ def cached_summary(
     run_id: str,
     payload: ParcelPayload,
     ask: Ask | None,
+    written_by: str | None = None,
 ) -> Summary:
     """The summary from the project's summaries/ cache, else asked and cached.
 
     The cache file name is the sha256 of run id, parcel id, scenario and request key,
     so no request text is ever part of a path. Only ok and dropped answers are kept.
-    """
+    V28b (Q2): written_by ("host · model" of the user's chosen provider) joins the
+    key, so one provider's summary is never served as another's; the key is never
+    part of it."""
     request = summary_request(payload)
-    key = json.dumps([run_id, payload.parcel_id, payload.scenario, request.key])
+    parts: list[str] = [run_id, payload.parcel_id, payload.scenario, request.key]
+    if written_by is not None:
+        parts.append(written_by)
+    key = json.dumps(parts)
     folder = store.project_dir(s, project_id) / "summaries"
     path = folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
     try:
@@ -1196,6 +1217,8 @@ def cached_summary(
     if ask is None:
         return _not_available(NO_MODEL_SUMMARY)
     summary = _summarize(request, ask, s.summary_timeout_s)
+    if written_by is not None:
+        summary = summary.model_copy(update={"written_by": written_by})
     if summary.status in ("ok", "dropped"):
         try:
             folder.mkdir(exist_ok=True)
@@ -1289,6 +1312,35 @@ def _sentence_of(exc: Exception) -> str:
     return text if text.endswith(".") else text + "."
 
 
+def chosen_summary_ask(
+    s: Settings, base_url: str, model: str, key: str | None
+) -> tuple[Ask, str]:
+    """The summary ask of a provider the user chose (A1-2, V28b Q2) and its
+    "host · model": the base url must pass check_base_url (llm_hosts.yaml, or a
+    loopback model in local mode); a hosted provider needs the request's key, which
+    lives only in the ask's config (a SecretStr) for this request."""
+    try:
+        endpoint = check_base_url(base_url)
+        if not endpoint.local and not key:
+            raise Refusal(409, "no_key", NO_KEY)
+        config = ProviderConfig(
+            base_url=base_url, model=model, api_key=SecretStr(key or "")
+        )
+        ask = chat_provider(
+            config, timeout_s=s.summary_timeout_s, handlers=SUMMARY_HANDLERS
+        )
+    except ProviderError as exc:
+        raise Refusal(409, "model_config", _sentence_of(exc)) from None
+    return ask, f"{endpoint.host} · {model}"
+
+
+ProviderModel = Annotated[
+    str | None,
+    Query(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:/@-]+$"),
+]
+ProviderUrl = Annotated[str | None, Query(max_length=200)]
+
+
 @router.get("/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id:path}")
 def inspect_parcel(
     project_id: str,
@@ -1297,9 +1349,40 @@ def inspect_parcel(
     parcel_id: str,
     scenario: str,
     s: SettingsDep,
+    request: Request,
     summary: bool = True,
+    base_url: ProviderUrl = None,
+    model: ProviderModel = None,
 ) -> ParcelPayload:
-    """One parcel of the run: per option results, a sketch and a checked summary."""
+    """One parcel of the run: per option results, a sketch and a checked summary.
+    V28b (Q2): with base_url and model the summary is written by that provider with
+    the key of this request's X-B2P-LLM-Key header, redacted from every log line
+    while the request runs and never stored."""
+    if (base_url is None) != (model is None):
+        raise Refusal(400, "bad_request", BOTH_OR_NEITHER)
+    key = request_key(request)
+    with contextlib.ExitStack() as scope:
+        if key is not None:
+            scope.enter_context(request_secret(key))
+        return _inspect(
+            project_id, run_id, co_no, parcel_id, scenario, s, summary,
+            None if base_url is None or model is None else (base_url, model, key),
+        )  # fmt: skip
+
+
+BOTH_OR_NEITHER = "Name both the provider base_url and the model, or neither."
+
+
+def _inspect(
+    project_id: str,
+    run_id: str,
+    co_no: int,
+    parcel_id: str,
+    scenario: str,
+    s: Settings,
+    summary: bool,
+    chosen: tuple[str, str, str | None] | None,
+) -> ParcelPayload:
     project, folder, m = project_run(s, project_id, run_id)
     name = scenario_of(m, scenario)
     path = options_path(folder, name, co_no) if co_no in m.counties else None
@@ -1331,6 +1414,9 @@ def inspect_parcel(
     )
     if not summary or not project.settings.summary_enabled:
         found = Summary(text=None, status="off", reason=None)
+    elif chosen is not None:
+        ask, who = chosen_summary_ask(s, *chosen)
+        found = cached_summary(s, project_id, run_id, payload, ask, who)
     else:
         found = cached_summary(s, project_id, run_id, payload, summary_ask(s))
     return payload.model_copy(update={"summary": found})

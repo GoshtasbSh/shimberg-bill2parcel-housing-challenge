@@ -732,6 +732,9 @@ export interface paths {
         /**
          * Inspect Parcel
          * @description One parcel of the run: per option results, a sketch and a checked summary.
+         *     V28b (Q2): with base_url and model the summary is written by that provider with
+         *     the key of this request's X-B2P-LLM-Key header, redacted from every log line
+         *     while the request runs and never stored.
          */
         get: operations["inspect_parcel_api_projects__project_id__runs__run_id__parcels__co_no___parcel_id__get"];
         put?: never;
@@ -2836,6 +2839,8 @@ export interface components {
             status: "ok" | "off" | "not_available" | "dropped";
             /** Text */
             text: string | null;
+            /** Written By */
+            written_by?: string | null;
         };
         /**
          * ThresholdRule
@@ -5196,6 +5201,8 @@ export interface operations {
             query: {
                 scenario: string;
                 summary?: boolean;
+                base_url?: string | null;
+                model?: string | null;
             };
             header?: never;
             path: {

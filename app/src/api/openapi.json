@@ -6393,6 +6393,17 @@
               }
             ],
             "title": "Text"
+          },
+          "written_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written By"
           }
         },
         "required": [
@@ -9456,7 +9467,7 @@
     },
     "/api/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id}": {
       "get": {
-        "description": "One parcel of the run: per option results, a sketch and a checked summary.",
+        "description": "One parcel of the run: per option results, a sketch and a checked summary.\nV28b (Q2): with base_url and model the summary is written by that provider with\nthe key of this request's X-B2P-LLM-Key header, redacted from every log line\nwhile the request runs and never stored.",
         "operationId": "inspect_parcel_api_projects__project_id__runs__run_id__parcels__co_no___parcel_id__get",
         "parameters": [
           {
@@ -9512,6 +9523,42 @@
               "default": true,
               "title": "Summary",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base_url",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Url"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:/@-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
             }
           }
         ],

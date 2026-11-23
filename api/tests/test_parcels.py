@@ -542,6 +542,7 @@ def test_without_a_model_the_summary_says_not_available_no_model_configured(
         "model_written": True,
         "status": "not_available",
         "reason": NO_MODEL,
+        "written_by": None,  # V28b: set only by a chosen provider
     }
 
 
@@ -575,6 +576,7 @@ def test_a_summary_with_a_number_not_in_the_payload_is_dropped_with_a_reason(
             "model_written": True,
             "status": "dropped",
             "reason": DROPPED,
+            "written_by": None,  # V28b: set only by a chosen provider
         }, text
 
 
@@ -992,3 +994,105 @@ def test_ask_with_deadline_gives_up_after_the_total_timeout() -> None:
     assert parcels.ask_with_deadline(lambda r: {"summary": "x"}, request, 1.0) == {
         "summary": "x"
     }
+
+
+# Session V28b (WP3, lead decision Q2 2026-11-22): the parcel summary with the user's
+# chosen provider. The base url and model ride in the query (both public); the key
+# only in the X-B2P-LLM-Key header of that GET. The cache key names the host and
+# model, never the key; no response, log record, cache file or file name holds it.
+
+
+@pytest.fixture
+def chat_stub() -> Iterator[tuple[int, list[dict[str, Any]]]]:
+    """An OpenAI-compatible chat stub answering a fixed summary; it keeps headers."""
+    seen: list[dict[str, Any]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append(dict(self.headers))
+            content = json.dumps({"summary": "A synthetic summary with no figures."})
+            payload = json.dumps({"choices": [{"message": {"content": content}}]})
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_port, seen
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_chosen_provider_writes_the_summary_with_the_key_only_in_its_header(
+    client: TestClient,
+    run: tuple[str, str],
+    settings: Settings,
+    chat_stub: tuple[int, list[dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+    import uuid
+
+    canary = f"sk-v28b-canary-{uuid.uuid4().hex}"
+    port, seen = chat_stub
+    monkeypatch.setattr(parcels, "SUMMARY_HANDLERS", (Loopback(port),))
+    caplog.set_level(logging.DEBUG)
+    params = {"base_url": "https://api.openai.com/v1", "model": "m-one"}
+    res = client.get(
+        inspect(client, run, summary="false").url.path,
+        params={"scenario": SCENARIO, **params},
+        headers={"X-B2P-LLM-Key": canary},
+    )
+    body = ok(res)
+    assert body["summary"]["status"] == "ok", body["summary"]
+    assert body["summary"]["written_by"] == "api.openai.com · m-one"
+    assert seen and seen[-1].get("Authorization") == f"Bearer {canary}"
+    assert canary not in res.text
+    assert canary not in caplog.text
+    pid, _ = run
+    for path in store.project_dir(settings, pid).rglob("*"):
+        assert canary not in path.name
+        if path.is_file():
+            assert canary.encode() not in path.read_bytes(), path
+    # another model is another cache entry, so the stub is asked again
+    calls = len(seen)
+    again = client.get(
+        res.url.path,
+        params={"scenario": SCENARIO, "base_url": params["base_url"], "model": "m-two"},
+        headers={"X-B2P-LLM-Key": canary},
+    )
+    assert ok(again)["summary"]["written_by"] == "api.openai.com · m-two"
+    assert len(seen) == calls + 1
+
+
+def test_a_chosen_provider_is_refused_without_echoing_the_key(
+    client: TestClient, run: tuple[str, str]
+) -> None:
+    import uuid
+
+    path = inspect(client, run, summary="false").url.path
+    base = {"scenario": SCENARIO, "model": "m-one"}
+    no_key = client.get(path, params={**base, "base_url": "https://api.openai.com/v1"})
+    refused(no_key, 409, "no_key")
+    short = client.get(
+        path,
+        params={**base, "base_url": "https://api.openai.com/v1"},
+        headers={"X-B2P-LLM-Key": "k3y-q9z"},
+    )
+    assert "k3y-q9z" not in refused(short, 400, "bad_key")["reason"]
+    canary = f"sk-v28b-canary-{uuid.uuid4().hex}"
+    elsewhere = client.get(
+        path,
+        params={**base, "base_url": "https://evil.example/v1"},
+        headers={"X-B2P-LLM-Key": canary},
+    )
+    assert canary not in refused(elsewhere, 409, "model_config")["reason"]
+    half = client.get(path, params={"scenario": SCENARIO, "model": "m-one"})
+    refused(half, 400, "bad_request")
