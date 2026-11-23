@@ -41,6 +41,7 @@ from b2p.public import (
     Level,
     Metric,
     RunManifest,
+    SensitivityRecord,
     StateResult,
     assumptions_hash,
     check_inputs,
@@ -52,6 +53,7 @@ from b2p.public import (
     load_rules,
     paired_band,
     read_outcome_draws,
+    read_record,
     rules_hash,
     runnable_problems,
     sweep_of,
@@ -831,6 +833,97 @@ def _sweep_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
     return {"run_id": folder.name}
 
 
+# V26-sobol (B14, D-1.25): the Sobol sensitivity child, supervised like the sweep
+# child (one job per 2.x run, queued by POST .../sensitivity, never inside a run).
+SENSITIVITY_CHILD = """\
+import json, os, sys
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+args = json.loads(sys.stdin.buffer.read())
+# -I ignores PYTHONPATH: import the engine of the API's own tree (worktree-safe)
+sys.path.insert(0, args["engine"])
+from pathlib import Path
+from b2p.public import run_sensitivity
+try:
+    path = run_sensitivity(Path(args["run"]), Path(args["data"]))
+except (OSError, ValueError) as exc:
+    send({"error": str(exc)})
+    sys.exit(3)
+send({"result": path.name})
+"""
+
+
+def engine_root() -> Path:
+    """The folder that holds the API's own b2p package, so a child (python -I,
+    PYTHONPATH ignored) imports the same engine in a worktree or checker copy."""
+    import b2p.public
+
+    return Path(b2p.public.__file__).resolve().parents[1]
+
+
+NOT_2X = "The sensitivity job reads a 2.x run's fitted hazard; this run is 1.x."
+NO_SENSITIVITY = "The sensitivity job has not written a record for this run yet."
+
+
+def sensitivity_child(ctx: JobContext, s: Settings, folder: Path) -> str:
+    """Run b2p.public.run_sensitivity on folder in a supervised child and return
+    the record's file name; an engine OSError or ValueError fails the job
+    sensitivity_failed (the sweep child's pattern)."""
+    child = supervisor.spawn(
+        ["-I", "-c", supervisor.child_code(SENSITIVITY_CHILD, s.run_mem_mb)],
+        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        stdin=True,
+        job=ctx.job_id,
+        mem_cap_mb=s.run_mem_mb,
+    )
+    result: str | None = None
+    error: str | None = None
+
+    def on_line(line: bytes) -> None:
+        nonlocal result, error
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        if isinstance(event, dict) and "result" in event:
+            result = str(event["result"])
+        elif isinstance(event, dict) and "error" in event:
+            error = str(event["error"])
+
+    try:
+        done = supervisor.communicate(
+            child,
+            json.dumps(
+                {"run": str(folder), "data": str(s.data_dir),
+                 "engine": str(engine_root())}
+            ).encode("utf-8"),
+            on_line=on_line,
+            stderr_tail=RUN_STDERR_TAIL,
+        )  # fmt: skip
+    except supervisor.ChildOverMemory as over:
+        supervisor.stop_child(child)
+        ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
+    except BaseException:
+        supervisor.stop_child(child)
+        child.close()
+        raise
+    supervisor.stop_child(child)
+    if result is not None:
+        return result
+    if error is not None:
+        ctx.fail("sensitivity_failed", sentence(error))
+    raise RuntimeError(f"the sensitivity child ended with status {done.returncode}")
+
+
+def _sensitivity_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
+    """The Sobol sensitivity job of a 2.x run folder."""
+    sensitivity_child(ctx, s, folder)
+    return {"run_id": folder.name}
+
+
 def _run_work(
     ctx: JobContext, s: Settings, project_id: str, req: RunRequest, record: RulesVersion
 ) -> dict[str, str]:
@@ -1286,6 +1379,35 @@ def _set_status(
         change(project, folder)
         store.save_project(s, project)
     return _summary(project, m, current_snapshots(s), assumption_facts(s))
+
+
+@router.post("/projects/{project_id}/runs/{run_id}/sensitivity", status_code=202)
+def create_sensitivity(
+    project_id: str, run_id: str, s: SettingsDep, runner: RunnerDep
+) -> Job:
+    """Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a
+    1.x run is refused not_a_2x_run."""
+    _, folder, _ = project_run(s, project_id, run_id)
+    if not _is_2x(folder):
+        raise Refusal(409, "not_a_2x_run", NOT_2X)
+    work = functools.partial(_sensitivity_work, s=s, folder=folder)
+    return runner.submit("sensitivity", project_id, work, pins=submit_pins(s))
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/sensitivity")
+def get_sensitivity(project_id: str, run_id: str, s: SettingsDep) -> SensitivityRecord:
+    """Return the run's Sobol record (schema sensitivity.v1): 409 not_a_2x_run for
+    a 1.x run, 404 no_sensitivity until the job has written it."""
+    _, folder, _ = project_run(s, project_id, run_id)
+    if not _is_2x(folder):
+        raise Refusal(409, "not_a_2x_run", NOT_2X)
+    try:
+        rec = read_record(folder)
+    except (OSError, ValueError) as exc:
+        raise Refusal(409, "sensitivity_unreadable", sentence(str(exc))) from exc
+    if rec is None:
+        raise Refusal(404, "no_sensitivity", NO_SENSITIVITY)
+    return rec
 
 
 @router.post("/projects/{project_id}/runs/{run_id}/publish")
