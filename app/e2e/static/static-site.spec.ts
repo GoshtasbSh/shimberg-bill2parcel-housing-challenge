@@ -12,7 +12,8 @@ const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) 
 const RUN = bills.bills[0]?.run_id ?? "";
 const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
   places: Array<{ fips: string; name: string; kind?: string }>;
-  figures: Array<{ level: string; badges?: string[]; labels?: string[]; side?: string | null; source_status?: string | null; cannot_say?: string[] }>;
+  figures: Array<{ level: string; badges?: string[]; labels?: string[]; side?: string | null; source_status?: string | null; cannot_say?: string[];
+    stamp_scope?: string; county_fips?: string; p_meaningful?: number | null; se_p_meaningful?: number | null }>;
 };
 const COUNTY = run.places[0];
 const RESULTS = `/fl/published/${RUN.slice(0, 8)}?run_hash=${RUN}`;
@@ -139,6 +140,17 @@ test("county page: the county Figure, its place table and the county CSV from th
   const text = readFileSync((await file.path()) ?? "", "utf8");
   expect(text).toContain(COUNTY.fips);
   expect(text).toContain(RUN);
+});
+
+// V23 (lead pick B 2026-11-23, D-3.9): the county chance line shows the chance's own SE from the published Figure in the lead's format.
+test("county page: the chance line carries the Figure's own SE, or SE pending when it has none (V23)", async ({ page }) => {
+  const diff = run.figures.find((f) => f.level === "county" && f.stamp_scope === "difference" && f.county_fips === COUNTY.fips);
+  test.skip(diff?.p_meaningful == null, "this run's county Figure has no chance above T");
+  const se = diff?.se_p_meaningful;
+  const want = se == null ? "(SE pending)." : se < 1 / 1024 ? "(< 1 in 1,024)." : Math.round(se * 100) === 0 ? "(± < 0.1 in 10)." : `(± ${(Math.round(se * 100) / 10).toFixed(1)} in 10).`;
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}?geo=county:${COUNTY.fips}&run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByText(/^Chance it adds more than about/).first()).toContainText(want);
 });
 
 test("why and compare pages read the same published run (drill)", async ({ page }) => {
