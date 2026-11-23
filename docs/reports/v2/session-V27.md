@@ -505,4 +505,18 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
   - (b) `<link rel=preload>` for data/publish.json and data/bills.json in index.html, plus modulepreload for the staticSource chunk;
   - (c) re-measure at low load and on the host's compression.
 
+
+## Personal-data gate: lead checker fixes on e372e4a (v3/V27-nogrid, 19accd2)
+
+- Keys are compared by token (split on _ - . space and camel case), not by substring. A key is refused when it is one of the personal columns (owner, parcel_id, parcelid, pin, folio, situs, phyaddr, ownaddr1, email, phone, address and the like) or an owner, own, phy, situs, mail or mailing token followed by a name, address, city, state, zip, street, phone or email token.
+  - owner_occupied, ownership_share, renter_vs_owner, mailing and gmail pass, so an ACS tenure figure no longer blocks a publish.
+- Keys of a CSV header and of JSON lines are checked too.
+- New text forms: phones 1-352-555-0147, +1-352-555-0147, (352)555-0147 and a bare 3525550147 (area code and exchange 2-9, never inside a longer digit run or a hash); parcel ids with a letter suffix or after id_; an 11-digit id under a parcel key; mixed-case and full-word street addresses (3609 NW 108th Blvd, 100 MAIN STREET, 12 OAK DRIVE).
+- A stoplist of measure and phrase words keeps "20 PERCENT OF THE AREA ST", "5 MILE WAY" and "4 lane road" out.
+- Exact check inside the gate: when the parcel store is present at publish (data_dir()/current), no published file may hold one of its parcel ids (NAL, SDF, FGIO, FGIO REST, Map Data) or one of its NAL phy_addr1 values. With no store the check is skipped.
+- Tests first: test_publish_pii.py 20 -> 56 (the 14 new forms, CSV and JSON lines keys, 7 tenure and ordinary keys, 9 ordinary texts, personal data in publish.json (mutant M3), store hit for a no-dash id and a suffix-less address, no store skips). 8 mutants of the new code, each killed (M3 manifest check, store check, CSV keys, exact keys, no-dash id, stoplist, letter suffix, head-field pairing).
+- Real sites with the real scratch store (212,811 ids, 87,466 addresses): 0 hits on sb1730 cc337278, livelocal d4e26040 and benchmarks 656c391f. Cost: store read 2.41 s once per publish; scan 116, 150 and 20 ms per site (was 10 to 25 ms without the store check). The store read is the price of the exact check; it runs only when a store is present.
+- test_publish*.py 123 passed; ruff and mypy clean.
+- Not changed: b2p.release.PERSONAL_COLUMN still uses the substring rule, so a release drops owner_occupied-like columns; that is over-strict, never a leak.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
