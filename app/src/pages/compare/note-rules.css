@@ -14,6 +14,8 @@
 .f4-note-limits { padding: 20px; background: var(--bg-surface-2); border-radius: 10px; }
 .f4-note-limits ul { padding-inline-start: 1.25em; margin: 0; }
 .f4-note-limits li + li { margin-top: 8px; }
+/* V23: a long rule field name (exempt_admin_approval_military_distance_mi) breaks inside the line at 390 px. */
+.f4-note-limits li { overflow-wrap: break-word; }
 .f4-note-limits .f4-note-figure-caveats { list-style: none; padding: 0; }
 
 [data-figma-key="d5"].ps-desk { display: flex; flex-direction: column; }
