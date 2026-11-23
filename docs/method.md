@@ -11,7 +11,7 @@ The five benchmark rules files run when `--scenarios` is left out.
 ## 1. Inputs
 
 - Parcels: the `parcels` view of the store (`$B2P_DATA_DIR/b2p.duckdb`), read once per
-  run for the named DOR counties, 22 columns, ordered by every column (`ORDER BY ALL`)
+  run for the named DOR counties, 29 columns (`pipeline.PARCEL_COLUMNS`), ordered by every column (`ORDER BY ALL`)
   so the row order never depends on the store's insert order.
 - Rules files: `rules/<id>.yaml`. Only `approved` and `edited` rules apply; a file with
   a `pending` rule is refused (not runnable).
@@ -41,7 +41,7 @@ selects. A baseline value marked NOT FOUND stays NOT FOUND (flag per parcel) unt
 rule sets it. A parcel with no known zoning class has every baseline value NOT FOUND.
 
 Scope: a state scope keeps Florida parcels (county FIPS starting `12`), a county scope
-the listed county FIPS, a municipality scope the listed place GEOIDs. Outside the scope
+the listed county FIPS (only their unincorporated parcels, place GEOID empty, unless the scope's `county_area` is `whole_county`), a municipality scope the listed place GEOIDs. Outside the scope
 the bill values are exactly today's values.
 
 Today has no rule and no exemption, so it is computed once per run and shared by every
@@ -49,7 +49,7 @@ scenario.
 
 ## 3. Eligibility (status per parcel and option)
 
-Options: keep, adu, duplex, triplex_fourplex, small_apartments, transit_multifamily.
+Options: keep, adu, duplex, triplex_fourplex, small_apartments, transit_multifamily, townhouse, single_family_detached (`b2p.options`; townhouse and single_family_detached are the for-sale options).
 Keep is eligible on every parcel and has no numbers, so it has no output row.
 Each option gets exactly one status, the first that applies in this order:
 
@@ -125,13 +125,20 @@ area `A` (sqft, known and above 0):
   3);
 - option maximum `U_max` = `max_units_<option>` (0 in the set means no maximum).
 
-`units = min(U_cap, U_den, U_vol, U_max)` when that is at least `min_units_<option>`,
-else 0. `fit_limit` names the binding limit (first of cap, density, volume,
-option_max that equals the units), or missing, no_stop, below_min. Floors use a
-relative slack of 1e-9 so 2.0000000000000004 and 1.9999999999999998 floor to 2.
+`units = min(U_cap, U_den, U_vol, U_max, U_park)` when that is at least `min_units_<option>`,
+else 0. Since V11e the volume's footprint is the smaller of `A x c` and the setback
+bound, and `U_park` is the units whose footprint plus surface stalls fit the lot; a
+single_family_detached lot below the district's cited `min_lot_area_sqft` fits
+nothing. `fit_limit` names the binding limit (first of cap, density, volume,
+option_max, parking that equals the units; setback where the volume binds and the
+setbacks set the footprint), or missing, no_stop, min_lot, below_min
+(`envelope.LIMITS`). Floors use a slack of `min(|x| x 1e-9, 1e-9)` so
+2.0000000000000004 and 1.9999999999999998 floor to 2.
 
-ADU: it fits when `A x c - living_area / existing_stories >= max(adu_min_size_sqft,
-unit_sqft_adu)` (one-story footprint beside the house); then `units = adu_per_lot`.
+ADU: it fits when `A x c - living_area / existing_stories >= the priced ADU size`
+(`unit_sqft_adu`, capped by the side's ADU size cap; one-story footprint beside the
+house); then `units = adu_per_lot`. `adu_min_size_sqft` is a floor on the cap, never a
+forced build size, so it is not read here (V20-check, lead decision 2026-11-22).
 
 ## 5. Pro forma (value, cost, residual, feasibility)
 
@@ -140,19 +147,25 @@ of `bedrooms_adu` (ADU) or `bedrooms_multi` (unit options), `m` = `total_millage
 
 ```
 V = (u x r x 12 x (1 + rent_premium_new_build) x (1 - vacancy_rate)
-      x (1 - operating_expense_share) - u x (flood + w x wind)) / (cap_rate + m / 1000)
+      x (1 - operating_expense_share) - u x (flood + w x wind)) / (cap_rate + m / 1000 x j)
+      (j = just / market value, A1-5a row 5; 1 where it is not known)
       (V14b D-1.18: operating_expense_share excludes insurance; flood = NFIP
       sum(policyCost) / sum(policyCount) per county and occupancy group, multi-unit
       codes 15 and 16 only (whole-building 2, 3, 12, 13 not per unit), wind = OIR
       homeowners average incl. wind, w = wind_insurance_multiplier; for_sale values
       are not reduced)
-K = u x unit_sqft x hard_cost_per_sqft x (1 + soft_cost_share)
+K = u x unit_sqft x hard_cost_per_sqft x (1 + soft_cost_share)   (ADU)
+K = u x hard_unit x group scale x (1 + soft_cost_share)       (unit options, V13:
+      hard_unit = the BPS value per unit of the option's class; for-sale options use
+      soft_cost_share_for_sale and builder_margin_for_sale)
 F = u x fee x fee_multiplier
 P = spaces x cost_per_space
 R = review_cost_discretionary_usd when the path is not by right, else 0
 I = u x (flood + w x wind) per year (reported; an operating cost, not in C)
 C = K + F + P + R
-residual = V - C x (1 + builder_margin)
+residual = V - C x (1 + builder_margin) - carry - loan taxes   (V14b D-1.17:
+      loan = min(loan_to_cost x C, the loan-to-value cap x V); carry and loan closing
+      taxes on it; with no loan both are 0)
 feasible = computed and residual >= T
 ```
 
@@ -185,18 +198,23 @@ feasible = computed and residual >= T
   consideration from the state pack (`states/fl.yaml` deed_stamp_tax: 70 cents per
   $100, s.201.02(1)(a) F.S., opened 2026-11-08; a county row marked not_found, today
   Miami-Dade, leaves the option not computed). `s` is the county x use median
-  qualified-sale / just value ratio of the DOR sales data file (SDF); the SDF is not
-  in the data, so `s` is NOT FOUND and the floor uses just value as is (`s` = 1, run.json
+  qualified-sale / just value ratio of the DOR sales data file (SDF), shrunk toward its
+  RPC and then the state by variance weights (`b2p.sales.shrink`); where the store has no
+  SDF rows `s` is NOT FOUND and the floor uses just value as is (`s` = 1, run.json
   `acquisition.sale_just_ratio_note`: "sale/just ratio NOT FOUND, floor uses just
-  value"); the 30-sale minimum and the RPC / state shrink come with the SDF.
+  value").
   `demolition_cost_per_sqft` is 0 (NOT FOUND for Alachua), so every teardown row has
   `demolition_not_included` true ("demolition cost not included").
 - Not computed (`computed` false, every number 0, `feasible` false, both clip flags
   `not_computed`): units 0, rent or millage NULL or negative, `cap_rate + m/1000` not
   above 0, and for unit options a NULL just value, unknown living area or a deed stamp
-  rate NOT FOUND for the county.
+  rate NOT FOUND for the county; also a NULL `rent_premium_new_build`, a NaN hard cost
+  per unit, a loan-tax rate NOT FOUND in the state pack, or a NOT FOUND insurance part
+  (V20-overlap).
 
-Break-even multipliers (closed form; the residual is linear in each):
+Break-even multipliers (closed form without a loan, where the residual is linear in
+each; with a loan, `proforma.financed` solves the piecewise LTC and loan-to-value
+lines exactly):
 
 ```
 m_cost = ((V - T) / (1 + builder_margin) - F - P - R) / K
@@ -245,7 +263,8 @@ infeasible. `by_option` holds the same funnel for each option on its own.
   used, SHA-256 of every output file and the timing of every step.
 - The run folder is written under a temporary name and renamed when complete, so it
   appears whole or not at all. A rerun with the same inputs writes byte-identical
-  Parquet and funnel files (the run id differs: it holds the start time).
+  Parquet and funnel files. The run id is the run hash of the inputs and settings
+  (`b2p.runhash`; no time enters it), so a rerun with the same inputs is the same run.
 
 <!-- make docs: assumption-keys begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 8. Every assumption key (fl-2026q3 1.13.1)
@@ -350,8 +369,8 @@ Every row is read from `assumptions/fl-2026q3.yaml`, the source of truth. A sour
 Every value below is explained for housing-policy experts, with the question to ask
 them and where to change it, in [`docs/defaults-review.md`](defaults-review.md).
 The user said "use default for now" (2026-10-10). Each value below is a provisional
-default, user to review; each is a key in `assumptions/fl-2026q3.yaml` with the note
-"provisional default, user to review (S04)" and may be changed there or in the UI
+default, user to review; each is a key in `assumptions/fl-2026q3.yaml` whose note names
+it a provisional default and the session that set it (S04, S05, V11e, V13) and may be changed there or in the UI
 settings panel, never in engine code. The engine fails loudly when one is missing.
 Session V13 removed `adu_fee_per_unit_usd` (the handbook $50,000 charged to every
 ADU): an ADU's fee is now its impact-fee known_sum, which no Alachua row gives for the
@@ -418,12 +437,17 @@ adu housing type, so every ADU fee is flagged incomplete (`fee_complete` false).
 | `backtest_last_year` | 2025 | take_up | estimate | provisional default, user to review (S06); window of the Census permits backtest: last year whose observed permits are averaged; a whole year, at least backtest_first_year; 2025 is the latest annual county file in the permits-bps layer |
 <!-- make docs: provisional-defaults end -->
 
-Baseline zoning values (`assumptions/baseline-zoning.yaml` 1.0.0, read 2026-10-10)
-marked `estimate` or `derived` are also provisional defaults, user to review; each
+Baseline zoning values (`assumptions/baseline-zoning.yaml` 2.0.0, read 2026-11-07, one
+row per jurisdiction and class, D-1.40) marked `estimate` or `derived` are also provisional
+defaults, user to review; each
 value's URL and quote are in the YAML. NOT FOUND makes an option that needs the value a
 missing input (switch `not_found_as_missing_input` true, section 3); with the switch
 false the option is `not_allowed` (unit cap, ADU allowed) or takes the settings
 fallback above (coverage, stories, parking).
+
+The table below is the Session 04 per-class example of version 1.0.0 (historical: one district
+per class, the one with the most verified Alachua parcels); version 2.0.0 holds every
+jurisdiction's own row per class, with its URL and quote in the YAML.
 
 | class | district (jurisdiction, parcels) | max_units_by_right | min_lot_per_unit_sqft | lot_coverage_max | height_max_stories | parking_min_per_unit | adu_allowed | adu_by_right | approval_by_right |
 |---|---|---|---|---|---|---|---|---|---|
@@ -438,11 +462,14 @@ fallback above (coverage, stories, parking).
 
 ## 10. Deviations from master plan section 4
 
+Session 04 wrote this table against the retired master plan (history). Rows that later
+sessions changed say so in place (V20-docaudit, 2026-11-22).
+
 | section 4 says | the engine does | reason |
 |---|---|---|
-| Pro forma value uses "taxes" | taxes enter as millage on value: the cap rate becomes `cap_rate + total_millage / 1000` | a property tax proportional to value capitalizes exactly that way; no separate tax line can double count it |
-| Value uses "insurance when connected" | insurance is 0 with source `none` | the property-insurance layer ships as proposed (no fetch script); the line exists so a later layer fills it |
-| Default set includes interest rate | `interest_rate` is not read | section 4's pro forma has no financing term (cost, value, residual after margin); adding one would be a new method |
+| Pro forma value uses "taxes" | taxes enter as millage on value: the cap rate becomes `cap_rate + total_millage / 1000 x j`, j = just / market value (A1-5a row 5, V14a; 1 where not known) | a property tax proportional to value capitalizes exactly that way; no separate tax line can double count it |
+| Value uses "insurance when connected" | since V14b (D-1.18): NFIP flood and OIR wind insurance per unit, an annual operating cost off the NOI (section 5); a NOT FOUND part leaves the option not computed (V20-overlap) | Session 04 had no insurance layer and wrote 0 with source `none`; the line was kept for the layer that now fills it |
+| Default set includes interest rate | since V14b (D-1.17): `interest_rate` sets the construction-loan carry, with `loan_to_cost` and the loan closing taxes (section 5) | Session 04's pro forma had no financing term; V14b added it as the cited carry method |
 | Cost from hard cost, soft share, fees and parking | adds `R`, the discretionary review cost, where the path is not by right | the bills and benchmarks change by-right approval; without a cost for review, the by-right rules would change nothing in the numbers |
 | Threshold is existing value plus demolition for teardowns | V13 D-1.16: acquisition (just value x the SDF sale / just ratio, NOT FOUND, so just value) plus the deed stamp tax (s.201.02(1)(a), 70 cents per $100) plus demolition; demolition is 0 USD per sqft and every teardown row is flagged `demolition cost not included` | no Alachua or Gainesville demolition cost per sqft was found (NOT FOUND, research B, 2026-10-10); the threshold is the just value until the user sets a value |
 | Break-even cost and rent multipliers stored | both clipped to [0.1, 10] with a flag; the cost multiplier scales hard and soft cost only | an unclipped multiplier is inf over a zero denominator; fees, parking and review are policy values a bill changes, not construction cost |
@@ -450,15 +477,15 @@ fallback above (coverage, stories, parking).
 | Envelope from lot size, coverage, stories and minimum lot per unit | also the per-lot unit caps, maximum density, transit density bonus near a stop and an option unit range (`min_units_*`, `max_units_*`); an ADU fits by footprint | the registry fields a rules file sets (caps, density) must change the units, and an option such as triplex_fourplex has a unit range by definition |
 | Run manifest with draws, seed, horizon, layer snapshots | the deterministic `run.json` keeps its own shape; the Session 05 simulation run writes `manifest.json` as the run manifest, with input and output hashes added (section 16) | Session 04 is deterministic; a RunManifest needs draws above 0 (ledger ruling) |
 | Parcel results with probability of profit | not written | probability of profit needs the Session 05 draws |
-| Baseline is local zoning | one district per zoning class (the district with the most verified Alachua parcels in it) | the zoning layer gives a class, not every district's limits; values are per class until per-district rows are added |
-| Pro forma rent | HUD Fair Market Rent per parcel (Small Area by ZIP, else county), bedrooms set by `bedrooms_adu` and `bedrooms_multi` | the rents-hud layer is the connected market rent source |
+| Baseline is local zoning | since D-1.40: one row per jurisdiction and class (baseline-zoning.yaml 2.0.0) | Session 04 used one district per class; per-jurisdiction rows replaced it |
+| Pro forma rent | ACS 5-year median gross rent per parcel's county (rents-acs layer, B25031 by bedrooms set by `bedrooms_adu` and `bedrooms_multi`, B25111 for the new-build premium) | HUD Fair Market Rent (rents-hud) is retired (A2, `test_rents_acs_retires_hud`) |
 | Parcel results per option | today columns other than allowed, status, units and feasible are in `today.parquet`, row for row, not repeated in every scenario file | today is the same for every scenario; writing it once saves four repeated copies of the today columns per run of five scenarios (section 11) |
 
 ## 11. Performance (Alachua, 107,934 parcels, five benchmarks)
 
 > Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 25.
 
-The parcels view is read once (22 columns, Arrow). Every step is numpy or Arrow
+The parcels view is read once (29 columns, Arrow). Every step is numpy or Arrow
 vector arithmetic over whole columns; text columns are built once per distinct value.
 Today is computed once. Today and the scenarios run in worker threads, four scenarios at once (numpy,
 Arrow and Parquet encoding release the GIL); the break-even multipliers are closed form. Parquet
@@ -534,7 +561,8 @@ afterwards works on those.
   multipliers); then, with `option_choice_max_surplus` true, the largest surplus at
   default assumptions wins and a tie goes to fewer units; with it false, the most
   units win and a tie goes to the larger surplus. A full tie keeps the earlier option
-  in the order adu, duplex, triplex_fourplex, small_apartments, transit_multifamily.
+  in the order adu, duplex, triplex_fourplex, small_apartments, transit_multifamily,
+  townhouse, single_family_detached.
   This stops one lot from counting under ADU and duplex at once. Surplus is the
   Session 04 `residual` (value minus cost times one plus margin) minus its `threshold`
   as `proforma.py` defines it: 0 for an ADU, the acquisition floor of section 5 for
@@ -546,7 +574,8 @@ afterwards works on those.
   The use class comes from the parcel's DOR use code in the store the run read:
   `vacant` (a code in `vacant_use_codes`), `improved` (another code) or `unknown` (no
   code). Today is the same for every scenario, so today's strata are stored once with
-  scenario `today`.
+  scenario `today`; a scenario that writes its own today side (its own `today.parquet`,
+  the fee basis of benchmark 5) gets its own today strata.
 - Bins: `histogram_bins` log-spaced bins per axis over [`breakeven_multiplier_min`,
   `breakeven_multiplier_max`]. 1.0 is always an exact edge (inserted when the bin count
   is odd or the range is not symmetric in log terms). Cost bins are closed on the left,
@@ -566,7 +595,9 @@ afterwards works on those.
 - Each stratum stores `parcels` (count) and `units` (sum of the chosen option's units
   that fit) per cell, and `affected`, every parcel assigned to the stratum.
 - Atoms (final fix, ruling R13): in the same one pass over the parcels, each stratum
-  also stores every distinct (break-even cost, break-even rent) point with its summed
+  also stores every distinct (break-even cost, break-even rent) point (since V12 to
+  V14b the atom key also carries the geography cell, fee, millage, valuation and
+  financing columns, `b2p.histograms`) with its summed
   parcel count and units, the multipliers exactly as Session 04 wrote them (clipped
   ones as clipped). The draws read feasibility from the atoms (section 14), so it is
   exact; the binned histograms stay the stored artifact for `p_profit` and the UI.
@@ -655,8 +686,10 @@ section 13, the assumption set, the county ceilings and the horizon.
   the 2 s timing test (points at bin centers, 593,000 atoms) about 0.4 s.
 - Approximations (documented): a clipped multiplier (at `breakeven_multiplier_min` or
   `_max`, flagged in Session 04) is read at its clipped value, so its line is drawn
-  through the clip; the cost and rent multiplier mapping of section 13 keeps its two
-  stated approximations (margin on other cost, millage term at default).
+  through the clip. The two earlier approximations of the multiplier mapping (margin on
+  other cost, millage term at default) are retired: the millage term is exact per atom
+  and, in a financed run, the margin multiplies the whole cost total (`b2p.simulate`,
+  `b2p.draws`, `b2p.histograms` docstrings).
 - Groups: one series per county, scenario and side (today's strata form the scenario
   `today`). Feasible units of every option in a group add up; permits follow `take_up`
   (section 13: effective units, each option's units times its group's rate,
@@ -735,8 +768,9 @@ state results; it reads no parcel table except the per-county flags below.
   deterministic evaluation of the state outcome (five-year horizon, counties with an
   estimate). All ends run as one simulation of 2 x keys draws plus one all-median
   draw. Bars are sorted by width (|high - low|) widest first, ties by key; the top
-  driver is the widest bar and is empty when every width is 0. `interest_rate` is
-  drawn but not consumed (section 13), so its bar always has width 0. A stochastic key
+  driver is the widest bar and is empty when every width is 0. Since V14b the drawn
+  `interest_rate` sets the carry of a financed run (`FinanceDraws`), so its bar has
+  width only when the run is financed. A stochastic key
   the simulation does not read gets a zero-width bar at the all-median outcome.
 - Speed (historical: measured 2026-10-11 on the 1.x engine and the parcel vintage of
   that date, not re-measured since; this machine, Alachua sample run, 107,934 parcels,
@@ -771,22 +805,24 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   one deterministic run (section 7) under `<run_id>/deterministic/`, then its
   histograms (section 12), county flags and funnels; chunks merge by adding histograms
   and funnel counts, so results do not depend on the chunk size. The demand ceilings
-  are the smallest `ceiling_units_per_year` per county in the store's projections
-  layer (as the parcels view takes it). Then the draws (section 13), the simulation
+  are b2p.ceiling's per county: the BEBR identity floored at the observed permits of
+  the L years before the origin (section 28). Then the draws (section 13), the simulation
   (section 14), county and state results and one tornado per scenario (section 15,
   counties without an estimate left out).
 - Folder `<out>/<run_id>/`: `manifest.json` (the run manifest), `state.json`,
   `counties.json`, `funnel.json` (each scenario's funnel with its last stage) and
   `run.log` (settings, step timings, and the footer line as its last line). The run id
-  is the UTC start time plus 8 hex characters of a hash of the inputs and settings. The
-  folder is written under a temporary name and renamed when complete; an existing run
-  folder, an output path with a `..` part, a symbolic link as the output folder or an
+  is the full run hash (sha256) of the inputs and settings; no time or path enters it.
+  The folder is written under a temporary name and renamed when complete. A folder
+  that already holds the same run hash is verified and reused (`reuse.verify_run_folder`;
+  one that fails the check is refused); an output path with a `..` part, a symbolic link as the output folder or an
   output path that is not a folder is refused, and nothing is written outside `--out`.
   An absolute `--out` elsewhere stays allowed: the CLI is local and the operator
   chooses where runs go (ruling R14). An API that starts runs (Session 08) must confine
   them to its runs root itself.
 - `--draws` (or `simulation_draws`) above `simulation_draws_max` (100,000, provisional
-  default) is refused before anything is written.
+  default) is refused before anything is written. A 2.x set also needs draws = 16 x 2^k
+  with k >= 2 (16 RQMC replicates, `b2p.draws`); the 2.x file's default is 1,024.
 - Canonical results: JSON with sorted keys, two-space indent and every float at 12
   significant digits (-0.0 written as 0.0), so the same inputs and seed give the same
   bytes on the same machine.
@@ -800,7 +836,7 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   the manifest nor `run.log` holds the data folder or a home directory; only a file
   outside both roots keeps its absolute path (and reproduce then refuses it). Outputs: the SHA-256 of the
   three results files and of every deterministic Parquet and funnel file. The footer
-  names the first scenario's rules id, version and hash; every scenario is listed in
+  names every scenario's rules id, version and hash, joined by " + "; every scenario is listed in
   `scenarios` and in the inputs. `data_snapshot_date` is the latest layer snapshot
   date.
 - Reproduce: first refuses a manifest whose input paths lie outside the repo root and
@@ -831,12 +867,12 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
 
 ## 17. Evidence library (Session 06)
 
-- File: `evidence/studies.yaml` (version 1.0.0), loaded by `b2p.evidence.load_evidence`;
+- File: `evidence/studies.yaml` (version 1.2.0), loaded by `b2p.evidence.load_evidence`;
   its JSON Schema is `docs/schemas/evidence-studies.schema.json` (`b2p schemas export`).
   Nothing in it lives in code; a reviewer edits the YAML (see `docs/defaults-review.md`
   section 15).
 - A study holds: id, title, place, years, reform type (adu, gentle_density,
-  by_right_multifamily, broad_upzoning, lot_size, process), the measured effect as the
+  by_right_multifamily, broad_upzoning, lot_size, process, impact_fees), the measured effect as the
   opened source states it, the implied rate low and high in PERCENT of the eligible base
   per year (lead ruling R1; the assumption keys of WP2 hold fractions, so a prior divides
   by 100), the eligible base, `derived` (true when the rate is our own arithmetic), the
@@ -852,13 +888,14 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   above high or a bound at or below 0; an implied rate without `eligible_base`; derived
   true with tag verified; an estimate with confidence other than low; a plain http url;
   a duplicate study or limitation id; a limitation with no affected result.
-- Library 1.0.0: 15 studies (14 verified, 1 estimate) and 9 limitations. Implied rates
+- Library 1.2.0: 18 studies (15 verified, 3 estimate) and 9 limitations. Implied rates
   (percent per year of the named base): ADU 0.48-0.56 (California), 0.5-0.7 (Vancouver),
   0.70 (Seattle); missing middle 0.15 (SB 9, of feasible units), 0.15 (Edmonton), 0.08
   (Portland, middle housing only), 0.02 (Minneapolis), 0.04 (Houston); multifamily 0.35-0.65
-  (Auckland, our derivation, estimate). Six verified studies have no implied rate and
+  (Auckland, our derivation, estimate). Seven verified studies have no implied rate and
   inform no prior; they are context (Auckland JUE 2023, Auckland synthetic control 2026,
-  Dong 2021, Live Local, Florida missing middle certificates, SB 35 / SB 423).
+  Dong 2021, Live Local, Florida missing middle certificates, SB 35 / SB 423, Freemark
+  2020 Chicago).
 - Limitations (each names the results it affects): feasible_not_realized,
   permits_exclude_adus, veto_endogenous, proxy_zoning, no_parcel_forecasts,
   insurance_not_modeled, macro_timing, infill_only, base_mismatch (lead ruling R2).
@@ -986,9 +1023,12 @@ authors' own reading suggests.
 **The case.** The evidence screen counts fewer than 2 independent qualifying reforms
 (`b2p.evidence.screen_reforms`; one study opened in full, Buchler and Lutz), so D-1.4 case (c)
 applies. The headline beta is an `estimate`: the study elasticity e is swept over a
-pre-registered range that includes 0 (Freemark 2020) and the opened study value, and each draw's
-e maps to beta by the root find on fit-year atoms (D-1.4, D-1.39). A sweep value below the
-measured floor e0 maps to beta = 0 with a label.
+pre-registered range that includes 0 (Freemark 2020) and the opened study value. The prior's
+high end 0.4741 is below the measured floor e0 = 0.5126 (D-1.39), so the e to beta map has no
+root: a real run reads the registered beta point 0 in every draw (protocol `beta_rule`, team
+lead "e0 denominator and beta", 2026-11-16; `hazard_run.beta_of`), the drawn e (column 15) only
+decides the "builder response at floor" label, and a labelled sweep over [0, beta_cap] is shown
+beside the headline. The e to beta map is read by planted runs only.
 
 **The source.** Buchler and Lutz, The local effects of relaxing land-use regulation on housing
 supply and rents, ERES working paper, revision 14 March 2022
@@ -1037,8 +1077,11 @@ linear in it.
 **Numerator match (D-1.4 R1).** The study's outcome is living space in place, a stock (used here
 as a proxy for housing units), over 5 years. The root find therefore uses the D-1.4 primary path:
 the simulated d ln(H0 + 5-year units) / d ln(capacity) under a +10% capacity change on fit-year
-atoms equals e. H0 is the fit-year housing-unit stock (Census PEP, layer housing-units-pep). The
-check path converts e_flow = e_stock x H0 / F5, with F5 the fit-year 5-year BPS units, and the
+atoms equals e. Since the team lead's amendment of 2026-11-16 (protocol `e0_treated_area`, "amends
+D-1.4's H0") the stock is the living area of the treated cells: H0 = their fit-year floor area
+(5,942,090 sq ft), and units are counted as floor area (`b2p.e0_area`, numerator
+`stock_floor_area`). The PEP housing-unit stock (layer housing-units-pep) now feeds the check
+path only, which converts e_flow = e_stock x H0 / F5, with F5 the fit-year 5-year BPS units, and the
 ratio, years and sources are logged (`b2p.fit_inputs.check_path`). For Alachua, H0 / F5 is about
 13.3 on gross BPS (WP3 evidence), so feeding the stock value unconverted into the flow equation
 would understate beta by about that factor.
@@ -1064,11 +1107,11 @@ Session V21 added this section (WP2). It describes the 2.x path (assumption set 
 Column 27 is a code constant (`b2p.hazard_draws.ADU_RATE_COLUMN`), like e and the shocks, because `dims.columns` lists only assumption keys (lead decision "V21 ADU and new-plat answers" (c)).
 
 **ADU class (D-1.41).** The ADU is a fifth outcome class with its own hazard P_a = sigmoid(alpha_ADU + beta g_ADU), never in the max-g option set, never in the BPS permits or the alpha fit. Expected five-year ADUs on a lot = (1 - (1 - P_a)^5) x (1 - P_r)^5.
-- The annual ADU rate per eligible lot is pre-registered as `adu_rate {kind uniform, low, high, point, source, label}` in validation/protocol.yaml and drawn from column 27.
+- The annual ADU rate per eligible lot is pre-registered as `adu_rate` in validation/protocol.yaml (`kind`, `u_column` 27, `per_year {low, point, high}`, `unit`, `n_lots` 20,924, `per_lot`, `denominator`, `source`, `label`); `hazard_run.adu_rate_of` turns it into the runtime prior `{kind, low, point, high, label}` drawn from column 27.
 - Per draw and county, alpha_ADU solves sum w sigmoid(alpha + beta g_ADU) = rate x sum w over today's ADU-eligible lots (weights = parcels). The method is the alpha fit's safeguarded Newton root on an exact bracket.
 - Only today's lots calibrate, never a bill's. The county's alpha applies to lots a bill newly makes eligible.
 - A county with no eligible lot today takes the alpha pooled over its region's (RPC) eligible lots, else over the state's, labelled "ADU alpha from region (no eligible lots today, D-1.3 zero-history rule)".
-- Until adu_rate is registered, a real run has alpha_ADU = -inf, prints "ADU alpha not fitted: 0 ADUs (adu_rate NOT FOUND)" and publishes no ADU number. A planted run draws the planted uniform 0.002 to 0.02, labelled "never real".
+- A real run whose protocol lacks `adu_rate` has alpha_ADU = -inf, prints "ADU alpha not fitted: 0 ADUs (adu_rate NOT FOUND)" (or "... (adu_rate n_lots NOT FOUND)" when n_lots is missing) and publishes no ADU number; the checked-in protocol registers both. A planted run draws the planted uniform 0.002 to 0.02, labelled "never real".
 - Output: `adu.json`, one row per county and scenario, with units basis "ADUs built (most are not counted in Census permits)" and label "ADU response: estimate, not backtested".
 
 **New-plat line (D-1.42).** The fitted file carries `new_plat_units_per_year`, 4 floats in class order: the fit-year mean BPS x (1 - s_exist) per class, labelled by `new_plat_label`.
