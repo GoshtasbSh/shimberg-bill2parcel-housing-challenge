@@ -13,14 +13,15 @@ This report covers the hazard speed-up branch v3/V21-hazfast (from main ecd17ed,
   - certified where units x cps >= 0 and k + phi l > 0, else not sure (so still priced);
   - the corners read the matching end (the lowest g at the highest cost).
   - The cost expression is one body (`_Block._rdev_other_at`) for the per-draw path and the bounds. max_g keeps excluding r_dev atoms. The max_g settle keeps its bounds.
-- Tests (`engine/tests/test_v21_hazfast.py`, 46 cases):
+- Tests (`engine/tests/test_v21_hazfast.py`, 47 cases):
   - r_dev atoms are free at beta 0, and the bytes equal the full pass (3 seeds);
   - the bounds hold every draw's g (20 seeds x 2 cost scales);
   - a falling parking cost is not certified;
   - above beta 0 r_dev atoms are priced;
-  - a non-finite parking cost gives the same refusal on both paths.
-- Mutants: no certificate, 1 test fails; corners swapped, 1 fails. Mutant "stored cost in the t interval" survives: the widened t only changes a sign when D = A - B crosses 0 inside the cost range, and no random fixture reached that; the widened t is kept for soundness.
-- Regression: test_hazard (V16 golden fixtures), test_settle, test_v21_fastpath, test_v21_rdev, test_v21_smooth, test_v21_run_v2, test_v23_reproduce_atoms, test_v21_sweep, test_v21_adu: 271 passed, 3 skipped (existing skips). ruff and mypy clean on the changed files.
+  - a non-finite parking cost gives the same refusal on both paths;
+  - a hand-made atom (lead 2026-11-22) whose binding loan line switches inside the parking cost range (D = A - B > 0 at low r, < 0 at high r; 1 - phi cap changes sign): the bounds hold every draw and the bytes equal the full pass.
+- Mutants: no certificate, 1 test fails; corners swapped, 1 fails; stored cost in the t interval (M2, survived the random fixtures), killed by the hand-made atom: it certifies a wrong corner and the bounds test fails.
+- Regression: test_hazard (V16 golden fixtures), test_settle, test_v21_fastpath, test_v21_rdev, test_v21_smooth, test_v21_run_v2, test_v23_reproduce_atoms, test_v21_sweep, test_v21_adu: 271 passed, 3 skipped (existing skips); after the M2 test, test_hazard + test_settle + fastpath + rdev + smooth + hazfast 152 passed, 1 skipped. ruff and mypy clean on the changed files.
 
 ## Real-data check (DIAGNOSTIC, not judged; load 75 to 87; scratch store, Parcels.gdb linked)
 Script `worktrees/V26-sobol-scratch/bench/hazfast-ab.sh` (and `-ba`, the reverse order): one Alachua 2.x run, 1,024 draws, seed 42, fitted 12001-f3349e13, with this branch's hazard.py and with main's.
@@ -28,9 +29,9 @@ Script `worktrees/V26-sobol-scratch/bench/hazfast-ab.sh` (and `-ba`, the reverse
 - "hazard draws and simulation": new first 27.3 s vs old 9.6 s (the first run cold); old first 13.3 s vs new 11.7 s. At this load the difference is noise-level: no speed claim until the lead's quiet-window bench.
 
 ## NOT DONE
-- P1 core (lse and shares once per block): needs the methods.smooth_max hook; waiting on the lead's sequencing with V20.
-- P2 (skip the ADU g when alpha_ADU is -inf): only helps runs without an ADU fit; not byte-equal for a non-finite ADU g (NaN becomes 0); waiting on the lead.
-- The judged before/after bench (the lead runs it in a quiet window). The full make test lint (lock).
+- P1 core (lse and shares once per block): lead 2026-11-22, waits for v3/V20-hazperf on main; then a smooth_max static/draws split on V20's slot-major class-sum order, byte-equal, on a branch from main.
+- P2 (skip the ADU g when alpha_ADU is -inf): lead 2026-11-22 NO (a NaN-to-0 edge breaks refuse-never-zero). Not built.
+- The judged before/after bench (the lead's quiet window, after hazperf). The full make test lint (lock).
 
 ### TEAM LEAD REVIEW
 | Item | Value | Status |
@@ -38,4 +39,4 @@ Script `worktrees/V26-sobol-scratch/bench/hazfast-ab.sh` (and `-ba`, the reverse
 | P1r scope | smooth_max at beta 0 only; max_g unchanged | design choice |
 | Certificate | units x cps >= 0, k + phi l > 0 | design choice (sound sufficient condition) |
 
-BLOCKED: waiting for the lead's quiet-window bench of 3eeab94 and the sequencing of the smooth_max hook (P1 core) and P2
+READY: unblocks the lead's quiet-window bench of v3/V21-hazfast (P1r)

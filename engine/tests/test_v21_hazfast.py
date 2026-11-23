@@ -9,9 +9,11 @@ from typing import Any
 import numpy as np
 import pytest
 from b2p import hazard, methods
+from b2p.draws import cap_factor
+from b2p.histograms import NFIN
 from test_hazard import _draws, _parcels
 from test_v21_fastpath import _same
-from test_v21_rdev import _r_draws, _terms, _with
+from test_v21_rdev import R, _r_draws, _terms, _with
 
 N = 64
 SMOOTH = methods.resolve(
@@ -100,3 +102,61 @@ def test_a_non_finite_parking_cost_is_refused_as_before_at_beta_0() -> None:
     with pytest.raises(ValueError) as fast:
         hazard.evaluate(atoms, u, methods=SMOOTH)
     assert str(fast.value) == str(full.value)
+
+
+# ---- a hand-made atom where the binding loan line switches inside the cost range ---
+# (lead 2026-11-22: kill the surviving mutant "stored cost in the t interval"). One
+# rental slot, parking cost fees + r x cps over r in [0, 1]; the stored cost is the
+# r = 0 end. At low r the loan-to-cost line binds (D = A - B > 0), at high r the
+# loan-to-value line (D < 0), and phi x cap crosses 1 in the box, so B's premium and
+# rate partials change sign: a t interval read at the stored cost sees line A only
+# and certifies a wrong corner. Every number is planted (carry 15), never real.
+def _switching_atom() -> tuple[Any, Any]:
+    fin = np.array([[[1_332_745.0, 377_918.0, 5_985.0, 127_140.0, 17_410.0, 14_935.0]]])
+    a = hazard.Atoms(
+        row=np.array([0]), n_rows=1, county=np.array([0]), parcels=np.ones(1),
+        millage=np.array([0.0]), fin=fin, carry=np.array([[15.0]]),
+        cap=np.array([[0.85]]), units=np.array([[1.0]]), cls=np.array([[0]]),
+        group=np.array([[1]]), for_sale=np.array([[False]]),
+        valid=np.array([[True]]), tau=0.0055,
+        adu=hazard.Adu(
+            np.zeros((1, NFIN)), np.array([0.6]), np.array([0.85]),
+            np.array([False]),
+        ),
+    )  # fmt: skip
+    terms = hazard.RDevTerms(
+        base=np.zeros((1, 1)), fees=np.array([[5_985.0]]), review=np.zeros((1, 1)),
+        dep=np.array([[True]]), cps=np.array([2_826_918.0]), rcls=np.array([0]),
+        adu_base=np.zeros(1), adu_fees=np.zeros(1), adu_review=np.zeros(1),
+        adu_dep=np.array([False]), adu_cps=0.0, adu_rcls=0,
+    )  # fmt: skip
+    u0 = _draws(5, N, 1)
+    r = np.linspace(0.0, 1.0, N)[:, None] * np.ones((1, R))
+    u = dataclasses.replace(u0, beta=np.zeros(N), r_dev=r)
+    return dataclasses.replace(a, rdev=terms), u
+
+
+def test_a_loan_line_switch_inside_the_cost_range_keeps_the_bounds() -> None:
+    atoms, u = _switching_atom()
+    f = np.asarray(atoms.fin)[0, 0]
+    phi = 15.0 * np.asarray(u.rate) + 0.0055
+    # B's premium and rate partials carry 1 - phi cap: it changes sign in the box
+    assert (phi * 0.85 > 1.0).any() and (phi * 0.85 < 1.0).any()
+    q = cap_factor(u.cap0, np.asarray(u.cap_rate), 0.0)
+    wind = np.asarray(u.wind)
+    value = np.asarray(u.premium) * q * f[0] - (q * f[4] + q * wind * f[5])
+    parking = 5_985.0 + np.asarray(u.r_dev)[:, 0] * 2_826_918.0
+    total = np.asarray(u.cost)[:, 1] * f[1] + parking
+    d = 0.85 * value - np.asarray(u.ltc) * total  # the sign of D = A - B
+    assert (d > 0).any() and (d < 0).any()  # the binding line switches in the range
+    ov = hazard._checked(None)
+    bd = hazard._bounds_at(atoms, u, ov, slice(None), rdev_box=True)
+    block = hazard._Block(atoms, slice(None), ov)
+    g = block.g(u, slice(0, N), ov, hazard._rent(u, slice(0, N), block.millage, ov))
+    g = g[:, 0, 0]
+    if bd.sure[0, 0]:
+        tol = 1e-9 * np.maximum(1.0, np.abs(g))
+        assert (g >= bd.g_lo[0, 0] - tol).all()
+        assert (g <= bd.g_hi[0, 0] + tol).all()
+    fast = hazard.evaluate(atoms, u, methods=SMOOTH)
+    _same(fast, hazard.evaluate(atoms, u, methods=SMOOTH, fast=False))
