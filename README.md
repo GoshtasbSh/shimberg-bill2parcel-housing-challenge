@@ -26,18 +26,18 @@ Run from a clean checkout. Each command is a Makefile target.
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path |
+| Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path. 5.65 s wall on a fresh clone on the team's Mac with warm caches (the uv cache, the pnpm store and Playwright Chromium already present), 2026-11-22. A first setup on a new machine downloads the Python packages, the app packages and Playwright Chromium: NOT MEASURED |
 | Setup (tool only) | `make setup-tool` (add `OFFLINE=1` to install from local caches) | Python and app dependencies without the Playwright browser download; enough to run the tool |
 | First look | `make quick-check` | Manifests valid, then a synthetic run, calibrate and reproduce; no data download; 17.6 s, 18.2 s and 29.1 s wall in three runs on the team's Mac (8 cores, load average 70 to 84, dependencies installed), 2026-11-22 |
-| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
+| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. It never pulls a single file over 100 MB: a layer whose manifest lists a larger download is skipped and named with its size and the command to fetch it on purpose. Today that is `nal-prior-dor`, the statewide DOR 2023F roll zip (listed 872,655,425 bytes; Alachua rows are kept and the zip is deleted), which the real 2.x run reads: `uv run b2p data fetch nal-prior-dor --counties 11`. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
 | Run (headline, 2.x) | `make run2` | A real Alachua 2.x run: `uv run b2p run simulate --counties 11 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha>`, where `<sha>` is the name of the county's fitted file `validation/fitted/12001-<sha>.json` (`ls validation/fitted/`) |
-| Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` |
-| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing |
-| Reproduce | `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
+| Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs`. 1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9% (a 1.x comparison; for 2.x this window is in-sample, since its fit years are 2016-2019) (docs/method.md section 18), so 1.x numbers are not headlines |
+| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing. 42.35 s wall on a fresh clone on the team's Mac (8 cores, load average about 30), 2026-11-22 |
+| Reproduce | `make reproduce` or `make reproduce RUN=<run id or folder>` | Re-runs the newest run in `workspace/runs` (or the named one) and compares its hashes; on a match it prints the data.lock sha it verified, the simulated futures and seed, and that the outputs match the run_hash in the run's manifest. A real run needs its run folder and the Alachua data it read (Data step); a layer served by a live web service can change upstream, and then it refuses and names each changed input. On a fresh clone with no data, `make reproduce-sample` runs the same check on a synthetic store |
 | Tool (local) | `make api` in one terminal, then `pnpm -C app dev` in another | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173; the app proxies `/api` to port 8000 (or `B2P_E2E_API_PORT`) |
 | Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
-| Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); refused while `k` is null in `assumptions/publish.yaml` |
-| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server -d app/dist-static 8080`. The static data adapter (`app/src/data/staticSource.ts`) reads the `make publish` output from `app/dist-static/data/` and checks each file against `publish.json`; see Publishing the judged site |
+| Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); without the 1 km grid while `k` is null in `assumptions/publish.yaml`; a synthetic run only with `PUBLISH_ALLOW_SYNTHETIC=1` |
+| Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with any static file server, for example `python3 -m http.server --bind 127.0.0.1 -d app/dist-static 8080`. The static data adapter (`app/src/data/staticSource.ts`) reads the `make publish` output from `app/dist-static/data/` and checks each file against `publish.json`; see Publishing the judged site |
 | Test (full suite) | `make test` | Guard tests, engine and API tests, app unit tests, then the Playwright end-to-end tests (needs `make setup` for Chromium; several minutes) |
 | Lint | `make lint` | ruff, mypy, import and call lints, NOTICE, generated types and docs |
 
@@ -59,6 +59,14 @@ The FGIO statewide parcels come as a File Geodatabase downloaded by hand (docs/d
 2. Unzip it into the gitignored `data/` folder as `data/Parcels.gdb` (or set `B2P_FGIO_GDB` to another `.gdb` folder; set `B2P_FGIO_LAYER` when the layer is not `CADASTRAL_DOR`).
 3. Run `uv run b2p data fetch parcels-fgio` (or `make fetch-sample`). Without the geodatabase the fetch prints these steps and the layer stays without data.
 
+Sizes of the downloads the real Alachua 2.x run needs beyond `make fetch-sample` (from the layer files and this Mac, 2026-11-22):
+
+| Download | Size | Source of the size |
+| --- | --- | --- |
+| FGIO statewide parcels File Geodatabase (`data/Parcels.gdb`, statewide; only Alachua rows are kept) | download size NOT FOUND; the unzipped folder is 11,252,477,952 bytes (about 10.5 GiB) on the team's Mac | `du -sk data/Parcels.gdb`, 2026-11-22. No official download size found (checked 2026-11-22, nothing downloaded): the FGIO item behind the source page (ArcGIS item efa909d6b1c841d298b0a649e7f71cf2, owner FloridaGIO, https://www.arcgis.com/sharing/rest/content/items/efa909d6b1c841d298b0a649e7f71cf2?f=json) lists `size` 29,324,288,000, the hosted feature service's storage, not a file; its download API (https://geodata.floridagio.gov/api/download/v1/items/efa909d6b1c841d298b0a649e7f71cf2/filegdb) answers "Supported file formats are shapefile", so no File Geodatabase file with a Content-Length is offered there today; the layer files record none |
+| DOR 2023F NAL roll zip (`nal-prior-dor`, statewide) | 872,655,425 bytes | `layers/nal-prior-dor/manifest.yaml` (download, known_limits) |
+| Total of the two | at least 872,655,425 bytes plus the geodatabase download, which is NOT FOUND (its unzipped folder alone is 11,252,477,952 bytes) | the rows above |
+
 ### No UF account?
 
 The default model host, UF NaviGator, needs a UF account and key. Nothing else does:
@@ -76,6 +84,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make setup` | Checks Node 22.22.2 or newer, uv and pnpm, installs Python and app dependencies and Playwright Chromium, and sets the git hooks path. If the shell's node is older, make uses the newest Node 22 installed with nvm |
 | `make setup-tool` | Installs what running the tool needs (`uv sync --frozen`, `pnpm -C app install --frozen-lockfile`) without the Playwright browser; `OFFLINE=1` installs from the local caches only |
 | `make quick-check` | First-look check, no download: every layer manifest valid, then `make reproduce-sample` |
+| `make judge-walk` | The judge's path on a fresh clone of `REF` (default `main`) in a new folder under `worktrees/`: `make setup`, `make reproduce-sample`, both app builds, a synthetic published site on a free 127.0.0.1 port, every public route checked (HTTP 200, one non-empty h1), each step's time and PASS or FAIL; no real data (`tools/judge_walk.sh`) |
 | `make test` | The full suite: guard tests, engine and API tests (pytest), app unit tests (vitest), then the Playwright end-to-end tests (needs Chromium) |
 | `make lint` | ruff, ruff format, mypy, import and call lints, the uv.lock digest, NOTICE, generated types and figure files, generated docs, app typecheck and the hex-colour lint |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
@@ -83,7 +92,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make fetch-sample` | `b2p data fetch --all --counties 11`: every layer for Alachua into `data/`, plus the small statewide tables |
 | `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3) |
 | `make geo-context` | The Georgia and Alabama context band of the results maps (one Census file), then `b2p data notice` |
-| `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` |
+| `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` (not backtested as a fit: 1.8 a year against 1,672.2 observed, docs/method.md section 18) |
 | `make run2` | A 2.x run (the headline model) for Alachua: `assumptions/fl-2026q3-v2.yaml` and the fitted file `validation/fitted/12001-<sha>.json`; `FITTED=<sha>` picks another |
 | `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
 | `make reproduce-sample` | On a clearly synthetic store in a temporary folder: run, calibrate and reproduce; downloads nothing (CI runs it) |
@@ -94,10 +103,10 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make api-sample` | Builds the synthetic sample workspace in `workspace/sample` (refused when `B2P_WORKSPACE` or `B2P_DATA_DIR` is set) |
 | `make types` | Regenerates `app/src/api/types.ts` from the API schema; `make lint` fails when the committed file is stale |
 | `make docs` | Writes the parts of `docs/method.md`, this README and `docs/method/ADDING-A-METHOD.md` that come from code (after the methods registry gate), `app/src/content/model-sources.ts` and `docs/DATA_PROVENANCE.md`; `make lint` fails when they are stale |
-| `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; refused while `k` is null in `assumptions/publish.yaml` |
-| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS` and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
+| `make publish` | Writes the static judged site to `PUBLISH_OUT` (default `publish`) from `PUBLISH_WORKSPACE` (default `workspace`): each project's published run, `bills.json` and `publish.json`; without the 1 km grid while `k` is null in `assumptions/publish.yaml`; a synthetic run only with `PUBLISH_ALLOW_SYNTHETIC=1` |
+| `make release` | Builds the release folder in `OUT` (default `workspace/release`, which must not exist): `data.lock`, `NOTICE`, `release.json`, `SHA256SUMS`, the offline SBOM in `sbom/` (it runs `make sbom-local` first; `b2p release build` refuses without `--sbom`) and one tar per shippable source and county. Nothing is uploaded; counsel-held, fetch-only, public-record and lock-only rows never ship |
 | `make sbom` | CycloneDX SBOMs of the Python workspace and the app in `sbom/` (CI; cdxgen is fetched by npx) |
-| `make sbom-local` | The same SBOMs built offline in `sbom/local/`, every licence filled from the installed package metadata or flagged, with `sbom/local/licences.md` |
+| `make sbom-local` | The same SBOMs built offline in `SBOM_DIR` (default `sbom/local/`), every licence filled from the installed package metadata or flagged, with `sbom/local/licences.md` |
 | `make bench` | The benchmark protocol of `bench/README.md` (5 warm runs, median per stage) against `bench/baseline.json`; `SESSION=Vnn` names the session |
 | `make bench-baseline` | Rewrites `bench/baseline.json` for `SESSION=Vnn` |
 | `make bench-scale` | Opt-in scale bench on synthetic replica stores (`SIZES` above 1 only on the statewide server) |
@@ -122,7 +131,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | [docs/method/ADDING-A-METHOD.md](docs/method/ADDING-A-METHOD.md) | Steps to add a method to the engine's methods registry |
 | [docs/hand-written-rules.md](docs/hand-written-rules.md) | Writing a bill's rules by hand (provider none) |
 | [docs/defaults-review.md](docs/defaults-review.md), [docs/glossary.md](docs/glossary.md) | Provisional defaults for review; terms |
-| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them) |
+| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them, and `make release` ships the offline ones in the release folder) |
 | Model and Assumptions Overview, Policy Scenario Comparison, presentation and demo video | Not written yet |
 
 ## Publishing the judged site
@@ -133,7 +142,9 @@ The judged site is static and read-only (06-DESIGN D-4.12). It shows each projec
 2. Mark one run as a bill's published run:
    - CLI: `uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"`. This makes a new project. Use `--project <id>` to use an existing one. The run is checked as publish checks it. The run and its beta sweep folder are copied into `workspace/projects/<id>/runs/`, and `published_run_id` is set in `project.json`.
    - API: `POST /api/projects/{project_id}/runs/{run_id}/publish`. The project's previous published run is unpublished.
-3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`). It refuses, and writes nothing, while `k` in `assumptions/publish.yaml` is null. The team lead sets k with counsel. Tests use a test-only k through `PUBLISH_CONFIG`.
+3. Write the site: `make publish` (`PUBLISH_WORKSPACE`, `PUBLISH_OUT`, `PUBLISH_CONFIG`, `PUBLISH_ALLOW_SYNTHETIC`).
+   - While `k` in `assumptions/publish.yaml` is null, it writes every page without the 1 km grid, and `publish.json` says `"grid": "not published: small-cell limit not set"`. k is the minimum number of residential parcels a published 1 km grid cell must hold; smaller cells are suppressed (11-ARCHITECTURE ARCH-19, 06-DESIGN D-2.3). No official source gives it: the grid needs k from the team lead with counsel. A deployer never picks k. A k below 2 is refused. A test-only k through `PUBLISH_CONFIG` checks the pipeline and is never used for a public site.
+   - It refuses a synthetic run, and writes nothing, unless `PUBLISH_ALLOW_SYNTHETIC=1` (CLI `--allow-synthetic`). A run is real only when its store was built from a `data.lock` (its manifest names the lock sha); every other run, the synthetic sample included, is synthetic. `publish.json`, `source.json` and `run.json` state each run's `data_kind`, and the static site shows "Synthetic data, not real." on every page when a run is not stated as real. The judged site publishes real runs only.
 4. Build the pages with `pnpm -C app build:static` and put the `make publish` output under `app/dist-static/data/`. The static pages read only those files, and check each against the sha256 that `publish.json` lists.
 
 ## API

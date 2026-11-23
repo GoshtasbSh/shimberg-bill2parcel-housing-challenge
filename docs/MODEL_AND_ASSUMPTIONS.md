@@ -10,7 +10,7 @@ Main sources:
 - the Alachua fitted file, validation/fitted/12001-f3349e13...json ("fitted file");
 - the 2.x assumption set, assumptions/fl-2026q3-v2.yaml (version 2.0.0, 81 keys);
 - the data page, docs/data.md;
-- the reference run `08d346a2` (method §24 and §25).
+- the reference run `08d346a2` (method §25 and §27), reproduced unchanged on main 594ccd5 as run `5ee27c64` (2.x) and run `bbb4c5d1` (1.x), V20-numbers2, 2026-11-22; the run id changes with the code sha, the values do not.
 
 ## 1. Purpose and scope
 
@@ -38,7 +38,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 
 **Scope.**
 - Geography: Florida. The engine runs any county set and aggregates to the state. The real data on this machine is Alachua only, and the statewide run waits for TL-6.
-- Unit of analysis: the parcel. Parcels with identical inputs are grouped into atoms and priced once. The reference run had 63,478 atoms (run 08d346a2, method §24).
+- Unit of analysis: the parcel. Parcels with identical inputs are grouped into atoms and priced once. The reference run had 63,478 atoms (run 08d346a2, method §25).
 - Horizon: 5 years (`simulation_horizon_years` 5, estimate).
 - Draws: 1,024 (`simulation_draws`, estimate). Seed: 42 (`simulation_seed`).
 - Outcome: permits authorized, the Census Building Permits Survey (BPS) measure.
@@ -77,7 +77,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 - beta_cap = 10 / sd(g) = 0.082005 (estimate; protocol `thresholds.beta_cap`, re-measured on the current parcels, FGIO snapshot 2026-11-16; see the erratum in section 3).
 
 **A6. Demand caps supply.**
-- County five-year units are capped by a demand ceiling (D-1.14, method §25): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate), times (1 - group quarters share) / (1 - v), with v the vacant-for-sale-or-rent share (ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
+- County five-year units are capped by a demand ceiling (D-1.14, method §27): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate), times (1 - group quarters share) / (1 - v), with v the vacant-for-sale-or-rent share (ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
 - Where the ceiling binds in at least 50% of draws, the headline is labelled demand-limited (`demand_limited_binding_share` 0.5, estimate; method §23).
 
 **A7. Pro forma values.** The main keys, from the 2.x assumption set:
@@ -158,7 +158,7 @@ Cleaning steps (docs/data.md has each in full):
 
 **Scenario definitions.** A rules file states each changed parameter with a verbatim quote of its source (bill text or handbook), its jurisdiction scope, and its effective and sunset dates. The five benchmarks restate the handbook (`source.kind: synthetic`). Bill files cite their bill number and text hash.
 
-**Reference result (Alachua, DIAGNOSTIC; run 08d346a2, method §24).** Five-year permits authorized, bill minus today:
+**Reference result (Alachua, DIAGNOSTIC; run 08d346a2, method §25).** Five-year permits authorized, bill minus today:
 
 | Scenario | Median | 80% interval | Ceiling caps today or bill in |
 |---|---|---|---|
@@ -176,7 +176,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 - **Builder response at floor.** The study elasticity (high 0.4741) is below the model's mechanical response (e0 0.5126). beta is therefore held at 0, and its effect is shown only in the sweep (A5).
 - **Fit-year zoning NOT FOUND.** The 2016-2019 fit uses today's zoning rules (fitted file `methods` note), so a rule change inside the fit window is not seen.
 - **Thin small-multiplex history.** The 2-4 unit classes are pooled (A4). The 3-4 unit class alone cannot be fitted.
-- **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark permits headline is 0.0 at every beta, because ADUs are their own line (2.7 ADUs, 1.9 to 3.4); the 1.x run gives the adu benchmark 4.8 homes (2.2 to 7.5, run 01406e66).
+- **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark permits headline is 0.0 at every beta, because ADUs are their own line (2.7 ADUs, 1.9 to 3.4). The missing-middle and transit ADU lines are below 0, -8.5 (-19.8 to -3.1) and -2.9 (-6.2 to -1.1), fewer ADUs than today: redevelopment those bills make likelier takes lots that would have added an ADU (D-1.41 competing risk; run 5ee27c64); the 1.x run gives the adu benchmark 4.8 homes (2.2 to 7.5, run 01406e66). 1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9% (a 1.x comparison; for 2.x this window is in-sample, since its fit years are 2016-2019) (method §18), so 1.x numbers are not headlines.
 - **Proxy zoning.** It is right for 56 in 100 of the parcels it calls single-family (A8). It never predicts two_family: the DOR use codes have no duplex code, so 1,005 verified duplex parcels never match.
 - **NOT FOUND values** are flagged, never filled: the demolition cost, the sale-to-just-value ratio (acquisition uses just value), and some fee parts.
 - **Demand-limited headlines.** Where the BEBR ceiling binds, the headline measures household demand, not the bill's supply effect (A6).

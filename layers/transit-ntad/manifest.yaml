@@ -38,3 +38,6 @@ known_limits:
 - stop_type_text is kept exactly as the layer gives it; on 2026-11-08 its Alachua values were the text "Bus" with literal double quotes and blanks. lon and lat are the point geometry (outSR 4326); stop_lat and stop_lon are the layer fields as given.
 - 'Snapshot date: the layer editingInfo lastEditDate, else the latest download_date (the day BTS read an agency feed).'
 - 'V22 fetch on 2026-11-08, b2p data fetch transit-ntad --counties 11 into a worktree-local data dir: 979 stops in the box lon -82.666873 to -82.040723, lat 29.409807 to 29.952479 (Alachua plus 805 m); stop_type_text "Bus" (with the quotes) 975 and blank 4; feed_id 40030_1 971, 40920_1 6, 40040_1 2; layer lastEditDate 2026-10-16 (latest download_date 2026-09-23). data.lock row transit-ntad 12001 (attribution): 979 rows, sha256 53f7289380f18128453376a86b4943da21c91258ac065be3d8e865bf948e0538.'
+fallback:
+  kind: fallback
+  text: 'transit-ntad disabled: no stops, so no walking transit classes'

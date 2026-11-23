@@ -175,7 +175,7 @@ def _beta(e: Any, e_to_beta: Sequence[tuple[float, float]]) -> Any:
 
 def _shocks(
     uniforms: Any, counties: Sequence[str], regions: Mapping[str, str], seed: int,
-    sd: float, shares: tuple[float, float, float],
+    sd: float, shares: tuple[float, float, float], county_z: Any = None,
 ) -> tuple[Any, ShockParts]:  # fmt: skip
     if not (np.isfinite(sd) and sd >= 0):
         raise ValueError(f"shock_sd must be finite and >= 0: {sd}")
@@ -189,9 +189,12 @@ def _shocks(
         names.append(f"rpc:{region}")
         cols.append(_z(uniforms[:, col]))
     n = uniforms.shape[0]
-    for fips in counties:
-        rng = np.random.default_rng(np.random.SeedSequence([seed, int(fips)]))
+    for j, fips in enumerate(counties):
         names.append(f"county:{fips}")
+        if county_z is not None:  # given (V26-sobol: a Saltelli design column)
+            cols.append(np.asarray(county_z[:, j], dtype=np.float64))
+            continue
+        rng = np.random.default_rng(np.random.SeedSequence([seed, int(fips)]))
         cols.append(rng.standard_normal(n))
     z = np.stack(cols, axis=1)
     w = tuple(float(x) for x in sd * np.sqrt(sh))
@@ -217,16 +220,33 @@ def build(
     columns: Mapping[str, int] | None = None,
     points: int = POINTS,
     r_dev: tuple[Sequence[float], Sequence[float]] | None = None,
+    uniforms: Any = None,
+    county_z: Any = None,
 ) -> HazardDraws:
     """Return the 16 x points (default 1,024) hazard draws of the counties (u's
-    county axis, in the given order) in the dims layout (module docstring)."""
+    county axis, in the given order) in the dims layout (module docstring).
+
+    V26-sobol (B14): uniforms (n, D_MAX) and county_z (n, counties) given together
+    replace the seeded Sobol replicates and county streams, so the same draws are
+    built from any design matrix (the sensitivity job); replicate is then all 0.
+    The run path never passes them, so run outputs do not change."""
     cols = dict(registered_columns() if columns is None else columns)
     _check_columns(s, cols)
     reg = dict(states.active().county_region if regions is None else regions)
     unknown = [c for c in counties if c not in reg]
     if not counties or unknown:
         raise ValueError(f"counties without an RPC (or none given): {unknown}")
-    uniforms = _uniforms(seed, points)
+    if (uniforms is None) != (county_z is None):
+        raise ValueError("give uniforms and county_z together, or neither")
+    if uniforms is None:
+        uniforms = _uniforms(seed, points)
+    else:
+        uniforms = np.ascontiguousarray(uniforms, dtype=np.float64)
+        county_z = np.asarray(county_z, dtype=np.float64)
+        if uniforms.ndim != 2 or uniforms.shape[1] != D_MAX:
+            raise ValueError(f"the uniform matrix needs {D_MAX} columns")
+        if county_z.shape != (uniforms.shape[0], len(counties)):
+            raise ValueError("county z needs one column per county and row")
     n = uniforms.shape[0]
     keys = stochastic_keys(s)
     frame = frame_of(s, values(s, uniforms[:, [cols[k] for k in keys]]), n)
@@ -241,7 +261,7 @@ def build(
             raise ValueError(f"beta must be finite and >= 0: {beta}")
     else:
         beta_d = _beta(e, e_to_beta or [])
-    shock, parts = _shocks(uniforms, counties, reg, seed, shock_sd, shares)
+    shock, parts = _shocks(uniforms, counties, reg, seed, shock_sd, shares, county_z)
     k = len(counties)
     if frame.margin_k is None or frame.loan_to_cost is None or frame.wind_mult is None:
         raise ValueError("the frame has no finance draws")  # frame_of always sets them
@@ -256,7 +276,11 @@ def build(
         r_dev=_r_dev(uniforms, cols, r_dev),
         cost_fs=frame.cost_mult_for_sale, k_fs=frame.margin_k_for_sale,
     )  # fmt: skip
-    replicate = np.repeat(np.arange(REPLICATES), points)
+    replicate = (
+        np.repeat(np.arange(REPLICATES), points)
+        if county_z is None
+        else np.zeros(n, dtype=np.int64)
+    )
     return HazardDraws(u, uniforms, replicate, e, cols, list(counties), parts)
 
 

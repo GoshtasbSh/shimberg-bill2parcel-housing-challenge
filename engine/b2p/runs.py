@@ -16,11 +16,14 @@ an existing run folder of the same run_hash after b2p.reuse verifies it, builds 
 adds methods_ref and the per-scenario approved and not simulated rules to the manifest.
 Session V21 writes the demand-limited fields of a 2.x run's state, SE and sweep rows
 and the manifest's per-scenario summary (team lead decision 2026-11-22); a 1.x run's
-files leave them out, so its bytes are unchanged.
+files leave them out, so its bytes are unchanged. Session V26-sobol adds add_analysis:
+a finished run's manifest lists a registered analysis it computed (F7 analyses),
+rewritten whole under an exclusive lock on the manifest, never in run_hash.
 """
 
 import dataclasses
 import datetime as dt
+import fcntl
 import gc
 import hashlib
 import json
@@ -47,6 +50,7 @@ from b2p import (
     ceiling,
     checkpoint,
     hazard_run,
+    layerset,
     numprint,
     places,
     protocol,
@@ -79,6 +83,8 @@ from b2p.aggregate import (
     state_results,
     tornado,
 )
+from b2p.analyses import REGISTRY as ANALYSES
+from b2p.analyses import ref as analysis_ref
 from b2p.assumptions import (
     AssumptionSet,
     assumptions_hash,
@@ -100,6 +106,8 @@ from b2p.manifests import (
     InputHash,
     InputRef,
     LayerSnapshotRef,
+    LayerVariant,
+    MethodVariant,
     RunManifest,
     ScenarioRules,
     footer_line,
@@ -117,6 +125,7 @@ from b2p.pipeline import (
     ASSUMPTIONS,
     CAP_FIX,
     REBUILT,
+    RunSettings,
     baseline_file,
     checked_counties,
     git_commit,
@@ -198,6 +207,19 @@ def summary_lines(
             f"(80% interval {r['p10']:,.1f} to {r['p90']:,.1f})"
         )
 
+    def fewer(r: Mapping[str, Any]) -> str:
+        """V20-aduword: a negative ADU line says so in plain words (vocab)."""
+        median = r.get("median")
+        if median is None or not median < 0:
+            return ""
+        from b2p import vocab
+
+        e = next(
+            x for x in vocab.load().groups["terms"].entries
+            if x.id == "adu_fewer_than_today"
+        )  # fmt: skip
+        return f", {e.label}: {e.gloss}"
+
     out: list[str] = []
     for row in state:
         out.append(f"{row['scenario']}: {metric} {band(row)}")
@@ -212,8 +234,8 @@ def summary_lines(
         for a in adu or []:
             if a.get("scenario") == row["scenario"]:
                 out.append(
-                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}; "
-                    f"{a['label']}"
+                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}"
+                    f"{fewer(a)}; {a['label']}"
                 )
     if floor:
         out.append(f"every headline: {floor}")
@@ -228,6 +250,13 @@ class ReproduceReport:
     rerun_id: str
     compared: list[str]
     mismatched: list[str]
+    # Session F7 (Q1, lead decision 2026-11-22): the facts the CLI prints on a match.
+    # lock_sha is set only when the re-run's store lock was compared ("lock_sha" in
+    # compared), run_hash only when the re-run's run_hash was ("run_hash" in compared).
+    draws: int = 0
+    seed: int = 0
+    lock_sha: str | None = None
+    run_hash: str | None = None
 
     @property
     def matches(self) -> bool:
@@ -332,6 +361,55 @@ def canonical_bytes(value: Any) -> bytes:
         _canonical(value), sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False
     )
     return (text + "\n").encode("utf-8")
+
+
+def add_analysis(run: Path, analysis_id: str) -> bool:
+    """List the registered analysis analysis_id ("id@semver", b2p.analyses.ref) in
+    the finished run's manifest.json; return False when it is listed already (the
+    file is not written). The lead's conditions (2026-11-22, F7): the manifest is
+    read and rewritten whole (temp file, fsync, os.replace; b2p.io.atomic_write,
+    mode kept) under an exclusive flock on the manifest itself, re-taken when another
+    writer replaced the file while this one waited, so concurrent adds keep every
+    ref; only the analyses list changes, in registry order, in the run's own byte
+    form (canonical_bytes); analyses are metadata, never in run_hash, so reproduce
+    and verify_run_folder still match. KeyError for an unregistered id (nothing is
+    opened); a damaged manifest or a symbolic link is refused and left as it is."""
+    ref = analysis_ref(analysis_id)
+    order = {analysis_ref(k): i for i, k in enumerate(ANALYSES)}
+    path = Path(run) / "manifest.json"
+    while True:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError as exc:
+            raise ValueError(f"refused: {path} cannot be opened: {exc}") from exc
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            held = os.fstat(fd)
+            try:
+                now = os.lstat(path)
+            except FileNotFoundError:
+                now = None
+            if now is None or (now.st_dev, now.st_ino) != (held.st_dev, held.st_ino):
+                continue  # replaced while this writer waited: lock the new file
+            with os.fdopen(os.dup(fd), "rb") as f:
+                body = f.read()
+            try:
+                raw = json.loads(body)
+                RunManifest.model_validate(raw)
+            except ValueError as exc:
+                raise ValueError(
+                    f"refused: {path} is not a run manifest: {exc}"
+                ) from exc
+            have = list(raw.get("analyses") or [])
+            if ref in have:
+                return False
+            raw["analyses"] = sorted(
+                [*have, ref], key=lambda r: order.get(r, len(order))
+            )
+            b2p_io.atomic_write(path, canonical_bytes(raw))
+            return True
+        finally:
+            os.close(fd)
 
 
 def ceiling_bases(
@@ -648,6 +726,8 @@ class _Hazard:
     regrouped: tuple[Any, list[Any]]
     beta: float | None
     labels: list[str]
+    prior: Any = None  # the e prior (V26-sobol: the sensitivity job builds draws)
+    r_ranges: tuple[list[float], list[float]] | None = None
 
 
 def _hazard_setup(
@@ -687,7 +767,7 @@ def _hazard_setup(
     found = hazard_run.merge(parts, fips)
     return _Hazard(
         params, hd, found, hazard_run.regroup(found), beta,
-        prior_labels + beta_labels,
+        prior_labels + beta_labels, prior, r_ranges,
     )  # fmt: skip
 
 
@@ -990,6 +1070,9 @@ def run_simulation(
     nonce: str | None = None,
     fitted: Mapping[str, str] | None = None,
     allow_planted: bool = False,
+    layers_off: Sequence[str] = (),
+    variant_of: str | None = None,
+    methods_map: Mapping[str, str] | None = None,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id> (_run_simulation).
 
@@ -1015,6 +1098,9 @@ def run_simulation(
             nonce,
             fitted,
             allow_planted,
+            layers_off,
+            variant_of,
+            methods_map,
         )
     finally:
         if owned:
@@ -1034,6 +1120,9 @@ def _run_simulation(
     nonce: str | None = None,
     fitted: Mapping[str, str] | None = None,
     allow_planted: bool = False,
+    layers_off: Sequence[str] = (),
+    variant_of: str | None = None,
+    methods_map: Mapping[str, str] | None = None,
 ) -> Path:
     """Run the simulation and return the run folder <out>/<run_id>.
 
@@ -1069,6 +1158,7 @@ def _run_simulation(
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {', '.join(METRICS)}: {metric!r}")
     numbers = checked_counties(counties)
+    off = layerset.check(layers_off)  # V25b: refuse before anything runs
     root = (data or data_dir()).resolve()
     # V04 merge gate: the store open (with the process's first `import duckdb`, about
     # 30 ms), its lock sha and file list, and the engine tree hash run on a side
@@ -1106,6 +1196,14 @@ def _run_simulation(
         layers, snapshots = _layer_inputs()
         methods = resolve_methods(s)
         v2 = major(s) >= 2
+        if methods_map is not None:  # V25b WP2 (A2-M5): a method-variant run
+            if not v2:
+                raise ValueError(
+                    "refused: a method variant needs a 2.x assumption set (a 1.x set "
+                    "reads its methods from its switches)"
+                )
+            registry.resolve(methods_map)  # every slot, registered, runnable
+            methods = dict(sorted(methods_map.items()))
         loaded_fitted: dict[str, Any] = {}
         if v2:
             if metric != "permits_authorized":
@@ -1152,6 +1250,8 @@ def _run_simulation(
                     "metric": metric,
                     "horizon": horizon,
                     "chunk": size,
+                    # V25b (A1-4, lead Q4): only a variant holds its layer set
+                    **({"layers_off": list(off)} if off else {}),
                 },
             },
             lock_sha,
@@ -1222,6 +1322,7 @@ def _run_simulation(
                     draft=False,  # this run's own draft covers its chunks
                     store_lock=lock_sha,  # read up front; the chunk refuses another
                     con=con,  # the run's one store connection (None: no stamp)
+                    settings=RunSettings(layers_off=off) if off else None,
                 )
             det_names.append(det.name)
             run = json.loads((det / "run.json").read_text(encoding="utf-8"))
@@ -1243,7 +1344,9 @@ def _run_simulation(
                 found = (
                     saved["atoms"]
                     if saved is not None
-                    else run_atoms(det, root, place_key=place_key, table=read)
+                    else run_atoms(
+                        det, root, place_key=place_key, table=read, layers_off=off
+                    )
                 )
                 found_parts.append(found)
                 r_ranges = _rdev_ranges(det, r_ranges)
@@ -1285,6 +1388,13 @@ def _run_simulation(
         flags = one_county_set(flags)  # D-2.6: one county set per run
         if stamp_label is not None:
             lines.append(f"label: {stamp_label}")
+        variant_labels = layerset.labels(off)  # V25b: every fallback stamped
+        # V25b WP2 (A2-M5): a methods map given; [] when it is the defaults
+        method_labels = (
+            registry.variant_labels(methods) if methods_map is not None else []
+        )
+        variant_labels = [*variant_labels, *method_labels]
+        lines.extend(f"label: {x}" for x in variant_labels)
         # V20-check (D-1.14): the BEBR identity floored at observed permits; the
         # basis of each county (L, window, binding side) goes into run.log
         found_ceilings = ceiling_bases(root, fips, con=con)
@@ -1310,6 +1420,7 @@ def _run_simulation(
                 n_seed, r_ranges,
             )  # fmt: skip
             lines.extend(f"label: {x}" for x in labels)
+            notes = [*notes, *variant_labels]  # V25b: beside every headline
             lines.extend(f"note: {x}" for x in notes)
             if limit_label is not None:
                 lines.append(f"label: {limit_label}")
@@ -1438,6 +1549,8 @@ def _run_simulation(
             git_dirty=dirty.result(),
             warnings=fit_warnings,
             fit_notes=notes,
+            # F7 (Q2): a 1.x run computes the one-at-a-time tornado; a 2.x run none.
+            analyses=[] if v2 else [analysis_ref("tornado_oat")],
             rules=[
                 InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
             ],
@@ -1494,6 +1607,28 @@ def _run_simulation(
                 else None
             ),
             builder_floor=builder_floor,
+            layer_variant=(
+                LayerVariant(
+                    parent=variant_of,
+                    layers_off=list(off),
+                    labels=layerset.labels(off),
+                )
+                if off
+                else None
+            ),  # fmt: skip
+            method_variant=(
+                MethodVariant(
+                    parent=variant_of,
+                    methods={
+                        k: v
+                        for k, v in methods.items()
+                        if v != registry.default_methods()[k]
+                    },
+                    labels=method_labels,
+                )
+                if method_labels
+                else None
+            ),  # fmt: skip
             ledgers=_ledger_shas(rule_paths, root),
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
@@ -1501,7 +1636,13 @@ def _run_simulation(
         # key (V27), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor", "ledgers")
+            for k in (
+                "demand_limited",
+                "builder_floor",
+                "ledgers",
+                "layer_variant",
+                "method_variant",
+            )
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(
@@ -1735,10 +1876,19 @@ def reproduce_from_atoms(
         if i.role == "fitted"
     )
     loaded_fitted, _ = _fitted_inputs(m.counties, fitted, planted)
+    # V25b re-check (lead 2026-11-22): the run's own methods map (a method variant
+    # is rebuilt with its map, never the defaults) and its variant stamps, added to
+    # the fit notes as the run added them (run_simulation, "beside every headline")
+    run_methods = dict(m.methods) if m.methods else resolve_methods(s)
+    stamps = [
+        *layerset.labels(tuple(m.layer_variant.layers_off) if m.layer_variant else ()),
+        *registry.variant_labels(run_methods),
+    ]
     sim, _, adu_refused, meaningful, notes, rolled, _, merged = _hazard_sim(
-        s, fips, loaded_fitted, [found], ceilings, resolve_methods(s), m.draws,
+        s, fips, loaded_fitted, [found], ceilings, run_methods, m.draws,
         m.seed, r_ranges,
     )  # fmt: skip
+    notes = [*notes, *stamps]
     chosen = cast(Metric, m.outcome_metric)
     county, state, adu_rows, plat_rows, se_rows = _v2_results(
         sim, flags, counts, funnels, ids, chosen, stamp_share, adu_refused,
@@ -1784,8 +1934,13 @@ def reproduce_from_atoms(
             b2p_io.atomic_write(out / name, body)
         b2p_io.atomic_write(out / "manifest.json", path.read_bytes())
     return ReproduceReport(
-        run_id=m.run_id, rerun_id=m.run_id, compared=keys, mismatched=mismatched
-    )
+        run_id=m.run_id,
+        rerun_id=m.run_id,
+        compared=keys,
+        mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+    )  # no store is opened and no run_hash remade, so neither is reported verified
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -1811,11 +1966,13 @@ def _manifest_path(path: Path) -> Path:
     return path / "manifest.json" if path.is_dir() else path
 
 
-def _confine(m: RunManifest, data: Path) -> None:
+def _confine(m: RunManifest, data: Path, extra: Sequence[Path] = ()) -> None:
     """Raise ReproduceError naming every manifest input path that lies outside the
     repo root and the data root (a layer snapshot may also lie in the layers folder),
-    so a crafted manifest cannot make reproduce read or hash another file."""
-    roots = [REPO.resolve(), data.resolve()]
+    so a crafted manifest cannot make reproduce read or hash another file. extra adds
+    roots the caller vouches for (V25b: the API's project folder and assumption set
+    folder, where an API run's rules and assumptions live)."""
+    roots = [REPO.resolve(), data.resolve(), *(Path(r).resolve() for r in extra)]
     outside: list[str] = []
     for item in m.inputs:
         allowed = roots + (
@@ -1887,16 +2044,31 @@ def require_sweep(run: Path) -> None:
         raise ValueError(SWEEP_MISSING.format(run_id=run.name, run=run))
 
 
-def run_sweep(run: Path, data: Path | None = None) -> Path:
-    """Run the beta sensitivity sweep of a published 2.x run and return its folder
-    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+@dataclass(frozen=True)
+class HazardRun:
+    """A published 2.x run's hazard inputs read again (V21 3b loader, shared by the
+    beta sweep job and V26-sobol's sensitivity job): the manifest, assumption set,
+    counties, fitted files, the store's ceilings (checked against the run's), the
+    county flags, the counties with no estimate and the hazard setup (draws, atoms,
+    beta) of b2p.runs, with the run's methods resolved and the new plats."""
 
-    The run's own inputs are read again (assumptions, fitted files, counties,
-    draws, seed, methods; the store must still be the run's generation and give the
-    run's ceilings), the atoms from the run's deterministic chunk folders. The
-    headline is simulated again (settled, the run's bytes), every other sweep beta
-    in one dense pass with g priced once (within 1e-12 of settled). An existing
-    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    manifest: RunManifest
+    s: AssumptionSet
+    fips: list[str]
+    loaded: dict[str, Any]
+    ceilings: dict[str, float]
+    flags: dict[tuple[str, str], CountyFlags]
+    excluded: dict[str, str]
+    hz: _Hazard
+    methods: Any
+    plat: dict[str, Any]
+
+
+def load_hazard_run(run: Path, data: Path | None = None) -> HazardRun:
+    """Read a 2.x run's inputs again (assumptions, fitted files, counties, draws,
+    seed, methods; the store must still be the run's generation and give the run's
+    ceilings), the atoms from the run's deterministic chunk folders, and set up its
+    hazard draws. A 1.x run is refused (ValueError)."""
     m = load_run_manifest(run / "manifest.json")
     root = (data or data_dir()).resolve()
     by_role: dict[str, list[InputHash]] = {}
@@ -1906,13 +2078,9 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
     s = load_assumptions(resolve_input(a_in.path, root))
     if major(s) < 2:
         raise ValueError(
-            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
-            "fitted hazard)"
+            "refused: a 1.x run has no fitted hazard to read again (the beta rule "
+            "belongs to the 2.x fitted hazard)"
         )
-    have = sweep_of(run)
-    if have is not None:
-        return have
-    started = time.perf_counter()
     numbers = list(m.counties)
     fips = [COUNTY_FIPS[n] for n in numbers]
     shas = {str(i.key): i.sha256 for i in by_role.get("fitted", [])}
@@ -1947,7 +2115,14 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
     for chunk in _chunks(numbers, m.counties_per_chunk):
         det = dets[tuple(chunk)]
         # V23 (A2-10): the run's atoms are place-keyed, so the sweep's are too
-        parts.append(run_atoms(det, root, place_key=True))
+        parts.append(
+            run_atoms(
+                det,
+                root,
+                place_key=True,
+                layers_off=m.layer_variant.layers_off if m.layer_variant else (),
+            )  # fmt: skip
+        )  # V25b (checker B1): a variant's sweep reads its own layer set
         r_ranges = _rdev_ranges(det, r_ranges)
         flags.update(read_county_flags(det, list(m.scenarios), share))
     flags = one_county_set(flags)
@@ -1956,8 +2131,35 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         if f.no_estimate_reason is not None:
             excluded.setdefault(c, f.no_estimate_reason)
     hz = _hazard_setup(s, fips, loaded, parts, m.draws, m.seed, r_ranges)
-    run_methods = registry.resolve(m.methods)
-    plat = {c: hz.params[c].new_plat for c in fips}
+    return HazardRun(
+        m, s, fips, loaded, dict(ceilings), flags, excluded, hz,
+        registry.resolve(m.methods), {c: hz.params[c].new_plat for c in fips},
+    )  # fmt: skip
+
+
+def run_sweep(run: Path, data: Path | None = None) -> Path:
+    """Run the beta sensitivity sweep of a published 2.x run and return its folder
+    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+
+    The run's own inputs are read again (assumptions, fitted files, counties,
+    draws, seed, methods; the store must still be the run's generation and give the
+    run's ceilings), the atoms from the run's deterministic chunk folders. The
+    headline is simulated again (settled, the run's bytes), every other sweep beta
+    in one dense pass with g priced once (within 1e-12 of settled). An existing
+    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    m = load_run_manifest(run / "manifest.json")
+    if not is_2x_run(run):
+        raise ValueError(
+            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
+            "fitted hazard)"
+        )
+    have = sweep_of(run)
+    if have is not None:
+        return have
+    started = time.perf_counter()
+    h = load_hazard_run(run, data)
+    s, fips, loaded, hz = h.s, h.fips, h.loaded, h.hz
+    ceilings, run_methods, plat, excluded = h.ceilings, h.methods, h.plat, h.excluded
     head = hazard_run.simulate(
         hz.found, hz.hd.u, ceilings, run_methods, regrouped=hz.regrouped,
         new_plat=plat,
@@ -2008,6 +2210,134 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         shutil.rmtree(scratch, ignore_errors=True)
     log.info("beta sweep of %s written to %s", m.run_id, final)
     return final
+
+
+VARIANT_INDEX = "index.json"  # V25b (A2): <runs>/index.json, every variant's row
+
+
+def _append_variant(runs_dir: Path, row: dict[str, Any]) -> None:
+    """Append row to <runs_dir>/index.json under an exclusive lock, written whole by
+    an atomic rename; an equal row already there is not added twice."""
+    import fcntl
+
+    lock = runs_dir / (VARIANT_INDEX + ".lock")
+    with open(lock, "a+b") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        path = runs_dir / VARIANT_INDEX
+        body: Any = {"variants": []}
+        if path.exists():
+            try:
+                body = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                body = None
+            if not isinstance(body, dict) or not isinstance(body.get("variants"), list):
+                raise ValueError(
+                    f"refused: {path} is not a runs index (a JSON object with a "
+                    "variants list); check it, it was left as it is"
+                )
+        if row not in body["variants"]:
+            body["variants"].append(row)
+            b2p_io.atomic_write(path, canonical_bytes(body))
+
+
+def _variant_parent(m: RunManifest) -> str | None:
+    """The parent a variant run records (its layer or method record), else None."""
+    rec = m.layer_variant or m.method_variant
+    return rec.parent if rec else None
+
+
+def run_variant(
+    parent: Path,
+    change: str | None = None,
+    data: Path | None = None,
+    method: str | None = None,
+    nonce: str | None = None,
+    roots: Sequence[Path] = (),
+) -> Path:
+    """Run a variant of a published run on one axis: layers (AMENDMENT-A1 A1-4) or
+    methods (AMENDMENT-A2 A2-M5); session V25b.
+
+    parent is the run folder (or its manifest.json). change is comma separated -id
+    (turn the layer off) or +id (back on) against the parent's layer set; method is
+    <slot>=<id> against the parent's methods map (b2p.methods.variant_map). Exactly one
+    is given; the other axis keeps the parent's value. Same rules, assumptions, seed,
+    draws, counties and fitted files as the parent; the fit is not redone (lead Q3).
+    The variant goes next to the parent and is appended to index.json; a change back
+    to the parent's set or map returns the parent's folder (same run_hash, reused,
+    never edited). nonce names the scratch folder as in run_simulation (the API passes
+    its job id); roots are extra input roots the caller vouches for (_confine). Raise
+    ValueError (starting "refused:") for both or neither axis, a
+    change layerset or b2p.methods refuses, or a parent whose inputs changed."""
+    if (change is None) == (method is None):
+        raise ValueError(
+            "refused: a variant changes exactly one axis: give --layers or --method"
+        )
+    path = _manifest_path(parent)
+    m = RunManifest.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    if path.parent.name != m.run_id:  # the variant goes next to the parent folder
+        raise ValueError(
+            f"refused: {path} is not in its run folder <runs>/{m.run_id}/, so the "
+            "variant has no runs folder to go in"
+        )
+    before = tuple(m.layer_variant.layers_off) if m.layer_variant else ()
+    if m.methods is None:
+        raise ValueError(f"refused: run {m.run_id} has no methods map; re-run it")
+    if change is not None:
+        off, chosen = layerset.changed(before, change), dict(m.methods)
+    else:
+        off, chosen = before, registry.variant_map(m.methods, str(method))
+    root = (data or data_dir()).resolve()
+    _confine(m, root, roots)
+    changed = check_inputs(m, root)
+    if changed:
+        raise ValueError(
+            f"refused: run {m.run_id} changed inputs since it ran, so no variant: "
+            + "; ".join(changed)
+        )
+    named = [i for i in m.inputs if i.role == "assumptions"]
+    if len(named) != 1:
+        raise ValueError(f"refused: {path} must name exactly one assumption set file")
+    fitted = {str(i.key): i.sha256 for i in m.inputs if i.role == "fitted"} or None
+    planted = any(
+        json.loads((FITTED_DIR / Path(i.path).name).read_bytes()).get("planted")
+        for i in m.inputs
+        if i.role == "fitted"
+    )
+    # A methods map goes on only on the methods axis or from a method-variant parent
+    # (a 1.x parent keeps its switches); the 2.x default map runs as a plain run.
+    given = method is not None or m.method_variant is not None
+    is_variant = bool(off) or (given and bool(registry.variant_labels(chosen)))
+    runs_dir = path.parent.parent
+    folder = run_simulation(
+        m.counties,
+        [str(resolve_input(i.path, root)) for i in m.inputs if i.role == "rules"],
+        runs_dir,
+        draws=m.draws,
+        seed=m.seed,
+        metric=m.outcome_metric,
+        data=root,
+        chunk=m.counties_per_chunk,
+        assumptions=resolve_input(named[0].path, root),
+        fitted=fitted,
+        allow_planted=planted,
+        layers_off=off,
+        variant_of=m.run_id if is_variant else None,
+        methods_map=chosen if given else None,
+        nonce=nonce,
+    )
+    if is_variant and folder != path.parent:
+        row: dict[str, Any] = {
+            "run_id": folder.name,
+            "parent_run_hash": m.run_id,
+            "variant_kind": "layers" if change is not None else "methods",
+            "change": change if change is not None else method,
+        }
+        if change is not None:
+            row["layers_off"] = list(off)
+        else:
+            row["methods"] = chosen
+        _append_variant(runs_dir, row)
+    return folder
 
 
 def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
@@ -2064,6 +2394,11 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
             assumptions=assumptions,
             fitted=fitted,
             allow_planted=planted,  # the same file the run read (checked above)
+            # V25b: a layer-variant run re-runs with its own layer set
+            layers_off=tuple(m.layer_variant.layers_off) if m.layer_variant else (),
+            variant_of=_variant_parent(m),
+            # V25b WP2: a method-variant run re-runs with its own methods map
+            methods_map=m.methods if m.method_variant else None,
         )
         new = RunManifest.model_validate(
             json.loads((again / "manifest.json").read_text(encoding="utf-8"))
@@ -2072,6 +2407,10 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(set(m.outputs) | set(new.outputs))
     mismatched = [k for k in keys if m.outputs.get(k) != new.outputs.get(k)]
+    if m.lock_sha is not None:  # F7 Q1: the store the re-run read has the run's lock
+        keys.append("lock_sha")
+        if new.lock_sha != m.lock_sha:
+            mismatched.append("lock_sha")
     if m.run_hash is not None:  # V04: the re-run must name itself the same
         keys.append("run_hash")
         if new.run_hash != m.run_hash:
@@ -2081,4 +2420,8 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         rerun_id=new.run_id,
         compared=keys,
         mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+        lock_sha=m.lock_sha,
+        run_hash=m.run_hash,
     )

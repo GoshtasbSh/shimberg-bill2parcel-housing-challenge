@@ -341,6 +341,9 @@ class ProForma:
     insurance_value_flood: Array = field(default_factory=lambda: np.zeros(0))
     insurance_value_wind: Array = field(default_factory=lambda: np.zeros(0))
     insurance_proxy: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
+    # V20-overlap: False where the parcel's insurance input is NOT FOUND (the option
+    # is then not computed, never priced at $0 insurance); empty without insurance.
+    insurance_found: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
     wind_multiplier: float = 1.0
 
 
@@ -604,6 +607,10 @@ def proforma(
         ok &= False
     if not adu:
         ok &= np.isfinite(per_unit_cost) & (per_unit_cost >= 0)
+    ins_found = np.ones(n, dtype=bool)
+    if insurance is not None and insurance.found is not None:
+        ins_found = np.asarray(insurance.found, dtype=bool)
+        ok &= ins_found  # V20-overlap: a NOT FOUND insurance part is not $0
     if adu:
         teardown = np.zeros(n, dtype=bool)
         floor = np.zeros(n)
@@ -734,6 +741,7 @@ def proforma(
         cost_parking=parking,
         cost_review=review,
         insurance=annual,
+        insurance_found=ins_found if insurance is not None else np.zeros(0, dtype=bool),
         cost_total=total,
         value=value,
         residual=residual,

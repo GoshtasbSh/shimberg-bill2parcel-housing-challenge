@@ -342,18 +342,48 @@ def test_cli_release_build_writes_the_folder_and_never_uploads(
     monkeypatch.setenv("B2P_DATA_LOCK", str(lock))
     monkeypatch.setenv("B2P_DATA_DIR", str(root))
     out = tmp_path / "rel"
-    assert cli.main(["release", "build", "--out", str(out)]) == 0
+    sbom = ["--sbom", str(_sbom(tmp))]
+    assert cli.main(["release", "build", "--out", str(out), *sbom]) == 0
     text = capsys.readouterr().out
     assert "asset: rents-acs 12001" in text
     assert "not uploaded" in text
     assert (out / "assets" / "rents-acs-12001.tar").is_file()
-    assert cli.main(["release", "build", "--out", str(out)]) == 1
+    assert (out / "sbom" / "app.cdx.json").is_file()
+    assert cli.main(["release", "build", "--out", str(out), *sbom]) == 1
+
+
+# Gate 1.7 checker LOW (2026-11-22): the CLI never builds a release without its SBOM.
+def test_cli_release_build_without_sbom_is_refused_and_writes_nothing(
+    env: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from b2p import cli
+
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    monkeypatch.setenv("B2P_DATA_LOCK", str(lock))
+    monkeypatch.setenv("B2P_DATA_DIR", str(root))
+    out = tmp_path / "rel"
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["release", "build", "--out", str(out)])
+    assert exc.value.code == 2
+    assert "--sbom" in capsys.readouterr().err
+    assert not out.exists()
+    assert release.cli(out, None) == 1
+    assert "make sbom-local" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_make_release_calls_the_builder() -> None:
     text = (REPO / "Makefile").read_text()
-    recipe = text.split("\nrelease:", 1)[1].split("\n\n", 1)[0]
+    head, recipe = text.split("\nrelease:", 1)[1].split("\n", 1)
+    recipe = recipe.split("\n\n", 1)[0]
     assert "b2p release build --out" in recipe
+    # Gate 1.7 (R7d7): make release builds the offline SBOM first and puts it in
+    # the release folder.
+    assert "sbom-local" in head.split()
+    assert '--sbom "$(SBOM_DIR)"' in recipe
+    assert "SBOM_DIR ?= sbom/local" in text
     assert "release" in text.split(".PHONY:", 1)[1].split("\n", 1)[0]
 
 
@@ -469,3 +499,65 @@ def test_tar_size_at_the_100_byte_name_boundary(
     assert release.tar_size(release.members(scope)) == tar.stat().st_size
     with tarfile.open(tar) as handle:
         assert handle.getnames() == [rel]
+
+
+# Gate 1.7 (R7d7, 2026-11-22): the SBOM is a release file, listed and summed.
+def _sbom(tmp: Path, **override: bytes) -> Path:
+    folder = tmp / "sbom"
+    folder.mkdir()
+    cdx = json.dumps({"bomFormat": "CycloneDX", "components": []}).encode()
+    files = {"python.cdx.json": cdx, "app.cdx.json": cdx, "licences.md": b"# l\n"}
+    for name, body in (files | override).items():
+        if body:
+            (folder / name).write_bytes(body)
+    return folder
+
+
+def test_the_sbom_ships_in_the_release_and_in_sha256sums(
+    env: tuple[Path, Path], tmp_path: Path
+) -> None:
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    sbom = _sbom(tmp)
+    out = tmp_path / "out"
+    assert release.build(out, lock, root, sbom=sbom).problems == []
+    sums = (out / "SHA256SUMS").read_text().splitlines()
+    names = {line.split("  ")[1] for line in sums}
+    want = {f"sbom/{n}" for n in release.SBOM_FILES}
+    assert want <= names
+    for name in release.SBOM_FILES:
+        assert (out / "sbom" / name).read_bytes() == (sbom / name).read_bytes()
+    meta = json.loads((out / "release.json").read_text())
+    assert [s["file"] for s in meta["sbom"]] == sorted(want)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"app.cdx.json": b""}, {"python.cdx.json": b'{"bomFormat": "SPDX"}'},
+     {"app.cdx.json": b"not json"}],
+)  # fmt: skip
+def test_a_missing_or_wrong_sbom_refuses_the_release(
+    env: tuple[Path, Path], tmp_path: Path, override: dict[str, bytes]
+) -> None:
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    out = tmp_path / "out"
+    result = release.build(out, lock, root, sbom=_sbom(tmp, **override))
+    assert result.problems and "sbom" in result.problems[0]
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "column", ["owner_occupied", "ownership_share", "renter_vs_owner", "mailing",
+               "gmail", "Owner-Occupied units"],
+)  # fmt: skip
+def test_a_tenure_column_is_not_a_personal_column(
+    env: tuple[Path, Path], tmp_path: Path, column: str
+) -> None:
+    # lead decision 2026-11-22: one token rule for publish and release
+    # (b2p.personal.personal_key), so a release never refuses ACS tenure columns
+    tmp, root = env
+    scope = root / "rents-acs" / "co_no=11"
+    scope.mkdir(parents=True)
+    pq.write_table(pa.table({"id": [1], column: [0.5]}), scope / "part.parquet")
+    assert release.personal_columns(release.members(scope)) == []

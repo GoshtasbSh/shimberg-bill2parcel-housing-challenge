@@ -46,6 +46,7 @@ from b2p.manifests import (
     LayerIndex,
     LayerManifest,
     Snapshot,
+    UserLayerForm,
     error_lines,
     form_manifest,
     license_problem,
@@ -66,6 +67,11 @@ FETCH_WORKERS = min(8, os.cpu_count() or 1)
 # signal lands on a thread other than the main one (a blocked wait would miss it).
 WAIT_STEP = 0.1
 MANUAL = "manual steps needed: "
+# Session F7 for V34 (G1, lead decision 2026-11-22): a sample fetch (make fetch-sample)
+# never pulls a single file over 100 MB (CLAUDE.md: ask before any single download over
+# 100 MB); a layer whose manifest lists a larger download is skipped and named.
+SAMPLE_MAX_BYTES = 100_000_000
+SKIPPED = "skipped by the sample fetch: "
 # A fetch process stops on these, as when its parent stops it or dies.
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # A fetch process takes this lock around its swap and manifest write, and a stop takes
@@ -135,12 +141,19 @@ def _folder_state(folder: Path, entry: IndexEntry | None) -> LayerState:
     return LayerState(layer_id, name, "invalid", None, problem, False, steps)
 
 
+USER_DIR = "user"  # layers/user/<id>/: the user layers (V25b, add_user_layer)
+
+
 def scan(layers: Path | None = None) -> list[LayerState]:
     """Return every layer in index order, then unindexed folders by name."""
     root = layers or layers_dir()
     entries = {e.id: e for e in read_index(root)}
     dirs = root.iterdir() if root.is_dir() else []
-    found = {p.name for p in dirs if p.is_dir() and not p.name.startswith((".", "_"))}
+    found = {
+        p.name
+        for p in dirs
+        if p.is_dir() and not p.name.startswith((".", "_")) and p.name != USER_DIR
+    }  # V25b (checker B2): layers/user/ holds user layers, it is not a layer
     ids = [*entries, *sorted(found - set(entries))]
     return [_folder_state(root / i, entries.get(i)) for i in ids]
 
@@ -175,9 +188,14 @@ def write_manifest(path: Path, manifest: LayerManifest) -> None:
     header = f"# Layer manifest for {name}, written by the b2p layer registry.\n" + (
         "# Session 02 made the registry; edit by hand or with the b2p data commands.\n"
     )
-    body = manifest.model_dump(mode="json")
+    # V25b: a manifest without a fallback keeps its bytes (no fallback: null line)
+    body = manifest.model_dump(
+        mode="json", exclude={"fallback"} if manifest.fallback is None else None
+    )
     if not body.get("source_files"):  # V20-vac: an empty list stays out of the YAML
         body.pop("source_files", None)
+    if body.get("download") is None:  # F7 for V34 (G1): unlisted sizes stay out too
+        body.pop("download", None)
     _write_yaml(path, body, header)
 
 
@@ -211,6 +229,37 @@ def add_layer(form_path: Path, layers: Path | None = None) -> LayerState:
     entry = IndexEntry(id=form.id, name=form.name, consumer_steps=form.consumer_steps)
     _write_index(root, [*entries, entry])
     return _folder_state(folder, entry)
+
+
+def add_user_layer(form_path: Path, keys: set[str], layers: Path | None = None) -> Path:
+    """Validate a user layer form and copy it to layers/user/<id>/ (session V25b, lead
+    Q1): the manifest plus the form itself, which keeps the access date and the
+    assumption key. Refuse an existing id, a key not in keys (the assumption set's
+    keys) or a licence the gate refuses (V03, D-2.4). Return the folder."""
+    root = (layers or layers_dir()) / USER_DIR
+    form = UserLayerForm.model_validate(read_yaml(form_path))
+    if form.feeds_key not in keys:
+        raise ValueError(
+            f"refused: {form.feeds_key!r} is not an assumption key of the active set"
+        )
+    if problem := license_problem(form.license, form.free_path):
+        raise ValueError(f"refused: {problem}")
+    if (layers or layers_dir()).joinpath(form.id).exists():
+        raise ValueError(f"refused: layer {form.id!r} already exists")
+    folder = _layer_folder(form.id, root)
+    if folder.exists():
+        raise ValueError(f"refused: user layer {form.id!r} already exists")
+    base = LayerForm.model_validate(
+        form.model_dump(mode="json", exclude={"access_date", "feeds_key"})
+    )
+    folder.mkdir(parents=True)
+    write_manifest(folder / "manifest.yaml", form_manifest(base))
+    _write_yaml(
+        folder / "form.yaml",
+        form.model_dump(mode="json"),
+        "# The user layer form as added (session V25b): access date and the key.\n",
+    )
+    return folder
 
 
 def remove_layer(
@@ -511,29 +560,54 @@ def _fetch_apart(
         recv.close()
 
 
+def _over(state: LayerState, max_bytes: int | None) -> bool:
+    d = state.manifest.download if state.manifest is not None else None
+    return max_bytes is not None and d is not None and d.listed_bytes > max_bytes
+
+
+def _skipped(state: LayerState) -> LayerState:
+    """The state of a layer the sample fetch skips: its listed size, extent and the
+    exact command that fetches it on purpose (its manifest fetch_command)."""
+    m = state.manifest
+    if m is None or m.download is None:  # _over checked both
+        return state
+    d = m.download
+    problem = (
+        f"{SKIPPED}its largest download is listed at {d.listed_bytes:,} bytes "
+        f"({d.extent}; {d.listed}); fetch it on purpose with: {m.fetch_command}"
+    )
+    return replace(state, problem=problem)
+
+
 def fetch_all(
     counties: list[int] | None = None,
     layers: Path | None = None,
     workers: int | None = None,
+    max_bytes: int | None = None,
 ) -> list[LayerState]:
     """Fetch every layer with a fetch.py, going on after a failure; return the states
     in index order. Up to workers (default FETCH_WORKERS) layers are fetched at once,
     each in its own process (workers=1 fetches one at a time in this process).
 
     A failed layer comes back unchanged with problem set; manual steps start MANUAL.
+    With max_bytes (the sample fetch), a layer whose manifest lists a download over it
+    is not fetched and comes back with a SKIPPED problem naming size and command.
     On Ctrl-C no queued layer starts and the running ones stop without swapping in
     (one already swapping finishes); a second Ctrl-C while waiting kills them, each
     once any swap and manifest write it has begun is done.
     """
     root = layers or layers_dir()
-    todo = [
+    listed = [
         state
         for state in scan(root)
         if state.status != "proposed" and (root / state.id / "fetch.py").is_file()
     ]
+    skipped = {s.id: _skipped(s) for s in listed if _over(s, max_bytes)}
+    todo = [s for s in listed if s.id not in skipped]
     count = max(1, min(workers or FETCH_WORKERS, len(todo)))
     if count == 1:
-        return [_fetch_or_problem(state, counties, root) for state in todo]
+        done = {s.id: _fetch_or_problem(s, counties, root) for s in todo}
+        return [skipped.get(s.id) or done[s.id] for s in listed]
     running = _Running()
     pool = ThreadPoolExecutor(max_workers=count)
     jobs: list[Future[LayerState]] = []
@@ -541,7 +615,8 @@ def fetch_all(
         for state in todo:
             jobs.append(pool.submit(_fetch_apart, state, counties, root, running))
         _wait_all(jobs)
-        return [job.result() for job in jobs]
+        done = {s.id: job.result() for s, job in zip(todo, jobs, strict=True)}
+        return [skipped.get(s.id) or done[s.id] for s in listed]
     except BaseException:
         running.stop()
         pool.shutdown(wait=False, cancel_futures=True)

@@ -3,5 +3,7 @@
 #
 # k: the minimum number of residential parcels a published 1 km grid cell must hold;
 # smaller cells are suppressed. NOT FOUND: the team lead sets it with counsel
-# (11-ARCHITECTURE section 6 item 11). While k is null every export is refused.
+# (11-ARCHITECTURE section 6 item 11). While k is null the site publishes without the
+# 1 km grid (publish.json says "grid": "not published: small-cell limit not set") and
+# every grid export is refused (lead decision 2026-11-22).
 k: null

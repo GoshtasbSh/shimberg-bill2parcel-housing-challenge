@@ -98,7 +98,7 @@ describe("ARCH-20 map gate (V29 WP1b): tier map first, outcome colour only after
   });
   it("the gate reads the headline Figure's pooled_gate_passed and stamp_scope and the run's lock sha and engine version", () => {
     const head = { level: "state", side: null, source_status: "simulated", pooled_gate_passed: false, stamp_scope: "difference" };
-    const g = gateOf({ ...shell, state: [head] } as unknown as ShellUnit, { run_hash: "a".repeat(64), run_id: "r", lock_sha: "d".repeat(64), seed: 1, engine_version: "2.1.0" });
+    const g = gateOf({ ...shell, state: [head] } as unknown as ShellUnit, { run_hash: "a".repeat(64), run_id: "r", lock_sha: "d".repeat(64), seed: 1, engine_version: "2.1.0", analyses: [] });
     expect(g).toEqual({ pooled: false, key: { lockSha: "d".repeat(64), engineVersion: "2.1.0", metric: "homes_difference" }, scope: "difference" });
     expect(gateOf({ ...shell, state: [] } as unknown as ShellUnit, null).pooled).toBe(false);
   });

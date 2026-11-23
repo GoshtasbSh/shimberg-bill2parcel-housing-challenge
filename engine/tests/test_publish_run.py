@@ -72,7 +72,7 @@ def test_published_figures_are_the_job_figures_byte_for_byte(
     # the Figures the job computed, never a re-derived copy.
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
-    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     payload = json.loads((out / RUNS_DIR / job.name / RUN_FILE).read_bytes())
     want = answers_from_run(job)
     assert want.figures, "the sample run has Figures"
@@ -83,7 +83,7 @@ def test_published_figures_are_the_job_figures_byte_for_byte(
     assert payload["methods"] == {want.methods_ref: want.methods}
     assert payload["variants_run"] == [] and payload["method_deltas"] == []
     source = json.loads((out / RUNS_DIR / job.name / SOURCE_FILE).read_bytes())
-    assert source == {"project_id": PID}
+    assert source == {"project_id": PID, "data_kind": "synthetic"}  # V23
 
 
 def test_the_payload_is_deterministic(tmp_path: Path, job: Path) -> None:
@@ -101,7 +101,7 @@ def test_a_run_over_the_size_cap_is_refused_and_nothing_written(
     monkeypatch.setattr(publish, "RUN_BYTES_MAX", 100)
     out = tmp_path / "site"
     with pytest.raises(ExportRefused, match="25 MB|bytes"):
-        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     assert not out.exists()
     assert not list(tmp_path.glob(".site.tmp-*"))
 
@@ -113,12 +113,12 @@ def test_a_damaged_run_folder_is_refused_not_a_traceback(
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
     cfg = _config(tmp_path, FIXTURE_K)
-    publish_site(ws, out, cfg)
+    publish_site(ws, out, cfg, allow_synthetic=True)
     before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
     run_dir = ws / "projects" / PID / "runs" / job.name
     (run_dir / name).write_text("{damaged", encoding="utf-8")
     with pytest.raises(ExportRefused, match=job.name):
-        publish_site(ws, out, cfg)
+        publish_site(ws, out, cfg, allow_synthetic=True)
     assert {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} == before
 
 
@@ -148,15 +148,24 @@ def test_make_publish_has_a_target_that_calls_the_cli() -> None:
     assert "publish" in makefile.split("\n", 5)[4].split()  # in .PHONY
 
 
-def test_make_publish_refuses_while_k_is_null(tmp_path: Path, job: Path) -> None:
-    # Q2 binding: the repo's assumptions/publish.yaml holds k: null until the team
-    # lead sets k with counsel; make publish must refuse and write nothing.
+def test_make_publish_with_k_null_writes_the_site_without_a_grid(
+    tmp_path: Path, job: Path
+) -> None:
+    # Lead decision 2026-11-22: the repo's assumptions/publish.yaml holds k: null
+    # until the team lead sets k with counsel; make publish writes every page of the
+    # run and labels the 1 km grid not published (no grid file).
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
-    code, _, err = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}")
-    assert code != 0
-    assert "NOT FOUND" in err
-    assert not out.exists()
+    code, text, err = _make(
+        f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}", "PUBLISH_ALLOW_SYNTHETIC=1"
+    )
+    assert code == 0, err
+    assert "grid not published" in text
+    site = json.loads((out / "publish.json").read_bytes())
+    assert site["k"] is None
+    assert site["grid"] == "not published: small-cell limit not set"
+    assert (out / RUNS_DIR / job.name / RUN_FILE).is_file()
+    assert not [p for p in out.rglob("*") if "grid" in p.name]
     assert not list(tmp_path.glob(".site.tmp-*"))
 
 
@@ -167,7 +176,10 @@ def test_make_publish_with_a_fixture_k_writes_the_site(
     out = tmp_path / "site"
     cfg = _config(tmp_path, FIXTURE_K)
     code, text, err = _make(
-        f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}", f"PUBLISH_CONFIG={cfg}"
+        f"PUBLISH_WORKSPACE={ws}",
+        f"PUBLISH_OUT={out}",
+        f"PUBLISH_CONFIG={cfg}",
+        "PUBLISH_ALLOW_SYNTHETIC=1",
     )
     assert code == 0, err
     assert "1 published runs" in text
@@ -206,7 +218,7 @@ def test_a_listed_place_unit_goes_out_byte_for_byte(tmp_path: Path, job: Path) -
     ws = _workspace(tmp_path, job)
     _with_unit(ws, job, UNIT_BODY, UNIT_BODY)
     out = tmp_path / "site"
-    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     sent = out / RUNS_DIR / job.name / publish.PLACES_UNIT_FILE
     assert sent.read_bytes() == UNIT_BODY
 
@@ -228,7 +240,7 @@ def test_a_tampered_or_missing_listed_place_unit_is_refused(
     _with_unit(ws, job, body, UNIT_BODY)
     out = tmp_path / "site"
     with pytest.raises(ExportRefused, match="place unit"):
-        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     assert not out.exists()
     assert not list(tmp_path.glob(".site.tmp-*"))
 
@@ -248,7 +260,7 @@ def test_a_place_unit_that_is_a_link_out_of_the_run_is_refused(
     (run_dir / publish.PLACES_UNIT_FILE).symlink_to(outside)
     out = tmp_path / "site"
     with pytest.raises(ExportRefused, match="link or leaves"):
-        publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+        publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     assert not out.exists()
     assert not list(tmp_path.glob(".site.tmp-*"))
 
@@ -267,7 +279,7 @@ def test_a_linked_run_folder_still_publishes_its_place_unit(
     )
     shutil.copy(ws_real / "projects" / PID / "project.json", folder / "project.json")
     out = tmp_path / "site"
-    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     sent = out / RUNS_DIR / job.name / publish.PLACES_UNIT_FILE
     assert sent.read_bytes() == UNIT_BODY
 
@@ -281,7 +293,9 @@ def test_a_place_unit_linked_to_a_file_inside_the_run_is_refused(
     (run_dir / "unit-copy.json").write_bytes(UNIT_BODY)
     (run_dir / publish.PLACES_UNIT_FILE).symlink_to(run_dir / "unit-copy.json")
     with pytest.raises(ExportRefused, match="link or leaves"):
-        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+        publish_site(
+            ws, tmp_path / "site", _config(tmp_path, FIXTURE_K), allow_synthetic=True
+        )
 
 
 # V27 static adapter (lead GO 2026-11-22): run.json carries what the static site's
@@ -294,7 +308,7 @@ def test_run_json_carries_the_static_site_fields(tmp_path: Path, job: Path) -> N
 
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
-    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     payload = json.loads((out / RUNS_DIR / job.name / RUN_FILE).read_bytes())
     want = answers_from_run(job)
     m = load_run_manifest(job / "manifest.json")
@@ -307,8 +321,11 @@ def test_run_json_carries_the_static_site_fields(tmp_path: Path, job: Path) -> N
         "run_hash": job.name,
         "run_id": m.run_id,
         "lock_sha": m.lock_sha,
+        "data_kind": "synthetic",  # V23: the sample store has no data.lock
         "seed": 7,
         "engine_version": m.engine_version,
+        # V26-analyses (lead 2026-11-22): the app's Reproduce page lists these
+        "analyses": m.analyses,
     }
 
 
@@ -316,7 +333,7 @@ def test_publish_json_lists_each_run_file_sha(tmp_path: Path, job: Path) -> None
     ws = _workspace(tmp_path, job)
     _with_unit(ws, job, UNIT_BODY, UNIT_BODY)
     out = tmp_path / "site"
-    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K), allow_synthetic=True)
     site = json.loads((out / publish.MANIFEST_FILE).read_bytes())
     (entry,) = site["runs"]
     assert entry["project_id"] == PID and entry["run_id"] == job.name
@@ -345,7 +362,9 @@ def test_a_county_outside_the_state_pack_is_refused(
     )
     ws = _workspace(tmp_path, job)
     with pytest.raises(ExportRefused, match="12001"):
-        publish_site(ws, tmp_path / "site", _config(tmp_path, FIXTURE_K))
+        publish_site(
+            ws, tmp_path / "site", _config(tmp_path, FIXTURE_K), allow_synthetic=True
+        )
 
 
 # V30 fresh-e2e finding (lead 2026-11-22): a CLI run could not be published (no way to
@@ -370,12 +389,14 @@ def test_publish_run_then_publish_ships_a_cli_run(
     assert (project / "runs" / job.name / "manifest.json").read_bytes() == (
         job / "manifest.json"
     ).read_bytes()
-    # k null (the repo file) still refuses and writes nothing
-    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 1
-    assert "NOT FOUND" in capsys.readouterr().err and not out.exists()
+    # k null (the repo file) publishes the run without the 1 km grid
+    sample = ["--allow-synthetic"]  # the synthetic sample run (V23)
+    assert main(["publish", "--workspace", str(ws), "--out", str(out), *sample]) == 0
+    assert "grid not published" in capsys.readouterr().out
+    assert json.loads((out / "publish.json").read_bytes())["k"] is None
     args = ["--workspace", str(ws), "--out", str(out)]
     cfg = str(_config(tmp_path, FIXTURE_K))
-    assert main(["publish", *args, "--config", cfg]) == 0
+    assert main(["publish", *args, "--config", cfg, "--allow-synthetic"]) == 0
     assert "1 published runs" in capsys.readouterr().out
     bills = json.loads((out / "bills.json").read_bytes())["bills"]
     assert [b["run_id"] for b in bills] == [job.name]

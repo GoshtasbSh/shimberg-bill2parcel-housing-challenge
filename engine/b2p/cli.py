@@ -44,10 +44,12 @@ from b2p.compiler.extract import PROMPT_VERSION
 from b2p.compiler.ingest import MAX_BYTES, IngestError
 from b2p.compiler.ledger import (
     Ledger,
+    SplitRefused,
     build_ledger,
     ledger_csv,
     ledger_md,
     ledger_paths,
+    split_ledger,
 )
 from b2p.compiler.provider import (
     NAVIGATOR_HOST,
@@ -106,9 +108,11 @@ Kind = Literal["rules", "assumptions", "layer", "run"]
 
 
 def _schemas() -> dict[str, type[BaseModel]]:
-    """The six input and result models whose JSON Schemas b2p schemas export writes."""
+    """The input and result models whose JSON Schemas b2p schemas export writes
+    (V26-sobol added the sensitivity job's record, sensitivity.v1)."""
     from b2p.assumptions import AssumptionSet
     from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
+    from b2p.sensitivity import SensitivityRecord
 
     return {
         "rules-file.schema.json": RulesFile,
@@ -117,6 +121,7 @@ def _schemas() -> dict[str, type[BaseModel]]:
         "run-manifest.schema.json": RunManifest,
         "state-result.schema.json": StateResult,
         "county-result.schema.json": CountyResult,
+        "sensitivity.v1.json": SensitivityRecord,
     }
 
 
@@ -419,7 +424,18 @@ def _ledger_parser(sub: "SubParsers") -> None:
         help="write the clause ledger of a rules file from its compile log",
     )
     led.add_argument("rules", type=Path, help="rules file whose statuses are counted")
-    led.add_argument("--log", type=Path, required=True, help="compile log (JSON)")
+    src = led.add_mutually_exclusive_group(required=True)
+    src.add_argument("--log", type=Path, help="compile log (JSON)")
+    src.add_argument(
+        "--statutes",
+        type=Path,
+        nargs="+",
+        help="statute texts <section>-<year>.txt to split instead of a compile log "
+        "(a hand-written rules file: no compile, zero model calls)",
+    )
+    led.add_argument(
+        "--subsection", help="with --statutes: split only this subsection, e.g. 7"
+    )
     led.add_argument(
         "--out-prefix",
         type=Path,
@@ -433,14 +449,27 @@ def _ledger_parser(sub: "SubParsers") -> None:
 
 
 def _clause_ledger(args: argparse.Namespace) -> int:
-    """Run b2p clause-ledger: read only the rules file and the log, write two files."""
-    for path in (args.rules, args.log):
+    """Run b2p clause-ledger: read only the rules file and the log (or the statute
+    texts), write two files."""
+    inputs = [args.rules, *(args.statutes or [args.log])]
+    for path in inputs:
         if not _is_file(path):
             return _fail("not_found", f"{path.name} not found")
-    try:
-        log = _read_log(args.log)
-    except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
-        return _fail("log", f"{args.log.name} is not a compile log ({_why(exc)})")
+    log = None
+    texts: list[tuple[str, str, str]] = []
+    if args.statutes is None:
+        try:
+            log = _read_log(args.log)
+        except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
+            return _fail("log", f"{args.log.name} is not a compile log ({_why(exc)})")
+    else:
+        for path in args.statutes:
+            try:
+                _check_size(path)
+                text = path.read_text(encoding="utf-8")
+            except (OSError, TooLargeError, UnicodeDecodeError) as exc:
+                return _fail("statutes", f"{path.name}: {_why(exc)}")
+            texts.append((path.as_posix(), path.name.split("-", 1)[0], text))
     try:
         _check_size(args.rules)
         rf = RulesFile.model_validate(read_yaml(args.rules))
@@ -459,11 +488,20 @@ def _clause_ledger(args: argparse.Namespace) -> int:
     for target in (csv_path, md_path):
         if not target.parent.is_dir():
             return _fail("unwritable", f"folder for {target.name} does not exist")
-        if target.resolve() in {args.rules.resolve(), args.log.resolve()}:
+        if target.resolve() in {p.resolve() for p in inputs}:
             return _fail("unwritable", f"{target.name} is an input")
         if target.exists() and not args.force:
             return _fail("unwritable", f"{target.name} already exists (use --force)")
-    ledger = build_ledger(log, rf, rules_name=args.rules.as_posix(), review=review)
+    name = args.rules.as_posix()
+    if log is None:
+        try:
+            ledger = split_ledger(
+                rf, texts, rules_name=name, subsection=args.subsection
+            )
+        except SplitRefused as exc:
+            return _fail("statutes", str(exc))
+    else:
+        ledger = build_ledger(log, rf, rules_name=name, review=review)
     if ledger.fallback:
         print(f"fallback: {ledger.fallback}", file=sys.stderr)
     try:
@@ -698,7 +736,8 @@ def _data_validate() -> int:
     return 1 if invalid else 0
 
 
-def _data_remove(layer_id: str) -> int:
+def _data_unregister(layer_id: str) -> int:
+    """b2p data unregister: the Session 02 registry delete (renamed by V25b)."""
     from b2p.datalock import layer_dir
     from b2p.registry import remove_layer
 
@@ -780,7 +819,7 @@ def _data_fetch(args: argparse.Namespace) -> int:
         print("b2p data fetch: give one layer id or --all", file=sys.stderr)
         return 1
     from b2p.download import ManualStepsNeeded
-    from b2p.registry import MANUAL, fetch_all, fetch_layer
+    from b2p.registry import MANUAL, SAMPLE_MAX_BYTES, SKIPPED, fetch_all, fetch_layer
 
     if args.counties is None and not _statewide():
         args.counties = [ALACHUA]
@@ -796,10 +835,14 @@ def _data_fetch(args: argparse.Namespace) -> int:
             return 1
         return _build_store()
     code, fetched = 0, False
-    for s in fetch_all(args.counties):
+    cap = SAMPLE_MAX_BYTES if args.sample else None
+    for s in fetch_all(args.counties, max_bytes=cap):
         if s.problem is None:
             print(_fetched(s))
             fetched = True
+            continue
+        if s.problem.startswith(SKIPPED):  # F7 for V34 (G1): named, not a failure
+            print(f"{s.id}: {s.problem}", file=sys.stderr)
             continue
         print(f"{s.id}: {s.problem}", file=sys.stderr)
         code = 2 if s.problem.startswith(MANUAL) and code != 1 else 1
@@ -951,12 +994,22 @@ def _publish(args: argparse.Namespace) -> int:
     from b2p.publish import publish_site
 
     try:
-        result = publish_site(args.workspace, args.out, args.config or CONFIG_PATH)
+        result = publish_site(
+            args.workspace,
+            args.out,
+            args.config or CONFIG_PATH,
+            allow_synthetic=args.allow_synthetic,
+        )
     except ExportRefused as err:
         print(err, file=sys.stderr)
         return 1
     n = len(result.run_ids)
-    print(f"publish: {n} published runs, k {result.k}, to {result.out}")
+    k = (
+        "null (grid not published: small-cell limit not set)"
+        if result.k is None
+        else result.k
+    )
+    print(f"publish: {n} published runs, k {k}, to {result.out}")
     return 0
 
 
@@ -1000,11 +1053,18 @@ def _data(action: str, args: argparse.Namespace) -> int:
             return _data_notice(args.check)
         if action == "gc":
             return _data_gc(args)
+        if action in ("disable", "remove"):  # V25b, lead Q7 (b): remove = disable
+            return _data_disable(args.id)
+        if action == "add" and args.user:
+            return _data_add_user(args.form)
         if action == "add":
             state = add_layer(args.form)
             print(f"added {state.id} as {state.status} in {layers_dir() / state.id}")
             return 0
-        return _data_remove(args.id)
+        if action == "unregister":
+            return _data_unregister(args.id)
+        # lead re-check (2026-11-22): a new subcommand must never delete by default
+        raise ValueError(f"unknown action {action!r}")
     except ValidationError as err:
         print(f"b2p data {action}: refused", file=sys.stderr)
         for line in error_lines(err):
@@ -1012,6 +1072,28 @@ def _data(action: str, args: argparse.Namespace) -> int:
     except (ValueError, OSError) as exc:
         print(f"b2p data {action}: {exc}", file=sys.stderr)
     return 1
+
+
+def _data_disable(layer_id: str) -> int:
+    """b2p data disable (V25b, lead Q1): check the layer may be turned off and print
+    its fallback and the variant command; nothing is written."""
+    from b2p import layerset
+
+    layerset.check([layer_id])
+    print(f"{layer_id}: {layerset.fallbacks()[layer_id].text}")
+    print(f"b2p run variant --parent <run folder> --layers=-{layer_id}")
+    return 0
+
+
+def _data_add_user(form: Path) -> int:
+    """b2p data add --user (V25b, A1-4): validate and copy a user layer."""
+    from b2p.assumptions import load_assumptions
+    from b2p.pipeline import ASSUMPTIONS
+    from b2p.registry import add_user_layer
+
+    keys = {a.key for a in load_assumptions(ASSUMPTIONS).assumptions}
+    print(f"added user layer in {add_user_layer(form, keys)}")
+    return 0
 
 
 def _geo_build(state: str, point_join: str | None = None) -> int:
@@ -1158,6 +1240,22 @@ def _run_parser(sub: SubParsers) -> None:
         "sweep", help="the beta sensitivity sweep of a 2.x run folder (its own job)"
     )
     swp.add_argument("run_folder", type=Path, help="a published 2.x run folder")
+    var = run_sub.add_parser(
+        "variant",
+        help="a layer- or method-variant run of a published run (A1-4, A2-M5; a new "
+        "run, one axis)",
+    )
+    var.add_argument("--parent", type=Path, required=True, help="the parent run folder")
+    axis = var.add_mutually_exclusive_group(required=True)  # exactly one axis
+    axis.add_argument(
+        "--layers",
+        help="comma separated -<layer id> (turn off) or +<layer id> (back on); "
+        "write --layers=-<id> so the leading minus is not read as an option",
+    )
+    axis.add_argument(
+        "--method",
+        help="<slot>=<method id> for one slot of the parent's methods map (2.x runs)",
+    )
 
 
 def _fitted_pair(text: str) -> tuple[str, str]:
@@ -1231,6 +1329,15 @@ def _reproduce(folder: Path, from_atoms: bool = False) -> int:
         for name in report.mismatched:
             print(f"  {name}", file=sys.stderr)
         return 1
+    # Session F7 (Q1, lead decision 2026-11-22): the facts it verified, the same three
+    # lines the Reproduce page (D7, M12) shows; a fact not checked is not printed.
+    from b2p.vocab import label
+
+    if report.lock_sha is not None:
+        print(f"data.lock {report.lock_sha} verified")
+    print(f"{report.draws:,} {label('terms', 'simulated_futures')}, seed {report.seed}")
+    if report.run_hash is not None:
+        print(f"outputs match published run_hash {report.run_hash}")
     print(
         f"reproduce: run {report.run_id} matches "
         f"({len(report.compared)} output hashes compared"
@@ -1276,6 +1383,38 @@ def _calibrate(folder: Path, data: Path | None) -> int:
     return 0
 
 
+def _sensitivity(args: argparse.Namespace) -> int:
+    """Run b2p sensitivity: write the run's Sobol record (b2p.sensitivity); print
+    its path and each output's group indices or why none were computed."""
+    from b2p.sensitivity import ADDENDUM, run_sensitivity
+
+    try:
+        path = run_sensitivity(args.folder, args.data, args.addendum or ADDENDUM)
+    except (ValueError, OSError) as err:
+        print(f"b2p sensitivity: {err}", file=sys.stderr)
+        return 1
+    import json as _json
+
+    rec = _json.loads(path.read_text(encoding="utf-8"))
+    print(path)
+    for label in rec["labels"]:
+        print(f"label: {label}")
+    for o in rec["outputs"]:
+        head = f"{o['scenario']} {o['output']}"
+        if o["indices"] is None:
+            print(f"{head}: {o['not_computed']}")
+            continue
+        stamp = (o["convergence"] or {}).get("stamp")
+        print(f"{head}: mean {o['mean']:.6g}" + (f" ({stamp})" if stamp else ""))
+        for r in o["indices"]:
+            print(
+                f"  {r['group']} {r['name']}: S {r['first']:.3f} "
+                f"[{r['first_ci'][0]:.3f}, {r['first_ci'][1]:.3f}], "
+                f"T {r['total']:.3f} [{r['total_ci'][0]:.3f}, {r['total_ci'][1]:.3f}]"
+            )
+    return 0
+
+
 def _sweep(args: argparse.Namespace) -> int:
     """Run b2p run sweep: write the run's beta sweep beside it; print its folder and
     the state band at each beta."""
@@ -1298,12 +1437,31 @@ def _sweep(args: argparse.Namespace) -> int:
     return 0
 
 
+def _variant(args: argparse.Namespace) -> int:
+    """Run b2p run variant (V25b): print the variant's folder and its stamps."""
+    from b2p.runs import run_variant
+
+    try:
+        folder = run_variant(args.parent, args.layers, method=args.method)
+    except (ValueError, OSError) as err:
+        print(f"b2p run variant: {err}", file=sys.stderr)
+        return 1
+    print(folder)
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    for key in ("layer_variant", "method_variant"):
+        for line in (m.get(key) or {}).get("labels", []):
+            print(f"label: {line}")
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
         return _simulate(args)
     if args.action == "sweep":
         return _sweep(args)
+    if args.action == "variant":
+        return _variant(args)
     from b2p.manifests import error_lines
     from b2p.pipeline import run_deterministic
 
@@ -1360,12 +1518,37 @@ def build_parser() -> argparse.ArgumentParser:
     data_sub.add_parser("build-store", help="rebuild the DuckDB store and its views")
     add = data_sub.add_parser("add", help="add a layer from a form")
     add.add_argument("--from", dest="form", type=Path, required=True)
-    remove = data_sub.add_parser("remove", help="remove a layer folder")
+    add.add_argument(
+        "--user",
+        action="store_true",
+        help="a user layer (A1-4): needs source URL, access date and the assumption "
+        "key it feeds; copied to layers/user/<id>/",
+    )
+    disable = data_sub.add_parser(
+        "disable",
+        help="print the layer-variant run that turns a layer off (writes nothing)",
+    )
+    disable.add_argument("id")
+    remove = data_sub.add_parser(
+        "remove",
+        help="print the layer-variant run without this layer (A1-4; writes nothing, "
+        "the same as disable)",
+    )
     remove.add_argument("id")
+    unregister = data_sub.add_parser(
+        "unregister",
+        help="delete layers/<id>/ and its index entry (data stays; Session 02 remove)",
+    )
+    unregister.add_argument("id")
     fetch = data_sub.add_parser("fetch", help="download and convert layer data")
     fetch.add_argument("id", nargs="?")
     fetch.add_argument("--all", action="store_true", help="every layer with a fetch")
     fetch.add_argument("--counties", type=_county_list, help="DOR numbers, e.g. 11,12")
+    fetch.add_argument(
+        "--sample",
+        action="store_true",
+        help="with --all: skip a layer listing a download over 100 MB (fetch-sample)",
+    )
     accuracy = data_sub.add_parser(
         "proxy-accuracy", help="proxy versus verified zoning"
     )
@@ -1405,6 +1588,11 @@ def build_parser() -> argparse.ArgumentParser:
     pub.add_argument("--out", type=Path, default=Path("publish"))
     pub.add_argument(
         "--config", type=Path, default=None, help="default assumptions/publish.yaml"
+    )
+    pub.add_argument(
+        "--allow-synthetic",
+        action="store_true",
+        help="publish a synthetic run (no data.lock); never for the judged site",
     )
     pub_run = sub.add_parser(
         "publish-run",
@@ -1463,6 +1651,12 @@ def build_parser() -> argparse.ArgumentParser:
     rb.add_argument(
         "--out", type=Path, required=True, help="a folder that must not exist"
     )
+    rb.add_argument(
+        "--sbom",
+        type=Path,
+        required=True,
+        help="the make sbom-local folder; its SBOM files ship in sbom/ (gate 1.7)",
+    )
     fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")
     fp_sub = fp.add_subparsers(dest="action", required=True)
     cmp = fp_sub.add_parser(
@@ -1473,6 +1667,16 @@ def build_parser() -> argparse.ArgumentParser:
     cmp.add_argument(
         "--rule", type=Path, help="rule file; default bench/cross_machine_rule.yaml"
     )
+    # V26-sobol (B14, D-1.25): the Sobol sensitivity job of a 2.x run, its own job
+    sens = sub.add_parser(
+        "sensitivity", help="the group Sobol indices of a 2.x run (its own job)"
+    )
+    sens.add_argument("--run", dest="folder", type=Path, required=True)
+    sens.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
+    sens.add_argument(
+        "--addendum", type=Path, default=None,
+        help="groups addendum; default validation/sensitivity-addendum.yaml",
+    )  # fmt: skip
     cal = sub.add_parser("calibrate", help="write calibration.json next to a run")
     cal.add_argument("--run", dest="folder", type=Path, required=True)
     cal.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
@@ -1495,6 +1699,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "sensitivity":
+        return _sensitivity(args)
     if args.command == "fit":
         from b2p import fit_write
 
@@ -1530,7 +1736,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "release":
         from b2p import release
 
-        return release.cli(args.out)
+        return release.cli(args.out, args.sbom)
     if args.command == "fingerprint":
         return _fingerprint_compare(args.a, args.b, args.rule)
     for path in export_schemas(args.dir):

@@ -25,7 +25,8 @@ function SealIcon({ size }: { size?: number }): React.JSX.Element {
 function RuntimeRank({ rows, run }: { rows: readonly RankRow[]; run: string }): React.JSX.Element {
   const source = useDataSource();
   const unit = useUnit(() => source.sweep(run), [source, run]);
-  if (unit.status === "pending") return <div aria-busy="true"><RankAcrossBeta rows={rows} sweepPending /></div>;
+  // The ranking keeps one position and type while the sweep loads (busy marker as a sibling), so its rows are not remounted when it arrives.
+  if (unit.status === "pending") return <><RankAcrossBeta rows={rows} sweepPending /><div aria-busy="true" /></>;
   const sweep = unit.status === "ok" || unit.status === "superseded" ? unit.figure.sweep : null;
   const name = `comparison-${run.slice(0, 8)}`;
   return (

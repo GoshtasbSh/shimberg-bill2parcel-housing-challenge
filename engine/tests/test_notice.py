@@ -85,9 +85,11 @@ def test_notice_equals_render_of_data_lock_committed_and_synthetic() -> None:
     for source in ("syn-c", "syn-d", "syn-e"):
         part = text[text.index(f"Source: {source}") :].split("\n\n")[0]
         assert "not redistributed" in part, source
+    # syn-a and syn-b are permissive and attribution but have no layers/ manifest:
+    # lock-only rows never ship (release.withheld), so NOTICE never says they do.
     for source in ("syn-a", "syn-b"):
         part = text[text.index(f"Source: {source}") :].split("\n\n")[0]
-        assert "not redistributed" not in part, source
+        assert "(not redistributed: lock-only row" in part, source
     assert text.index("syn-a") < text.index("syn-b") < text.index("syn-e")
     assert "—" not in text
 
@@ -141,3 +143,56 @@ def test_the_committed_notice_lists_every_rents_acs_file() -> None:
     part = text[text.index("Source: rents-acs") :].split("\n\n")[0]
     for table in ("b25031", "b25111", "b25002", "b25004", "b26001", "b01003"):
         assert f"acsdt5y2024-{table}.dat" in part, table
+
+
+# Gate 2.4 (release checklist item 2, 2026-11-22): NOTICE says "redistributed" only for
+# a source make release ships as an asset; every other row names why it does not ship.
+def test_notice_says_redistributed_only_for_release_assets() -> None:
+    from b2p import release
+
+    text = render_notice(
+        DataLock(
+            schema_version=1,
+            entries=[
+                row(source="rents-acs"),  # reviewed allowlist: ships
+                row(source="syn-a"),  # permissive, lock-only
+                row(source="flood-nfhl"),  # permissive layer, not allowlisted
+                row(source="nal-dor"),  # counsel
+                row(source="syn-e", licence_class="fetch-only"),
+            ],
+        )
+    ).decode()
+
+    def label(source: str) -> str:
+        part = text[text.index(f"Source: {source}\n") :]
+        return part.split("\n")[1]
+
+    assert label("rents-acs") == (
+        "Licence class: permissive (redistributed: a release asset)"
+    )
+    assert label("syn-a").endswith("(not redistributed: lock-only row, no layer)")
+    assert label("flood-nfhl").endswith(
+        "(not redistributed: not in the reviewed release allowlist)"
+    )
+    assert label("nal-dor").endswith("(not redistributed: held until counsel answers)")
+    assert label("syn-e") == "Licence class: fetch-only (not redistributed)"
+    assert "rents-acs" in release.SHIPPABLE_LAYERS
+
+
+def test_every_committed_notice_label_matches_the_release_decision() -> None:
+    from b2p import release
+    from b2p.datalock import current_rows
+
+    text = (REPO / "NOTICE").read_text()
+    lock = read_lock(REPO / "data.lock")
+    by_source = {r.source: r for r in current_rows(lock).values()}
+    shipped = 0
+    for block in text.split("\nSource: ")[1:]:
+        source, cls_line = block.split("\n")[:2]
+        held = release.withheld(by_source[source])
+        if held is None:
+            shipped += 1
+            assert cls_line.endswith("(redistributed: a release asset)"), source
+        else:
+            assert "(not redistributed" in cls_line, source
+    assert shipped == len(release.SHIPPABLE_LAYERS)

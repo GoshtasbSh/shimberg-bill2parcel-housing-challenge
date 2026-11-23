@@ -2,7 +2,11 @@
 // engine/b2p/vocab.yaml; do not edit. It is the app's one vocabulary
 // (06-DESIGN D-3.12): every status, badge and stamp label with its plain
 // gloss. Session V09 made the generator.
-// Only empty_value.no_value, for first-route code (Session V10).
+// Only empty_value.no_value and terms.skip_to_main, for first-route code
+// (Sessions V10 and V31-skip).
 
 /** The label of a missing number; a known reason follows a colon. */
 export const NO_VALUE = "No value";
+
+/** The skip link's text (WCAG 2.4.1), first focusable on every route. */
+export const SKIP_TO_MAIN = "Skip to main content";

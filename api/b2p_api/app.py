@@ -23,7 +23,7 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -222,6 +222,29 @@ def label_for(data_dir: Path) -> str:
         if data_dir.resolve() == (SAMPLE_ROOT / "data").resolve()
         else REAL_LABEL
     )
+
+
+# ARCH-24 (f), gate 5.8 (V27 WP2b): a hosted (non-loopback) workbench never runs a
+# statewide job. A job covering any county beyond Alachua (CO_NO 11, the A3 local
+# scope) is refused 403 before anything is queued; a loopback statewide server
+# (B2P_STATEWIDE=1) is not blocked. V25's statewide amendment route joins on its merge.
+ALACHUA = frozenset({11})
+STATEWIDE_CODE = "statewide_not_on_exposed_server"
+STATEWIDE_REASON = (
+    "Statewide and other-county jobs run only on a local statewide server, not on "
+    "this hosted workbench."
+)
+
+
+def exposed(s: Settings) -> bool:
+    """Tell whether the server binds a non-loopback host (ARCH-24)."""
+    return not exposure.is_loopback(s.bind_host)
+
+
+def refuse_statewide(s: Settings, counties: Iterable[int]) -> None:
+    """Raise the 403 refusal when s is exposed and counties go beyond Alachua."""
+    if exposed(s) and set(counties) - ALACHUA:
+        raise Refusal(403, STATEWIDE_CODE, STATEWIDE_REASON)
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:

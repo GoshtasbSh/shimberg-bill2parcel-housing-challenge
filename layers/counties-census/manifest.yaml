@@ -26,3 +26,10 @@ known_limits:
 - Geometry is in EPSG:4269 (NAD83 geographic degrees), so areas need a projected CRS.
 - The snapshot date is the server Last-Modified date of the zip, not the date of the fetch.
 - The 67 county names in the 2025 file were checked on 2026-10-03 against the DOR county number to FIPS rule in b2p.store.COUNTY_FIPS (12000 + 2 * (co_no - 10) - 1, Miami-Dade 12086); all 67 match, St. Johns and St. Lucie being spelled Saint in the DOR list.
+fallback:
+  kind: none
+  text: the county boundaries scope the run and the state rollup; no fallback
+download:
+  listed_bytes: 83989800
+  extent: national
+  listed: tl_2025_us_county.zip, Last-Modified 2025-09-23, checked 2026-10-03 (known_limits)

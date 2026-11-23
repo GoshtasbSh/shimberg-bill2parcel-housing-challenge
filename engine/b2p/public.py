@@ -147,9 +147,19 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "run_simulation",
         "require_sweep",
         "run_sweep",
+        "run_variant",
         "sweep_of",
     ),
+    # V26-sobol (B14, D-1.25): the Sobol sensitivity job and its record
+    "b2p.sensitivity": (
+        "SensitivityRecord",
+        "read_record",
+        "record_path",
+        "run_sensitivity",
+    ),
     "b2p.store": ("COUNTY_FIPS", "STORE", "build_store"),
+    # V25b WP2 (A1-4, A2-M5): the variant job and its delta Figure.
+    "b2p.variant_delta": ("VariantDelta", "variant_delta"),
 }
 # Whole modules the API uses as a namespace (tests patch attributes on them), and
 # names exported under another name: name -> (module, attribute or None for module).
@@ -292,10 +302,18 @@ if TYPE_CHECKING:
         require_sweep,
         run_simulation,
         run_sweep,
+        run_variant,
         sweep_of,
+    )
+    from b2p.sensitivity import (
+        SensitivityRecord,
+        read_record,
+        record_path,
+        run_sensitivity,
     )
     from b2p.store import COUNTY_FIPS, STORE, build_store
     from b2p.store import connect as connect_store
+    from b2p.variant_delta import VariantDelta, variant_delta
 else:
 
     def __getattr__(name: str) -> Any:
@@ -387,6 +405,10 @@ __all__ = [
     "require_sweep",
     "run_sweep",
     "sweep_of",
+    "SensitivityRecord",
+    "read_record",
+    "record_path",
+    "run_sensitivity",
     "Target",
     "YamlError",
     "__version__",
@@ -452,4 +474,7 @@ __all__ = [
     "read_outcome_draws",
     "PLACE_UNIT_FILE",  # V30 A2-10 UI: the place rollup unit (b2p.places)
     "Level",  # V30 A2-10 UI: the place unit bands reuse the engine Level
+    "run_variant",  # V25b WP2: the variant job (b2p.runs)
+    "VariantDelta",  # V25b WP2: the delta Figure (b2p.variant_delta)
+    "variant_delta",
 ]

@@ -103,6 +103,7 @@ TRANSIT_WITHIN_1MI = 16  # any NTAD stop <= 1 mi (walk_dist_m, on its basis)
 # data or no point the distances are NULL and only this bit is set
 TRANSIT_NO_DATA = 32
 _MI = 1609.344
+NTAD = "transit-ntad"  # the layer the TRANSIT_COLUMNS come from (V25b)
 TRANSIT_COLUMNS: tuple[str, ...] = (
     "walk_dist_basis", "walk_dist_m", "hub_dist_m", "hub_listed_dist_m",
     "tod_major_dist_m",
@@ -613,13 +614,16 @@ def run_atoms(
     place_key: bool = False,
     group: bool = True,
     table: pa.Table | None = None,
+    layers_off: Sequence[str] = (),
 ) -> AtomSet:
     """Return the atoms of a deterministic run folder: today once, then every
     scenario's bill side and its own today when it has one (b2p.histograms.build
     reads the same files). data is the store the run read (default: run.json's);
     group False keeps one atom per lot and side (the upper bound of the count). table
     is the parcels table the run already read (V21: a simulation chunk passes it, so
-    the parcels are read once); None reads it from the store."""
+    the parcels are read once); None reads it from the store. layers_off is the run's
+    layer set (V25b, A1-4): with transit-ntad off every lot has no stop class
+    (TRANSIT_NO_DATA), as the build without that layer writes."""
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     store = data if data is not None else Path(run["parcels"]["store"]).parent
     counties = [int(c) for c in run["counties"]]
@@ -632,7 +636,11 @@ def run_atoms(
     county = np.searchsorted(np.array(sorted(set(counties))), co_no)
     cells, cell = geo_cells(table, place_key)
     fees = fee_context(table, None)
-    transit = _transit_of(table, store, counties)
+    transit = (
+        np.full(n, TRANSIT_NO_DATA, dtype=np.uint8)
+        if NTAD in layers_off
+        else _transit_of(table, store, counties)
+    )
     block = run.get("financing")
     finance = None if block is None else FinanceTerms.from_report(block)
     sides = [(TODAY, "today", run_folder / "today.parquet")]
