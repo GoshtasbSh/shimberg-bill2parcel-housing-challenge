@@ -507,7 +507,8 @@ def scenario_of(m: RunManifest, value: str) -> str:
 
 
 def run_status(project: Project, run_id: str) -> Status:
-    """Return the run's status from project.json (the manifest file is frozen)."""
+    """Return the run's status from project.json (the manifest file is frozen
+    except its analyses list, b2p.runs.add_analysis)."""
     if run_id in project.archived_run_ids:
         return "archived"
     return "published" if project.published_run_id == run_id else "unpublished"
@@ -918,10 +919,24 @@ def sensitivity_child(ctx: JobContext, s: Settings, folder: Path) -> str:
     raise RuntimeError(f"the sensitivity child ended with status {done.returncode}")
 
 
-def _sensitivity_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
-    """The Sobol sensitivity job of a 2.x run folder."""
+REPUBLISH = (
+    "This run is published. The site does not show the new analysis until you "
+    "publish the run again."
+)
+
+
+def _sensitivity_work(
+    ctx: JobContext, s: Settings, folder: Path, project_id: str | None = None
+) -> dict[str, str]:
+    """The Sobol sensitivity job of a 2.x run folder. The engine lists the analysis
+    in the run's manifest (b2p.runs.add_analysis); when the run is its project's
+    published run, the result says to publish it again (lead condition 2026-11-22)."""
     sensitivity_child(ctx, s, folder)
-    return {"run_id": folder.name}
+    out = {"run_id": folder.name}
+    published = project_id and store.read_project(s, project_id).published_run_id
+    if published == folder.name:
+        out["notice"] = REPUBLISH
+    return out
 
 
 def _run_work(
@@ -1390,7 +1405,9 @@ def create_sensitivity(
     _, folder, _ = project_run(s, project_id, run_id)
     if not _is_2x(folder):
         raise Refusal(409, "not_a_2x_run", NOT_2X)
-    work = functools.partial(_sensitivity_work, s=s, folder=folder)
+    work = functools.partial(
+        _sensitivity_work, s=s, folder=folder, project_id=project_id
+    )
     return runner.submit("sensitivity", project_id, work, pins=submit_pins(s))
 
 

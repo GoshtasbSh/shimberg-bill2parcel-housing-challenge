@@ -230,6 +230,7 @@ def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, by
         "data_kind": kind,
         "seed": manifest.seed,
         "engine_version": manifest.engine_version,
+        "analyses": list(manifest.analyses),  # V26-analyses: the Reproduce page list
     }
     files = {
         SOURCE_FILE: dumps({"project_id": project_id, "data_kind": kind}),

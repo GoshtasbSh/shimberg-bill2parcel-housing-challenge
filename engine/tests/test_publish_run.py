@@ -324,6 +324,8 @@ def test_run_json_carries_the_static_site_fields(tmp_path: Path, job: Path) -> N
         "data_kind": "synthetic",  # V23: the sample store has no data.lock
         "seed": 7,
         "engine_version": m.engine_version,
+        # V26-analyses (lead 2026-11-22): the app's Reproduce page lists these
+        "analyses": m.analyses,
     }
 
 

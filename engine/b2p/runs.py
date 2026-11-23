@@ -16,11 +16,14 @@ an existing run folder of the same run_hash after b2p.reuse verifies it, builds 
 adds methods_ref and the per-scenario approved and not simulated rules to the manifest.
 Session V21 writes the demand-limited fields of a 2.x run's state, SE and sweep rows
 and the manifest's per-scenario summary (team lead decision 2026-11-22); a 1.x run's
-files leave them out, so its bytes are unchanged.
+files leave them out, so its bytes are unchanged. Session V26-sobol adds add_analysis:
+a finished run's manifest lists a registered analysis it computed (F7 analyses),
+rewritten whole under an exclusive lock on the manifest, never in run_hash.
 """
 
 import dataclasses
 import datetime as dt
+import fcntl
 import gc
 import hashlib
 import json
@@ -79,6 +82,7 @@ from b2p.aggregate import (
     state_results,
     tornado,
 )
+from b2p.analyses import REGISTRY as ANALYSES
 from b2p.analyses import ref as analysis_ref
 from b2p.assumptions import (
     AssumptionSet,
@@ -353,6 +357,55 @@ def canonical_bytes(value: Any) -> bytes:
         _canonical(value), sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False
     )
     return (text + "\n").encode("utf-8")
+
+
+def add_analysis(run: Path, analysis_id: str) -> bool:
+    """List the registered analysis analysis_id ("id@semver", b2p.analyses.ref) in
+    the finished run's manifest.json; return False when it is listed already (the
+    file is not written). The lead's conditions (2026-11-22, F7): the manifest is
+    read and rewritten whole (temp file, fsync, os.replace; b2p.io.atomic_write,
+    mode kept) under an exclusive flock on the manifest itself, re-taken when another
+    writer replaced the file while this one waited, so concurrent adds keep every
+    ref; only the analyses list changes, in registry order, in the run's own byte
+    form (canonical_bytes); analyses are metadata, never in run_hash, so reproduce
+    and verify_run_folder still match. KeyError for an unregistered id (nothing is
+    opened); a damaged manifest or a symbolic link is refused and left as it is."""
+    ref = analysis_ref(analysis_id)
+    order = {analysis_ref(k): i for i, k in enumerate(ANALYSES)}
+    path = Path(run) / "manifest.json"
+    while True:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError as exc:
+            raise ValueError(f"refused: {path} cannot be opened: {exc}") from exc
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            held = os.fstat(fd)
+            try:
+                now = os.lstat(path)
+            except FileNotFoundError:
+                now = None
+            if now is None or (now.st_dev, now.st_ino) != (held.st_dev, held.st_ino):
+                continue  # replaced while this writer waited: lock the new file
+            with os.fdopen(os.dup(fd), "rb") as f:
+                body = f.read()
+            try:
+                raw = json.loads(body)
+                RunManifest.model_validate(raw)
+            except ValueError as exc:
+                raise ValueError(
+                    f"refused: {path} is not a run manifest: {exc}"
+                ) from exc
+            have = list(raw.get("analyses") or [])
+            if ref in have:
+                return False
+            raw["analyses"] = sorted(
+                [*have, ref], key=lambda r: order.get(r, len(order))
+            )
+            b2p_io.atomic_write(path, canonical_bytes(raw))
+            return True
+        finally:
+            os.close(fd)
 
 
 def ceiling_bases(
