@@ -30,7 +30,7 @@ export const VOCAB = {
     backtest_passed: { label: "Baseline: backtest passed (6 origins)", gloss: "checked against past permits from six starting years, and the check passed" },
     backtest_not_passed: { label: "Baseline: backtest not passed (6 origins)", gloss: "checked against past permits from six starting years, and the check did not pass" },
     builder_response_not_backtested: { label: "Builder response from studies, not backtested", gloss: "how much builders respond comes from published studies; our check against past permits does not test it" },
-    method_variant_not_backtested: { label: "method variant: not backtested", gloss: "a method other than the pre-registered default; only the default is checked against past permits, unlike data sensitivity, which keeps the checked method" },
+    method_variant_not_backtested: { label: "method variant: not backtested", gloss: "a method other than the pre-registered default; only the default is the method the past-permits check is registered for, unlike data sensitivity, which keeps that method" },
   },
   band_basis: {
     count_predictive: { label: "count predictive (backtested)", gloss: "the band includes the year-to-year noise of permit counts, the same band the backtest checked (years assumed independent)" },
@@ -51,7 +51,7 @@ export const VOCAB = {
   },
   badge: {
     mostly_pooled: { label: "mostly pooled", gloss: "too little local history; this county borrows most of its check from the state" },
-    rail_only: { label: "rail only", gloss: "only rail and bus rapid transit stations count as major transit stops here; bus stop frequency could not be checked" },
+    rail_only: { label: "rail only", gloss: "only rail, light rail (tram, streetcar) and subway stations count as major transit stops here; bus rapid transit and bus stop frequency could not be checked" },
     builder_response_at_floor: { label: "builder response at floor", gloss: "the builder response is held at the lowest value the model can represent, because the published study value is below it" },
     zoning_today_not_found: { label: "today's zoning NOT FOUND: PROXY and ADU rules today unknown", gloss: "the county's own zoning was not found, so state proxy zoning is used and today's ADU rules are unknown" },
     adu_response_estimate: { label: "ADU response estimate", gloss: "how many owners add an ADU is our estimate, not a measured rate" },
@@ -87,7 +87,7 @@ export const VOCAB = {
     pct_of_today: { label: "% of today", gloss: "the change as a share of today's median homes permitted, in the table and the county page only, never on the map" },
     today_too_small: { label: "today too small to compare", gloss: "today's median is under 10 homes, so a share of it would mislead and is not shown" },
     backtest_not_run: { label: "backtest not run yet", gloss: "the county has no backtest result yet, so it is not counted as passed" },
-    not_passed: { label: "not passed, no outcome colour", gloss: "the county's backtest did not pass (or has not run), so the map draws its pattern and no outcome colour" },
+    not_passed: { label: "not passed, no outcome colour", gloss: "the county's backtest ran and did not pass, so the map draws its pattern and no outcome colour (a backtest not run yet has its own words)" },
     no_outcome_colour: { label: "no outcome colour until a backtest runs", gloss: "the outcome map colours only counties whose backtest passed; this county's backtest has not run yet" },
     range_to: { label: "to under", gloss: "joins the two ends of an outcome class range in the map legend (per 1,000 residential parcels); the upper end belongs to the next class" },
     range_and_over: { label: "and over", gloss: "the top outcome class holds every value from its lower end up" },

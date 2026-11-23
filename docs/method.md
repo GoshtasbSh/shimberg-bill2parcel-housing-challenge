@@ -758,7 +758,10 @@ state results; it reads no parcel table except the per-county flags below.
   the percentiles, so the state interval is never a sum of county percentiles. The
   build-out holds each year's cumulative level (permits and completions summed from
   year 1, stock as is) with its band. A running maximum over p10, median and p90 only
-  removes rounding steps of the interpolation.
+  removes rounding steps of the interpolation. Rounding noise is not a number: every
+  state and county value, the se.json rows and the beta sweep within `rqmc.sign_tol` of
+  0 (1e-9 x max(1, the largest |today|)) is written as exactly 0.0 (`aggregate._snap`),
+  so every reader shows the same 0.
 - Funnel: the scenario's Session 04 bill funnel (all options, `funnel.json`) plus a
   last stage `permits_authorized_median`, the median over draws of five-year bill
   permits (bill level, not minus today) summed over the counties with an estimate,
@@ -829,8 +832,10 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
 - Manifest inputs (role, path, key, SHA-256): each rules file's bytes, the assumption
   set file's bytes and each assumption key's content, the baseline zoning file's bytes,
   the logical hash of each county chunk's parcels (column names, types and values, as
-  Session 04 computes it), the demand ceilings, and the snapshot hash of every active
-  layer with a snapshot (from `layers/<id>/manifest.yaml`). Paths are relative to the
+  Session 04 computes it), the demand ceilings, the active state pack (role
+  `state_pack`: loan taxes, deed stamps and the county list, hashed from the bytes the
+  engine parsed, V14b) and the snapshot hash of every active layer with a snapshot (from
+  `layers/<id>/manifest.yaml`). Paths are relative to the
   repo root; a file under the data root (the store for parcels and ceilings, or a test
   assumption copy) is written `$B2P_DATA_DIR/<path under the data root>`, so neither
   the manifest nor `run.log` holds the data folder or a home directory; only a file
@@ -974,7 +979,11 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   `counties.json`, a link in its place, or a `counties.json` whose hash differs from
   the manifest's; an assumption set path outside the repo and data roots, or a set
   whose hash differs from the one the run recorded (the backtest window and the
-  priors must be the run's); a missing store; an evidence library that does not load.
+  priors must be the run's); a missing store; an evidence library that does not load;
+  a store whose demand ceilings no longer hash to the run's recorded ceilings input
+  ("the store's demand ceiling changed since the run, so its ceiling window is not
+  known; make a new run first", `calibrate.CalibrateError`), since the backtest leaves
+  out the run's ceiling window years.
 - Compiler accuracy (Session 07 recheck): `make compiler-eval` (`b2p compiler-accuracy`,
   code `engine/b2p/compiler/evaluation.py`) compiles each compiler gold fixture offline
   with the fake provider replaying the committed recordings (seven synthetic bills and
