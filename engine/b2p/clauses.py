@@ -33,6 +33,7 @@ import numpy as np
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
+from b2p import rqmc
 from b2p.fields import NOT_READ
 from b2p.figure import units_basis
 from b2p.hazard_run import ADU_FROM_REGION, ADU_FROM_STATE
@@ -431,7 +432,10 @@ def _band(x: np.ndarray, today: np.ndarray | None = None, sign: bool = False) ->
     median, p10, p90 = paired_band(x, np.zeros_like(x), today)
     return Band(
         median=median, p10=p10, p90=p90, mean=float(np.mean(x)) + 0.0,
-        p_gt0=float(np.mean(x > 0)) if sign else None,
+        # V23 (lead bug fix 2026-11-23): above 0 means past rqmc.sign_tol(today)
+        p_gt0=float(np.mean(x > rqmc.sign_tol(0.0 if today is None else today)))
+        if sign
+        else None,
     )  # fmt: skip
 
 

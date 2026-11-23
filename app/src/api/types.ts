@@ -1619,6 +1619,12 @@ export interface components {
             schema_version: string;
             /** @default SE pending */
             se: number | "SE pending";
+            /** @default null */
+            se_p_gt0: number | null;
+            /** @default null */
+            se_p_meaningful: number | null;
+            /** @default null */
+            se_p_note: string | null;
             /** @description level Figures only: which side's homes; None on a difference */
             side: ("today" | "bill") | null;
             /** @enum {string} */
@@ -3331,6 +3337,12 @@ export interface components {
             schema_version: string;
             /** @default SE pending */
             se: number | "SE pending";
+            /** @default null */
+            se_p_gt0: number | null;
+            /** @default null */
+            se_p_meaningful: number | null;
+            /** @default null */
+            se_p_note: string | null;
             /** @description level Figures only: which side's homes; None on a difference */
             side: ("today" | "bill") | null;
             /** @enum {string} */

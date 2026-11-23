@@ -89,6 +89,9 @@ export interface StateFigure {
   scenario: string;
   schema_version: string;
   se?: number | "SE pending";
+  se_p_gt0?: number | null;
+  se_p_meaningful?: number | null;
+  se_p_note?: string | null;
   /**
    * level Figures only: which side's homes; None on a difference
    */
@@ -212,6 +215,9 @@ export interface CountyFigure {
   scenario: string;
   schema_version: string;
   se?: number | "SE pending";
+  se_p_gt0?: number | null;
+  se_p_meaningful?: number | null;
+  se_p_note?: string | null;
   /**
    * level Figures only: which side's homes; None on a difference
    */

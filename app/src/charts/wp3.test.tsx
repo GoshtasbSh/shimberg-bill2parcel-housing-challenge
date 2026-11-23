@@ -11,24 +11,34 @@ import { vocabLabel } from "../api/vocab";
 
 const fig = { p_meaningful: 0.62, threshold: 40, threshold_rule: { share: 0.01, min_homes: 10 }, p_gt0: 1, se: "SE pending" as const };
 
-// Session V23 (lead GO 2026-11-23, D-3.9, FI-26): the chance's own SE (RQMC, D-4.7) when the Figure carries it; an SE below the
-// resolution of 1,024 draws reads "< 1 in 1,024", never "0"; without it, "SE pending".
+// Session V23 (lead GO 2026-11-23, D-3.9, FI-26; format: lead 2026-11-23): the chance's own SE (RQMC, D-4.7) in the chance's unit,
+// "± 0.2 in 10" (one decimal); below the resolution of 1,024 draws "< 1 in 1,024"; at or above it but rounding to 0.0 "± < 0.1 in 10";
+// none "SE pending". The drill line gives P(> 0) its own SE the same way.
 describe("the chance's SE (D-3.9)", () => {
-  it("an SE of 0, or one that rounds below 1/1024, reads SE < 1 in 1,024; never SE 0", () => {
+  it("an SE of 0, or one below 1/1024, reads < 1 in 1,024; never 0", () => {
     for (const se of [0, 0.0004, 1 / 1024 - 1e-12]) {
-      expect(seOfChance(se)).toBe("SE < 1 in 1,024");
-      expect(chanceLine({ ...fig, se_p_meaningful: se }, "state")).toContain("6 in 10 (SE < 1 in 1,024).");
+      expect(seOfChance(se)).toBe("< 1 in 1,024");
+      expect(chanceLine({ ...fig, se_p_meaningful: se }, "state")).toContain("6 in 10 (< 1 in 1,024).");
     }
-    expect(chanceLine({ ...fig, se_p_meaningful: 0 }, "state")).not.toMatch(/SE 0\b|SE pending/);
+    expect(chanceLine({ ...fig, se_p_meaningful: 0 }, "state")).not.toMatch(/± 0\.0|SE pending/);
   });
-  it("a larger SE reads in tenths with two significant figures; a missing one stays SE pending", () => {
-    expect(seOfChance(0.0188672953327)).toBe("SE 0.19 in 10");
-    expect(seOfChance(1 / 1024)).toBe("SE 0.0098 in 10");
-    expect(seOfChance(0.25)).toBe("SE 2.5 in 10");
+  it("at or above 1/1024 but rounding to 0.0 reads ± < 0.1 in 10; larger reads one decimal; none stays SE pending", () => {
+    expect(seOfChance(1 / 1024)).toBe("± < 0.1 in 10");
+    expect(seOfChance(0.0049)).toBe("± < 0.1 in 10");
+    expect(seOfChance(0.005)).toBe("± 0.1 in 10");
+    expect(seOfChance(0.0188672953327)).toBe("± 0.2 in 10");
+    expect(seOfChance(0.25)).toBe("± 2.5 in 10");
     expect(seOfChance(null)).toBe("SE pending");
     expect(seOfChance(undefined)).toBe("SE pending");
-    expect(chanceLine({ ...fig, se_p_meaningful: 0.0188672953327 }, "state")).toContain("6 in 10 (SE 0.19 in 10).");
+    // checker low 1 (2026-11-23): a negative or non-finite SE is invalid, never "< 1 in 1,024"
+    for (const bad of [-0.01, -1e-12, Number.NaN, Number.POSITIVE_INFINITY]) expect(seOfChance(bad)).toBe("SE pending");
+    expect(chanceLine({ ...fig, se_p_meaningful: 0.0188672953327 }, "state")).toContain("6 in 10 (± 0.2 in 10).");
     expect(chanceLine({ ...fig, se_p_meaningful: null }, "state")).toContain("(SE pending).");
+  });
+  it("the drill line carries P(> 0)'s own SE (se_p_gt0), SE pending without it", () => {
+    expect(drillLine({ p_gt0: 0.55, se_p_gt0: 0.0183 })).toContain("Chance it is above zero: 6 in 10 (± 0.2 in 10).");
+    expect(drillLine({ p_gt0: 1, se_p_gt0: 0 })).toContain("10 in 10 (< 1 in 1,024).");
+    expect(drillLine({ p_gt0: 0.55 })).toContain("6 in 10 (SE pending).");
   });
 });
 

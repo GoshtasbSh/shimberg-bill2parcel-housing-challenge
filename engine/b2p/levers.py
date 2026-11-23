@@ -31,7 +31,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 
 from b2p import figure, io, runs, vocab
 from b2p.hazard import Overrides
-from b2p.manifests import CountyResult, StateResult
+from b2p.manifests import CountyResult, SeResult, StateResult
 from b2p.outcome_draws import outcome_draws_of, outcome_table
 from b2p.rules import read_yaml
 
@@ -41,8 +41,9 @@ GRID_DIR = "levers"
 # the saved points a slider reads back (the pre-bake job and the evaluate route)
 POINTS_DIR = Path(GRID_DIR) / "points"
 # /2 (checker A1): the levers file sha; /3 (lead, D-3.2): every Figure's no-feedback
-# line, so a point saved under an older schema is stale (saved_point)
-POINT_SCHEMA = "b2p.lever_point/3"
+# line; /4 (V23, FI-26): every difference Figure's chance SEs; so a point saved
+# under an older schema is stale (saved_point)
+POINT_SCHEMA = "b2p.lever_point/4"
 # the levers a run lacks, recorded by bake with the key of the points (checker A3)
 REFUSED_FILE = "refused.json"
 GRID_SCHEMA = "b2p.lever_grid/1"
@@ -168,8 +169,13 @@ def _point_body(
         for x in json.loads(runs.canonical_bytes(files["counties.json"]))
     ]
     draws = outcome_draws_of(outcome_table(r.per_draw))
+    # V23: the point's own replicate rows give its chance SEs, as se.json does for a run
+    se = [
+        SeResult.model_validate(x)
+        for x in json.loads(runs.canonical_bytes(files[runs.SE_FILE]))
+    ] if runs.SE_FILE in files else None  # fmt: skip
     answers = figure.answers(
-        a.m, state, county, draws, figure.meaningful_effect(figure.PROTOCOL)
+        a.m, state, county, draws, figure.meaningful_effect(figure.PROTOCOL), se
     )
     body: dict[str, Any] = {
         "schema": POINT_SCHEMA,
