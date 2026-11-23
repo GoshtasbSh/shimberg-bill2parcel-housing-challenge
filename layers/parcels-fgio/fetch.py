@@ -8,7 +8,10 @@ inside each parcel, and writes co_no=NN/part.parquet. Session 02 made it; the Se
 again only while the geodatabase's content hash is unchanged. Session V06 (D-2.1, G83)
 groups a county's rows with one DuckDB GROUP BY PARCEL_ID before any chunking, then
 reads and merges the shapes in chunks of whole parcels, so a parcel is never split. b2p
-data fetch parcels-fgio runs it.
+data fetch parcels-fgio runs it. Session V25 (row 18, A1-4: the fetch is fully
+automatic): without B2P_FGIO_GDB the parcels come from the parcels-fgio-rest layer (the
+same FGIO layer paged over REST, fetched first for any county it lacks), turned into
+one row per parcel id by the same merge.
 """
 
 import datetime as dt
@@ -512,6 +515,77 @@ def _clear(out_dir: Path) -> None:
         part.parent.rmdir()
 
 
+REST_LAYER = "parcels-fgio-rest"
+REST_WKID = 6439  # the REST layer's outSR, the geodatabase's own projection
+
+
+def _rest_part(co_no: int) -> Path | None:
+    from b2p.datalock import layer_dir
+
+    try:
+        part = layer_dir(REST_LAYER, data_dir()) / f"co_no={co_no:02d}" / "part.parquet"
+    except (OSError, ValueError, KeyError):
+        return None
+    return part if part.is_file() else None
+
+
+def _rest_date(numbers: list[int]) -> dt.date:
+    """The REST layer's lastEditDate for these counties, from its data.lock rows."""
+    from b2p.datalock import lock_path, read_lock
+    from b2p.store import COUNTY_FIPS
+
+    want = {COUNTY_FIPS[n] for n in numbers}
+    dates = [
+        r.last_edit_date
+        for r in read_lock(lock_path()).entries
+        if r.source == REST_LAYER and r.county_fips in want and r.last_edit_date
+    ]
+    if not dates:
+        raise ValueError(f"no {REST_LAYER} lock row for CO_NO {numbers}")
+    return max(dates)
+
+
+def _from_rest(out_dir: Path, numbers: list[int], chunk: int) -> Snapshot:
+    """Write each county's part from the parcels-fgio-rest layer (A1-4, V25 row 18):
+    its one row per FeatureServer polygon, in EPSG:6439, merged into one row per
+    parcel id by _parcels, as the geodatabase path merges its rows. A county the
+    REST layer lacks is fetched there first (b2p.registry.fetch_layer, its own
+    data.lock row), so no step is manual."""
+    missing = [n for n in numbers if _rest_part(n) is None]
+    if missing:
+        from b2p.registry import fetch_layer
+
+        print(
+            f"parcels-fgio: fetching {REST_LAYER} for CO_NO {missing}", file=sys.stderr
+        )
+        fetch_layer(REST_LAYER, missing)
+    crs = pyproj.CRS.from_epsg(REST_WKID)
+    empty = []
+    for co_no in numbers:
+        part = _rest_part(co_no)
+        raw = (
+            None
+            if part is None
+            else pq.read_table(part, columns=["parcel_id", "geometry"])
+        )
+        if raw is None or raw.num_rows == 0:
+            empty.append(str(co_no))
+            continue
+        raw = raw.rename_columns(["PARCEL_ID", "geometry"])
+        table = _parcels(co_no, raw, "geometry", crs, chunk)
+        out = out_dir / f"co_no={co_no:02d}" / "part.parquet"
+        out.parent.mkdir()
+        pq.write_table(table, out, compression="zstd")
+        print(
+            f"parcels-fgio: CO_NO {co_no}, {table.num_rows:,} distinct parcel ids from "
+            f"{raw.num_rows:,} {REST_LAYER} polygon rows",
+            file=sys.stderr,
+        )
+    if len(empty) == len(numbers):
+        raise ValueError(f"no parcels for any requested county in {REST_LAYER}")
+    return snapshot_of(out_dir, _rest_date([n for n in numbers if str(n) not in empty]))
+
+
 def fetch(
     out_dir: Path, counties: list[int] | None = None, chunk: int | None = None
 ) -> Snapshot:
@@ -525,7 +599,11 @@ def fetch(
     when the hash matches, else the pass runs and its ids are kept. A hash process
     that dies (killed, out of memory, crashed, failed to start) counts as no hash:
     nothing is kept or reused, and the fetch goes on without it.
+    Without B2P_FGIO_GDB the parcels come from the REST layer (_from_rest).
     """
+    if not os.environ.get("B2P_FGIO_GDB", "").strip():
+        step = store.chunk_parcels() if chunk is None else chunk
+        return _from_rest(out_dir, _counties(counties), step)
     path, layer = _source()
     crs = _projection(path, layer)
     numbers = _counties(counties)

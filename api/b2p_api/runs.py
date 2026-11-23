@@ -529,6 +529,12 @@ def _results[T](folder: Path, name: str, adapter: TypeAdapter[T]) -> T:
         ) from None
 
 
+def read_state(folder: Path) -> list[StateResult]:
+    """The run's state.json rows (cached); 409 run_unreadable when missing or damaged.
+    V20-implint: the public reader the parcel card uses (it imported _results)."""
+    return _results(folder, "state.json", _STATE)
+
+
 def scenario_of(m: RunManifest, value: str) -> str:
     """Return value when it is one of the run's scenarios (exact); 400 no_scenario."""
     if value not in m.scenarios:

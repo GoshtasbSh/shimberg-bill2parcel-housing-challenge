@@ -55,6 +55,24 @@ def test_the_term_is_recorded_not_simulated_and_named_on_every_figure(
             assert TERM in fig.root.cannot_say
 
 
+def test_both_who_benefits_lines_are_on_every_live_local_figure(run: Path) -> None:
+    """D-3.10 (V25 row 9, 2026-11-23): every Live Local Figure says the property-tax
+    exemption is not modelled (s.196.1978(3), opened 2026-11-23) and that up to 120%
+    of area median income is not low-income housing; a Figure of a bill without a
+    set-aside term carries neither."""
+    lines = (figure.EXEMPTION_LINE, figure.AMI_LINE)
+    assert "s.196.1978(3)" in figure.EXEMPTION_LINE
+    seen = 0
+    for fig in answers_from_run(run).figures:
+        for line in lines:
+            if fig.root.scenario == BILL:
+                assert fig.root.cannot_say.count(line) == 1, fig.root.scenario
+            else:
+                assert line not in fig.root.cannot_say, fig.root.scenario
+        seen += fig.root.scenario == BILL
+    assert seen, "the run has Live Local Figures"
+
+
 def test_each_county_figure_says_whether_the_cap_rent_lowers_rent(run: Path) -> None:
     m = load_run_manifest(run / "manifest.json")
     rent = m.set_aside_rent[BILL]  # type: ignore[index]

@@ -4,7 +4,7 @@
 // WP3 linked Check and run (/check) and Results (the latest run's /runs/:run, only when a run exists).
 // Session V28b (WP1) linked Settings (/workbench/settings) and made the AI pill live from the in-memory key holder (keyStore.ts).
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import type { Job, Project, ProjectSummary } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
@@ -144,10 +144,12 @@ function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k
       {ok ? <Ok size={14} className="wb-ok" {...fk(k(`${nk}/Icon/check-circle[${s.icon === "check-circle" ? 1 : 0}]`))} /> : null}
     </>
   );
-  const current = s.id === active ? "page" : undefined;
+  const { pathname } = useLocation();
   // WP3: Results opens the latest run; with no run there is nothing to open, so live it is not rendered (never a dead link).
   const to = s.id === "results" && side.latestRun ? `/runs/${encodeURIComponent(side.latestRun)}` : s.to;
   const href = to !== null && to.startsWith("/workbench") ? to : `${base}${to}`;
+  // V31 (e, QA 2026-11-23): a link to the page the user is on is the current page, so Bill (the project URL, like Project tasks) says so.
+  const current = s.id === active || (to !== null && href === pathname) ? "page" : undefined;
   if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={href} aria-current={current} {...fk(k(nk))}>{inner}</Link></li>;
   if (!FIGMA) return null; // pending-V28b / WP2-WP3 route: drawn in figma mode only, never a dead link
   return <li><span className={`wb-navi${s.id === "tasks" ? " home" : ""}`} aria-current={current} {...fk(k(nk))}>{inner}</span></li>;
@@ -179,8 +181,9 @@ function LivePill(): React.JSX.Element {
   const c = st.choice;
   const name = c === null ? PILL.serverDefault : c.id === "none" ? PILL.off : PILL.name("label" in c ? c.label : "");
   const sub = c !== null && c.id === "none" ? PILL.offSub : st.hasKey ? COPY.aiKey : PILL.noKey;
+  const here = useLocation().pathname === "/workbench/settings"; // V31 (f): the pill is a link to Settings
   return (
-    <Link className="wb-ai" to="/workbench/settings">
+    <Link className="wb-ai" to="/workbench/settings" aria-current={here ? "page" : undefined}>
       <Key size={16} />
       <span className="wb-ai-text">
         <span className="wb-ai-name">{name}</span>

@@ -252,16 +252,25 @@ def test_parcels_fetch_names_the_layers_it_found_when_the_layer_is_missing(
         run(tmp_path, [11])
 
 
-def test_parcels_fetch_without_gdb_variable_prints_manual_steps(
+def test_parcels_fetch_without_gdb_variable_goes_to_the_rest_layer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """V25 row 18 (A1-4): without B2P_FGIO_GDB the fetch reads the REST layer, never a
+    manual step. Here the REST host refuses (a closed loopback port, so no test
+    reaches the network): the fetch fails with that reason and nothing changes."""
+    from b2p import arcgis_pbf
+
     layers = copy_real_layers(tmp_path / "layers")
     monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
+    monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("B2P_FGIO_REST_URL", "http://127.0.0.1:9/rest")
+    monkeypatch.setattr(arcgis_pbf, "_backoff", lambda ctx, attempt: 0.0)
     manifest = layers / "parcels-fgio" / "manifest.yaml"
     before = manifest.read_text(encoding="utf-8")
-    assert main(["data", "fetch", "parcels-fgio", "--counties", "11"]) == 2
+    assert main(["data", "fetch", "parcels-fgio", "--counties", "11"]) != 0
     err = capsys.readouterr().err
-    assert FGIO_URL in err and "B2P_FGIO_GDB" in err
+    assert "fetching parcels-fgio-rest for CO_NO [11]" in err
+    assert "Connection refused" in err and "B2P_FGIO_GDB is not set" not in err
     assert manifest.read_text(encoding="utf-8") == before
 
 

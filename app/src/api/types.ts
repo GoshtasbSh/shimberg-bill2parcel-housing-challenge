@@ -1009,6 +1009,32 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AduBaseline
+         * @description One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of
+         *     base_use_codes_adu) and those whose ADU status today is "not allowed" or
+         *     "unknown" in assumptions/baseline-zoning.yaml.
+         */
+        AduBaseline: {
+            /** Eligible Lots */
+            eligible_lots: number;
+            not_allowed: components["schemas"]["AduStatusCount"];
+            unknown: components["schemas"]["AduStatusCount"];
+            /** Use Codes */
+            use_codes: string[];
+        };
+        /**
+         * AduStatusCount
+         * @description One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many
+         *     eligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)
+         *     any of them lie in.
+         */
+        AduStatusCount: {
+            /** Jurisdictions */
+            jurisdictions: string[];
+            /** Lots */
+            lots: number;
+        };
+        /**
          * AmendRequest
          * @description One amendment: a clause lever's rule id and one of its levels.
          */
@@ -1620,6 +1646,7 @@ export interface components {
             bill?: components["schemas"]["Level"] | null;
             /** County Fips */
             county_fips: string;
+            coverage_shares?: components["schemas"]["CoverageShares"] | null;
             /**
              * Coverage Tier
              * @enum {string}
@@ -1644,6 +1671,20 @@ export interface components {
             /** Scenario */
             scenario: string;
             today?: components["schemas"]["Level"] | null;
+        };
+        /**
+         * CoverageShares
+         * @description V26-sobol (worklist row 2, D-3.18): the shares of a county's residential parcels
+         *     whose zoning dimensions (z), impact fees (f) and parking minimum (p) come from the
+         *     jurisdiction's own code; the tier is computed from them with the protocol cuts.
+         */
+        CoverageShares: {
+            /** F */
+            f: number;
+            /** P */
+            p: number;
+            /** Z */
+            z: number;
         };
         /**
          * DefaultModel
@@ -2792,6 +2833,10 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Adu Baseline */
+            adu_baseline?: {
+                [key: string]: components["schemas"]["AduBaseline"];
+            } | null;
             /** Adu Pooled */
             adu_pooled?: {
                 [key: string]: "region" | "state";
@@ -3007,6 +3052,23 @@ export interface components {
             scenario: string;
         };
         ScenarioRules: unknown;
+        /**
+         * ScenarioScope
+         * @description A1-6 (V25 row 8): the scope of a bill for one county or city, as its rules file
+         *     names it (county FIPS or place GEOID codes) and, for a county, the land it covers
+         *     (rules.effective_county_area). A statewide bill records none.
+         */
+        ScenarioScope: {
+            /**
+             * Applies To
+             * @enum {string}
+             */
+            applies_to: "county" | "municipality";
+            /** County Area */
+            county_area?: ("unincorporated" | "whole_county") | null;
+            /** Jurisdictions */
+            jurisdictions: string[];
+        };
         /** Scope */
         Scope: {
             /**

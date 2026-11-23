@@ -69,6 +69,7 @@ from b2p.aggregate import (
     METRICS,
     CountyFlags,
     Metric,
+    Shares,
     adu_results,
     beta_sweep_results,
     county_counts,
@@ -94,7 +95,7 @@ from b2p.assumptions import (
     major,
     stochastic_keys,
 )
-from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
+from b2p.atoms import CAP_BYTES, AtomSet, fold_once, run_atoms
 from b2p.ceiling import CeilingBasis
 from b2p.datalock import lock_path, lock_sha_of, read_lock
 from b2p.download import REPO, data_dir
@@ -102,6 +103,7 @@ from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_setti
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    AduBaseline,
     BuilderFloor,
     DemandLimitedSummary,
     FunnelStage,
@@ -124,6 +126,7 @@ from b2p.outcome_draws import (
     outcome_table,
     write_outcome_draws,
 )
+from b2p.parcels_view import universe_log
 from b2p.pipeline import (
     ASSUMPTIONS,
     CAP_FIX,
@@ -185,7 +188,11 @@ class ReproduceError(ValueError):
 
 # Outputs a run written before they existed does not record (V30 F3, G1): reproduce
 # from atoms skips them when the manifest has no sha, never any other output.
-OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE})
+# D-2.1 (V20-complete): every run's parcel universe log (parcels_view.universe_log):
+# the two-way NAL anti-join by DOR_UC and the excluded 093 / 098 rows, per county; a
+# run made before V20-complete lacks it, so it is optional too.
+PARCEL_UNIVERSE_FILE = "parcel_universe.json"
+OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE, PARCEL_UNIVERSE_FILE})
 
 
 def summary_lines(
@@ -795,6 +802,9 @@ def _replay_context(
     return {
         "flags": [
             [c, sc, f.no_estimate_reason, f.proxy_zoning, int(f.residential_parcels)]
+            # V26-sobol (D-3.18): the shares ride along when the run has them, so a
+            # replay without them keeps its bytes.
+            + ([] if f.shares is None else [[f.shares.z, f.shares.f, f.shares.p]])
             for (c, sc), f in sorted(flags.items())
         ],
         "feasible": [[*k, float(v)] for k, v in feasible.items()],
@@ -861,7 +871,9 @@ def _hazard_setup(
     hd = hazard_run.draws_for(
         s, fips, params, prior, seed=seed, points=points, r_dev=r_ranges, beta=beta
     )
-    found = hazard_run.merge(parts, fips)
+    # D-1.32 (V20-complete): at most PATTERN_CAP rule patterns per scenario, folded
+    # once on the merged atoms, so the run, its sweep and a reproduce read the same
+    found = fold_once(hazard_run.merge(parts, fips))
     return _Hazard(
         params, hd, found, hazard_run.regroup(found), beta,
         prior_labels + beta_labels, prior, r_ranges,
@@ -1550,6 +1562,7 @@ def _run_simulation(
         store_prints: list[Any] = []
         rules_simulated: dict[str, ScenarioRules] = {}
         set_aside_rent: dict[str, dict[str, dict[str, int | None]]] = {}  # V25
+        adu_counts: dict[str, dict[str, Any]] = {}  # V25 row 10 (D-1.40)
         hard_cells: list[dict[str, Any]] = []
         hard_year: Any = None
         found_parts: list[AtomSet] = []
@@ -1587,6 +1600,18 @@ def _run_simulation(
                     )
                     for info in run["scenarios"]
                 }
+            for f, c in (run.get("adu_baseline") or {}).items():  # V25 row 10
+                have = adu_counts.setdefault(
+                    f, {"use_codes": c["use_codes"], "eligible_lots": 0,
+                        "not_allowed": {"lots": 0, "jurisdictions": []},
+                        "unknown": {"lots": 0, "jurisdictions": []}},
+                )  # fmt: skip
+                have["eligible_lots"] += int(c["eligible_lots"])
+                for k in ("not_allowed", "unknown"):
+                    have[k]["lots"] += int(c[k]["lots"])
+                    have[k]["jurisdictions"] = sorted(
+                        {*have[k]["jurisdictions"], *c[k]["jurisdictions"]}
+                    )
             for info in run["scenarios"]:  # V25: summed over the chunks' counties
                 for f, r in (info.get("set_aside_rent") or {}).items():
                     have = set_aside_rent.setdefault(str(info["id"]), {}).setdefault(
@@ -1658,6 +1683,8 @@ def _run_simulation(
         found_ceilings = ceiling_bases(root, fips, con=con)
         ceilings = {c: b.annual for c, b in found_ceilings.items()}
         lines.extend(b.line() for _, b in sorted(found_ceilings.items()))
+        # D-2.1 (V20-complete): the parcel universe log, on the run's own connection
+        universe = canonical_bytes(universe_log(root, numbers, con=con))
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
         # fingerprint holds for this run only when no write landed since either.
@@ -1712,6 +1739,11 @@ def _run_simulation(
                 f"{sum(by_county.values()):,} IPC bytes + {place_ipc:,} place bytes, "
                 f"cap {CAP_BYTES:,}: {store_layout}"
                 + (" (live lane refused for the shard over the cap)" if over else "")
+            )
+            # D-2.6 (V25 row 33): the atoms counted per county, with the timers
+            lines.append(
+                "atoms by county: "
+                + ", ".join(f"{c}={tables[c].num_rows}" for c in sorted(tables))
             )
             mark = tick("place rollup and atom store", mark)
             cap_fix = None
@@ -1774,6 +1806,9 @@ def _run_simulation(
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
             prints[name] = numprint.json_print(json.loads(body))
+        (scratch / PARCEL_UNIVERSE_FILE).write_bytes(universe)
+        outputs[PARCEL_UNIVERSE_FILE] = hashlib.sha256(universe).hexdigest()
+        prints[PARCEL_UNIVERSE_FILE] = numprint.json_print(json.loads(universe))
         draws_table = outcome_table(per_draw)
         draws_path = write_outcome_draws(scratch, per_draw, draws_table)
         outputs[OUTCOME_DRAWS_FILE] = hashlib.sha256(
@@ -1875,6 +1910,13 @@ def _run_simulation(
                 }
                 or None
             ),
+            adu_baseline=(
+                {
+                    f: AduBaseline.model_validate(c)
+                    for f, c in sorted(adu_counts.items())
+                }
+                or None
+            ),
             layer_variant=(
                 LayerVariant(
                     parent=variant_of,
@@ -1909,6 +1951,7 @@ def _run_simulation(
                 "builder_floor",
                 "adu_pooled",
                 "set_aside_rent",
+                "adu_baseline",
                 "ledgers",
                 "layer_variant",
                 "method_variant",
@@ -2130,8 +2173,13 @@ def load_atoms_run(
                   [float(x) for x in ctx["r_ranges"][1]])
         )  # fmt: skip
         flags = {
-            (str(c), str(sc)): CountyFlags(reason, bool(proxy), int(res))
-            for c, sc, reason, proxy, res in ctx["flags"]
+            (str(row[0]), str(row[1])): CountyFlags(
+                row[2],
+                bool(row[3]),
+                int(row[4]),
+                None if len(row) < 6 else Shares(*(float(x) for x in row[5])),
+            )
+            for row in ctx["flags"]
         }
         counts = (
             {(a, b, c): float(v) for a, b, c, v in ctx["feasible"]},
@@ -2227,6 +2275,9 @@ def reproduce_from_atoms(
         for name, c in _content(state, county, (adu_rows, plat_rows, se_rows)).items()
     }
     made[places.PLACE_FILE] = places.table_bytes(rolled)
+    made[PARCEL_UNIVERSE_FILE] = canonical_bytes(
+        universe_log((data or data_dir()).resolve(), [int(c) for c in m.counties])
+    )
     for fp, t in atomstore.county_tables(merged).items():
         made[f"{atomstore.ATOM_DIR}/{fp}.parquet"] = atomstore.parquet_bytes(t)
     made[atomstore.REPLAY_FILE] = atomstore.replay_bytes(

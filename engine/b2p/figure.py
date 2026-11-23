@@ -33,10 +33,12 @@ from pydantic.json_schema import models_json_schema
 
 from b2p import rqmc
 from b2p.manifests import (
+    AduBaseline,
     CountyFips,
     CountyResult,
     RecordedRule,
     RunManifest,
+    ScenarioRules,
     SeResult,
     StateResult,
 )
@@ -340,23 +342,60 @@ def _untitled(model: dict[str, Any]) -> dict[str, Any]:
 
 
 def not_simulated_line(
-    approved: Sequence[str], not_simulated: Sequence[RecordedRule]
+    approved: Sequence[str],
+    not_simulated: Sequence[RecordedRule],
+    blocked: Sequence[str] = (),
 ) -> str | None:
     """Return "k of n approved rules change the simulation; m are recorded but not
-    simulated: <rule id, field, clause>; ...", or None when every rule is simulated.
+    simulated: <rule id, field, clause>; ...; b are blocked by missing data (see
+    below)", or None when every rule is simulated. A rule blocked by a missing parcel
+    column (lead 2026-11-23, D-1.27) is not in k; its own line names it.
 
     The wording says only that the model does not simulate those clauses, never that
     they have no effect.
     """
-    if not not_simulated:
+    recorded = {r.id for r in not_simulated}
+    stopped = sorted(set(blocked) - recorded)
+    if not not_simulated and not stopped:
         return None
-    n, m = len(approved), len(not_simulated)
-    verb = "is" if m == 1 else "are"
-    names = "; ".join(f"{r.id}, {r.field}, {r.clause}" for r in not_simulated)
-    return (
-        f"{n - m} of {n} approved rules change the simulation; {m} {verb} recorded "
-        f"but not simulated: {names}"
-    )
+    n, m, b = len(approved), len(not_simulated), len(stopped)
+    parts = [f"{n - m - b} of {n} approved rules change the simulation"]
+    if m:
+        verb = "is" if m == 1 else "are"
+        names = "; ".join(f"{r.id}, {r.field}, {r.clause}" for r in not_simulated)
+        parts.append(f"{m} {verb} recorded but not simulated: {names}")
+    if b:
+        verb = "is" if b == 1 else "are"
+        parts.append(f"{b} {verb} blocked by missing data (see below)")
+    return "; ".join(parts)
+
+
+def _and_list(ids: Sequence[str]) -> str:
+    if len(ids) == 1:
+        return ids[0]
+    return f"{', '.join(ids[:-1])} and {ids[-1]}"
+
+
+def missing_column_lines(rules: ScenarioRules) -> list[str]:
+    """V26-sobol (lead decision B 2026-11-23, worklist row 1, D-1.27): one cannot_say
+    line per parcel column the data lacks, naming every approved rule it blocks and
+    why the column is NOT FOUND; [] when none, so other Figures keep their bytes."""
+    from b2p.scenario import MISSING_COLUMN_REASONS
+
+    by: dict[str, list[str]] = {}
+    for rid, col in sorted(rules.missing_columns.items()):
+        by.setdefault(col, []).append(rid)
+    out = []
+    for col in sorted(by):
+        ids = by[col]
+        word = "Rule" if len(ids) == 1 else "Rules"
+        verb = "is" if len(ids) == 1 else "are"
+        reason = MISSING_COLUMN_REASONS.get(col, "no layer builds it")
+        out.append(
+            f"{word} {_and_list(ids)} {verb} not simulated: the parcel column {col} "
+            f"is NOT FOUND ({reason})."
+        )
+    return out
 
 
 BAND_LINE = (
@@ -404,6 +443,87 @@ def far_line(counties: Sequence[str]) -> str:
 def _far_recorded(m: RunManifest, scenario: str) -> bool:
     rules = (m.rules_simulated or {}).get(scenario)
     return rules is not None and any(r.field == FAR_FIELD for r in rules.not_simulated)
+
+
+# D-3.10 (V25 row 9, 2026-11-23): the two who-benefits lines of every Live Local
+# Figure (a bill whose rules carry the set-aside term). Sources: s.196.1978(3), Fla.
+# Stat. (2026), http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute
+# &URL=0100-0199/0196/Sections/0196.1978.html, accessed 2026-11-23 (the exemption
+# for set-aside units of households up to 120 percent of median income); the set-aside
+# "affordable" of s.166.04151(7)(a)1. and s.125.01055(7)(a)1. (06-DESIGN D-3.10).
+EXEMPTION_LINE = (
+    "the Live Local property-tax exemption (s.196.1978(3)) is not modelled, so the "
+    "bill's effect is understated"
+)
+AMI_LINE = "up to 120% of area median income; this is not low-income housing"
+
+
+# A1-6 (V25 row 8): every Figure of a county or city bill (AMENDMENT-A1 A1-6, items
+# 3 and 4). The jurisdiction is named by its code (county FIPS, place GEOID): the
+# engine holds no name table, so a name is never written here.
+NEIGHBOURS_LINE = (
+    "Effects on neighbouring cities or counties (people or builders moving across "
+    "the border, price changes) are not modelled."
+)
+_AREA = {"whole_county": "the whole county", "unincorporated": "unincorporated area"}
+
+
+def scope_line(scope: Mapping[str, Any]) -> str:
+    """The A1-6 line of a scoped bill: "This bill applies only to <jurisdiction>.
+    Parcels outside it are unchanged by construction." scope holds applies_to,
+    jurisdictions and, for a county, county_area."""
+    codes = [str(x) for x in scope["jurisdictions"]]
+    kind = "county" if scope["applies_to"] == "county" else "place"
+    names = codes[0] if len(codes) == 1 else ", ".join(codes[:-1]) + f" and {codes[-1]}"
+    where = f"{kind}{'' if len(codes) == 1 else 's'} {names}"
+    area = scope.get("county_area")
+    if area is not None:
+        where += f" ({_AREA[area]})"
+    them = "it" if len(codes) == 1 else "them"
+    return (
+        f"This bill applies only to {where}. Parcels outside {them} are unchanged "
+        "by construction."
+    )
+
+
+ADU_STATEMENT = (
+    "Florida ADUs are a local option (s.163.31771(3)); today = the local ordinance "
+    "where found, else unknown, shown both ways; "
+)
+ADU_BENCHMARK = "adu-benchmark"  # benchmark 1 (D-1.40)
+
+
+def adu_statement(rows: Sequence[AduBaseline]) -> str:
+    """The D-1.40 statement of benchmark 1 (V25 row 10) over rows, one per county of
+    the Figure: n jurisdictions where ADUs are not allowed covering x% of eligible
+    lots, unknown in m covering y%. A jurisdiction counts when any of its eligible
+    lots has that status (the status is per jurisdiction and zoning class); NOT
+    FOUND without eligible lots or without the count (a run before it)."""
+    blank = (
+        "ADUs not allowed in n jurisdictions covering x% of eligible lots, unknown in "
+        "m covering y%: NOT FOUND"
+    )
+    if not rows:
+        return f"{ADU_STATEMENT}{blank} (the run predates the count; re-run it)"
+    eligible = sum(r.eligible_lots for r in rows)
+    if eligible == 0:
+        return f"{ADU_STATEMENT}{blank} (no eligible lots in the run)"
+    codes = sorted({c for r in rows for c in r.use_codes})
+
+    def part(key: str) -> tuple[int, float]:
+        names = {j for r in rows for j in getattr(r, key).jurisdictions}
+        lots = sum(getattr(r, key).lots for r in rows)
+        return len(names), 100.0 * lots / eligible
+
+    n, x = part("not_allowed")
+    k, y = part("unknown")
+    word = "jurisdiction" if n == 1 else "jurisdictions"
+    return (
+        f"{ADU_STATEMENT}ADUs not allowed in {n} {word} covering {x:.1f}% of eligible "
+        f"lots, unknown in {k} covering {y:.1f}% (eligible lots: DOR use codes "
+        f"{', '.join(codes)}; a jurisdiction counts when any of its eligible lots "
+        "has that status)"
+    )
 
 
 def term_line(years: float) -> str:
@@ -582,13 +702,20 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
     lines: list[str] = []
     rules = (m.rules_simulated or {}).get(scenario)
     if rules is not None:
-        line = not_simulated_line(rules.approved, rules.not_simulated)
+        line = not_simulated_line(
+            rules.approved, rules.not_simulated, sorted(rules.missing_columns)
+        )
         if line is not None:
             lines.append(line)
         if rules.by_right:
             lines.append(BY_RIGHT_LINE)
         if rules.term_years is not None:
             lines.append(term_line(rules.term_years))
+            lines.extend((EXEMPTION_LINE, AMI_LINE))
+        if rules.scope is not None:
+            lines.append(scope_line(rules.scope.model_dump()))
+            lines.append(NEIGHBOURS_LINE)
+        lines.extend(missing_column_lines(rules))
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -734,6 +861,9 @@ def county_figure(
         lines.append(NOT_BACKTESTED_LINE)
     if _far_recorded(m, row.scenario):
         lines.append(far_line([row.county_fips]))
+    if row.scenario == ADU_BENCHMARK:
+        mine = (m.adu_baseline or {}).get(row.county_fips)
+        lines.append(adu_statement([] if mine is None else [mine]))
     rent = (m.set_aside_rent or {}).get(row.scenario, {}).get(row.county_fips)
     if rent is not None:
         lines.append(
@@ -809,6 +939,8 @@ def state_figure(
         lines.append(NO_POOLED_GATE_LINE)
     if _far_recorded(m, row.scenario):
         lines.append(far_line([c.county_fips for c in counties]))
+    if row.scenario == ADU_BENCHMARK:
+        lines.append(adu_statement(list((m.adu_baseline or {}).values())))
     rents = (m.set_aside_rent or {}).get(row.scenario)
     if rents:
         lines.append(state_set_aside_rent_line(rents))

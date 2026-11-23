@@ -193,13 +193,16 @@ def fold_patterns(found: AtomSet, cap: int = PATTERN_CAP) -> AtomSet:
     remap = np.empty(len(rows), dtype=np.int64)
     for i, k in enumerate(rows):
         if k.pattern and k.pattern not in keep[k.scenario]:
-            k = RowKey(k.scenario, k.side, k.county_fips, k.cell, PATTERN_OTHER,
-                       k.fee_area)  # fmt: skip
+            # replace keeps every other key part (V20-complete: transit, V23, too)
+            k = dataclasses.replace(k, pattern=PATTERN_OTHER)
         remap[i] = new_of.setdefault(k, len(new_of))
     row = remap[np.asarray(a.row, dtype=np.int64)]
     order = np.argsort(row, kind="stable")
     d = a.adu
-    moved = Atoms(
+    # V20-complete: every per-atom field moves with its atom, the developer parking
+    # terms (rdev, V21 WP2) too, so no option slot loses a cost term in the fold.
+    moved = dataclasses.replace(
+        a,
         row=row[order],
         n_rows=len(new_of),
         county=np.asarray(a.county)[order],
@@ -213,12 +216,47 @@ def fold_patterns(found: AtomSet, cap: int = PATTERN_CAP) -> AtomSet:
         group=np.asarray(a.group)[order],
         for_sale=np.asarray(a.for_sale)[order],
         valid=np.asarray(a.valid)[order],
-        tau=a.tau,
         adu=None
         if d is None
         else Adu(*(np.asarray(x)[order] for x in (d.fin, d.carry, d.cap, d.valid))),
+        rdev=None if a.rdev is None else a.rdev.take(order),
     )
-    return AtomSet(group_atoms(moved), list(new_of), found.lots, found.missing)
+    split, adu_split = found.split, found.adu_split
+    if split is None or adu_split is None:  # no split terms: nothing else to keep
+        return AtomSet(group_atoms(moved), list(new_of), found.lots, found.missing)
+    # V20-complete: the split cost terms (V23, B9) are extra grouping keys, as in
+    # keyed_atoms_split, so atoms whose terms differ never merge and each merged
+    # atom keeps its terms exactly.
+    s0 = np.asarray(split, np.float64)[order]
+    s1 = np.asarray(adu_split, np.float64)[order]
+    wide = np.concatenate([s0.reshape(len(s0), -1), s1], axis=1)
+    grouped, first = group_atoms_keep(moved, wide)
+    return AtomSet(
+        grouped, list(new_of), found.lots, found.missing,
+        split=s0[first], adu_split=s1[first],
+    )  # fmt: skip
+
+
+def fold_once(found: AtomSet, cap: int | None = None) -> AtomSet:
+    """Fold found to at most cap (PATTERN_CAP, read at call time) rule patterns per
+    scenario, once: atoms that already hold PATTERN_OTHER rows (a run's own atom
+    tables, read again by a reproduce or a sweep) are returned as they are when
+    every scenario names at most cap patterns, and refused otherwise (a rule really
+    named PATTERN_OTHER, or tables folded with another cap). V20-complete, D-1.32."""
+    cap = PATTERN_CAP if cap is None else cap
+    if not any(k.pattern == PATTERN_OTHER for k in found.rows):
+        return fold_patterns(found, cap)
+    named: dict[str, set[str]] = {}
+    for k in found.rows:
+        if k.pattern and k.pattern != PATTERN_OTHER:
+            named.setdefault(k.scenario, set()).add(k.pattern)
+    over = sorted(sc for sc, p in named.items() if len(p) > cap)
+    if over:
+        raise ValueError(
+            f"refused: atoms with an {PATTERN_OTHER!r} row name more than {cap} rule "
+            f"patterns in {', '.join(over)}"
+        )
+    return found
 
 
 def atom_order(row: Array) -> Array:

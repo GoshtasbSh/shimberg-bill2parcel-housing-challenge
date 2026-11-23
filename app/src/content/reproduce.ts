@@ -17,6 +17,9 @@ export const REPRO = {
   title: __B2P_FEATURE__.repro_one_command ? "Get every number on this site yourself, with one command, no AI model and no account." : null,
   before: "Before you start",
   copy: "Copy",
+  /** WCAG 4.1.3 (V31 d): the polite status after Copy. */
+  copied: "Copied the commands.",
+  copyFailed: "Copy did not work: select the commands and copy them by hand.",
   /** Terminal commands in order; each is shown only when it runs here. The clone and cd lines are separate (decision v3-F0b copy). */
   commands: {
     clone: __B2P_FEATURE__.repro_clone ? `git clone ${REPO_URL}` : null,

@@ -209,7 +209,8 @@ def test_a_live_local_run_cuts_parking_from_the_walk_column(
     names, missing = seen["livelocal"]
     assert {"walk_dist_m", "hub_dist_m"} <= set(names)
     # the transit rules read their columns; only the unbuilt 600 ft column is missing
-    assert set(missing) <= {"r008", "r095", "r009", "r023"}
+    # V26-sobol (D-1.27): every TOD rule the missing column blocks is named.
+    assert set(missing) <= {"r008", "r095", "r009", "r023", "r011", "r026"}
     assert not {"r005", "r006", "r019", "r020"} & set(missing)
     # a non-Live-Local scenario reads exactly the columns it read before
     assert "walk_dist_m" not in seen["adu-benchmark"][0]

@@ -2,6 +2,7 @@
 // It shows the run's identity from the DataSource (run.json fields, the headline Figure's futures, the methods map) and only the CLI
 // commands that run in this repository (app/src/content/reproduce.ts, gated by features.ts); every other claim is listed under NOT DONE.
 // In the Vite mode figma the frame's own values come from the design fixture by node key, so the page equals the frame.
+import { useState } from "react";
 import type { FeatureId } from "../../content/features";
 import { REPRO } from "../../content/reproduce";
 import { FRAME_REPRO } from "./figmaRepro";
@@ -68,19 +69,26 @@ function Terminal({ slug, shell, info, phone }: { slug: Slug; shell: ShellUnit; 
     : [...commands.map((text) => ({ text, out: false })), ...output.map((text) => ({ text, out: true }))];
   // Copy writes exactly the command lines shown, in every mode, without the "$ " prompt (review round 1, B3).
   const shown = lines.filter((l) => !l.out).map((l) => l.text.replace(/^\$ /, ""));
+  // WCAG 4.1.3 (V31 d): Copy says what happened in a polite status that is always in the page (so the change is read), never moving focus.
+  const [copied, setCopied] = useState("");
   const copy = (): void => {
     // Copies exactly the commands shown (no prompt, no output); navigator.clipboard only, client-side.
-    void navigator.clipboard?.writeText(shown.join("\n")).catch(() => undefined);
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (!clip) return setCopied(REPRO.copyFailed);
+    clip.writeText(shown.join("\n")).then(() => setCopied(REPRO.copied), () => setCopied(REPRO.copyFailed));
   };
   const term = (
     <div className="pg-term" {...key(k(P.term))}>
       <div className="pg-term-bar" {...key(k(`${P.term}/Frame[0]`))}>
         {[0, 1, 2].map((i) => <i key={i} className="pg-term-dot" aria-hidden="true" {...key(k(`${P.term}/Frame[0]/Ellipse[${i}]`))} />)}
         <span className="pg-term-fill" aria-hidden="true" />
+        <span className="pg-term-act">
+        <span className="pg-term-status" role="status">{copied}</span>
         <button type="button" className="pg-term-copy" onClick={copy} {...key(k(`${P.term}/Frame[0]/Frame[1]`))}>
           <IconCopy size={14} {...key(k(`${P.term}/Frame[0]/Frame[1]/Icon/copy[0]`))} />
           <span {...key(k(`${P.term}/Frame[0]/Frame[1]/${REPRO.copy}[0]`))}>{REPRO.copy}</span>
         </button>
+        </span>
       </div>
       {lines.map((l, i) => (
         <code key={i} className={`t-mono-default pg-term-line${l.out ? " out" : ""}`} {...key(l.key)}>

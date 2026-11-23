@@ -1,5 +1,5 @@
 # Layer manifest for FGIO parcel polygons fetched from the FGIO REST FeatureServer with f=pbf.
-# Session V11b made it (06-DESIGN D-2.2); no engine step reads it yet.
+# Session V11b made it (06-DESIGN D-2.2); since V25 row 18 the parcels-fgio fetch reads it when no geodatabase is given.
 id: parcels-fgio-rest
 name: FGIO statewide parcel polygons, REST FeatureServer (pbf)
 source_url: https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0
