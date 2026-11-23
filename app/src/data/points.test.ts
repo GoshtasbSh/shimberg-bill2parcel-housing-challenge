@@ -12,7 +12,7 @@ const H = answers.run_hash;
 const enc = (v: unknown): Uint8Array<ArrayBuffer> => new TextEncoder().encode(JSON.stringify(v));
 const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 const LEVERS = { run_hash: H, note: "exact pre-computed points; other values need the workbench", levers: [{ lever: "fee_multiplier", levels: [0, 0.5, 1, 1.5, 2], default: 1 }] };
-const point = (level: number, over: Record<string, unknown> = {}) => ({ schema: "b2p.lever_point/2", run_hash: H, lock_sha: null, levers_sha: "d".repeat(64), lever: "fee_multiplier", level, answers, adu: [], ...over });
+const point = (level: number, over: Record<string, unknown> = {}) => ({ schema: "b2p.lever_point/4", run_hash: H, lock_sha: null, levers_sha: "d".repeat(64), lever: "fee_multiplier", level, answers, adu: [], ...over });
 // a whole answers file of another run (its figures agree with it), so only the point's own run_hash check refuses it (checker J10)
 const other = { ...answers, run_hash: "b".repeat(64), figures: answers.figures.map((f) => ({ ...f, run_hash: "b".repeat(64) })) };
 const CLAUSES = { run_hash: H, clauses: [{ rule_id: "fee-cut", field: "fee_share", default: 0.5, levels: [0.25, 0.75], affected: ["12001"] }] };

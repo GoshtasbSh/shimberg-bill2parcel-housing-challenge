@@ -1,7 +1,8 @@
-// The W6 lever helpers (F6, 06-DESIGN D-3.2, D-4.5): read one lever point (V25 b2p.lever_point/2) as the scenario's state difference
+// The W6 lever helpers (F6, 06-DESIGN D-3.2, D-4.5): read one lever point (LEVER_POINT_SCHEMA) as the scenario's state difference
 // median and range, refusing a point that is not the run's own at that lever and level, fails the V09 validator or lacks the no-feedback
 // line (G142); print a level in its unit; scale the bars of every lever on one scale. Session V27 made it; it computes no number.
 import type { AnswersFile } from "../api/figure";
+import { LEVER_POINT_SCHEMA } from "../api/leverPoint";
 
 export type Validate = { parseAnswers: (a: unknown) => { ok: true; answers: AnswersFile } | { ok: false } };
 
@@ -14,7 +15,7 @@ const num = (x: unknown): number | null => (typeof x === "number" && Number.isFi
 
 /** The point's view, or a thrown Error naming why it may not be shown (the slider then keeps the previous values). */
 export function pointOf(v: Validate, body: unknown, want: { runHash: string; lever: string; level: number; scenario: string; holds: string }): LeverPoint {
-  if (!isObj(body) || body.schema !== "b2p.lever_point/2") throw new Error("the point has another schema");
+  if (!isObj(body) || body.schema !== LEVER_POINT_SCHEMA) throw new Error("the point has another schema");
   if (body.run_hash !== want.runHash) throw new Error("the point is of another run");
   if (body.lever !== want.lever) throw new Error("the point is of another lever");
   if (body.level !== want.level) throw new Error("the point is at another level");

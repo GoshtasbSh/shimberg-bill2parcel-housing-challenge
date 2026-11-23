@@ -158,7 +158,7 @@ describe("W6 slider calls (F6)", () => {
     expect(JSON.parse(String(calls[1].init.body))).toEqual({ lever: "fee_multiplier", level: 1.5 });
   });
   it("a 200 evaluate is the point and a 202 is the job the server made", async () => {
-    expect(await recorder(200, { schema: "b2p.lever_point/2" }).api.evaluate("p1", "r1", "cost_scale", 1.1)).toEqual({ kind: "point", point: { schema: "b2p.lever_point/2" } });
+    expect(await recorder(200, { schema: "b2p.lever_point/4" }).api.evaluate("p1", "r1", "cost_scale", 1.1)).toEqual({ kind: "point", point: { schema: "b2p.lever_point/4" } });
     expect(await recorder(202, { id: "j9", state: "queued" }).api.evaluate("p1", "r1", "cost_scale", 1.1)).toEqual({ kind: "job", job_id: "j9" });
   });
   it("a point not saved yet (404) reads as null; any other refusal is an ApiError", async () => {

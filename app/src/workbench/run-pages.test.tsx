@@ -393,7 +393,7 @@ describe("W1 links now that /check and /runs/:run exist", () => {
 const HOLDS = "holds rents, land prices and the permit trend fixed: no price or demand feedback";
 const LEVER = { id: "fee_multiplier", label: "Fee multiplier", unit: "x each jurisdiction's impact fees", levels: [0.5, 1, 1.5], default: 1, source: "estimate" };
 const point = (level: number, median: number, extra: Record<string, unknown> = {}, cannot_say = ["x", HOLDS]) => ({
-  schema: "b2p.lever_point/2", run_hash: RUN, lever: "fee_multiplier", level,
+  schema: "b2p.lever_point/4", run_hash: RUN, lever: "fee_multiplier", level,
   answers: { run_hash: RUN, figures: [{ level: "state", scenario: "syn-bill", stamp_scope: "difference", median, p10: median - 100, p90: median + 100, cannot_say, run_hash: RUN }] },
   ...extra,
 }); // prettier-ignore

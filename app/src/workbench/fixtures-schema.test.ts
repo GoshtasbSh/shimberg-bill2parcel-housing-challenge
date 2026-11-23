@@ -36,7 +36,7 @@ describe("workbench fixture schema validator", () => {
     expect(fixtureErrors({ "GET /api/jobs/j1 200": { id: "x", kind: "compile", project_id: null, state: "done", submitted_at: "2026-01-01T00:00:00Z", percent: 5 } })).toEqual([
       "GET /api/jobs/j1 200: / must NOT have additional properties (percent)",
     ]);
-    expect(fixtureErrors({ "GET /api/projects/design/runs/0418/points/a/1 200": { schema: "b2p.lever_point/2" } })).toEqual([]);
+    expect(fixtureErrors({ "GET /api/projects/design/runs/0418/points/a/1 200": { schema: "b2p.lever_point/4" } })).toEqual([]);
   });
   it("accepts an ApiError body for a 409", () => {
     expect(fixtureErrors({ "POST /api/projects/{project_id}/compile 409": { code: "no_model", reason: "r", items: [] } })).toEqual([]);

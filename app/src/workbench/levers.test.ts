@@ -11,7 +11,7 @@ const fig = (over: Record<string, unknown> = {}) => ({
   level: "state", scenario: "s1", stamp_scope: "difference", median: 120, p10: 10, p90: 300, cannot_say: ["x", HOLDS], run_hash: HASH, ...over,
 }); // prettier-ignore
 const body = (over: Record<string, unknown> = {}, figures: unknown[] = [fig()]) => ({
-  schema: "b2p.lever_point/2", run_hash: HASH, lever: "fee_multiplier", level: 1.5, answers: { run_hash: HASH, figures }, ...over,
+  schema: "b2p.lever_point/4", run_hash: HASH, lever: "fee_multiplier", level: 1.5, answers: { run_hash: HASH, figures }, ...over,
 }); // prettier-ignore
 // A validator stand-in: it accepts answers with a run_hash and a figures list, as parseAnswers does for a valid file.
 const v: Validate = {

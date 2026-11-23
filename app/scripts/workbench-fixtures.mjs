@@ -63,7 +63,7 @@ function leverFixtures(r, slug, run, scenario) {
       const median = Math.round(h * 100); // the drawn bar height as the fixture median (never a real number)
       const fig = { ...fig0, scenario, run_hash: DESIGN_RUN_HASH, median, p10: median, p90: median, cannot_say: [...fig0.cannot_say, HOLDS] };
       out[`GET /api/projects/${DESIGN_PROJECT}/runs/${run}/points/${id}/${level} 200`] = {
-        schema: "b2p.lever_point/2", run_hash: DESIGN_RUN_HASH, lever: id, level, lock_sha: null, levers_sha: HASH, synthetic: true,
+        schema: "b2p.lever_point/4", run_hash: DESIGN_RUN_HASH, lever: id, level, lock_sha: null, levers_sha: HASH, synthetic: true,
         answers: { ...syn, run_hash: DESIGN_RUN_HASH, figures: [fig] },
       };
     });
