@@ -21,13 +21,13 @@ This report covers branch v3/V21-p1core: v3/V20-hazperf e8d8b47 (checked, byte-i
 - Regression: every test file that reads smooth_max, lse_shares or five_year_units (fit, hazard, sweep, hazard_run, newplat, preregistration, how equations, V20 hazperf, V21 hazfast and smooth): 1275 passed; hazard, settle, fastpath, rdev, smooth, run_v2, reproduce_atoms, adu: 1288 passed, 3 skipped (existing). ruff, format, mypy clean.
 
 ## NOT DONE
-- The judged before/after bench (the lead's quiet window). The full make test lint (lock).
+- The full make test lint (lock). The judged bench ran in the lead's quiet window (vs main adb7a5b): hazard draws -28.4%, simulate_v2 total -11.5%, sweep -17.1%; merged as main 259bdcd.
 
 ### TEAM LEAD REVIEW
 | Item | Value | Status |
 |---|---|---|
 | Split condition | beta 0, alpha and v bit-identical across draws | design choice (exact) |
 
-graphify: 3 queries. 3: callers of _draw_free and _maybe_draw_free (smooth_max and _smooth_max_slots only; confirmed no other reader). 1: callers of smooth_max and lse_shares (smooth_max, _smooth_max_slots and the lse helpers only; the rule is called through option_rule, so grep listed the tests that read it). 2: none needed for hazard.py (unchanged). The graph was rebuilt with `graphify update .` after the merge.
+graphify: 3 queries. 1: callers of smooth_max and lse_shares (smooth_max, _smooth_max_slots and the lse helpers only; the rule is called through option_rule, so grep listed the tests that read it). 2: callers of _draw_free and _maybe_draw_free (smooth_max and _smooth_max_slots only). 3: none needed for hazard.py (unchanged). The graph was rebuilt with `graphify update .` after each merge.
 
-READY: unblocks the lead's quiet-window bench of v3/V21-p1core (P1 core)
+READY: unblocks the lead's merge of v3/V21-p1core-ulp (checker gap M1, tests only)
