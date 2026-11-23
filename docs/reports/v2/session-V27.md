@@ -422,4 +422,48 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Vocab gate (lead, main red from 10ee19b): pages/compare/exports.ts takes "change in homes", "No value" and "not computed" from vocab.ts and emptyValue.ts; src/api/vocab-literals.test.ts passes.
 - Checks: perf-budget 9 passed; vitest src/kit, src/data, gallery, App 436 passed; engine publish_rules 15, publish_run + manifests + runs + v23 reproduce 100 passed; static e2e 29 passed, 3 skipped; tsc clean.
 
+
+## Publish with k null (lead decision 2026-11-22, item 3), v3/V27-nogrid
+
+- f98d7ab: publish_site accepts k: null.
+  - Every page of the run goes out. publish.json holds "k": null and "grid": "not published: small-cell limit not set", and no grid file is written.
+  - k 0, 1 or negative still refuses before anything is read.
+  - Any grid export keeps calling required_k or _checked_k, so no 1 km cell ships without k.
+  - The CLI prints "k null (grid not published: small-cell limit not set)".
+- Basis: ARCH-19's small-cell rule governs grid cells only. D-2.3's counsel gate covers a public parcel archive, which the site does not ship. D-4.12's judged pages do not include the 1 km grid.
+- Tests (engine/tests):
+  - test_publish.py: test_k_null_publishes_without_a_grid, test_a_set_k_publishes_no_grid_label, test_a_grid_export_still_refuses_with_k_null, test_k_below_two_refuses_before_reading_or_writing[0, 1, -1], test_cli_publishes_while_k_is_null, test_cli_default_config_is_the_repo_file_and_publishes_without_a_grid;
+  - test_publish_run.py: test_make_publish_with_k_null_writes_the_site_without_a_grid;
+  - the CLI step of test_publish_run_then_publish_ships_a_cli_run.
+- No vocab entry yet: no page shows the grid state.
+- Real Alachua dry run, `make publish` with the repo publish.yaml (k null) into the scratchpad:
+  - Run: alachua_simulate_v2 on the V27 scratch store (real Alachua, fitted 12001, 1,024 draws) plus its sweep. Run 656c391f3ae1, wall 70 s plus 75 s, machine under load.
+  - Result: rc 0. 7 files, 87,941 B: bills.json 180, publish.json 604, and in the run folder beta_sweep.json 48,131, run.json 19,726, places_unit.json 9,830, rules.json 9,448, source.json 22.
+  - Sha checks: 5 of 5 match publish.json. No unlisted file, no listed file missing, no grid file.
+  - No ledger.json: the five benchmark rules files have no clause ledger beside them.
+- Static e2e over that real site (B2P_STATIC_SITE): 25 passed, 3 skipped, 4 failed. The failures are the two ledger tests (static-site.spec.ts:138 and :178, both projects), which assume a site with a ledger.json. This run has none, so the page says "Clause ledger: not computed", as designed.
+- Default static e2e on the branch: 29 passed, 3 skipped.
+- Engine publish, publish_run, publish_rules, grid_export and the publish-site bench tests: 190 passed.
+
+
+## Real bill dry runs with k null, e2e ledger checks, comments (v3/V27-nogrid)
+
+- 631898d: perf-budget test that both builds keep the modulepreload polyfill in the entry chunk (V27-fix checker LOW). With the polyfill off, it fails.
+- 2622c14: comments in assumptions/publish.yaml and the Makefile publish block. With k null the site publishes without the 1 km grid and every grid export is refused. No value changed.
+- static-site.spec.ts:
+  - The ledger checks of the "rules and why" test and the tamper test run only when publish.json lists ledger.json for the run.
+  - Without one, the why page must say "Clause ledger: not computed" and must not fetch ledger.json.
+  - The synthetic site (no B2P_STATIC_SITE) must list a ledger, so nothing is skipped there.
+- Which bills carry a clause ledger: only rules/livelocal.yaml (Live Local as in force, F.S. 2026) has one beside it (livelocal-clause-ledger.csv). The dated Live Local files (baseline-2020-2022, sb102-2023, sb328-2024, sb1730-2025), the max-density and rent-cap variants and the five benchmarks have none. A run of those ships no ledger.json, and the page says "not computed".
+- No real workspace exists in the repo; the judged bills are the projects the team lead publishes. Lever and clause points need V25's bake, which is not on main, so none were exported.
+- Real Alachua 2.x runs (V27 scratch store, fitted 12001, 1,024 draws, plus sweep), then `make publish` with the repo publish.yaml (k null) into the scratchpad. All rc 0, every listed sha matches, no unlisted or missing file, no grid file:
+
+| Run | Scenarios | Files | Bytes | Sha checks | ledger.json |
+|---|---|---|---|---|---|
+| 656c391f3ae1 | 5 benchmarks | 7 | 87,941 | 5 of 5 | no (no ledger beside) |
+| b6f367e200e2 | livelocal-sb1730-2025 | 7 | 66,459 (rules 45,987, beta_sweep 9,937, run 7,615, places 2,114) | 5 of 5 | no (no ledger beside) |
+| d4e26040779c | livelocal | 8 | 181,570 (rules 128,160, ledger 25,125, run 15,671, beta_sweep 9,677, places 2,050) | 6 of 6 | yes (manifest ledgers sha 4a8ed9cf...) |
+
+- Static e2e: 29 passed, 3 skipped on each of the synthetic site and the three real sites.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)

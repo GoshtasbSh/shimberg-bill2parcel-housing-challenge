@@ -47,7 +47,7 @@ _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 # Files one published run adds under runs/<run_id>/, as {relative name: bytes}; the
 # default is run_payload (WP1c). Lever grids join it when they exist (V25 WP3).
-RunFiles = Callable[[str, Path, int], Mapping[str, bytes]]
+RunFiles = Callable[[str, Path, int | None], Mapping[str, bytes]]
 
 
 @dataclass(frozen=True)
@@ -63,10 +63,11 @@ class Published:
 
 @dataclass(frozen=True)
 class PublishResult:
-    """What a publish wrote: the site folder, k and the run ids in project-id order."""
+    """What a publish wrote: the site folder, k (None while unset: no 1 km grid) and
+    the run ids in project-id order."""
 
     out: Path
-    k: int
+    k: int | None
     run_ids: tuple[str, ...]
 
 
@@ -123,7 +124,7 @@ def _leaf(base: Path, name: str, what: str, run: str) -> bytes:
     return p.read_bytes()
 
 
-def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
+def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, bytes]:
     """Return one published run's files: source.json and run.json, the run bundle
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
     unchanged, plus the manifest's fit_notes (an empty list when every class fits),
@@ -426,8 +427,12 @@ def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, st
     return out
 
 
+# publish.json's grid field while k is unset (lead decision 2026-11-22, item 3)
+GRID_NOT_PUBLISHED = "not published: small-cell limit not set"
+
+
 def _site(
-    chosen: list[Published], k: int, shas: Mapping[str, Mapping[str, str]]
+    chosen: list[Published], k: int | None, shas: Mapping[str, Mapping[str, str]]
 ) -> tuple[bytes, bytes]:
     bills = {
         "bills": [
@@ -443,6 +448,8 @@ def _site(
     manifest: dict[str, Any] = {
         "site_version": SITE_VERSION,
         "k": k,
+        # lead decision 2026-11-22: k unset publishes every page but the 1 km grid
+        **({"grid": GRID_NOT_PUBLISHED} if k is None else {}),
         "runs": [
             {
                 "project_id": p.project_id,
@@ -481,10 +488,14 @@ def publish_site(
     run_files: RunFiles | None = None,
 ) -> PublishResult:
     """Write the site to out and return what was written. The order is the refusal
-    contract: k first (null or below 2 refuses before the workspace is read), then
-    the selection, then a full build in a sibling temp folder swapped in at the end,
-    so a refusal or a crash never leaves half a site or touches the previous one."""
-    k = load_config(config).required_k()
+    contract: k first (below 2 refuses before the workspace is read; null publishes
+    the site without the 1 km grid, publish.json saying so, lead decision 2026-11-22:
+    ARCH-19's small-cell rule governs grid cells only, and any grid export still
+    calls required_k), then the selection, then a full build in a sibling temp
+    folder swapped in at the end, so a refusal or a crash never leaves half a site or
+    touches the previous one."""
+    cfg = load_config(config)
+    k = None if cfg.k is None else cfg.required_k()
     files_of = run_payload if run_files is None else run_files
     _no_nesting(workspace, out)
     if not _replaceable(out):
