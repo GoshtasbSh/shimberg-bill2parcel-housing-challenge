@@ -196,3 +196,34 @@ def test_evaluate_at_a_drawn_alpha_or_beta_is_unchanged(
     new = _outcome(lambda: hazard.evaluate(atoms, u, methods=SMOOTH))
     old = _outcome(lambda: _old(monkeypatch, hazard.evaluate, atoms, u, methods=SMOOTH))
     _same_outcome(new, old)
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("k", [3, 9])  # slot-major and (d, m, K)
+def test_one_draw_one_ulp_away_is_never_split(
+    seed: int, k: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checker gap M1 (lead 2026-11-22): with the cheap gate forced open, a single
+    draw whose v is 1 ulp from draw 0 must be refused by _draw_free alone (bits, not
+    a tolerance), so the per-draw pass runs and the bytes are the old ones."""
+    g, alpha, shock, beta, county, units, cls, valid = _inputs(
+        seed, 9, 41, k, True, True
+    )
+    fin = valid & np.isfinite(alpha[0][county[:, None], cls])  # a finite alpha
+    i, j = np.argwhere(fin)[0]
+    c = int(county[i])
+    alpha[5, c, cls[i, j]] = np.nextafter(alpha[5, c, cls[i, j]], np.inf)
+    a = (g, alpha, shock, beta, county, units, cls, valid)
+    seen: list[bool] = []
+    real = methods._draw_free
+
+    def spy(*x: Any) -> bool:
+        seen.append(real(*x))
+        return seen[-1]
+
+    monkeypatch.setattr(methods, "_maybe_draw_free", lambda *x: True)
+    monkeypatch.setattr(methods, "_draw_free", spy)
+    new = methods.smooth_max(*a)
+    assert seen == [False]  # the v check saw the 1 ulp and refused the split
+    monkeypatch.undo()
+    assert _bytes(new) == _bytes(_old(monkeypatch, methods.smooth_max, *a))

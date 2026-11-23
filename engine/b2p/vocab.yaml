@@ -84,7 +84,7 @@ groups:
         gloss: how much builders respond comes from published studies; our check against past permits does not test it
       - id: method_variant_not_backtested
         label: "method variant: not backtested"
-        gloss: a method other than the pre-registered default; only the default is checked against past permits, unlike data sensitivity, which keeps the checked method
+        gloss: a method other than the pre-registered default; only the default is the method the past-permits check is registered for, unlike data sensitivity, which keeps that method
   band_basis:
     note: What the shown 80% band includes (D-3.17).
     entries:
@@ -132,7 +132,7 @@ groups:
         gloss: too little local history; this county borrows most of its check from the state
       - id: rail_only
         label: rail only
-        gloss: only rail and bus rapid transit stations count as major transit stops here; bus stop frequency could not be checked
+        gloss: only rail, light rail (tram, streetcar) and subway stations count as major transit stops here; bus rapid transit and bus stop frequency could not be checked
       - id: builder_response_at_floor
         label: builder response at floor
         gloss: the builder response is held at the lowest value the model can represent, because the published study value is below it
@@ -232,7 +232,7 @@ groups:
         gloss: the county has no backtest result yet, so it is not counted as passed
       - id: not_passed
         label: not passed, no outcome colour
-        gloss: the county's backtest did not pass (or has not run), so the map draws its pattern and no outcome colour
+        gloss: the county's backtest ran and did not pass, so the map draws its pattern and no outcome colour (a backtest not run yet has its own words)
       - id: no_outcome_colour
         label: no outcome colour until a backtest runs
         gloss: the outcome map colours only counties whose backtest passed; this county's backtest has not run yet

@@ -36,7 +36,7 @@ export const REPRO = {
     : null,
   /** Session F7 (F7-12 (C), lead decision 2026-11-22, copy approved): what each reproduce command needs, shown under the terminal. */
   sampleNote: __B2P_FEATURE__.repro_sample
-    ? `make reproduce-sample works on a fresh clone and downloads nothing: it builds a ${SYNTHETIC} store in a temporary folder, runs it and reproduces it. Its numbers are ${SYNTHETIC}, not this run's.`
+    ? `make reproduce-sample works on a fresh clone and downloads no data: it builds a ${SYNTHETIC} store in a temporary folder, runs it and reproduces it. Its numbers are ${SYNTHETIC}, not this run's.`
     : null,
   /** Checker (2026-11-22): how the terminal's output lines differ from the CLI's. */
   shortNote: __B2P_FEATURE__.repro_run

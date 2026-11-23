@@ -1692,7 +1692,20 @@ def build_parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     wf.add_argument("--out", type=Path, default=None,
                     help="folder (default validation/fitted)")  # fmt: skip
+    wf.add_argument(
+        "--years", type=_fit_years, default=None,
+        help="fit years first-last (default 2016-2019; a rolling-origin refit for "
+        "origin t uses 2016-(t-1), V20-rolling)",
+    )  # fmt: skip
     return parser
+
+
+def _fit_years(text: str) -> tuple[int, ...]:
+    """Parse --years lazily: b2p.fit_write costs about 2.5 s to import, so the parser
+    never imports it unless the option is given (V20-rolling, speed only)."""
+    from b2p import fit_write
+
+    return fit_write.parse_years(text)
 
 
 def main(argv: list[str] | None = None) -> int:
