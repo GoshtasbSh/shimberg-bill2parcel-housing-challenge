@@ -1,5 +1,6 @@
 // End-to-end checks of the /gallery route: clean console, no sideways scroll, 44 px targets on the phone, the right chrome per width, sheet snaps, theme toggle.
-// Session 09; the 44 px rule skips map counties, which are small by nature and have list rows as the touch alternative.
+// Session 09; the 44 px rule skips map counties, which are small by nature and have list rows as the touch alternative. Session V31
+// exempts the hidden skip link while unfocused and checks it is at least 44 px tall once focused.
 import { expect, test, type Page } from "@playwright/test";
 
 const PHONE_MAX = 480;
@@ -39,6 +40,8 @@ test("every interactive element is at least 44px tall at 390", async ({ page }) 
     const found: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, select, summary, [role='button']")) {
       if (el.closest("svg") || el.closest("[inert]")) continue;
+      // V31: the skip link is visually hidden (1 x 1 px, .sr) until it has focus; its focused size is checked below.
+      if (el.matches("a.skip") && document.activeElement !== el) continue;
       const box = el.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
       if (box.height < 43.5) found.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40)}" ${Math.round(box.height)}px`);
@@ -46,6 +49,10 @@ test("every interactive element is at least 44px tall at 390", async ({ page }) 
     return found;
   });
   expect(small).toEqual([]);
+  // V31: once focused, the skip link is a full 44 px target too.
+  await page.locator("a.skip").focus();
+  const focused = await page.locator("a.skip").boundingBox();
+  expect(focused?.height ?? 0, "focused skip link height").toBeGreaterThanOrEqual(43.5);
 });
 
 test("phone chrome shows at 390 and desktop chrome at 1440", async ({ page }) => {
