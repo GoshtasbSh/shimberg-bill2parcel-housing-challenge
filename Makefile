@@ -207,7 +207,8 @@ fingerprint-sample:
 	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$(FP_OUT)" \
 		--assumptions "$$tmp/data/illustrative.yaml"
 # Session V27 (WP1b, WD-4, ARCH-19): the static judged site. It calls the b2p publish CLI,
-# so k: null in assumptions/publish.yaml refuses before anything is read or written.
+# so with k: null in assumptions/publish.yaml the site publishes without the 1 km grid
+# (publish.json says so) and every grid export is refused (lead decision 2026-11-22).
 # Only each project's published_run_id goes out (run.json with the job's Figures), plus
 # bills.json and publish.json, swapped in whole. PUBLISH_WORKSPACE (default workspace),
 # PUBLISH_OUT (default publish) and PUBLISH_CONFIG (default the repo publish.yaml).
