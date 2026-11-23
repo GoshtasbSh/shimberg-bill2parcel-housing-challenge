@@ -159,12 +159,23 @@ def test_the_publish_sha_checks_read_the_same_after_the_ref(
 ) -> None:
     """Lead (2026-11-22): run_hash and the sha checks of publish and reproduce all
     still pass after an append; publish (sweep and place unit sha checks) reads the
-    same payload, byte for byte."""
+    same payload, byte for byte, except run.json's run.analyses, which lists it."""
     runs.run_sweep(folder, data)  # a 2.x run publishes only with its beta sweep
     before = _payload(folder)
     assert isinstance(before, dict), before
     runs.add_analysis(folder, "sobol_saltelli_jansen")
-    assert _payload(folder) == before
+    after = _payload(folder)
+    assert isinstance(after, dict), after
+    run_json = {k: v for k, v in after.items() if k.endswith("run.json")}
+    assert run_json, sorted(after)
+    for k, body in run_json.items():  # the site lists the new analysis (the app's
+        new = json.loads(body)  # Reproduce page reads run.analyses)
+        assert new["run"]["analyses"] == [SOBOL]
+        old = json.loads(before[k])
+        assert old["run"]["analyses"] == []
+        assert {**new, "run": {**new["run"], "analyses": []}} == old  # only that
+    others = {k: v for k, v in after.items() if k not in run_json}
+    assert others == {k: v for k, v in before.items() if k not in run_json}
 
 
 @pytest.mark.parametrize("how", ["bad addendum", "model refused", "other addendum"])

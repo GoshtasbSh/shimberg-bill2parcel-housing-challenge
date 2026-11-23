@@ -20,7 +20,7 @@ This report covers branch v3/V26-analyses (from main 594ccd5, after F7 and V26-s
 ## Found on main (not fixed here)
 - `reuse.verify_run_folder` refuses the synthetic 2.x run of test_v26_sensitivity on main 594ccd5 with "its numeric fingerprint lists other outputs": the fingerprint has 8 files, the manifest outputs 15 (atoms/12001.parquet, atoms/replay.json, deterministic/..., places.parquet are not fingerprinted). So an identical 2.x run published twice is refused at reuse instead of reused. Owner: the lead decides (numprint or reuse).
 
-- The app's Reproduce page reads the run's analyses from the published run.json (`run.analyses`, app/src/data/source.ts parseRun, absent reads as []), but publish.run_payload writes run_hash, run_id, lock_sha, seed and engine_version only. So a listed analysis never reaches the static site until publish adds `"analyses": manifest.analyses` to bundle["run"] (one line; it changes every published run.json). Not changed here (publish.py scope); for the lead.
+- Fixed at the lead's go (2026-11-22, tests first): publish.run_payload's run.json `run` now carries `"analyses": list(manifest.analyses)` (one line). test_publish_run pins it; test_v26_analyses_ref checks the published run.json lists the Sobol ref after the append and nothing else in the payload changes. The app side was already tested (source.test.ts: parse, absent reads []; pages.test.tsx: the Reproduce page shows the run's list): 47 passed. Publish, publish_run, publish_rules, analyses_ref and all api tests: 681 passed, 1 skipped. Expect a small conflict with V27's publish.py PII work.
 
 ## NOT DONE
 - Full make test lint (lock). Judged numbers: none (no hot path changed; add_analysis runs once per job).
@@ -32,6 +32,6 @@ This report covers branch v3/V26-analyses (from main 594ccd5, after F7 and V26-s
 | Notice text | REPUBLISH sentence above | design choice, lead to confirm |
 | BY_CONSTRUCTION label | lead's words 2026-11-22 | lead decision |
 
-graphify: 3 queries. 1: run manifest lock and publish state (schema nodes only, not useful; grep found the locks). 2: callers of run_sensitivity and _sensitivity_work (cli main, publish.run_payload, run_sweep: confirmed the append sits only on the job path). 3: readers of RunManifest.analyses (3 nodes, incomplete; grep then found the app's Reproduce page and the publish gap above).
+graphify: 4 queries. 4: readers of run_payload and run.json (3 nodes, thin; grep found the pinning test and the app parse test). 1: run manifest lock and publish state (schema nodes only, not useful; grep found the locks). 2: callers of run_sensitivity and _sensitivity_work (cli main, publish.run_payload, run_sweep: confirmed the append sits only on the job path). 3: readers of RunManifest.analyses (3 nodes, incomplete; grep then found the app's Reproduce page and the publish gap above).
 
 READY: unblocks the lead's check of v3/V26-analyses (F7 analyses helper)

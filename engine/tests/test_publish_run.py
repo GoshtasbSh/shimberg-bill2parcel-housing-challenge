@@ -316,6 +316,8 @@ def test_run_json_carries_the_static_site_fields(tmp_path: Path, job: Path) -> N
         "lock_sha": m.lock_sha,
         "seed": 7,
         "engine_version": m.engine_version,
+        # V26-analyses (lead 2026-11-22): the app's Reproduce page lists these
+        "analyses": m.analyses,
     }
 
 

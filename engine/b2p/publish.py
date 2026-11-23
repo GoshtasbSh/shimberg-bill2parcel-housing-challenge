@@ -212,6 +212,7 @@ def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, by
         "lock_sha": manifest.lock_sha,
         "seed": manifest.seed,
         "engine_version": manifest.engine_version,
+        "analyses": list(manifest.analyses),  # V26-analyses: the Reproduce page list
     }
     files = {
         SOURCE_FILE: dumps({"project_id": project_id}),
