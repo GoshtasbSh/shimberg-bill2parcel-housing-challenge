@@ -53,3 +53,13 @@ describe("map words come from vocab group map (V29)", () => {
     expect(g?.querySelector("text")?.textContent).toBe(`100 ${m("scale_unit")}`);
   });
 });
+
+// Session V23 (lead, from the V20 audit, 2026-11-22): "about zero" also names a county whose 8-in-10 range crosses zero
+// (mapspec.ts classifyOutcome crossesZero), so its gloss says both cases.
+describe("about_zero gloss covers both cases (V23)", () => {
+  it("says rounds to zero and a range that crosses zero", () => {
+    const g = VOCAB.map.about_zero.gloss;
+    expect(g).toMatch(/rounds to zero homes/);
+    expect(g).toMatch(/8-in-10 range runs from a loss to a gain/);
+  });
+});

@@ -81,7 +81,7 @@ export const VOCAB = {
   },
   map: {
     about: { label: "about", gloss: "a table count rounded to two significant figures from 100 up, signed when it is a change" },
-    about_zero: { label: "about zero", gloss: "the measured change rounds to zero homes; it is a real result, not a missing value" },
+    about_zero: { label: "about zero", gloss: "the measured change rounds to zero homes, or its 8-in-10 range runs from a loss to a gain (it crosses zero); either way it is a real result, not a missing value" },
     over_cap: { label: "over", gloss: "the count is above the largest number the app prints, 999,999,999" },
     under_cap: { label: "under", gloss: "the count is below the smallest number the app prints, -999,999,999" },
     pct_of_today: { label: "% of today", gloss: "the change as a share of today's median homes permitted, in the table and the county page only, never on the map" },

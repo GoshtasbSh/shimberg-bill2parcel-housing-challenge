@@ -138,7 +138,7 @@ Words of the ARCH-20 county map, its legend and the county table (Session V29); 
 | Label | Meaning | id |
 |---|---|---|
 | about | a table count rounded to two significant figures from 100 up, signed when it is a change | `about` |
-| about zero | the measured change rounds to zero homes; it is a real result, not a missing value | `about_zero` |
+| about zero | the measured change rounds to zero homes, or its 8-in-10 range runs from a loss to a gain (it crosses zero); either way it is a real result, not a missing value | `about_zero` |
 | over | the count is above the largest number the app prints, 999,999,999 | `over_cap` |
 | under | the count is below the smallest number the app prints, -999,999,999 | `under_cap` |
 | % of today | the change as a share of today's median homes permitted, in the table and the county page only, never on the map | `pct_of_today` |
