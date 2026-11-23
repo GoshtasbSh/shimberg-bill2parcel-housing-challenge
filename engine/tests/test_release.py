@@ -469,3 +469,19 @@ def test_tar_size_at_the_100_byte_name_boundary(
     assert release.tar_size(release.members(scope)) == tar.stat().st_size
     with tarfile.open(tar) as handle:
         assert handle.getnames() == [rel]
+
+
+@pytest.mark.parametrize(
+    "column", ["owner_occupied", "ownership_share", "renter_vs_owner", "mailing",
+               "gmail", "Owner-Occupied units"],
+)  # fmt: skip
+def test_a_tenure_column_is_not_a_personal_column(
+    env: tuple[Path, Path], tmp_path: Path, column: str
+) -> None:
+    # lead decision 2026-11-22: one token rule for publish and release
+    # (b2p.personal.personal_key), so a release never refuses ACS tenure columns
+    tmp, root = env
+    scope = root / "rents-acs" / "co_no=11"
+    scope.mkdir(parents=True)
+    pq.write_table(pa.table({"id": [1], column: [0.5]}), scope / "part.parquet")
+    assert release.personal_columns(release.members(scope)) == []

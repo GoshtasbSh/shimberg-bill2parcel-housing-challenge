@@ -243,7 +243,7 @@ def test_the_store_is_read_once_while_its_files_are_unchanged(
     # performance: a warm publish (make bench, a repeat publish) never re-reads the
     # store; a changed store file is read again, so the check never goes stale
     import duckdb
-    from b2p import publish
+    from b2p import personal
 
     data = tmp_path / "data"
     _store(data, ["99887766554"], ["77 QUIET HOLLOW"])
@@ -256,8 +256,8 @@ def test_the_store_is_read_once_while_its_files_are_unchanged(
         return real(*a, **k)
 
     monkeypatch.setattr(duckdb, "connect", counted)
-    first = publish._store_values(data)
-    assert publish._store_values(data) == first and calls == 1
+    first = personal.store_values(data)
+    assert personal.store_values(data) == first and calls == 1
     part = data / "current" / "nal-dor" / "co_no=11" / "part.parquet"
     part.unlink()
     _store(tmp_path / "other", ["11122233344"], ["5 OAK HOLLOW"])
@@ -265,5 +265,77 @@ def test_the_store_is_read_once_while_its_files_are_unchanged(
         part
     )
     calls = 0  # the planted store above opened a connection of its own
-    second = publish._store_values(data)
-    assert calls == 1 and second is not None and "11122233344" in second[0]
+    second = personal.store_values(data)
+    assert calls == 1 and second is not None and "11122233344" in second.long_ids
+
+
+# Lead delta checker on e372e4a..67bed95 (2026-11-22): two false-positive blocks.
+# Session V27 added these tests before the fixes.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Section 5 Home Rule Way", "Table 4 County Hwy",
+        "Figure 3 Median Home Value Ave", "Chapter 163 Part II Place",
+        "Table 12 Housing Court", "8 Hour Place", "2 Bed Rd", "For 2 Family Dr",
+        "the 4 Week Loop", "Policy 3 Land Use Ct",
+        # each held back by one guard only: a label word, the mixed-case suffix list,
+        # the mixed-case house number rule, the measure words (upper case)
+        "Table 120 Median Home Value Ave", "since 2025 Housing Court",
+        "about 12 County Hwy", "8 HOUR PLACE", "2 BED RD", "a 4 WEEK LOOP",
+    ],
+)  # fmt: skip
+def test_capitalized_bill_text_is_not_a_street_address(text: str) -> None:
+    assert personal_data(dumps({"title": text})) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["3609 NW 108th Blvd", "1200 Main Street", "12 SE Oak Dr", "100 MAIN STREET"],
+)
+def test_a_mixed_case_address_with_a_direction_or_a_long_number_is_still_found(
+    text: str,
+) -> None:
+    assert personal_data(dumps({"note": f"the lot at {text}"})) is not None
+
+
+STORE = (
+    ["920625", "06041-001-000", "06041001000"],
+    ["13450 NE 26", "7000 I 75", "3609 NW 108TH BLVD"],
+)
+
+
+def _hit(body: object) -> str | None:
+    from b2p import personal
+
+    return personal.store_hit(dumps(body), personal.store_sets(*STORE))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"median_sqft": 920625},  # a short id as a plain number
+        {"v": 920625.5},
+        {"note": "920625.5 units"},
+        {"note": "count 920625 homes"},  # a short id outside a parcel key
+        {"note": "between 13450 NE 26TH ST and the road"},  # a store address prefix
+        {"note": "7000 I 75 percent"},
+        {"rows": [{"units": 6041001000}]},
+        {"note": "06041001000.5 units"},  # a long id followed by .digit
+    ],
+)
+def test_store_values_out_of_context_are_not_hits(body: object) -> None:
+    assert _hit(body) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"rows": [{"parcel": "920625"}]},  # a short id under a parcel key
+        {"rows": [{"parcel_no": 920625}]},
+        {"note": "lot 06041-001-000 sold"},  # a long id anywhere
+        {"note": "06041001000"},
+        {"note": "at 3609 NW 108TH BLVD, near"},  # a full store address
+    ],
+)
+def test_store_values_in_context_are_hits(body: object) -> None:
+    assert _hit(body) is not None
