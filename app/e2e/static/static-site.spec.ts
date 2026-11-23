@@ -17,6 +17,10 @@ const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), 
 const COUNTY = run.places[0];
 const RESULTS = `/fl/published/${RUN.slice(0, 8)}?run_hash=${RUN}`;
 const desktop = (name: string) => name.startsWith("static-desktop");
+// lead 2026-11-22: a real run whose rules files have no clause ledger publishes no ledger.json (the page says "not computed"); the
+// ledger checks run only when publish.json lists it, and the synthetic site (no B2P_STATIC_SITE) must always list it
+const SYNTHETIC_SITE = !process.env.B2P_STATIC_SITE;
+const HAS_LEDGER = Object.hasOwn(index.runs.find((r) => r.run_id === RUN)?.files ?? {}, "ledger.json");
 
 /** Every request the page makes outside the hashed build assets. */
 function track(page: Page): string[] {
@@ -137,9 +141,9 @@ test("compare: the ranking across builder response from the published beta_sweep
 
 test("rules and why: the bill's rules and the clause ledger from the published rules.json and ledger.json (V27 item c)", async ({ page }) => {
   const files = index.runs.find((r) => r.run_id === RUN)?.files ?? {};
-  expect(Object.keys(files)).toEqual(expect.arrayContaining(["rules.json", "ledger.json"]));
+  expect(Object.keys(files)).toContain("rules.json");
+  if (SYNTHETIC_SITE) expect(HAS_LEDGER).toBe(true); // never skipped where a ledger exists
   const rules = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "rules.json"), "utf8")) as { rules: Array<{ evidence_quote?: string }> };
-  const ledger = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "ledger.json"), "utf8")) as { entries: Array<{ clause_id: string; status: string }> };
   const seen = track(page);
   await page.goto(`/fl/published/${RUN.slice(0, 8)}/rules?run_hash=${RUN}`);
   await settle(page);
@@ -148,6 +152,12 @@ test("rules and why: the bill's rules and the clause ledger from the published r
   expect(seen).toContain(`/data/runs/${RUN}/rules.json`);
   await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
   await settle(page);
+  if (!HAS_LEDGER) {
+    await expect(page.getByText(/Clause ledger: not computed/).first()).toBeVisible();
+    expect(seen).not.toContain(`/data/runs/${RUN}/ledger.json`);
+    return;
+  }
+  const ledger = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "ledger.json"), "utf8")) as { entries: Array<{ clause_id: string; status: string }> };
   const modelled = ledger.entries.filter((e) => e.status.startsWith("modelled by")).length;
   await expect(page.getByText(`${modelled} of ${ledger.entries.length}`).first()).toBeVisible();
   await expect(page.getByText(ledger.entries[0].clause_id, { exact: true }).first()).toBeVisible();
@@ -185,6 +195,8 @@ test("a published beta_sweep.json or ledger.json whose bytes differ from its sha
   await page.goto(`/fl/published/${RUN.slice(0, 8)}/compare?run_hash=${RUN}`);
   await settle(page);
   await expect(page.getByText("Ranking across builder response: the published beta sweep failed its check, so no ranking is shown.")).toBeVisible();
+  if (SYNTHETIC_SITE) expect(HAS_LEDGER).toBe(true); // never skipped where a ledger exists
+  if (!HAS_LEDGER) return; // a run with no ledger.json has no ledger bytes to tamper with
   await page.goto(`/fl/published/${RUN.slice(0, 8)}/why?run_hash=${RUN}`);
   await settle(page);
   await expect(page.getByText("Clause ledger: the published file failed its check, so no rows are shown")).toBeVisible();

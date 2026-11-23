@@ -445,4 +445,25 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Default static e2e on the branch: 29 passed, 3 skipped.
 - Engine publish, publish_run, publish_rules, grid_export and the publish-site bench tests: 190 passed.
 
+
+## Real bill dry runs with k null, e2e ledger checks, comments (v3/V27-nogrid)
+
+- 631898d: perf-budget test that both builds keep the modulepreload polyfill in the entry chunk (V27-fix checker LOW). With the polyfill off, it fails.
+- 2622c14: comments in assumptions/publish.yaml and the Makefile publish block. With k null the site publishes without the 1 km grid and every grid export is refused. No value changed.
+- static-site.spec.ts:
+  - The ledger checks of the "rules and why" test and the tamper test run only when publish.json lists ledger.json for the run.
+  - Without one, the why page must say "Clause ledger: not computed" and must not fetch ledger.json.
+  - The synthetic site (no B2P_STATIC_SITE) must list a ledger, so nothing is skipped there.
+- Which bills carry a clause ledger: only rules/livelocal.yaml (Live Local as in force, F.S. 2026) has one beside it (livelocal-clause-ledger.csv). The dated Live Local files (baseline-2020-2022, sb102-2023, sb328-2024, sb1730-2025), the max-density and rent-cap variants and the five benchmarks have none. A run of those ships no ledger.json, and the page says "not computed".
+- No real workspace exists in the repo; the judged bills are the projects the team lead publishes. Lever and clause points need V25's bake, which is not on main, so none were exported.
+- Real Alachua 2.x runs (V27 scratch store, fitted 12001, 1,024 draws, plus sweep), then `make publish` with the repo publish.yaml (k null) into the scratchpad. All rc 0, every listed sha matches, no unlisted or missing file, no grid file:
+
+| Run | Scenarios | Files | Bytes | Sha checks | ledger.json |
+|---|---|---|---|---|---|
+| 656c391f3ae1 | 5 benchmarks | 7 | 87,941 | 5 of 5 | no (no ledger beside) |
+| b6f367e200e2 | livelocal-sb1730-2025 | 7 | 66,459 (rules 45,987, beta_sweep 9,937, run 7,615, places 2,114) | 5 of 5 | no (no ledger beside) |
+| d4e26040779c | livelocal | 8 | 181,570 (rules 128,160, ledger 25,125, run 15,671, beta_sweep 9,677, places 2,050) | 6 of 6 | yes (manifest ledgers sha 4a8ed9cf...) |
+
+- Static e2e: 29 passed, 3 skipped on each of the synthetic site and the three real sites.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
