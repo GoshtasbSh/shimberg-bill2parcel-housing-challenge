@@ -1790,7 +1790,7 @@ export interface components {
         };
         /**
          * EvaluateRequest
-         * @description One slider point: a lever id and one of its registered levels.
+         * @description One slider point: a lever id and a level (b2p level_ok).
          */
         EvaluateRequest: {
             /** Level */

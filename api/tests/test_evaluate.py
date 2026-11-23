@@ -173,7 +173,8 @@ def test_a_killed_worker_is_respawned_on_the_next_request(
     ("body", "status", "code"),
     [
         ({"lever": "height", "level": 1.0}, 400, "unknown_lever"),
-        ({"lever": "cost_scale", "level": 1.17}, 400, "not_a_level"),
+        ({"lever": "cost_scale", "level": 1.3}, 400, "not_a_level"),
+        ({"lever": "beta_quantile", "level": 0.1}, 400, "not_a_level"),
         ({"lever": "cost_scale", "level": "nan"}, 422, None),
     ],
 )

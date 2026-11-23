@@ -898,7 +898,13 @@ def _point_draws(
             else hazard_run.PLANTED_SWEEP_POINTS
         )
         inputs, _ = hazard_run.sweep_inputs(hz.params, fips, points=points)
-        b, alpha = inputs[round(float(point.beta_q) * (len(inputs) - 1))]
+        at = float(point.beta_q) * (len(inputs) - 1)
+        if abs(at - round(at)) > 1e-9:  # never a silent snap to a neighbour beta
+            raise ValueError(
+                f"beta quantile {point.beta_q} is not a position of the "
+                f"{len(inputs)}-point fitted beta sweep"
+            )
+        b, alpha = inputs[round(at)]
         u = dataclasses.replace(
             hazard_draws.with_alpha(u, alpha), beta=np.full(u.n, float(b))
         )
@@ -2031,6 +2037,7 @@ def load_atoms_run(
     manifest_path: Path,
     data: Path | None = None,
     tables: Mapping[str, pa.Table] | None = None,
+    roots: Sequence[Path] = (),
 ) -> AtomsRun:
     """Read and check what a 2.x run's atom tables and replay file give back (V23
     WP3), for reproduce_from_atoms and the lever points (V25 WP1, WP3).
@@ -2041,6 +2048,8 @@ def load_atoms_run(
     the replay's ceilings against the run's ceiling input. tables (the live store's
     mapped tables by release name, each checked against its release sha when it was
     mapped) replace the table reads; the replay file is always read and checked.
+    roots are extra input roots the caller vouches for (_confine; V25 walk: the API's
+    project folder and assumption set folder, as run_variant takes them).
     """
     path = _manifest_path(manifest_path)
     run_dir = path.parent
@@ -2077,7 +2086,7 @@ def load_atoms_run(
             )
         bodies[name] = body
     root = (data or data_dir()).resolve()
-    _confine(m, root)
+    _confine(m, root, roots)
     named = [i for i in m.inputs if i.role == "assumptions"]
     if len(named) != 1:
         raise ReproduceError(f"{path} must name exactly one assumption set file")

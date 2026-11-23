@@ -150,6 +150,12 @@ class LiveWorker:
         with self._lock:
             return self._ensure()[0].pid
 
+    def child(self) -> supervisor.Child:
+        """The running child, started (and ready) when none is up: a job-lane worker
+        hands it to its job (JobContext.attach) so a cancel kills its group."""
+        with self._lock:
+            return self._ensure()[0]
+
     # -- lifecycle ---------------------------------------------------------------
 
     def _ensure(self) -> tuple[supervisor.Child, bool]:

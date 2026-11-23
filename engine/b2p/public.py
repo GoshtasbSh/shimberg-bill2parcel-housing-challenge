@@ -46,10 +46,12 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "pooled_adu_counties",
     ),
     "b2p.levers": (
+        "GRID_ONLY",
         "LEVER_IDS",
         "bake",
         "evaluate_point",
         "grid",
+        "level_ok",
         "load_levers",
         "point_file",
         "saved_point",
@@ -301,10 +303,12 @@ if TYPE_CHECKING:
     from b2p.histograms import FinanceTerms
     from b2p.io import atomic_path, atomic_write, move_dir, move_file, write_once
     from b2p.levers import (
+        GRID_ONLY,
         LEVER_IDS,
         bake,
         evaluate_point,
         grid,
+        level_ok,
         load_levers,
         point_file,
         saved_point,
@@ -467,6 +471,8 @@ __all__ = [
     "point_file",
     "saved_point",
     "saved_refusal",
+    "level_ok",
+    "GRID_ONLY",  # V25 walk: levers whose only points are registered levels
     "ChangelogEntry",
     "ChatRequest",
     "Comparison",

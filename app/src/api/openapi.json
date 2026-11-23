@@ -2412,7 +2412,7 @@
       },
       "EvaluateRequest": {
         "additionalProperties": false,
-        "description": "One slider point: a lever id and one of its registered levels.",
+        "description": "One slider point: a lever id and a level (b2p level_ok).",
         "properties": {
           "level": {
             "title": "Level",
