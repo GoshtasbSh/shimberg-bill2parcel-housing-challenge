@@ -19,7 +19,9 @@ const SWEEP_FILE = "beta_sweep.json";
 const OWN_FILE: Partial<Record<UnitRequest["unit"], string>> = { places: PLACES_FILE, rules: "rules.json", ledger: "ledger.json" };
 
 /** One published run as publish.json lists it: its file shas by name. */
-type Index = { runs: Map<string, Record<string, string>>; latest: string | null; synthetic: boolean };
+type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null; synthetic: boolean };
+/** A bill alias as a route may hold it (publish.py _slug_id and project ids). */
+const ALIAS = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The site's data folder next to the static build (Vite base + "data/"). */
 export function siteFetcher(base: string = `${import.meta.env.BASE_URL}data/`): Fetcher {
@@ -42,6 +44,7 @@ async function hex(b: Uint8Array<ArrayBuffer>): Promise<string> {
 async function readIndex(fetchBytes: Fetcher): Promise<Index> {
   const runs = new Map<string, Record<string, string>>();
   let latest: string | null = null;
+  let bill: string | null = null;
   let synthetic = false;
   const raw = await fetchBytes("publish.json");
   let site: unknown = null;
@@ -64,10 +67,11 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
     const bills = billsRaw ? json(billsRaw) : null;
     const first = isObj(bills) && Array.isArray(bills.bills) ? bills.bills.find((b) => isObj(b) && isRunHash(b.run_id) && runs.has(b.run_id)) : undefined;
     latest = isObj(first) && isRunHash(first.run_id) ? first.run_id : null;
+    bill = latest !== null && isObj(first) && typeof first.project_id === "string" && ALIAS.test(first.project_id) ? first.project_id : null;
   } catch {
     latest = null;
   }
-  return { runs, latest, synthetic };
+  return { runs, latest, bill, synthetic };
 }
 
 /** A listed run file's parsed JSON, or null when it is not listed, absent, not matching its sha, or not JSON (the unit is refused). */
@@ -109,18 +113,24 @@ function unit(r: unknown, req: UnitRequest): unknown {
 }
 
 export type StaticLoader = UnitLoader & {
-  /** Reads the index; resolves to the first published bill's run, or null. */ ready(): Promise<string | null>;
-  /** True when a listed run is not stated as real data (V23). */ synthetic(): Promise<boolean>;
+  /** Reads the index; resolves to the first published bill's run, or null. */
+  ready(): Promise<string | null>;
+  /** That bill's route alias (its project_id) once the index is read, else null. */
+  bill(): string | null;
+  /** True when a listed run is not stated as real data (V23). */
+  synthetic(): Promise<boolean>;
 };
 
 export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader {
   let index: Promise<Index> | null = null;
   let known: string | null = null;
+  let alias: string | null = null;
   const runs = new Map<string, Promise<unknown>>();
   const getIndex = (): Promise<Index> =>
     (index ??= readIndex(fetchBytes)
       .then((i) => {
         known = i.latest;
+        alias = i.bill;
         return i;
       })
       .catch((e: unknown) => {
@@ -134,6 +144,9 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
       if (!files) return { found: false, latest_run_of_bill: i.latest };
       let data: unknown;
       const own = OWN_FILE[req.unit];
+      const listed = req.unit === "sweep" ? SWEEP_FILE : own;
+      // An unlisted file: the run publishes no such unit ("not computed"); a listed one that fails its sha or parse is refused.
+      if (listed && !Object.hasOwn(files, listed)) return { found: true, data: null, fixture: false, superseded_by: null, absent: true };
       if (own) data = await readFile(fetchBytes, run_hash, files, own);
       else if (req.unit === "sweep") {
         // beta_sweep.json is the engine's bare row list; its sha in publish.json ties it to this run, so the run_hash is the route's.
@@ -152,6 +165,7 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
     laterField: () => undefined,
     latestKnown: () => known,
     ready: () => getIndex().then((i) => i.latest),
+    bill: () => alias,
     synthetic: () => getIndex().then((i) => i.synthetic),
   };
 }
@@ -170,12 +184,13 @@ export function siteSource(): DataSource {
   return (siteDs ??= createSource(theSite()));
 }
 /** Read the index and record the default run; never throws (a site with no index renders the unknown-run page). */
-export async function boot(setLatest: (run_hash: string | null) => void): Promise<void> {
+export async function boot(setLatest: (run_hash: string | null, bill_alias: string | null) => void): Promise<void> {
   try {
-    setLatest(await theSite().ready());
+    const run = await theSite().ready();
+    setLatest(run, theSite().bill());
     showDataKind(document, await theSite().synthetic());
   } catch {
-    setLatest(null);
+    setLatest(null, null);
   }
 }
 

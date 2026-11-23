@@ -141,6 +141,20 @@ describe("static adapter units", () => {
     expect((await staticSource(fetcher(otherSite)).ledger(H)).status).toBe("refused");
   });
 
+  it("an unlisted sweep or ledger is absent; a listed one that fails its sha or parse is refused, not absent (lead fix 2)", async () => {
+    for (const unit of ["sweep", "ledger"] as const) {
+      const name = unit === "sweep" ? "beta_sweep.json" : "ledger.json";
+      const s0 = site();
+      const pub = JSON.parse(new TextDecoder().decode(s0["publish.json"] ?? new Uint8Array())) as { runs: Array<{ files: Record<string, string> }> };
+      delete pub.runs[0].files[name];
+      const absent = await staticSource(fetcher({ ...s0, "publish.json": enc(pub) }))[unit](H);
+      expect(absent.status === "refused" && absent.absent).toBe(true);
+      const bad = await staticSource(fetcher(site({ files: { [`runs/${H}/${name}`]: new TextEncoder().encode("{not json") } })))[unit](H);
+      expect(bad.status).toBe("refused");
+      expect(bad.status === "refused" && bad.absent).toBeFalsy();
+    }
+  });
+
   it("a run file not listed in publish.json is never fetched and its unit is refused", async () => {
     const files = site();
     const index = JSON.parse(new TextDecoder().decode(files["publish.json"] as Uint8Array<ArrayBuffer>));
@@ -217,6 +231,30 @@ describe("static adapter checks", () => {
     const f = fetcher(files);
     expect((await staticSource(f).shell(H)).status).toBe("unknown_run");
     expect(f.mock.calls.some(([p]) => p.includes(".."))).toBe(false);
+  });
+
+  // Lead fix (1) after the 7c9c6ea merge: the static home links use the first published bill's alias (its project_id), not the fixture's.
+  it("bill(): the first published bill's alias (project_id) once the index is read; a non-slug id or no bill gives null", async () => {
+    const l = staticLoader(fetcher(site()));
+    expect(l.bill()).toBeNull();
+    await l.ready();
+    expect(l.bill()).toBe("p");
+    const bad = site({ files: { "bills.json": enc({ bills: [{ project_id: "../x", title: "t", label: "l", run_id: H }] }) } });
+    const lb = staticLoader(fetcher(bad));
+    expect(await lb.ready()).toBe(H);
+    expect(lb.bill()).toBeNull();
+    const none = staticLoader(fetcher({}));
+    await none.ready();
+    expect(none.bill()).toBeNull();
+  });
+
+  it("boot() hands the latest run and its bill alias to the setter, and (null, null) when the index fails", async () => {
+    const { boot } = await import("./staticSource");
+    const set = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline (planted)"); }));
+    await boot(set);
+    vi.unstubAllGlobals();
+    expect(set).toHaveBeenCalledWith(null, null);
   });
 
   it("latest(): the first published bill's run once the index is read, else null", async () => {

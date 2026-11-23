@@ -181,6 +181,8 @@ export const RESULTS_WHY_TEMPLATES = {
   /** DC-16 after its "Methods:" label: "pre-registered defaults: <slot> <id>@<version>, ..." (capitalised as the D9 frame draws it). */
   methodsLine: (pairs: string) => `${cap(vocabLabel("terms", "pre_registered_default"))}s: ${pairs}`,
   ledgerEmpty: () => `${RESULTS_WHY.ledger}: ${vocabLabel("source_status", "not_computed")}`,
+  /** V27 (lead fix 2): the run published a ledger and it failed its check (sha or shape). */
+  ledgerFailed: () => `${RESULTS_WHY.ledger}: the published file failed its check, so no rows are shown`,
   /** V30 (A2-1): the count over the ledger rows the page shows. */
   clausesModelled: (modelled: number, n: number) => `${modelled} of ${n} clauses modelled`,
 } as const;
