@@ -4,6 +4,7 @@
 // Session V31-headings: M1Body carries a hidden h2 (HOME.questions) so the phone outline never skips from h1 to h3.
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { vocabLabel } from "../../api/vocab";
+import { scopeName } from "../../content/scope";
 import type { StateFigure } from "../../api/figure";
 import { FIGMA_ONLY, HOME, TEMPLATES } from "../../content/home";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
@@ -117,6 +118,7 @@ export function D1Body({ shell, info, nodes, k, to, fixture }: BodyProps): React
   // Session V28 (BN-1, ARCH-18): the home h1 renders in this lazy body, after PageState settled, so focus moves here.
   useFocusTitle();
   const head = headline(shell);
+  const scope = scopeName(shell.places); // V23 (lead decision 5): a one-county run names its county, never "statewide"
   const at = (parent: string, field?: string) => laterAt(nodes, `d1/${parent}`, field);
   const stampKind = head?.stamp ? STAMP_KIND[head.stamp] : null;
   const stampText = head?.stamp ? vocabLabel("stamp", head.stamp) : null;
@@ -154,7 +156,7 @@ export function D1Body({ shell, info, nodes, k, to, fixture }: BodyProps): React
             status={FIGMA ? vocabLabel("stamp", "backtest_not_passed") : baseline}
             detail={sealDetail?.value}
           />
-          <Txt as="h2" id="hm-answer-h" cls="t-label-overline hm-over" k={k(`${A}/${HOME.answerOverline}[0]`)}>{HOME.answerOverline}</Txt>
+          <Txt as="h2" id="hm-answer-h" cls="t-label-overline hm-over" k={k(`${A}/${HOME.answerOverline}[0]`)}>{scope ? `This run's answer · ${scope}` : HOME.answerOverline}</Txt>
           {stampKind && stampText ? <Stamp kind={stampKind} figmaKey={k(`${A}/Stamp[0]`)}>{stampText}</Stamp> : null}
           {answer ? <Txt cls="t-heading-h3 hm-answer-text" k={answer.key}>{answer.value}</Txt> : head ? <p className="t-heading-h3 hm-answer-text">{statewideSentence(head)}</p> : null}
           {!FIGMA && head ? <DemandNote figure={head} /> : null}
@@ -171,7 +173,7 @@ export function D1Body({ shell, info, nodes, k, to, fixture }: BodyProps): React
           {runLine ? <Txt cls="t-mono-small hm-runline" k={runLine.key}>{runLine.value}</Txt> : head ? <p className="t-mono-small hm-runline">{TEMPLATES.futures(info.run_id, head.n_draws.toLocaleString("en-US"))}</p> : null}
         </div>
         <div className="hm-grid" {...(k(Q) ? { "data-figma-key": k(Q) } : {})}>
-          <QCard id="statewide" k={k(`${Q}/Card · Statewide[0]`)} overline={HOME.cards.statewide.overline} question={at(`${Q}/Card · Statewide[0]`, "number")}
+          <QCard id="statewide" k={k(`${Q}/Card · Statewide[0]`)} overline={scope ?? HOME.cards.statewide.overline} question={at(`${Q}/Card · Statewide[0]`, "number")}
             visual={FIGMA ? <FuturesStrip figmaBoxes scale={0.72} figmaKey={k(`${Q}/Card · Statewide[0]/visual[0]/Futures strip (20 dots)[0]`)} columns={FRAME_COLUMNS} zeroLabel={at(`${Q}/Card · Statewide[0]/visual[0]/Futures strip (20 dots)[0]`, "number")?.value} bracketLabel={HOME.bracket} thresholdLabel={HOME.threshold} /> : null}
             stamp={stampKind && stampText ? { kind: stampKind, text: stampText } : null}
             body={at(`${Q}/Card · Statewide[0]`, "range") ?? (head ? { text: statewideSentence(head) } : null)}
@@ -322,14 +324,14 @@ export function M1Body({ shell, nodes, k, to, fixture }: BodyProps): React.JSX.E
   return (
     <main className="hm-pmain" id="main">
       {overline ? <Txt cls="t-label-overline hm-over" k={overline.key}>{overline.value}</Txt> : null}
-      <Txt as="h1" cls="t-display-l hm-ptitle" k={k(`${S}/${HOME.phone.title}[0]`)}>{HOME.phone.title}</Txt>
+      <Txt as="h1" cls="t-display-l hm-ptitle" k={k(`${S}/${HOME.phone.title}[0]`)}>{scopeName(shell.places) ? `What would this bill change for homes in ${scopeName(shell.places)}?` : HOME.phone.title}</Txt>
       <div className="hm-pstamps" {...(k(`${S}/Frame[0]`) ? { "data-figma-key": k(`${S}/Frame[0]`) } : {})}>
         <Stamp kind={FIGMA ? "not-passed" : backtestStampKind(figuresBacktestState(shell.state))} figmaKey={k(`${S}/Frame[0]/Stamp[0]`)}>{FIGMA ? FIGMA_ONLY.baselineShort : backtestText(figuresBacktestState(shell.state))}</Stamp>
         {FIGMA && fixture ? <Stamp kind="illustrative" figmaKey={k(`${S}/Frame[0]/Stamp[1]`)}>{FIGMA_ONLY.illustrativeShort}</Stamp> : null}
       </div>
       {/* V31-headings: M1 has no visible "Questions" heading, so a hidden h2 keeps the outline h1 > h2 > h3 (WCAG 1.3.1) like D1. */}
       <h2 className="sr">{HOME.questions}</h2>
-      <QCard id="p-statewide" short k={k(`${S}/Frame[1]`)} overline={HOME.cards.statewide.overline} question={at(`${S}/Frame[1]`, "number")}
+      <QCard id="p-statewide" short k={k(`${S}/Frame[1]`)} overline={scopeName(shell.places) ?? HOME.cards.statewide.overline} question={at(`${S}/Frame[1]`, "number")}
         visual={FIGMA ? <FuturesStrip figmaBoxes scale={0.86} figmaKey={k(`${S}/Frame[1]/Futures strip (20 dots)[0]`)} columns={FRAME_COLUMNS} zeroLabel={at(`${S}/Frame[1]/Futures strip (20 dots)[0]`, "number")?.value} bracketLabel={HOME.bracket} thresholdLabel={HOME.threshold} /> : null}
         body={at(`${S}/Frame[1]`, "range") ?? (head ? { text: statewideSentence(head) } : null)} href={to("m3")} />
       <QCard id="p-counties" short k={k(`${S}/Frame[2]`)} overline={HOME.cards.counties.overline} question={{ text: HOME.cards.counties.question }}

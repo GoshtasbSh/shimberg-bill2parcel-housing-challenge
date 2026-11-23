@@ -8,6 +8,7 @@ import { lazy, Suspense, useState } from "react";
 import { SHELL } from "../../content/shell";
 import { useDataSource, useRouteRunHash } from "../../data/context";
 import { defaultBill, defaultRunHash } from "../../data/defaultRun";
+import { resultsLabel, scopeName } from "../../content/scope";
 import { combine, PageState, useFocusH1, useUnit, type PageResult } from "../../data/PageState";
 import type { RunUnit, ShellUnit } from "../../data/source";
 import { laterNodes } from "../../fixtures/laterField";
@@ -59,12 +60,12 @@ const liveParams = (r: PageResult<readonly [ShellUnit, RunUnit]>, run_hash: stri
 });
 
 /** The D1 top bar's five sections ("Questions" current); M1's section menu repeats them (Session F2r, WCAG 1.4.10 at 320 px). */
-function deskNav(to: (d: Dest) => string | null) {
+function deskNav(to: (d: Dest) => string | null, scope: string | null = null) {
   return [
     { id: "questions", label: SHELL.nav.questions, href: "/", current: true },
     ...(["d2", "d5", "d6", "d7"] as const).map((d, i) => {
       const href = to(d);
-      const label = [SHELL.nav.results, SHELL.nav.rules, SHELL.nav.how, SHELL.nav.reproduce][i];
+      const label = [resultsLabel(scope, SHELL.nav.results), SHELL.nav.rules, SHELL.nav.how, SHELL.nav.reproduce][i]; // V23: a one-county run names it
       return href ? { id: d, label, href } : null;
     }),
   ];
@@ -97,7 +98,7 @@ function D1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunU
   const runL = laterAt(nodes, "d1/Top bar[0]/Frame[3]", "run_id");
   const [open, toggle] = useSearchOpen();
   const shell = result.status === "ok" || result.status === "superseded" ? result.figure[0] : null;
-  const nav = deskNav(to);
+  const nav = deskNav(to, scopeName(shell?.places));
   const top = (
     <PublicTopBar
       figmaKey={k("Top bar[0]")}
@@ -137,7 +138,7 @@ function M1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunU
   return (
     <PublicPhoneShell
       figmaKey={FIGMA ? "m1" : undefined}
-      top={<PhoneTopBar figmaKey={k("Phone top bar[0]")} picker={bill ? { label: SHELL.billPicker, bill: { text: bill.value, key: bill.key } } : null} search={FIGMA ? { label: SHELL.search, onOpen: toggle, expanded: open, controls: "hm-places" } : null} menu={{ label: SHELL.menuLabel, navLabel: SHELL.mainNav, nav: deskNav(to), theme: THEME }} />}
+      top={<PhoneTopBar figmaKey={k("Phone top bar[0]")} picker={bill ? { label: SHELL.billPicker, bill: { text: bill.value, key: bill.key } } : null} search={FIGMA ? { label: SHELL.search, onOpen: toggle, expanded: open, controls: "hm-places" } : null} menu={{ label: SHELL.menuLabel, navLabel: SHELL.mainNav, nav: deskNav(to, scopeName(shell?.places)), theme: THEME }} />}
       nav={<BottomNav figmaKey={k("Bottom nav[0]")} items={items} label={SHELL.phoneNavLabel} />}
     >
       <PlaceList id="hm-places" open={open} shell={shell} />

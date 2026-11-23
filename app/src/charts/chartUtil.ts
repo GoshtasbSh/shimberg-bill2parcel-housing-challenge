@@ -8,6 +8,15 @@ export function fmt(n: number): string {
   return ok(n) ? n.toLocaleString("en-US") : NO_VALUE;
 }
 
+/** The pages' display rounding (results/data.ts about): two significant figures from 100 up, grouped; 198.411 is "200" (V23). */
+export function about(n: number): string {
+  if (!ok(n)) return NO_VALUE;
+  const a = Math.abs(n);
+  if (a < 100) return Math.round(n).toLocaleString("en-US");
+  const p = 10 ** (Math.floor(Math.log10(a)) - 1);
+  return (Math.round(n / p) * p).toLocaleString("en-US");
+}
+
 /** Short axis form: 12000 becomes 12k and 3500000 becomes 3.5M. */
 export function compact(n: number): string {
   const a = Math.abs(n);

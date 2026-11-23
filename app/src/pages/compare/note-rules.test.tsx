@@ -8,6 +8,7 @@ import { FixtureSource, SYNTHETIC_RUNS } from "../../data/fixtureSource";
 import type { DataSource, Entry } from "../../data/source";
 import * as later from "../../fixtures/laterField";
 import { compareRoutes } from "../../routes/public/compare";
+import { RankAcrossBeta } from "../../charts/RankAcrossBeta";
 
 const hash = SYNTHETIC_RUNS.ok;
 const source = FixtureSource();
@@ -92,4 +93,29 @@ it.skipIf(import.meta.env.MODE !== "figma")("shows not-computed states when note
     nodes.mockRestore();
     field.mockRestore();
   }
+});
+
+// Session V23 (lead decision 2, 2026-11-22): the note and the compare list round as results and home do ("about 200", "0 to 750");
+// the exact engine numbers stay in the CSV and PDF downloads only.
+describe("display rounding on the note and the compare list (V23)", () => {
+  const exact = { median: 198.411234342, p10: 0, p90: 745.412331725 };
+  it("the note says about 200 and 0 to 750, never 198.411", async () => {
+    const loaded = await source.shell(hash);
+    if (loaded.status !== "ok") throw new Error(`Fixture shell: ${loaded.status}`);
+    const planted = parseFigure({ ...loaded.figure.state[0], ...exact });
+    if (!planted.ok) throw new Error(planted.reason);
+    if (planted.figure.level !== "state") throw new Error("Expected a state Figure");
+    const state = [planted.figure];
+    renderPage("note", { shell: async () => ({ ...loaded, figure: { ...loaded.figure, state } }) });
+    expect(await screen.findByText(/^Median .*: about 200\.$/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText("80% simulation interval: 0 to 750.")).toBeInTheDocument();
+    expect(screen.queryByText(/198\.4|745\.4/)).toBeNull();
+  });
+  it("the compare list says about 200 and 0 to 750", () => {
+    render(<RankAcrossBeta rows={[{ scenario: "livelocal-sb1730-2025", ...exact, no_value_reason: null }]} />);
+    const row = screen.getByRole("list", { name: "Scenarios" });
+    expect(within(row).getByText("about 200")).toBeInTheDocument();
+    expect(within(row).getByText("0 to 750")).toBeInTheDocument();
+    expect(row.textContent).not.toMatch(/198\.4|745\.4/);
+  });
 });

@@ -9,6 +9,7 @@ import type { FeatureId } from "../../content/features";
 import { SHELL } from "../../content/shell";
 import { useDataSource, useRouteRunHash } from "../../data/context";
 import { defaultRunHash } from "../../data/defaultRun";
+import { resultsLabel, scopeName } from "../../content/scope";
 import { combine, useUnit, type PageResult } from "../../data/PageState";
 import type { RunUnit, ShellUnit } from "../../data/source";
 import { laterNodes } from "../../fixtures/laterField";
@@ -59,8 +60,9 @@ function PlaceList({ open, shell }: { open: boolean; shell: ShellUnit | null }):
 }
 
 /** The five desktop sections (current one marked); the phone section menu repeats them (Session F2r, WCAG 1.4.10 at 320 px). */
-function sectionNav(current: Section, params: RouteParams) {
-  return SECTIONS.map(([id, label]) => {
+function sectionNav(current: Section, params: RouteParams, scope: string | null = null) {
+  return SECTIONS.map(([id, word]) => {
+    const label = id === "d2" ? resultsLabel(scope, word) : word; // V23: a one-county run names it
     const href = id === "questions" ? "/" : linkTo(id as Dest, params);
     return href ? { id, label, href, current: id === current } : null;
   });
@@ -72,7 +74,7 @@ export function DeskBar({ slug, current, params, shell }: { slug: string; curren
   const [open, setOpen] = useState(false);
   const bill = at("Top bar[0]/Frame[3]", "number");
   const run = at("Top bar[0]/Frame[3]", "run_id");
-  const nav = sectionNav(current, params);
+  const nav = sectionNav(current, params, scopeName(shell?.places));
   return (
     <>
       <PublicTopBar
@@ -99,7 +101,7 @@ export function PhoneBar({ slug, shell, current, params }: { slug: string; shell
         figmaKey={k("Phone top bar[0]")}
         picker={bill ? { label: SHELL.billPicker, bill: { text: bill.value, key: bill.key } } : null}
         search={FIGMA ? { label: SHELL.search, onOpen: () => setOpen((o) => !o), expanded: open, controls: "pg-places" } : null}
-        menu={{ label: SHELL.menuLabel, navLabel: SHELL.mainNav, nav: sectionNav(current, params), theme: THEME }}
+        menu={{ label: SHELL.menuLabel, navLabel: SHELL.mainNav, nav: sectionNav(current, params, scopeName(shell?.places)), theme: THEME }}
       />
       <PlaceList open={open} shell={shell} />
     </>

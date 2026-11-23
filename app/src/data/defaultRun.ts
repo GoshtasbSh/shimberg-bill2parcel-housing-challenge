@@ -10,10 +10,15 @@ export const FIGMA_RUN_HASH = "2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c
 // site's index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published, never the fixture's.
 let staticLatest = "";
 let staticBill = "";
-export function setStaticLatest(run_hash: string | null, bill_alias: string | null = null): void {
+let titles: ReadonlyMap<string, string> = new Map();
+export function setStaticLatest(run_hash: string | null, bill_alias: string | null = null, bill_titles?: ReadonlyMap<string, string>): void {
   staticLatest = run_hash ?? "";
   staticBill = bill_alias ?? "";
+  titles = bill_titles ?? new Map();
 }
+
+/** V23 (lead decision 3): a bill's published title (bills.json) by its route alias, else the alias; undefined without one. */
+export const billTitle = (alias: string | null | undefined): string | undefined => (alias ? (titles.get(alias) ?? alias) : undefined);
 
 /** The bill's readable route alias (D-3.3 :bill) of the bill index, or undefined when the index names none (V30 fresh e2e F1). */
 export const defaultBill = (): string | undefined => (import.meta.env.MODE === "static" ? staticBill : bill) || undefined;

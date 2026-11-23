@@ -182,7 +182,7 @@ describe("M1 phone at / (480 px or less)", () => {
   it("renders the M1 heading and the bottom nav with only built sections", async () => {
     phone(true);
     const { container } = show();
-    expect(await screen.findByRole("heading", { level: 1, name: HOME.phone.title })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /^What would this bill change for (Florida homes|homes in \d+ counties)\?$/ })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Sections" });
     const navHrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href") ?? "");
     expect(navHrefs[0]).toBe("/");
@@ -202,7 +202,7 @@ describe("F2r WCAG 1.4.10: every D1 control is on M1 with the same role and name
     wide.unmount();
     phone(true);
     const narrow = show();
-    await screen.findByRole("heading", { level: 1, name: HOME.phone.title });
+    await screen.findByRole("heading", { level: 1, name: /^What would this bill change for (Florida homes|homes in \d+ counties)\?$/ });
     act(() => screen.getByRole("button", { name: "Menu" }).click());
     const got = controls(narrow.container);
     const left = [...got];

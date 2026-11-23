@@ -33,11 +33,13 @@ import { OutcomeLegend } from "./OutcomeLegend";
 import { PatternLegend } from "./PatternLegend";
 import type { Pattern } from "../../map/mapspec";
 import { about, gateOf, headlineOf, isPartial, mapClassOf, nameOf, partialPrefix, patternsOf, presentPatterns, rowsOf, sortRows, type ResultsUnits, type Row, type Sort } from "./data";
-import { tableCopy, type View } from "./Desk";
+import { questionOf, tableCopy, type View } from "./Desk";
 import { framePassedClass, frameTierClass } from "./figmaResults";
 import { FRAME_TEXT } from "./figmaResults";
 import { Actions, citation, copyText, CountyTable, FIGMA, frameOf, pick, useAnnounce, type Frame, type TableCopy } from "./parts";
 import { stateWhySummary, WhyPhone } from "./County";
+import { billTitle } from "../../data/defaultRun";
+import { scopeName } from "../../content/scope";
 import "./results-phone.css";
 
 
@@ -136,7 +138,7 @@ function useAnswer(f: Frame, S: string, shell: ShellUnit) {
 }
 
 function cite({ info, params }: Ctx): () => string {
-  return () => citation(params.bill ?? "", info.run_id, info.run_hash, info.engine_version, info.lock_sha?.slice(0, 7) ?? null);
+  return () => citation(billTitle(params.bill) ?? "", info.run_id, info.run_hash, info.engine_version, info.lock_sha?.slice(0, 7) ?? null);
 }
 
 /** M2 / M10 peek body: stamps, the sentence and Share, Copy sentence, Why. */
@@ -387,7 +389,7 @@ export default function PhonePage({ result, view, onView, passed, pending, param
           const pats = patternsOf(rows, gate);
           // ARCH-20 keyboard map: options in the M9 table's own order; Enter opens the county page.
           const lb = { order: (sort ? sortRows(rows, sort) : rows).map((r) => r.fips), nameOf: nameOf(rows, gate), onSelect: (fips: string) => setSp({ ...Object.fromEntries(sp), geo: `county:${fips}` }) };
-          const h1 = <h1 className="rs-sr" tabIndex={-1}>{RESULTS.question}</h1>;
+          const h1 = <h1 className="rs-sr" tabIndex={-1}>{questionOf(scopeName(sh.places))}</h1>;
           // The desktop answer panel's links (no phone frame draws them): kept in the tab order, drawn only while one has focus
           // (WCAG 1.4.10 at 320 px; the same clip-until-focus pattern as the phone section menu, F2r).
           // F3 run 10: the full sheet (M9, the table view) draws no why control, so its D9 link joins these (WCAG 1.4.10 at 320 px).

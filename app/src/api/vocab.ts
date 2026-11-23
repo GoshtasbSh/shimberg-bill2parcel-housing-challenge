@@ -65,7 +65,7 @@ export const VOCAB = {
     simulated_futures: { label: "simulated futures", gloss: "the model's many runs with different plausible inputs; user copy never calls them draws" },
     backtest: { label: "backtest", gloss: "checked against past permits" },
     not_backtested: { label: "not backtested", gloss: "how much builders respond comes from published studies; our check against past permits does not test it" },
-    backtest_not_run: { label: "Baseline: backtest not run yet", gloss: "the six-origin check against past permits has not run, so no pass or fail is claimed" },
+    backtest_not_run: { label: "Baseline: backtest held for the sealed statewide read", gloss: "held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed" },
     confidence: { label: "confidence", gloss: "the model's own rating, not measured accuracy; it only orders the review queue" },
     method: { label: "method", gloss: "one way of computing a step of the model, named with its version; unlike data sensitivity, it changes how the model computes, not its inputs" },
     method_sensitivity: { label: "method sensitivity, not a policy effect", gloss: "the change from swapping one method for another; it is not an effect of the bill, and unlike data sensitivity it moves no input" },
@@ -81,7 +81,7 @@ export const VOCAB = {
   },
   map: {
     about: { label: "about", gloss: "a table count rounded to two significant figures from 100 up, signed when it is a change" },
-    about_zero: { label: "about zero", gloss: "the measured change rounds to zero homes; it is a real result, not a missing value" },
+    about_zero: { label: "about zero", gloss: "rounds to zero homes, or the 8-in-10 range crosses zero; a real result, not a missing value" },
     over_cap: { label: "over", gloss: "the count is above the largest number the app prints, 999,999,999" },
     under_cap: { label: "under", gloss: "the count is below the smallest number the app prints, -999,999,999" },
     pct_of_today: { label: "% of today", gloss: "the change as a share of today's median homes permitted, in the table and the county page only, never on the map" },
