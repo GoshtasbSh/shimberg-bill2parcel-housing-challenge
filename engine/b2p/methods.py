@@ -259,6 +259,27 @@ def _lse_shares_slots(v: Array, valid: Array) -> tuple[Array, Array]:
 _SLOT_MAJOR_MAX = 7
 
 
+def _maybe_draw_free(alpha: Array, beta: Array) -> bool:
+    """The cheap gate of P1 core: more than one draw, beta 0 in every draw and the
+    same alpha bits in every draw (the registered beta-0 fit). Only then can v be
+    the same in every draw; _draw_free decides on v itself."""
+    if alpha.shape[0] < 2 or np.asarray(beta).any():
+        return False
+    a = np.ascontiguousarray(alpha, dtype=np.float64).reshape(alpha.shape[0], -1)
+    bits = a.view(np.uint64)
+    return bool((bits[1:] == bits[:1]).all())
+
+
+def _draw_free(v: Array, axis: int) -> bool:
+    """True when every draw's row of v (draws on axis) has the same bits as draw 0
+    (P1 core, v3/V21-p1core): then the lse and the shares are the same in every
+    draw. Bit equality, not value equality: +0 and -0, and NaN payloads, differ."""
+    bits = np.ascontiguousarray(v).view(np.uint64)
+    first = np.take(bits, [0], axis=axis)
+    rest = np.take(bits, np.arange(1, v.shape[axis]), axis=axis)
+    return bool((rest == first).all())
+
+
 def smooth_max(
     g: Array, alpha: Array, shock: Array, beta: Array, county: Array, units: Array,
     cls: Array, valid: Array,
@@ -279,12 +300,23 @@ def smooth_max(
     n_cls = alpha.shape[2]
     flat = np.ascontiguousarray(alpha).reshape(d, -1)
     v += flat[:, np.asarray(county, np.int64)[:, None] * n_cls + cls]
-    z, share = lse_shares(v, valid)
-    z += shock[:, county]
-    p = expit(z, out=z)
-    five, keep = five_year(p)
-    share *= units[None, :, :]
-    share *= five[:, :, None]
+    if _maybe_draw_free(alpha, beta) and _draw_free(v, 0):
+        # P1 core (v3/V21-p1core): every draw's v is the same bits, so the lse and
+        # the shares of draw 0 are every draw's (lse_shares is per row); the steps
+        # after them run per draw in the same order, so the same bytes
+        z0, share0 = lse_shares(v[:1], valid)
+        z = z0 + shock[:, county]
+        p = expit(z, out=z)
+        five, keep = five_year(p)
+        share0 *= units[None, :, :]
+        share = share0 * five[:, :, None]
+    else:
+        z, share = lse_shares(v, valid)
+        z += shock[:, county]
+        p = expit(z, out=z)
+        five, keep = five_year(p)
+        share *= units[None, :, :]
+        share *= five[:, :, None]
     by_class = np.empty((d, m, alpha.shape[2]))
     for c in range(alpha.shape[2]):  # per class, summed over the slots in order
         np.sum(np.where(cls == c, share, 0.0), axis=2, out=by_class[:, :, c])
@@ -307,12 +339,22 @@ def _smooth_max_slots(
         np.multiply(np.moveaxis(g, 2, 0), beta[None, :, None], out=v)
     for j in range(k):
         v[j] += flat[:, idx[:, j]]
-    z, share = _lse_shares_slots(v, np.asarray(valid, bool).T[:, None, :])
-    z += shock[:, county]
-    p = expit(z, out=z)
-    five, keep = five_year(p)
-    share *= np.asarray(units).T[:, None, :]
-    share *= five[None]
+    valid_t = np.asarray(valid, bool).T[:, None, :]
+    if _maybe_draw_free(alpha, beta) and _draw_free(v, 1):
+        # P1 core (v3/V21-p1core): the lse and shares of draw 0, as above
+        z0, share0 = _lse_shares_slots(v[:, :1].copy(), valid_t)
+        z = z0 + shock[:, county]
+        p = expit(z, out=z)
+        five, keep = five_year(p)
+        share0 *= np.asarray(units).T[:, None, :]
+        share = share0 * five[None]
+    else:
+        z, share = _lse_shares_slots(v, valid_t)
+        z += shock[:, county]
+        p = expit(z, out=z)
+        five, keep = five_year(p)
+        share *= np.asarray(units).T[:, None, :]
+        share *= five[None]
     by_class = np.empty((d, m, n_cls))
     plane = np.empty((d, m))
     for c in range(n_cls):  # per class, summed over the slots in order from 0.
