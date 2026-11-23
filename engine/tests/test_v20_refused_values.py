@@ -61,8 +61,10 @@ def test_level_refuses_a_missing_median_so_uncapped_line_cannot_get_one(
     with pytest.raises(ValidationError):
         Level(median=median, p10=0.0, p90=1.0)  # type: ignore[arg-type]
     ok = Level(median=1.0, p10=0.0, p90=2.0)
-    line = uncapped_line(ok, ok, ok, metric_unit("permits_authorized", 5))
-    assert "1 (80% interval 0 to 2) homes permitted in five years" in line
+    # V28b: the 4th argument is the run's unit; a default run's metric and horizon
+    unit = metric_unit("permits_authorized", 5)
+    line = uncapped_line(ok, ok, ok, unit)
+    assert "1 (80% interval 0 to 2) homes permitted in five years;" in line
 
 
 # --- #4: at_most keeps NOT FOUND (lead, V20-overlap) -------------------------

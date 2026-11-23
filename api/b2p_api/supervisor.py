@@ -232,9 +232,9 @@ def mem_hook_code() -> str:
 
 @functools.cache
 def _engine_folder() -> str:
-    import b2p
+    import b2p.public  # the facade (ARCH-1); its folder is the b2p package's
 
-    return str(Path(b2p.__file__).resolve().parents[1])
+    return str(Path(b2p.public.__file__).resolve().parents[1])
 
 
 def engine_root() -> Path:
