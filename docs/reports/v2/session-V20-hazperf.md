@@ -57,7 +57,7 @@ These were targeted only, as listed above. Ruff is clean. No full make test lint
 ## FOR THE TEAM LEAD
 
 - Run the judged make bench (hazard_evaluate case) on ecd17ed against 8b97751 in the quiet window.
-- Observation, not investigated: the capture run on ecd17ed printed "county 12001 ADUs built ... median -2.9 (80% interval -6.2 to -1.1)" for adu-benchmark. The V20-check report had the 2.x ADU line (adu-benchmark bill minus today) at +2.695. Something merged since then moved it below zero. Worth a check by whoever owns the ADU line.
+- Correction (2026-11-22): an earlier version of this section said the adu-benchmark ADU line had turned negative. That was a misread. The -2.9 (-6.2 to -1.1) is the transit-benchmark ADU line; the adu-benchmark line on ecd17ed is +2.7 (1.9 to 3.4), the same as run 08d346a2 (adu.json 2.6945). The negative transit (-2.93) and missing-middle (-8.45) ADU lines are unchanged since 08d346a2. They are the designed D-1.41 competing risk: ADU units are multiplied by keep, the lot's five-year chance of not being redeveloped (hazard.py `lots *= keep`).
 
 ## NEXT
 
