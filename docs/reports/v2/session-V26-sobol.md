@@ -124,4 +124,11 @@ Proposal (P1, bit-identical): in `hazard._block_sum`, when every draw of a tile 
 - Bench: base main vs branch, interleaved, quiet window, load gate 6.0 (the V25b ab-quiet script pattern): `alachua_simulate_1024` stage "hazard draws and simulation", plus the Sobol job wall on the scratch store.
 - Branch: lead's choice (asked): v3/V26-sobol or a new branch from main.
 
-BLOCKED: waiting for the lead's GO and branch for the hazard beta-0 fast path (P1, P2), and the OK on the manifest analyses append
+## G1 to G4 proof on the real run (lead, after the checker PASS)
+On the scratch Alachua run (fitted 12001-f3349e13, beta 0, smooth_max@2.0.0), one `Model.outcome` call on the run's 1,024 rows per group, with that group's dims columns replaced by fresh uniforms (seed 20261122): for G1 (0-3), G2 (5-7), G3 (4, 8) and G4 (13), in every scenario, the largest change of the effect and of today is exactly 0 (log: worktrees/V26-sobol-scratch/bench/g1g4-proof.txt). So the zero indices are true on real data, not a lost column. Mechanism: at beta 0 smooth_max computes v = g x 0 + alpha, so the cost and finance inputs never reach the start rate or the shares. The checker's synthetic outcome moves with them because that fixture uses max_g, whose pick (argmax g) reads g at any beta.
+
+## After the checker
+- 2b6b03a: the sensitivity child imports the engine of the API's own tree (python -I ignores PYTHONPATH; worktree and checker copies). Test plants an engine at that folder; the mutant without the insert fails.
+- The analyses ref() helper (lead OK with conditions: atomic rewrite under the run lock, never in run_hash, reproduce still matches, re-publish notice): blocked on its dependency. `RunManifest.analyses` and `b2p.analyses.ref` are on v3/F7 (beb1c94), not on main ecd17ed; this branch has no field to append to.
+- Perf: P1 and P2 go to a new branch v3/V21-hazfast from main (lead GO), `hazard._block_sum` only; V20 owns methods.py and histograms.py (v3/V20-hazperf).
+BLOCKED: waiting for v3/F7 (RunManifest.analyses) on main, or the lead's word to build the analyses helper on top of it
