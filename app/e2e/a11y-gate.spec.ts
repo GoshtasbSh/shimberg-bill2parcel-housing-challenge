@@ -20,8 +20,9 @@ const PATHS = [...new Set([...staticPaths(), ...staticPaths(group("results")), .
 // Plus the results views reached by query: the table view and the county page (Alachua, FIPS 12001).
 const PUBLIC = [
   ...PATHS.map((p) => ({ name: p, url: fillPath(p, bill.latest_run_of_bill) })),
-  { name: "/fl/:bill/:run?view=table", url: fillPath("/fl/:bill/:run?view=table", bill.latest_run_of_bill) },
-  { name: "/fl/:bill/:run?geo=county:12001", url: fillPath("/fl/:bill/:run?geo=county:12001", bill.latest_run_of_bill) },
+  // V31-gate2: the query goes after fillPath (which reads "?" after a param as the optional marker and would glue it into the path).
+  { name: "/fl/:bill/:run?view=table", url: `${fillPath("/fl/:bill/:run", bill.latest_run_of_bill)}&view=table` },
+  { name: "/fl/:bill/:run?geo=county:12001", url: `${fillPath("/fl/:bill/:run", bill.latest_run_of_bill)}&geo=county:12001` },
 ];
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 // V31-gate2: every workbench route in the registry (routes/workbench.tsx), so a new route is gated without editing this list.
@@ -60,6 +61,20 @@ test("the workbench route list is the whole registry", () => {
   expect(WORKBENCH.length).toBe((wbSrc.match(/\bpath: /g) ?? []).length);
   expect(WORKBENCH).toContain("/workbench/settings");
   expect(WORKBENCH.every((p) => p.startsWith("/workbench"))).toBe(true);
+});
+
+// V31-gate2: the query views are really opened. fillPath() reads "?" after a param as the optional-segment marker, so a view URL is built
+// from the plain results path plus its query; the table view shows the county table and the county page its county CSV button.
+test("the gate's table and county entries open the table view and the county page", async ({ page }, info) => {
+  test.skip(one(info.project.name), "viewport set here; one project is enough");
+  const table = PUBLIC.find((r) => r.name === "/fl/:bill/:run?view=table")!;
+  const county = PUBLIC.find((r) => r.name === "/fl/:bill/:run?geo=county:12001")!;
+  expect(new URL(table.url, "http://x").searchParams.get("view")).toBe("table");
+  expect(new URL(county.url, "http://x").searchParams.get("geo")).toBe("county:12001");
+  await open(page, table.url, "light", 1280);
+  await expect(page.locator(".rs-table").first()).toBeVisible();
+  await open(page, county.url, "light", 1280);
+  await expect(page.getByRole("button", { name: "Download county CSV" })).toBeVisible();
 });
 
 test("the gate turns red on a planted unlabeled control", async ({ page }, info) => {
