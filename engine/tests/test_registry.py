@@ -265,14 +265,15 @@ def test_cli_data_validate_exits_one_on_a_broken_manifest(
     assert "INVALID nal-dor" in capsys.readouterr().err
 
 
-def test_cli_data_remove_says_the_data_folder_is_kept(
+def test_cli_data_unregister_says_the_data_folder_is_kept(
     layers: Path,
     tmp_data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    # V25b (lead Q7 option b): the Session 02 registry delete is b2p data unregister
     monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
-    assert main(["data", "remove", "counties-census"]) == 0
+    assert main(["data", "unregister", "counties-census"]) == 0
     out = capsys.readouterr().out
     assert "map, scope, eligibility" in out
     assert str(tmp_data_dir / "counties-census") in out

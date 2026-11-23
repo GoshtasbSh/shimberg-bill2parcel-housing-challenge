@@ -26,3 +26,6 @@ known_limits:
 - Geometry is in EPSG:4269 (NAD83 geographic degrees).
 - A parcel whose centroid lies outside every municipality gets an empty place code (unincorporated).
 - The 2025 file fetched on 2026-10-03 kept 411 incorporated places. In the Alachua sample run 9 of them (Gainesville, Alachua, Newberry, High Springs, Hawthorne, Archer, Waldo, Micanopy, La Crosse) hold parcel points and 53,862 of 117,543 parcel rows lie outside every place.
+fallback:
+  kind: none
+  text: the places pick each parcel's jurisdiction and its rules; no fallback

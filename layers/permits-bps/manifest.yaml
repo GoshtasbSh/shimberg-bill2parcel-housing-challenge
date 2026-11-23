@@ -37,3 +37,6 @@ known_limits:
 - 'Alachua (12001) units, imputed, read from the files on 2026-10-04: 2024 1-unit 822, 2-units 6, 3-4 units 0, 5+ units 922; 2025 1-unit 689, 2-units 10, 3-4 units 8, 5+ units 2,629.'
 - The 2015 and 2016 files use Windows line endings; 2017 onward use Unix line endings; the header rows are otherwise identical.
 - Status is connected because the one file holds all 67 Florida counties; the --counties option does not narrow it.
+fallback:
+  kind: none
+  text: the permits are the fit and backtest target; the fit is held at the parent's data

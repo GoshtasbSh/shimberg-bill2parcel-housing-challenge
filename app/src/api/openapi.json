@@ -1627,6 +1627,106 @@
         "title": "CountyResult",
         "type": "object"
       },
+      "DeltaRow": {
+        "additionalProperties": false,
+        "description": "One scenario and area (county_fips \"\" is the state) of a delta Figure.",
+        "properties": {
+          "county_fips": {
+            "title": "County Fips",
+            "type": "string"
+          },
+          "mean": {
+            "title": "Mean",
+            "type": "number"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          },
+          "quantile_se_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantile Se Label"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "se_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Se Mean"
+          },
+          "se_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Se Median"
+          },
+          "se_p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Se P10"
+          },
+          "se_p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Se P90"
+          }
+        },
+        "required": [
+          "scenario",
+          "county_fips",
+          "median",
+          "p10",
+          "p90",
+          "mean",
+          "se_mean",
+          "se_median",
+          "se_p10",
+          "se_p90",
+          "quantile_se_label"
+        ],
+        "title": "DeltaRow",
+        "type": "object"
+      },
       "DemandLimitedSummary": {
         "additionalProperties": false,
         "description": "One scenario's demand-limited summary in a 2.x run manifest (team lead\ndecision 2026-11-22): the state share of draws where the ceiling binds, the flag\nand its label, the threshold read and the threshold's label (None when the\nassumption set registers demand_limited_binding_share).",
@@ -2140,7 +2240,8 @@
               "refresh",
               "calibrate",
               "sweep",
-              "sensitivity"
+              "sensitivity",
+              "variant"
             ],
             "title": "Kind",
             "type": "string"
@@ -2578,6 +2679,46 @@
         "title": "LayerSnapshotRef",
         "type": "object"
       },
+      "LayerVariant": {
+        "additionalProperties": false,
+        "description": "A layer-variant run's record (AMENDMENT-A1 A1-4, session V25b): the parent it was\nmade from (None for a run started with a layer set directly), the layers off and\nthe stamps every Figure of the run carries.",
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Labels",
+            "type": "array"
+          },
+          "layers_off": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Layers Off",
+            "type": "array"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "parent",
+          "layers_off",
+          "labels"
+        ],
+        "title": "LayerVariant",
+        "type": "object"
+      },
       "LeftOut": {
         "additionalProperties": false,
         "description": "A dims column left out of the design, with its reason.",
@@ -2659,6 +2800,46 @@
           "affects"
         ],
         "title": "Limitation",
+        "type": "object"
+      },
+      "MethodVariant": {
+        "additionalProperties": false,
+        "description": "A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent\nit was made from (None for a run started with a methods map directly), the slots\noff the pre-registered defaults with their \"id@version\", and the stamps every\nFigure of the run carries.",
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Labels",
+            "type": "array"
+          },
+          "methods": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "minProperties": 1,
+            "title": "Methods",
+            "type": "object"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "parent",
+          "methods",
+          "labels"
+        ],
+        "title": "MethodVariant",
         "type": "object"
       },
       "Narrowing": {
@@ -4142,6 +4323,16 @@
             "title": "Layer Snapshots",
             "type": "array"
           },
+          "layer_variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayerVariant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ledgers": {
             "anyOf": [
               {
@@ -4177,6 +4368,16 @@
             ],
             "title": "Manifest Version",
             "type": "integer"
+          },
+          "method_variant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodVariant"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "methods": {
             "anyOf": [
@@ -6210,6 +6411,157 @@
           "state_field"
         ],
         "title": "TranslationRow",
+        "type": "object"
+      },
+      "VariantDelta": {
+        "additionalProperties": false,
+        "description": "The delta Figure of one variant run against its parent.",
+        "properties": {
+          "band": {
+            "default": "median and p10-p90 of the per-draw paired difference (D-3.1)",
+            "title": "Band",
+            "type": "string"
+          },
+          "frame_hash": {
+            "title": "Frame Hash",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "layers_off": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers Off",
+            "type": "array"
+          },
+          "layers_on": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Layers On",
+            "type": "array"
+          },
+          "methods_changed": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Methods Changed",
+            "type": "object"
+          },
+          "n_draws": {
+            "title": "N Draws",
+            "type": "integer"
+          },
+          "parent": {
+            "title": "Parent",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DeltaRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "se_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Se Note"
+          },
+          "se_rule": {
+            "default": "SD across the 16 RQMC replicate estimates / sqrt(16) (D-4.7)",
+            "title": "Se Rule",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "variant_kind": {
+            "enum": [
+              "layers",
+              "methods"
+            ],
+            "title": "Variant Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "parent",
+          "variant_kind",
+          "title",
+          "label",
+          "labels",
+          "layers_off",
+          "layers_on",
+          "methods_changed",
+          "n_draws",
+          "frame_hash",
+          "se_note",
+          "rows"
+        ],
+        "title": "VariantDelta",
+        "type": "object"
+      },
+      "VariantRequest": {
+        "additionalProperties": false,
+        "description": "The body of POST /runs/{run_id}/variants: exactly one axis (A1-4, A2-M5).",
+        "properties": {
+          "layers": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "pattern": "^[+-][a-z0-9-]+(,[+-][a-z0-9-]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layers"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "pattern": "^[a-z_]+=[a-z0-9_]+(@[0-9]+\\.[0-9]+\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          }
+        },
+        "title": "VariantRequest",
         "type": "object"
       },
       "YearBand": {
@@ -8729,6 +9081,85 @@
         "summary": "Get Counties"
       }
     },
+    "/api/projects/{project_id}/runs/{run_id}/delta": {
+      "get": {
+        "description": "The delta Figure of a variant run against its parent: median and p10-p90 of\nthe per-draw paired difference (D-3.1), labelled data or method sensitivity.",
+        "operationId": "get_variant_delta_api_projects__project_id__runs__run_id__delta_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantDelta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Variant Delta"
+      }
+    },
     "/api/projects/{project_id}/runs/{run_id}/diff": {
       "get": {
         "description": "Compare this run with another run of the same project (this minus against).",
@@ -9543,6 +9974,95 @@
           }
         },
         "summary": "Create Sensitivity"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/variants": {
+      "post": {
+        "description": "Queue a layer- or method-variant run of a run (a new run, the parent is never\nedited); the engine's refusal fails the job variant_refused with its reason.",
+        "operationId": "create_variant_api_projects__project_id__runs__run_id__variants_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Create Variant"
       }
     },
     "/api/projects/{project_id}/settings": {

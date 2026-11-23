@@ -7,7 +7,8 @@ changed afterwards, so publish and archive live in project.json only. The parcel
 and inspector live in parcels.py. Session V08 (ARCH-16) moved the engine run of a run
 job into a supervised child process that can be cancelled. Session V21 adds the
 demand-limited labels of a 2.x run's state rows to the run detail (team lead decision
-2026-11-22).
+2026-11-22). Session V25b (WP2, A1-4, A2-M5) adds the variant job route and the delta
+Figure route of a variant against its parent.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from b2p.public import (
     RunManifest,
     SensitivityRecord,
     StateResult,
+    VariantDelta,
     assumptions_hash,
     check_inputs,
     draws_max,
@@ -57,6 +59,7 @@ from b2p.public import (
     rules_hash,
     runnable_problems,
     sweep_of,
+    variant_delta,
 )
 from fastapi import APIRouter, Depends
 from pydantic import (
@@ -65,6 +68,7 @@ from pydantic import (
     Field,
     TypeAdapter,
     field_validator,
+    model_validator,
 )
 
 from b2p_api import store, supervisor
@@ -792,8 +796,31 @@ def beta_sweep_of(
 def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
     """Run b2p.public.run_sweep on folder in a supervised child and return the
     sweep folder name; an engine OSError or ValueError fails the job sweep_failed."""
+    return _engine_child(
+        ctx,
+        s,
+        SWEEP_CHILD,
+        {"run": str(folder), "data": str(s.data_dir)},
+        "sweep_failed",
+    )
+
+
+def _engine_child(
+    ctx: JobContext,
+    s: Settings,
+    code: str,
+    payload: dict[str, Any],
+    failed: str,
+    out: Path | None = None,
+) -> str:
+    """Run one engine call (code) in a supervised child with payload on its stdin and
+    return its result line; an engine OSError or ValueError fails the job failed with
+    its first line (V25b: shared by the sweep and the variant child). With out (a run
+    written there with the job id as its scratch nonce), the child is attached to the
+    job so cancel kills its group, and a child that ends without a result has that
+    scratch removed once its group is empty."""
     child = supervisor.spawn(
-        ["-I", "-c", supervisor.child_code(SWEEP_CHILD, s.run_mem_mb)],
+        ["-I", "-c", supervisor.child_code(code, s.run_mem_mb)],
         env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
         stdin=True,
         job=ctx.job_id,
@@ -813,26 +840,114 @@ def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
         elif isinstance(event, dict) and "error" in event:
             error = str(event["error"])
 
+    def stop() -> None:
+        if supervisor.stop_child(child) and out is not None and result is None:
+            ctx.drop_scratch()
+
     try:
+        if out is not None:
+            ctx.attach(child, out)
         done = supervisor.communicate(
             child,
-            json.dumps({"run": str(folder), "data": str(s.data_dir)}).encode("utf-8"),
+            json.dumps(payload).encode("utf-8"),
             on_line=on_line,
             stderr_tail=RUN_STDERR_TAIL,
         )
     except supervisor.ChildOverMemory as over:
-        supervisor.stop_child(child)
+        stop()
+        if result is not None:  # published before the kill: the result wins
+            return result
+        if ctx.cancelled:
+            raise JobCancelled from None
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
     except BaseException:
-        supervisor.stop_child(child)
+        stop()
         child.close()
         raise
-    supervisor.stop_child(child)
+    stop()
     if result is not None:
         return result
+    if out is not None and ctx.cancelled:
+        raise JobCancelled
     if error is not None:
-        ctx.fail("sweep_failed", sentence(error))
-    raise RuntimeError(f"the sweep child ended with status {done.returncode}")
+        ctx.fail(failed, sentence(error))
+    raise RuntimeError(f"the engine child ended with status {done.returncode}")
+
+
+# V25b WP2 (A1-4, A2-M5): the variant child, supervised like the sweep child. A
+# variant is a full run on one axis, so it runs in the job lane only (ARCH-16).
+VARIANT_CHILD = """\
+import json, os, sys
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+args = json.loads(sys.stdin.buffer.read())
+from pathlib import Path
+from b2p.public import run_variant
+try:
+    folder = run_variant(
+        Path(args["run"]), args["layers"], Path(args["data"]), method=args["method"],
+        nonce=args["nonce"], roots=[Path(r) for r in args["roots"]],
+    )
+except (OSError, ValueError) as exc:
+    send({"error": str(exc)})
+    sys.exit(3)
+send({"result": folder.name})
+"""
+
+
+class VariantRequest(BaseModel):
+    """The body of POST /runs/{run_id}/variants: exactly one axis (A1-4, A2-M5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # comma separated -<layer id> (off) or +<layer id> (back on), as b2p run variant
+    layers: str | None = Field(
+        default=None, max_length=2000, pattern=r"^[+-][a-z0-9-]+(,[+-][a-z0-9-]+)*$"
+    )
+    # <slot>=<method id>[@<version>], one slot of the parent's methods map
+    method: str | None = Field(
+        default=None,
+        max_length=200,
+        pattern=r"^[a-z_]+=[a-z0-9_]+(@[0-9]+\.[0-9]+\.[0-9]+)?$",
+    )
+
+    @model_validator(mode="after")
+    def _one_axis(self) -> VariantRequest:
+        if (self.layers is None) == (self.method is None):
+            raise ValueError("a variant changes exactly one axis: layers or method")
+        return self
+
+
+def _variant_work(
+    ctx: JobContext, s: Settings, folder: Path, req: VariantRequest
+) -> dict[str, str]:
+    """Run the variant of folder in the supervised child; it lands next to its parent.
+    A 2.x variant queues its own beta sweep, as a run does (V21 3b)."""
+    payload = {
+        "run": str(folder),
+        "data": str(s.data_dir),
+        "layers": req.layers,
+        "method": req.method,
+        # the scratch is .tmp-<run_hash>-<job id>, as a run job's (V04)
+        "nonce": ctx.job_id,
+        # an API run reads its rules from the project folder and the settings'
+        # assumption set, so the engine's input check allows those two folders
+        "roots": [str(folder.parent.parent), str(s.assumptions.resolve().parent)],
+    }
+    out = folder.parent
+    run_id = _checked_run_id(
+        out, _engine_child(ctx, s, VARIANT_CHILD, payload, "variant_refused", out)
+    )
+    if run_id != folder.name and _is_2x(out / run_id):
+        ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
+    return {
+        "run_id": run_id,
+        "parent_run_id": folder.name,
+        "variant_kind": "layers" if req.layers is not None else "methods",
+    }
 
 
 def _sweep_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
@@ -1389,6 +1504,36 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
         only_in_run=[sc for sc in m.scenarios if sc not in o.scenarios],
         only_in_against=[sc for sc in o.scenarios if sc not in m.scenarios],
     )
+
+
+@router.post("/projects/{project_id}/runs/{run_id}/variants", status_code=202)
+def create_variant(
+    project_id: str,
+    run_id: str,
+    body: VariantRequest,
+    s: SettingsDep,
+    runner: RunnerDep,
+) -> Job:
+    """Queue a layer- or method-variant run of a run (a new run, the parent is never
+    edited); the engine's refusal fails the job variant_refused with its reason."""
+    _, folder, _ = project_run(s, project_id, run_id)
+    work = functools.partial(_variant_work, s=s, folder=folder, req=body)
+    return runner.submit("variant", project_id, work, pins=submit_pins(s))
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/delta")
+def get_variant_delta(project_id: str, run_id: str, s: SettingsDep) -> VariantDelta:
+    """The delta Figure of a variant run against its parent: median and p10-p90 of
+    the per-draw paired difference (D-3.1), labelled data or method sensitivity."""
+    project, folder, m = project_run(s, project_id, run_id)
+    rec = m.layer_variant or m.method_variant
+    if rec is None or rec.parent is None:
+        raise Refusal(409, "not_a_variant", "This run is not a variant of another run.")
+    parent = run_dir(s, project, rec.parent)
+    try:
+        return variant_delta(folder, parent)
+    except ValueError as exc:
+        raise Refusal(409, "delta_refused", sentence(str(exc))) from None
 
 
 def _set_status(

@@ -29,3 +29,6 @@ known_limits:
 - The KEY WEST polygon has a ring self-intersection in EPSG:4326 (shapely is_valid false, measured 2026-10-04); the fetch repairs any invalid area with shapely make_valid (structure method, collapsed parts dropped) in a child process stopped after 30 s or once it holds over 1,000,000,000 bytes of memory and refuses a result that is not a polygon. FLORIDA KEYS and KEY WEST touch along an edge with zero shared area.
 - FDEP calls the boundaries approximate and for informational use only; in_acsc is a screening flag, not a legal determination.
 - Alachua County (CO_NO 11) intersects no area (checked against the TIGERweb Alachua extent lon -82.6586 to -82.0491, lat 29.4171 to 29.9453 on 2026-10-04), so every Alachua parcel gets in_acsc false.
+fallback:
+  kind: fallback
+  text: 'ACSC layer disabled: no parcel read as inside an Area of Critical State Concern'
