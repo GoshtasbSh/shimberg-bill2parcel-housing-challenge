@@ -146,6 +146,14 @@ Build (failing test first each):
 - The real run's outputs with this branch's engine are content-identical to the base (det tables equal; places_unit.json differs only by its run_hash); hazard stage 2.57 s base (cold) vs 1.98 s.
 - First-route JS 92,146 B gzip (cap 92,160; V30-fix tip 92,063): +83 B in all (two lazy routes, the bill() seam), after the route-table helper won 28 B back. TEAM NOTE: 14 B headroom.
 
+### Delta checker PASS on 6ab59a9 (lead, 3 mutants killed); lows and merges after it
+- 4c896b7 W7 drawer focus (V31): focus to the drawer heading on open, back to the result on Close; vitest +1, e2e +2; mutants (no heading focus, no return focus) killed.
+- d170b13 F7-9 e2e: V28b built /workbench/settings, /parcels and /data, so the catch-all list keeps only unknown paths (it failed on 6ab59a9 for parcels and settings; I had not run the e2e suite on the earlier tips).
+- a466826 lows: the chosen provider's refusal is its own fixed sentence (MODEL_CONFIG_REFUSED); a failed summary call gives a fixed sentence with the error type (CALL_FAILED, ANSWER_UNREADABLE; TIMED_OUT for our deadline and the provider's own "timed out" wording), never the upstream text, and logs the detail. Tests: a ProviderError and an AnswerError holding a key-like string, a path and a value reach the client as the fixed sentence only; the symlinked recording test now expects the fixed sentence.
+- a117999 low: child_code inserts the engine folder only for a source tree, never for an installed (site-packages) engine (test_supervisor +1).
+- Merges: 6ab59a9 (main 2595fe2), 0d8d748 (main 6fb04ee).
+- Full e2e on the merged tree (default config, after 0d8d748): 598 passed, 385 skipped, 11 failed, all from main's own merges, none in a file this branch changes: 10 login specs run under the default config because its ignore list lacks login/** (under their own playwright.login.config.ts: 12 passed), and the gallery 44 px check at 390 measures V31's 1 px skip link. TEAM NOTE for the lead.
+
 ### Checker fixes on 0a44225 (lead 2026-11-22, tests first)
 - REAL 1, stale card: lot._stamps now holds st_ctime_ns beside mtime, size and inode. Test: a one-byte in-place edit of the same size, with os.utime putting the old mtime back, refuses the next card (red before the change: that is the mutant).
 - REAL 2, test_v28b_run_fitted hash mismatch: not reproduced. It passes in this tree (file and single test), in a fresh detached copy at 0a44225 with its own venv (single test, 4 runs), and in that copy with V28b's venv; main has not moved since 594ccd5. A likely cause covered anyway: every API child (run, sweep, seed, live, ingest, sensitivity) runs python -I, which ignores PYTHONPATH, so it imported b2p from the venv's editable path, not the API's own tree (2b6b03a fixed only the sensitivity child). supervisor.child_code now puts supervisor.engine_root() first on sys.path for every child. Test: a planted engine at that folder makes the run child fail with the planted message (red before the change). Asked the lead for the checker's exact command and environment.
@@ -176,7 +184,14 @@ Plan (failing test first each; lazy chunk, no first-route bytes):
 3. Figma mode draws the frame's texts, rows and the Pending variant card from the design fixture (that code only in figma mode; measured).
 4. Pixel gate W4, axe light and dark at 1440 and 390 px, vitest and e2e.
 
-Questions (lead decides): see the message of 2026-11-22 (W4-1 to W4-4).
+Questions W4-1 to W4-4: lead approved all as recommended (2026-11-22): source_url host and licence through an additive LayerOut, the registry status word with detail, read-only switches with one V25b line, no Add a layer or Refresh in live mode.
+
+## WP2a IN PROGRESS (written in the quiet window; not in the merge tip 0d8d748, committed after it)
+- API: LayerOut.source_url and LayerOut.license from the layer manifest (None without one); test_layers.py +1 (each listed layer's values equal its manifest.yaml).
+- Page app/src/workbench/DataPage.tsx (React.lazy route /workbench/projects/:id/data; the sidebar's Data and methods entry now links to it): the Layers table (switch as state only, Layer with Known limits, Source host or "no source recorded", Version "fetched <date>" or "not fetched", Used by, the registry status in a Stamp with its problem), the variant line, the Licence check card; tabs Layers and Methods (tablist, arrow keys, ?tab= deep link), the Methods panel says it comes with V25b. Figma mode draws the frame's texts, rows, stamps, Add a layer and the pending variant card from the design fixture. Phone width: the table scrolls in a focusable region.
+- Tests written: data-page.test.tsx (4), e2e data-layers.spec.ts (axe light and dark at 1440 and 390, no horizontal scroll, Methods by arrow key).
+- W7 drawer focus (V31, WCAG 2.4.3 and 4.1.3): opening a result moves focus to the drawer heading (tabindex -1), Close returns it to the result that opened it (the result list stays), else to the search box; the refused status sits after the heading. parcel-page.test +1, parcel-lookup.spec +2.
+
 
 ### Not done
 - WP2 (Data and methods variants, W4 and W4b) waits for V25b (the variant jobs); lead Q5 2026-11-22: wait for V25b; if V25b is not on main when WP3 is done, build the Layers-only Data page (no variant button, state shown).
