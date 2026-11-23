@@ -1747,11 +1747,15 @@ export interface components {
             id: string;
             /** Known Limits */
             known_limits: string[];
+            /** License */
+            license?: string | null;
             /** Name */
             name: string;
             /** Problem */
             problem: string | null;
             snapshot: components["schemas"]["Snapshot"] | null;
+            /** Source Url */
+            source_url?: string | null;
             /** Status */
             status: string;
             /** Steps */

@@ -30,4 +30,5 @@ export const workbenchRoutes: AppRoute[] = [
   { path: `${P}/check`, element: page(() => import("../workbench/CheckPage")) },
   { path: `${P}/runs/:run`, element: page(() => import("../workbench/ResultsPage")) },
   { path: `${P}/parcels`, element: page(() => import("../workbench/ParcelPage")) },
+  { path: `${P}/data`, element: page(() => import("../workbench/DataPage")) }, // V28b WP2a (W4, layers only until V25b)
 ];

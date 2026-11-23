@@ -2735,6 +2735,17 @@
             "title": "Known Limits",
             "type": "array"
           },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2759,6 +2770,17 @@
                 "type": "null"
               }
             ]
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
           },
           "status": {
             "title": "Status",

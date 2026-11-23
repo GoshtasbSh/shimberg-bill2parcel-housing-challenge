@@ -481,6 +481,10 @@ const BUILDERS = {
   w7(r) {
     return parcelFrame(r);
   },
+  // V28b WP2a (W4, layers only): the project shell responses; figma mode draws the layer rows from the frame's own texts.
+  w4(r) {
+    return shellResponses(r);
+  },
   w6(r) {
     return runFrame(r, "w6");
   },

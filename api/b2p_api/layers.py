@@ -65,6 +65,10 @@ class LayerOut(BaseModel):
     steps: list[str]
     problem: str | None
     known_limits: list[str]
+    # V28b W4-1: the manifest's source_url and licence, for the Data page's Source
+    # column (its host; no publisher name is invented); None without a manifest.
+    source_url: str | None = None
+    license: str | None = None
 
 
 class RemovedLayer(BaseModel):
@@ -136,6 +140,8 @@ def _out(state: registry.LayerState) -> LayerOut:
         steps=list(state.steps),
         problem=state.problem,
         known_limits=list(m.known_limits) if m else [],
+        source_url=str(m.source_url) if m and m.source_url else None,
+        license=m.license if m else None,
     )
 
 

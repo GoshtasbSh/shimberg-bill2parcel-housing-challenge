@@ -25,7 +25,7 @@ const SECTIONS: Array<{ id: NavId; icon: IconName; to: string | null }> = [
   { id: "bill", icon: "file-text", to: "" },
   { id: "draft", icon: "sparkles", to: "/draft" },
   { id: "review", icon: "check-circle", to: "/review" },
-  { id: "data", icon: "layers", to: null },
+  { id: "data", icon: "layers", to: "/data" }, // V28b WP2a (W4)
   { id: "check", icon: "play", to: "/check" },
   { id: "results", icon: "chart", to: null },
   { id: "parcel", icon: "pin", to: "/parcels" }, // V28b WP3

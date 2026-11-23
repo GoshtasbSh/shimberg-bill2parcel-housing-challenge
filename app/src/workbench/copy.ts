@@ -433,3 +433,53 @@ export const LOGIN_COPY = {
   loggedOut: "You are logged out.",
   loginOff: "This server has no login: the workbench is open on this machine only (loopback).",
 } as const;
+
+/** V28b WP2a (frame W4, lead Q5 and W4-1 to W4-4, 2026-11-22): the Layers-only Data page. The Source column is the layer's source_url
+ *  host (never an invented publisher), the Status column the registry's own status word, and the switches show state only: turning a
+ *  layer off makes a variant run, which comes with V25b. */
+export const DATA = {
+  title: "Data and methods",
+  lede: "Turning a layer off or swapping it creates a new run. The published run is never changed.",
+  tabs: "Data and methods views",
+  layers: "Layers",
+  methods: "Methods",
+  caption: "Data layers: source, version, the steps that use each and its status",
+  switchCol: "In use",
+  layer: "Layer",
+  source: "Source",
+  version: "Version",
+  usedBy: "Used by",
+  status: "Status",
+  inUse: "In use",
+  notInUse: "Not in use",
+  noSource: "no source recorded",
+  notFetched: "not fetched",
+  fetched: (date: string) => `fetched ${date}`,
+  limits: (n: number) => `Known limits (${n})`,
+  variantLater: "Turning a layer off or swapping it makes a data-sensitivity variant run, which comes with the variant runs (V25b).",
+  methodsLater: "The methods views and their variant runs come with the variant runs (V25b).",
+  licence: "Licence check",
+  licenceText: "A new layer needs a free licence and a direct download. Layers that fail stay fetch-only and are never shipped.",
+  none: "No data layers are registered yet.",
+} as const;
+
+/** W4 copy the frame draws in figma mode only (Session V28b, WP2a): its sample layer rows [layer, source, version, used by, stamp], the
+ *  Add a layer button and the pending variant card; the live page writes the API's own layers (DATA). */
+export const DATA_FIGMA = {
+  add: "Add a layer",
+  rows: [
+    ["Parcels", "Florida Geographic Information Office", "2026", "All stages", "found"],
+    ["Parcel attributes", "Dept. of Revenue NAL", "2025 final", "All stages", "found"],
+    ["Today's zoning", "Own codes where opened; FLU 2020 elsewhere", "Oct 2026", "Feasibility", "PROXY"],
+    ["Impact fees", "County and city schedules", "2025", "Costs", "found"],
+    ["Rents", "Census ACS B25111", "2019 to 2023", "Value", "found"],
+    ["Construction cost", "Census BPS value per unit", "2025", "Costs", "estimate"],
+    ["Flood zones", "FEMA NFHL", "Aug 2026", "Eligibility", "found"],
+    ["Transit stops", "National Transit Map + GTFS", "Sep 2026", "Parking rule", "found"],
+    ["Property insurance", "Citizens / OIR territories", "not fetched", "Costs", "not computed"],
+  ] as ReadonlyArray<readonly [string, string, string, string, string]>,
+  variantOver: "Pending variant",
+  variantTitle: "Property insurance turned off",
+  variantText: "This creates run 0419 as a data-sensitivity variant of 0418. Results show the change next to the published run.",
+  variantButton: "Create variant run",
+} as const;

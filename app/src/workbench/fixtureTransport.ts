@@ -16,7 +16,8 @@ const PHONE_MAX = 480;
 const REFLOW = 320;
 
 function routeRe(route: string): RegExp {
-  const parts = route.split("/").map((p) => (p.startsWith(":") ? "[^/]+" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  // V28b (W4): a deep-linked frame route carries its query (?tab=layers); the match is on the path only.
+  const parts = route.split("?")[0].split("/").map((p) => (p.startsWith(":") ? "[^/]+" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   return new RegExp(`^${parts.join("/")}/?$`);
 }
 

@@ -186,10 +186,14 @@ Plan (failing test first each; lazy chunk, no first-route bytes):
 
 Questions W4-1 to W4-4: lead approved all as recommended (2026-11-22): source_url host and licence through an additive LayerOut, the registry status word with detail, read-only switches with one V25b line, no Add a layer or Refresh in live mode.
 
-## WP2a IN PROGRESS (written in the quiet window; not in the merge tip 0d8d748, committed after it)
+## WP2a BUILT: Layers-only Data page (frame W4), lead Q5 and W4-1 to W4-4
 - API: LayerOut.source_url and LayerOut.license from the layer manifest (None without one); test_layers.py +1 (each listed layer's values equal its manifest.yaml).
 - Page app/src/workbench/DataPage.tsx (React.lazy route /workbench/projects/:id/data; the sidebar's Data and methods entry now links to it): the Layers table (switch as state only, Layer with Known limits, Source host or "no source recorded", Version "fetched <date>" or "not fetched", Used by, the registry status in a Stamp with its problem), the variant line, the Licence check card; tabs Layers and Methods (tablist, arrow keys, ?tab= deep link), the Methods panel says it comes with V25b. Figma mode draws the frame's texts, rows, stamps, Add a layer and the pending variant card from the design fixture. Phone width: the table scrolls in a focusable region.
 - Tests written: data-page.test.tsx (4), e2e data-layers.spec.ts (axe light and dark at 1440 and 390, no horizontal scroll, Methods by arrow key).
+- Figma mode: DATA_FIGMA holds the frame's sample rows, Add a layer and the pending variant card (texts that are literals in the app are copy, so the design fixture does not carry them); every text is keyed from its literal. app/scripts/workbench-fixtures.mjs gains a w4 builder (the project shell responses), and the fixture transport matches a frame route on its path only (W4's route carries ?tab=layers).
+- Pixel gate W4 (FIGMA_REQUIRED=1 B2P_SESSION=V28b): light 0.058 %, dark 0.105 %, coverage 158/158, type 0, tiles within the baselines; all five a11y checks green (1.4.10 at 320 px, 1.4.12, 1.4.4, keyboard reach at 320 px, 2.4.11). W7 and W8 stay green (14 passed). Two gate misses remain, both gate edge cases (question W4-5): the header cell over the switch column is an empty Figma TEXT with a 36 px box (the gate wants one line; whitespace counts as 0 lines and any character fails the string check), and Add a layer's 9.295 px font compares unequal to Figma's float32 9.295000076293945 (checks.ts textRunMisses compares d.size !== r.size).
+- allowances.json: TW-w4-light and TW-w4-dark text-width records and tile baselines frame:w4/light 5.5, frame:w4/dark 3.87, measured by app/scripts/measure-text-widths.mjs under the approved method. TEAM NOTE: new entries for review.
+- First-route JS 91,414 B gzip (static 90,970; cap 92,160); CSS 22,197 B. W4 is a lazy chunk; the first route gains only its route entry.
 - W7 drawer focus (V31, WCAG 2.4.3 and 4.1.3): opening a result moves focus to the drawer heading (tabindex -1), Close returns it to the result that opened it (the result list stays), else to the search box; the refused status sits after the heading. parcel-page.test +1, parcel-lookup.spec +2.
 
 
@@ -197,4 +201,4 @@ Questions W4-1 to W4-4: lead approved all as recommended (2026-11-22): source_ur
 - WP2 (Data and methods variants, W4 and W4b) waits for V25b (the variant jobs); lead Q5 2026-11-22: wait for V25b; if V25b is not on main when WP3 is done, build the Layers-only Data page (no variant button, state shown).
 - Load flakes seen once each under parallel load and green alone twice: pages.test "remembers the opened project", run-pages "slow input check" (no code of this session).
 
-CARRYOVER: WP2 -> V28b (after V25b)
+CARRYOVER: WP2 (variant runs, W4 variant button and W4b Methods) -> V28b (after V25b)
