@@ -2,6 +2,7 @@
 their vocab.yaml groups, every string has a gloss, and the generated vocab.ts and
 glossary equal their render. Session V09 made them."""
 
+import json
 from pathlib import Path
 from typing import get_args
 
@@ -105,3 +106,10 @@ def test_generated_vocab_files_equal_their_render(rel: str, render: object) -> N
     assert callable(render)
     committed = (ROOT / rel).read_text(encoding="utf-8")
     assert committed == render(vocab.load()), f"{rel} is stale; run make types"
+
+
+def test_first_route_module_carries_the_skip_link_label() -> None:
+    # Session V31-skip: the skip link renders on the first route, so its vocab label ships in the small emptyValue.ts, not in VOCAB.
+    v = vocab.load()
+    label = next(e.label for e in v.groups["terms"].entries if e.id == "skip_to_main")
+    assert f"export const SKIP_TO_MAIN = {json.dumps(label)};" in vocab.render_empty_ts(v)

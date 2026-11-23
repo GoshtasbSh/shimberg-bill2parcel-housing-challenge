@@ -9,6 +9,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { AXE_TAGS, focusObscured, SPACING, textProblems } from "./a11y-checks";
+import { SKIP_TO_MAIN } from "../src/api/emptyValue";
 import { APP_DIR, fillPath, staticPaths } from "./static-routes";
 
 const THEMES = ["light", "dark"] as const;
@@ -254,6 +255,32 @@ for (const name of ALL) for (const width of WIDTHS) {
       expect(await obscuredProblems(page)).toEqual([]);
     });
   }
+}
+
+// The skip link (session V31-skip, WCAG 2.4.1): on every route it is the first focusable element, hidden until focused. From the
+// document start (a tabindex=-1 point before everything, where a keyboard user is after clicking the page top) one Tab focuses it and
+// shows it; Enter moves focus into the main landmark, onto its h1. On load ARCH-18 already focuses the page h1 inside main, so the
+// load state needs no skip; the strict keyboard walk above meets the skip link last, after the wrap.
+for (const name of ALL) for (const width of WIDTHS) {
+  test(`skip link ${name} ${width}: first focusable, Tab from the document start shows it, Enter focuses the main h1`, async ({ page }, info) => {
+    test.skip(one(info.project.name), "viewport set here; one project is enough");
+    const r = (await every(page)).find((x) => x.name === name)!;
+    await open(page, r.url, "light", width);
+    const firstFocusable = await page.evaluate((sel) => {
+      const el = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => !e.closest("[inert]") && e.getClientRects().length > 0);
+      return el ? `${el.tagName.toLowerCase()}.${el.className}|${(el.textContent ?? "").trim()}` : null;
+    }, FOCUSABLE);
+    expect(firstFocusable).toBe(`a.sr skip|${SKIP_TO_MAIN}`);
+    await focusStart(page);
+    await page.keyboard.press("Tab");
+    const skip = page.locator("a.skip");
+    await expect(skip).toBeFocused();
+    const box = await skip.boundingBox();
+    expect(box && box.width > 1 && box.height > 1, "the focused skip link is visible").toBe(true);
+    await page.keyboard.press("Enter");
+    const at = await page.evaluate(() => { const a = document.activeElement; return { inMain: !!a?.closest("main"), tag: a?.tagName.toLowerCase() ?? null }; });
+    expect(at).toEqual({ inMain: true, tag: "h1" });
+  });
 }
 
 /** The WP2 slider keyboard script, per visible range input: Home reaches the minimum, End the maximum, ArrowRight from the minimum
