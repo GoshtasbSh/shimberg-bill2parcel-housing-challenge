@@ -19,6 +19,8 @@ export type LeverCardData = {
   /** The bar medians as the engine sent them, for the bars' text alternative (null: not made yet). */
   medians: Array<number | null>;
   note: string;
+  /** Why the lever moves nothing on this run (every saved point is the run's own median), or null. */
+  why?: string | null;
 };
 
 /** A bar's level label: a multiplier with 2 decimals, any other level as it is. */
@@ -100,6 +102,7 @@ export function LeverCard({ lever, busy, onMove, k }: { lever: LeverCardData; bu
         </span>
       </div>
       <p className="wb-lever-note" {...fk(k(`${K}/${lever.note}[0]`))}>{lever.note}</p>
+      {lever.why ? <p className="wb-lever-why" role="note">{lever.why}</p> : null}
     </section>
   );
 }

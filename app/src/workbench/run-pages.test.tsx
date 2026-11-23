@@ -474,6 +474,28 @@ describe("W6 live sliders (F6)", () => {
     expect(t.calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([{ lever: "fee_multiplier", level: 1.5 }]);
   });
 
+  it("lead 2026-11-23: cost, fee and rent say why nothing moves when every saved point's median is the run's; never otherwise", async () => {
+    const WHY = "At the headline builder response (beta 0) cost, fee and rent do not change permits; move the builder-response slider to see their effect.";
+    const lever = (id: string) => ({ ...LEVER, id, label: id });
+    const flat = (req: WbRequest) => {
+      const [lv, level] = req.path.split("/").slice(-2);
+      return ok({ ...point(Number(level), 1234), lever: lv }); // the run's own median at every level
+    };
+    mount(fake(live({ [`GET ${R}/levers`]: ok([lever("cost_scale"), lever("beta_quantile")]), [`GET ${R}/points/{lever}/{level}`]: flat })), `/workbench/projects/p1/runs/${RUN}`);
+    const cost = (await screen.findByRole("slider", { name: "cost_scale" })).closest("section")!;
+    expect(await within(cost).findByText(WHY)).toBeInTheDocument();
+    const beta = screen.getByRole("slider", { name: "beta_quantile" }).closest("section")!;
+    expect(within(beta).queryByText(WHY)).toBeNull(); // only cost, fee and rent
+  });
+
+  it("the why-nothing-moves line stays away when a point's median differs from the run's", async () => {
+    const lever = { ...LEVER, id: "fee_multiplier", label: "fee_multiplier" };
+    mount(fake(live({ [`GET ${R}/levers`]: ok([lever]) })), `/workbench/projects/p1/runs/${RUN}`); // saved medians 900, 1234, 1500
+    const fee = (await screen.findByRole("slider", { name: "fee_multiplier" })).closest("section")!;
+    await within(fee).findByRole("img", { name: /1,500/ });
+    expect(within(fee).queryByText(/do not change permits/)).toBeNull();
+  });
+
   it("a 1.x run lists no lever, so no slider is drawn; a missing levers route draws none either", async () => {
     mount(fake(live({ [`GET ${R}/levers`]: ok([]) })), `/workbench/projects/p1/runs/${RUN}`);
     await screen.findByText(/^About 1,234/);

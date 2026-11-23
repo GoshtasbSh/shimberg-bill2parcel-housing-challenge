@@ -498,3 +498,4 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-figure[data-busy]{position:relative;border-color:transparent}
 .wb-fstale{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);pointer-events:none;overflow:visible}
 .wb-fstale rect{x:0.5px;y:0.5px;width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke:var(--status-warn-text);stroke-width:1px;stroke-dasharray:6 4}
+.wb-lever-why{margin:0;width:308px;font-size:12px;line-height:16px;color:var(--status-warn-text)}

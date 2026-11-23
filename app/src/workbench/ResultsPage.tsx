@@ -211,6 +211,8 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
 const HOLDS = vocabLabel("terms", "no_feedback");
 const BAR_MAX = 75.7; // px: the tallest bar of the frame's lever cards
 const POLL_MS = 500;
+// Lead 2026-11-23: the levers that act through the builder response, so at beta 0 they move nothing.
+const BETA_BOUND = new Set(["cost_scale", "fee_multiplier", "rent_scale"]);
 
 /** Follow a job to its end over GET /jobs/{id}, reporting each state it passes through. */
 async function followJob(api: WorkbenchApi, jobId: string, onState: (state: string) => void): Promise<"done" | "failed" | "cancelled"> {
@@ -307,6 +309,10 @@ function useLevers({ api, projectId, run, scenario, frame, k }: { api: Workbench
       bars: heights[j] ?? l.levels.map(() => 0),
       medians: bars.state === "ready" ? (bars.data[j] ?? []) : l.levels.map(() => null),
       // Figma: the frame's caption (a data string), or its copy note where the frame's note is copy (RUN_FIGMA.leverNotes).
+      why:
+        !FIGMA && BETA_BOUND.has(l.id) && bars.state === "ready" && s0 !== null && (bars.data[j] ?? []).length === l.levels.length && (bars.data[j] ?? []).every((m) => m !== null && m === s0.median)
+          ? NEW_COPY.leverFlat
+          : null,
       note: FIGMA ? designOr(frame, K, "") || (RUN_FIGMA.leverNotes[(RUN_FIGMA.levers as readonly string[]).indexOf(l.label)] ?? "") : NEW_COPY.leverNote(formatLevel(l.unit, l.default)),
     };
   });

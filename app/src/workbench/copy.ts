@@ -169,6 +169,8 @@ export const NEW_COPY = {
   leverBusy: (run: string) => `Re-running; values shown are from previous settings (run ${run})`,
   leverReset: (median: string) => `Run default: about ${median}. Reset`,
   leverNote: (level: string) => `Bars: median change at each exact point. ${level} is this run as computed.`,
+  // Lead 2026-11-23: a cost, fee or rent lever whose every saved point is the run's own median (the headline builder response beta 0).
+  leverFlat: "At the headline builder response (beta 0) cost, fee and rent do not change permits; move the builder-response slider to see their effect.",
   leverSummary: (median: string, p10: string, p90: string) => `Median ${median}; in 8 of 10 futures between ${p10} and ${p90}.`,
 } as const;
 
