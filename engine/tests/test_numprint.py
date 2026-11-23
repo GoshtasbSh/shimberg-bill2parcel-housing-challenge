@@ -290,6 +290,7 @@ def test_simulation_manifest_holds_fingerprint_and_near_ties(sim: Path) -> None:
         "counties.json",
         "funnel.json",
         "outcome_draws.parquet",  # V30 WP1: the per-draw outcomes
+        "parcel_universe.json",  # V21: the parcel universe behind the coverage tier
         "state.json",
     ]
     assert isinstance(m["near_ties"], list)

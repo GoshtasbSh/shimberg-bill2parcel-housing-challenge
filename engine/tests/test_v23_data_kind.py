@@ -59,6 +59,12 @@ def _workspace(tmp: Path, job: Path) -> Path:
     ws = tmp / "workspace"
     folder = ws / "projects" / PID
     shutil.copytree(job, folder / "runs" / job.name)
+    # A clean tree, as the publish of a real run needs (V20 D-1.34 refuses a dirty one);
+    # the fixture run records whatever the checkout's git state was (lead merge fix).
+    path = folder / "runs" / job.name / "manifest.json"
+    body = json.loads(path.read_text(encoding="utf-8"))
+    body["git_dirty"] = False
+    path.write_text(json.dumps(body), encoding="utf-8")
     project = {
         "id": PID,
         "title": "Synthetic sample bill",
