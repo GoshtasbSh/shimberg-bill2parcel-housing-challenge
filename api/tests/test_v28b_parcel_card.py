@@ -110,6 +110,42 @@ def test_the_2x_parcel_card(
             assert c["direction"] is None
     assert body["card_note"] is None
 
+    # The run's demand-limited label (plan Q1): on the bill side of a one-county
+    # run it is the state row's (that county's); today has none.
+    detail = client.get(f"/api/projects/{pid}/runs/{run}").json()
+    want = {r["scenario"]: r.get("demand_limited_label") for r in detail["state"]}
+    for side in card["sides"]:
+        got = side["demand_limited_label"]
+        assert got == (want.get(side["scenario"]) if side["side"] == "bill" else None)
+    import types
+
+    from b2p_api import parcels as pmod
+    from b2p_api.runs import _STATE
+
+    folder = Path(".")  # _results is planted below, so no file is read
+    rows = _STATE.validate_python(detail["state"])
+    planted = [
+        r.model_copy(update={"demand_limited": True, "ceiling_binds_share": 0.9,
+                             "demand_limited_label": "planted demand-limited label"})
+        for r in rows
+    ]  # fmt: skip
+    monkeypatch.setattr(pmod, "_results", lambda *_a: planted)
+    one = types.SimpleNamespace(counties=[11])
+    assert set(pmod._demand_labels(folder, one, 11).values()) == {
+        "planted demand-limited label"
+    }
+    two = types.SimpleNamespace(counties=[11, 1])
+    assert pmod._demand_labels(folder, two, 11) == {}
+    labelled = client.get(
+        f"{base}/{first['co_no']}/{first['parcel_id']}",
+        params={"scenario": scenario, "summary": "false"},
+    ).json()["card"]
+    for side in labelled["sides"]:
+        assert side["demand_limited_label"] == (
+            "planted demand-limited label" if side["side"] == "bill" else None
+        )
+    monkeypatch.undo()
+
     # An engine refusal of the card (lead checker 2026-11-22): every kind maps to a
     # clean card_note, never a 500, and the option results of the inspector stay.
     import pyarrow as pa

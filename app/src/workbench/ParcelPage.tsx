@@ -353,6 +353,7 @@ function CardBody({ card, scenario }: { card: Card; scenario: string }): React.J
       {sideRow(PARCEL.today, today, "")}
       {sideRow(PARCEL.under(bill?.scenario ?? scenario), bill, " bill")}
       <p className="wpl-label">{card.label}</p>
+      {bill?.demand_limited_label ? <p className="wpl-label" role="note">{bill.demand_limited_label}</p> : null}
       <section className="wpl-why" aria-label={PARCEL.why}>
         <h3 className="wpl-whyh"><span>{PARCEL.why}</span></h3>
         {ch && ch.changes.length ? (

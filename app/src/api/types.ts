@@ -1829,6 +1829,8 @@ export interface components {
             adu_5y: components["schemas"]["Level"];
             /** Best */
             best: string | null;
+            /** Demand Limited Label */
+            demand_limited_label?: string | null;
             homes_5y: components["schemas"]["Level"];
             /** Options */
             options: components["schemas"]["LotOptionOut"][];

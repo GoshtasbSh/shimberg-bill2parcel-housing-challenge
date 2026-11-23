@@ -101,6 +101,17 @@ describe("W7 Parcel lookup", () => {
     expect(await screen.findByText(PARCEL.noCard)).toBeTruthy();
   });
 
+  it("shows the run's demand-limited label on the bill side only when the run has one", async () => {
+    const limited = { ...card, sides: card.sides.map((s) => ({ ...s, demand_limited_label: s.side === "bill" ? "a synthetic demand-limited label" : null })) };
+    mount(fake([runRow], limited));
+    const box = await screen.findByLabelText(PARCEL.searchLabel);
+    fireEvent.change(box, { target: { value: "SYN" } });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+    const drawer = await screen.findByRole("complementary", { name: "Parcel SYN-1" });
+    expect(await within(drawer).findByText("a synthetic demand-limited label")).toBeTruthy();
+  });
+
   it("says why when the engine refused the card of a 2.x run", async () => {
     const t = fake([runRow], null);
     const send = t.send.bind(t);

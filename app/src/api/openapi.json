@@ -3055,6 +3055,17 @@
             ],
             "title": "Best"
           },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
           "homes_5y": {
             "$ref": "#/components/schemas/Level"
           },

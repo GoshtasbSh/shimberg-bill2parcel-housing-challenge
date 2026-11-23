@@ -86,7 +86,7 @@ from b2p_api.app import (
     settings_of,
 )
 from b2p_api.projects import NO_KEY, request_key
-from b2p_api.runs import cached, is_2x, project_run, scenario_of
+from b2p_api.runs import _STATE, _results, cached, is_2x, project_run, scenario_of
 
 router = APIRouter(
     responses={
@@ -209,6 +209,11 @@ class LotSideOut(BaseModel):
     adu_5y: Level
     best: str | None
     options: list[LotOptionOut]
+    # The run's demand-limited label of this bill scenario when the run covers only
+    # the lot's county (its state row is that county's; county rows carry no demand
+    # fields): the county ceiling binds in enough draws that the lot's uncapped
+    # numbers overstate what the county would build. None otherwise.
+    demand_limited_label: str | None = None
 
 
 class OptionFactsOut(BaseModel):
@@ -1300,6 +1305,7 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
     except CARD_REFUSALS as exc:
         log.warning("parcel card refused: %s", type(exc).__name__)
         raise Refusal(409, "card_refused", _sentence_of(exc)) from None
+    limited = _demand_labels(folder, ctx.manifest, co_no)
     sides = [
         LotSideOut(
             scenario=x.scenario,
@@ -1309,6 +1315,7 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
             adu_5y=_band(x.adu_band),
             best=x.best,
             options=[LotOptionOut(**dataclasses.asdict(o)) for o in x.options],
+            demand_limited_label=limited.get(x.scenario) if x.side == "bill" else None,
         )  # fmt: skip
         for x in outlook.sides.values()
     ]
@@ -1325,6 +1332,24 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
 CARD_UNREADABLE = (
     "The run's files for this lot could not be read ({}), so it has no card."
 )
+
+
+def _demand_labels(folder: Path, m: Any, co_no: int) -> dict[str, str]:
+    """{scenario: demand-limited label} of a run whose only county is the lot's (its
+    state rows are that county's); {} for a run of several counties or when the
+    run's state.json cannot be read (the card then shows no label, never a wrong
+    one)."""
+    if [int(c) for c in m.counties] != [int(co_no)]:
+        return {}
+    try:
+        state = _results(folder, "state.json", _STATE)
+    except Refusal:
+        return {}
+    return {
+        r.scenario: r.demand_limited_label
+        for r in state
+        if r.demand_limited_label is not None
+    }
 
 
 def _sentence_of(exc: BaseException) -> str:
