@@ -567,5 +567,17 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 | compare | 390 | 2,528 | 1,812 | 1,940 | 1,588 |
 
 - Every page is now under the 2 s target (D-4.12), with 156 to 460 ms to spare. TBT 0 to 7 ms; bytes over the wire unchanged within 130 B. The lead runs (c), the quiet-window measure.
+## WP2b statewide-job 403 (lead GO 2026-11-22, v3/V27-wp2b from main 3c74419)
+
+- ARCH-24 (f), gate 5.8: on a non-loopback bind, a job that would cover any county beyond Alachua (CO_NO 11, the A3 local scope) answers 403 `statewide_not_on_exposed_server` before anything is queued. A loopback statewide server (B2P_STATEWIDE=1) and an exposed Alachua job are not blocked.
+- One helper, `b2p_api.app.refuse_statewide`, called first in each job route of main that takes a county scope:
+  - POST /api/projects/{id}/runs (the body's counties, or the server's when none are given);
+  - POST /api/layers/{id}/refresh (the body's counties);
+  - POST /api/projects/{id}/runs/{run}/sensitivity and POST .../calibrate (the run's manifest counties, read only when the server is hosted, so a local submit reads nothing more).
+- Needs V25's code, not built and not stubbed: POST /api/projects/{id}/amendments/statewide (V25's statewide amendment lane). It calls refuse_statewide (or joins EXPOSED_403) on V25's merge. V25's other new POST routes (amend.py, evaluate.py lever points) are per-run Alachua routes; check them on that merge too.
+- The per-user job quota (ARCH-24 (e)) was built 2026-11-19 and is unchanged.
+- Tests first: api/tests/test_statewide_exposed.py, 11 cases (run refused for [1], [1, 11] and the server default; exposed Alachua run not refused; loopback statewide not blocked; refresh [1] refused, [11] not; sensitivity and calibrate refused on a statewide run and not on an Alachua run; every refusal leaves no job). 6 mutants (each call dropped, the helper ignoring the bind, a multi-county-only rule) killed.
+- Checks: test_statewide_exposed, test_exposure, test_job_quota, test_jobs, test_runs, test_layers, test_exports, test_alachua_scope: 268 passed. ruff, mypy api, import and call lint clean. No full suite.
+- Bench: API only, no engine stage touched; a local submit adds one is_loopback call. Not timed.
 
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)

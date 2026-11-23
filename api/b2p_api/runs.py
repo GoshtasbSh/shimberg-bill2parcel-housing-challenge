@@ -68,7 +68,14 @@ from pydantic import (
 )
 
 from b2p_api import store, supervisor
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import (
+    ApiError,
+    Refusal,
+    Settings,
+    exposed,
+    refuse_statewide,
+    settings_of,
+)
 from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, RunnerDep
 from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
@@ -981,6 +988,7 @@ def create_run(
     project_id: str, body: RunRequest, s: SettingsDep, runner: RunnerDep
 ) -> Job:
     """Queue a run of a committed rules version and benchmarks; refuse with reasons."""
+    refuse_statewide(s, body.counties or s.counties)  # ARCH-24 (f), first
     project = store.read_project(s, project_id)
     counties = sorted(set(body.counties or s.counties))
     if not set(counties) <= set(s.counties):
@@ -1403,6 +1411,8 @@ def create_sensitivity(
     """Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a
     1.x run is refused not_a_2x_run."""
     _, folder, _ = project_run(s, project_id, run_id)
+    if exposed(s):  # ARCH-24 (f): the run's own counties, read only when hosted
+        refuse_statewide(s, read_manifest(folder).counties)
     if not _is_2x(folder):
         raise Refusal(409, "not_a_2x_run", NOT_2X)
     work = functools.partial(
