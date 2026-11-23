@@ -131,7 +131,7 @@ sbom:
 # NODE_MODULES (default app/node_modules) is read only; nothing is fetched.
 NODE_MODULES ?= app/node_modules
 sbom-local:
-	uv run --offline python -I tools/sbom_local.py --node-modules "$(NODE_MODULES)"
+	uv run --offline python -I tools/sbom_local.py --node-modules "$(NODE_MODULES)" --out "$(SBOM_DIR)"
 
 public-gates:
 	@vis=$$(gh repo view --json visibility -q .visibility) || exit 1; \
@@ -224,9 +224,12 @@ compiler-eval:
 # Session V34 WP1 (D-4.9): the release folder (data.lock, NOTICE, release.json,
 # SHA256SUMS, one tar per shippable source and county) in OUT, which must not exist.
 # Nothing is uploaded; counsel-held, fetch-only and public-record rows never ship.
+# Gate 1.7 (R7d7): it first builds the offline SBOM (make sbom-local) and ships it in
+# OUT/sbom/, listed in release.json and SHA256SUMS.
 OUT ?= workspace/release
-release:
-	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)"
+SBOM_DIR ?= sbom/local
+release: sbom-local
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)" --sbom "$(SBOM_DIR)"
 # Session 08: the API on 127.0.0.1:8000. Without B2P_WORKSPACE, make api first seeds the
 # synthetic sample workspace (workspace/sample, labeled "synthetic sample (illustrative)")
 # when workspace/sample/projects is absent; with B2P_WORKSPACE set it serves that

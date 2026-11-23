@@ -4,9 +4,11 @@ Bill2Parcel data sources.
 
 This file is generated from data.lock by `b2p data notice`; do not edit it by hand.
 Each source below lists its current data.lock rows (the latest per source and county).
-Its licence text is quoted verbatim from the row. Only sources of licence class
-permissive or attribution are redistributed (06-DESIGN D-4.9); every other source is
-marked "not redistributed" and is fetched by each user from its own URL.
+Its licence text is quoted verbatim from the row. A source is redistributed only when
+the release ships it as an asset: licence class permissive or attribution, a layer in
+the reviewed release allowlist, and not held for counsel (06-DESIGN D-4.9). Every other
+source is marked "not redistributed" with the reason and is fetched by each user from
+its own URL.
 
 Source: bebr-projections
 Licence class: fetch-only (not redistributed)
@@ -18,7 +20,7 @@ Licence text:
 > no license stated by publisher (checked https://bebr.ufl.edu/, https://bebr.ufl.edu/population/population-data/, https://bebr.ufl.edu/population/, https://bebr.ufl.edu/about/, https://bebr.ufl.edu/data-on-demand/, https://bebr.ufl.edu/wp-content/uploads/2026/02/projections_2026.pdf, https://bebr.ufl.edu/wp-content/uploads/2026/02/projections_2026.xlsx, https://bebr.ufl.edu/wp-content/uploads/2025/12/households_2025.pdf on 2026-10-04). Verbatim copyright lines: Bulletin 203 (projections_2026.pdf) says "Copyright © 2026 by the University of Florida." and "Funding for these projections was provided by the Florida Legislature." Bulletin 202 (households_2025.pdf) says "Copyright © 2025 by the University of Florida." The XLSX files and the BEBR web pages have no terms-of-use, license or permission text. The data are copyrighted, so cite BEBR and do not republish the full tables without asking.
 
 Source: census-seq-vintages
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file
 Last edit date: 2022-03-17
 Fetched: 2026-11-22
@@ -27,7 +29,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-acs5-b25031-2018
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2018/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/20185fl0113000.zip
 Last edit date: 2019-11-27
 Fetched: 2026-11-17
@@ -36,7 +38,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-acs5-b25031-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2019/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/20195fl0112000.zip
 Last edit date: 2020-11-03
 Fetched: 2026-11-17
@@ -45,7 +47,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-acs5-b25031-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2020/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/20205fl0118000.zip
 Last edit date: 2022-03-17
 Fetched: 2026-11-17
@@ -54,7 +56,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-acs5-b25111-2018
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2018/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/20185fl0118000.zip
 Last edit date: 2019-11-27
 Fetched: 2026-11-17
@@ -63,7 +65,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-acs5-b25111-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2019/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/20195fl0117000.zip
 Last edit date: 2020-11-03
 Fetched: 2026-11-17
@@ -72,7 +74,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-acs5-b25111-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2020/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/20205fl0123000.zip
 Last edit date: 2022-03-17
 Fetched: 2026-11-17
@@ -81,7 +83,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-geo-2018
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2018/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/g20185fl.csv
 Last edit date: 2019-11-27
 Fetched: 2026-11-17
@@ -90,7 +92,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-geo-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2019/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/g20195fl.csv
 Last edit date: 2020-11-03
 Fetched: 2026-11-17
@@ -99,7 +101,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-geo-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2020/data/5_year_seq_by_state/Florida/All_Geographies_Not_Tracts_Block_Groups/g20205fl.csv
 Last edit date: 2022-03-17
 Fetched: 2026-11-17
@@ -108,7 +110,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-lookup-2018
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2018/documentation/user_tools/ACS_5yr_Seq_Table_Number_Lookup.txt
 Last edit date: 2019-12-12
 Fetched: 2026-11-17
@@ -117,7 +119,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-lookup-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2019/documentation/user_tools/ACS_5yr_Seq_Table_Number_Lookup.txt
 Last edit date: 2020-12-03
 Fetched: 2026-11-17
@@ -126,7 +128,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-seq-vintages-lookup-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2020/documentation/user_tools/ACS_5yr_Seq_Table_Number_Lookup.txt
 Last edit date: 2022-02-03
 Fetched: 2026-11-17
@@ -135,7 +137,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless sequence-based summary files on www2.census.gov, not the API (STATUS "V20 ACS 2018-2020 (A2)"), so the Census Data API Terms of Service notice does not bind it; the summary file folders carry no licence text.
 
 Source: census-vintages
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file
 Last edit date: 2024-12-23
 Fetched: 2026-11-22
@@ -144,7 +146,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-acs5-b25031-2021
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2021/table-based-SF/data/5YRData/acsdt5y2021-b25031.dat
 Last edit date: 2022-11-22
 Fetched: 2026-11-09
@@ -153,7 +155,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-acs5-b25031-2022
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2022/table-based-SF/data/5YRData/acsdt5y2022-b25031.dat
 Last edit date: 2023-10-30
 Fetched: 2026-11-09
@@ -162,7 +164,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-acs5-b25031-2023
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2023/table-based-SF/data/5YRData/acsdt5y2023-b25031.dat
 Last edit date: 2024-10-31
 Fetched: 2026-11-09
@@ -171,7 +173,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-acs5-b25111-2021
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2021/table-based-SF/data/5YRData/acsdt5y2021-b25111.dat
 Last edit date: 2022-11-22
 Fetched: 2026-11-09
@@ -180,7 +182,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-acs5-b25111-2022
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2022/table-based-SF/data/5YRData/acsdt5y2022-b25111.dat
 Last edit date: 2023-10-30
 Fetched: 2026-11-09
@@ -189,7 +191,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-acs5-b25111-2023
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2023/table-based-SF/data/5YRData/acsdt5y2023-b25111.dat
 Last edit date: 2024-10-31
 Fetched: 2026-11-09
@@ -198,7 +200,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-bps-11month-2022
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/econ/bps/County/co2211y.txt
 Last edit date: 2022-12-21
 Fetched: 2026-11-09
@@ -207,7 +209,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-bps-11month-2023
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/econ/bps/County/co2311y.txt
 Last edit date: 2023-12-21
 Fetched: 2026-11-09
@@ -216,7 +218,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-bps-11month-2024
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/econ/bps/County/co2411y.txt
 Last edit date: 2024-12-23
 Fetched: 2026-11-09
@@ -225,7 +227,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-bps-annual-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/econ/bps/County/co2019a.txt
 Last edit date: 2020-05-01
 Fetched: 2026-11-09
@@ -234,7 +236,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-bps-annual-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/econ/bps/County/co2020a.txt
 Last edit date: 2021-05-03
 Fetched: 2026-11-09
@@ -243,7 +245,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: census-vintages-bps-annual-2021
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/econ/bps/County/co2021a.txt
 Last edit date: 2022-04-27
 Fetched: 2026-11-09
@@ -252,7 +254,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: construction-cost-bps
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/econ/bps/County/co2025a.txt
 Last edit date: 2026-05-14
 Fetched: 2026-11-22
@@ -261,7 +263,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." No Census data page cites 17 U.S.C. 105; only a software page (X-13ARIMA-SEATS disclaimer) does, so 17 U.S.C. 105 is not cited here. The BPS landing page and the www2 file directory carry no license text. Checked on 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html, https://www.census.gov/about/policies.html, https://www.census.gov/topics/research/research-transparency-public-access/open-data.html, https://www.census.gov/construction/bps/index.html.
 
 Source: counties-census
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip
 Last edit date: 2025-09-23
 Fetched: 2026-11-22
@@ -576,7 +578,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: fit-vintages
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www.federalreserve.gov/releases/h15/
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -585,7 +587,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-h15-prime-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=96&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -594,7 +596,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-h15-prime-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=96&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -603,7 +605,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-h15-prime-2021
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=96&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -612,7 +614,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-h15-prime-2022
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=96&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -621,7 +623,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-h15-prime-2023
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=96&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -630,7 +632,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-h15-prime-2024
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.federalreserve.gov/datadownload/Output.aspx?rel=H15&series=d7e27b7b09a3a7feae95b9c61781fcd8&lastobs=96&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -639,7 +641,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-nfip-2019
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies?%24filter=censusGeoid%20ge%20%2712001%27%20and%20censusGeoid%20lt%20%2712002%27%20and%20policyEffectiveDate%20gt%20%272018-12-31%27%20and%20policyEffectiveDate%20le%20%272019-12-31%27&%24select=censusGeoid,occupancyType,policyCost,policyCount,policyEffectiveDate,policyTerminationDate&%24top=10000&%24skip=0&%24metadata=false
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -648,7 +650,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-nfip-2020
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies?%24filter=censusGeoid%20ge%20%2712001%27%20and%20censusGeoid%20lt%20%2712002%27%20and%20policyEffectiveDate%20gt%20%272020-01-01%27%20and%20policyEffectiveDate%20le%20%272020-12-31%27&%24select=censusGeoid,occupancyType,policyCost,policyCount,policyEffectiveDate,policyTerminationDate&%24top=10000&%24skip=0&%24metadata=false
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -657,7 +659,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-nfip-2021
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies?%24filter=censusGeoid%20ge%20%2712001%27%20and%20censusGeoid%20lt%20%2712002%27%20and%20policyEffectiveDate%20gt%20%272020-12-31%27%20and%20policyEffectiveDate%20le%20%272021-12-31%27&%24select=censusGeoid,occupancyType,policyCost,policyCount,policyEffectiveDate,policyTerminationDate&%24top=10000&%24skip=0&%24metadata=false
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -666,7 +668,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-nfip-2022
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies?%24filter=censusGeoid%20ge%20%2712001%27%20and%20censusGeoid%20lt%20%2712002%27%20and%20policyEffectiveDate%20gt%20%272021-12-31%27%20and%20policyEffectiveDate%20le%20%272022-12-31%27&%24select=censusGeoid,occupancyType,policyCost,policyCount,policyEffectiveDate,policyTerminationDate&%24top=10000&%24skip=0&%24metadata=false
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -675,7 +677,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-nfip-2023
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies?%24filter=censusGeoid%20ge%20%2712001%27%20and%20censusGeoid%20lt%20%2712002%27%20and%20policyEffectiveDate%20gt%20%272022-12-31%27%20and%20policyEffectiveDate%20le%20%272023-12-31%27&%24select=censusGeoid,occupancyType,policyCost,policyCount,policyEffectiveDate,policyTerminationDate&%24top=10000&%24skip=0&%24metadata=false
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -684,7 +686,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: fit-vintages-nfip-2024
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies?%24filter=censusGeoid%20ge%20%2712001%27%20and%20censusGeoid%20lt%20%2712002%27%20and%20policyEffectiveDate%20gt%20%272024-01-01%27%20and%20policyEffectiveDate%20le%20%272024-12-31%27&%24select=censusGeoid,occupancyType,policyCost,policyCount,policyEffectiveDate,policyTerminationDate&%24top=10000&%24skip=0&%24metadata=false
 Last edit date: 2026-11-21
 Fetched: 2026-11-22
@@ -693,7 +695,7 @@ Licence text:
 > H.15 part: Board of Governors of the Federal Reserve System, Website Policies (https://www.federalreserve.gov/disclaimer.htm, Last Update: August 02, 2024, read 2026-11-15), Copyright/trademark: "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.15 release page (https://www.federalreserve.gov/releases/h15/, read 2026-11-15) names no non-Board source for the bank prime loan rate (footnote 7). NFIP part, the reviewed nfip-policies text word for word: OpenFEMA Terms and Conditions (https://www.fema.gov/about/openfema/terms-conditions, page last updated January 22, 2025, read 2026-11-09). Required notice: "This product uses the Federal Emergency Management Agency's OpenFEMA API, but is not endorsed by FEMA." The full notice, with its second sentence, is in known_limits and in run.json insurance.flood_notice. The data are a U.S. Government Work (17 U.S.C. 105, https://www.law.cornell.edu/uscode/text/17/105).
 
 Source: geo-cb-county-500k
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_county_500k.zip
 Last edit date: 2026-04-23
 Fetched: 2026-11-07
@@ -702,7 +704,7 @@ Licence text:
 > public domain (US government work)
 
 Source: geo-cb-sldl-500k
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldl_500k.zip
 Last edit date: 2026-04-23
 Fetched: 2026-11-07
@@ -711,7 +713,7 @@ Licence text:
 > public domain (US government work)
 
 Source: geo-cb-sldu-500k
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_12_sldu_500k.zip
 Last edit date: 2026-04-23
 Fetched: 2026-11-07
@@ -720,7 +722,7 @@ Licence text:
 > public domain (US government work)
 
 Source: geo-cb-state-500k
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_state_500k.zip
 Last edit date: 2026-04-23
 Fetched: 2026-11-09
@@ -729,7 +731,7 @@ Licence text:
 > public domain (US government work)
 
 Source: geo-tl-county
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/TIGER2025/COUNTY/tl_2025_us_county.zip
 Last edit date: 2025-09-23
 Fetched: 2026-11-07
@@ -738,7 +740,7 @@ Licence text:
 > public domain (US government work)
 
 Source: geo-tl-sldl
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/TIGER2025/SLDL/tl_2025_12_sldl.zip
 Last edit date: 2025-09-22
 Fetched: 2026-11-07
@@ -747,7 +749,7 @@ Licence text:
 > public domain (US government work)
 
 Source: geo-tl-sldu
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/geo/tiger/TIGER2025/SLDU/tl_2025_12_sldu.zip
 Last edit date: 2025-09-22
 Fetched: 2026-11-07
@@ -756,7 +758,7 @@ Licence text:
 > public domain (US government work)
 
 Source: housing-units-pep
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/programs-surveys/popest/tables
 Last edit date: 2025-05-15
 Fetched: 2026-11-22
@@ -765,7 +767,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless Population Estimates Program county housing-unit tables on www2.census.gov (programs-surveys/popest/tables), not the API, so the Census Data API Terms of Service notice does not bind it; the tables folders carry no licence text.
 
 Source: housing-units-pep-co-est2019-annhu-12
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/popest/tables/2010-2019/housing/totals/CO-EST2019-ANNHU-12.xlsx
 Last edit date: 2020-05-21
 Fetched: 2026-11-17
@@ -774,7 +776,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). This layer reads the keyless Population Estimates Program county housing-unit tables on www2.census.gov (programs-surveys/popest/tables), not the API, so the Census Data API Terms of Service notice does not bind it; the tables folders carry no licence text.
 
 Source: housing-units-pep-co-est2024-hu-12
-Licence class: permissive (redistributed)
+Licence class: permissive (not redistributed: lock-only row, no layer)
 URL: https://www2.census.gov/programs-surveys/popest/tables/2020-2024/housing/totals/CO-EST2024-HU-12.xlsx
 Last edit date: 2025-05-15
 Fetched: 2026-11-17
@@ -801,7 +803,7 @@ Licence text:
 > no license stated by publisher (checked https://floridarevenue.com/property/dataportal/Pages/default.aspx, https://floridarevenue.com/Pages/privacy.aspx, https://floridarevenue.com/Pages/default.aspx, http://www.myflorida.com/myflorida/copyright.html on 2026-10-04). Verbatim from the DOR Privacy Notice page: "The purpose of this site is to provide information concerning all tax and child support enforcement laws and regulations administered by the Florida Department of Revenue (Revenue). The information and data on this site is dynamic and changing over time. We strive to provide current and accurate information, however, the information and materials provided on this site should not be relied upon exclusively to comply with Florida law." Also: "Information obtained by Revenue is considered a public record by law, and it must be disclosed upon request unless specifically confidential and exempt from disclosure by law." DOR points to MyFlorida.com 'Conditions of Use' for copyright terms, but that link (myflorida.com/myflorida/copyright.html) now returns 404. s.119.01(1), F.S.: "It is the policy of this state that all state, county, and municipal records are open for personal inspection and copying by any person. Providing access to public records is a duty of each agency."
 
 Source: nal-dor
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Tax%20Roll%20Data%20Files/NAL
 Last edit date: 2026-10-16
 Fetched: 2026-11-22
@@ -810,7 +812,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: nal-prior-dor
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp/NAL
 Last edit date: 2026-10-29
 Fetched: 2026-11-09
@@ -819,7 +821,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: nal-prior-dor-2023f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp/NAL/2023F.zip
 Last edit date: 2026-10-29
 Fetched: 2026-11-09
@@ -828,7 +830,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: nfip-policies
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www.fema.gov/api/open/v3/NfipPolicies
 Last edit date: 2026-09-01
 Fetched: 2026-11-22
@@ -846,7 +848,7 @@ Licence text:
 > no reuse terms stated by the publisher, the Florida Office of Insurance Regulation (OIR), for the Property Insurance Stability Report (s.627.7154 F.S.) when checked on 2026-11-09; fetch-only (R-3.15): each user fetches the report from the OIR URL, and the county table read from it is never shipped in the repository.
 
 Source: parcels-fgio
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about
 Last edit date: 2026-11-16
 Fetched: 2026-11-22
@@ -855,7 +857,7 @@ Licence text:
 > public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
 
 Source: parcels-fgio-rest
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0
 Last edit date: 2026-11-16
 Fetched: 2026-11-22
@@ -864,7 +866,7 @@ Licence text:
 > public record (public records disclaimer; the data is owned and maintained by each Florida county property appraiser)
 
 Source: parcels-mapdata-dor
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data
 Last edit date: 2024-05-03
 Fetched: 2026-11-22
@@ -873,7 +875,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2015f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2015F/Alachua_pin.zip
 Last edit date: 2015-03-18
 Fetched: 2026-11-09
@@ -882,7 +884,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2016f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2016F/Alachua_pin.zip
 Last edit date: 2016-04-27
 Fetched: 2026-11-09
@@ -891,7 +893,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2017f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2017F/Alachua_pin.zip
 Last edit date: 2017-04-07
 Fetched: 2026-11-09
@@ -900,7 +902,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2018f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2018F/alachua_2018pin.zip
 Last edit date: 2018-04-26
 Fetched: 2026-11-09
@@ -909,7 +911,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2019f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2019F/alachua_2019pin.zip
 Last edit date: 2019-04-04
 Fetched: 2026-11-09
@@ -918,7 +920,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2020f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2020F/alachua_2020pin.zip
 Last edit date: 2020-04-02
 Fetched: 2026-11-09
@@ -927,7 +929,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2021f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2021F/alachua_2021pin.zip
 Last edit date: 2021-04-13
 Fetched: 2026-11-09
@@ -936,7 +938,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2022f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2022F/alachua_2022pin.zip
 Last edit date: 2022-04-08
 Fetched: 2026-11-09
@@ -945,7 +947,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2023f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2023F/alachua_2023pin.zip
 Last edit date: 2023-04-06
 Fetched: 2026-11-09
@@ -954,7 +956,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: parcels-mapdata-dor-2024f
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Map%20Data/2024F/2024F%20PIN/alachua_2024pin.zip
 Last edit date: 2024-05-03
 Fetched: 2026-11-09
@@ -963,7 +965,7 @@ Licence text:
 > public record (Florida Department of Revenue property tax roll data portal)
 
 Source: permits-bps
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/econ/bps/County/co2025a.txt
 Last edit date: 2026-05-14
 Fetched: 2026-11-22
@@ -972,7 +974,7 @@ Licence text:
 > Same Census Bureau statements as construction-cost-bps. DS027 p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only." Checked on 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html, https://www.census.gov/construction/bps/index.html.
 
 Source: places-census
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/geo/tiger/TIGER2025/PLACE/tl_2025_12_place.zip
 Last edit date: 2025-09-22
 Fetched: 2026-11-22
@@ -981,7 +983,7 @@ Licence text:
 > public domain (US government work)
 
 Source: rents-acs
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat
 Files:
 - https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat
@@ -997,7 +999,7 @@ Licence text:
 > U.S. Census Bureau Data Stewardship Policy DS027 'Research Transparency and Public Access' (PDF dated Dec 2024), p.8: "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries. The Census Bureau may also obtain and hold copyright in data/works created by non-Census Bureau employees (e.g., contractors) when copyright is assigned to the Census Bureau." Open Government page: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Citation page: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only. Conclusions drawn from any analysis of these data are the sole responsibility of the performing party." These three quotes are the ones reviewed for construction-cost-bps (checked 2026-10-04: https://www2.census.gov/foia/ds_policies/ds027.pdf, https://www.census.gov/about/policies/open-gov.html, https://www.census.gov/about/policies/citation.html). Census Data API Terms of Service, Attribution (https://www.census.gov/data/developers/about/terms-of-service.html, read 2026-11-07): "All services, which utilize or access the API, should display the following notice prominently within the application: 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.'" This layer reads the keyless ACS table-based summary files on www2.census.gov, not the API, so that notice does not bind it word for word; Bill2Parcel still shows the notice "This product uses Census Bureau data but is not endorsed or certified by the Census Bureau." (06-source-sweep.md row 9). The table-based summary file folder and the ACS Summary File page (https://www.census.gov/programs-surveys/acs/data/summary-file.html, read 2026-11-07) carry no licence text.
 
 Source: roads-tiger
-Licence class: permissive (redistributed)
+Licence class: permissive (redistributed: a release asset)
 URL: https://www2.census.gov/geo/tiger/TIGER2025/ROADS/tl_2025_12001_roads.zip
 Last edit date: 2025-09-22
 Fetched: 2026-11-22
@@ -1006,7 +1008,7 @@ Licence text:
 > public domain: TIGER/Line Shapefiles are a work of the United States Census Bureau, a United States government work not subject to copyright (17 U.S.C. 105). Team lead approval: STATUS Decisions row "V22 roads (A3 exception)", 2026-11-08.
 
 Source: sdf-dor
-Licence class: public-record (not redistributed)
+Licence class: public-record (not redistributed: held until counsel answers)
 URL: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/Tax%20Roll%20Data%20Files/SDF
 Last edit date: 2026-10-16
 Fetched: 2026-11-22
@@ -1033,7 +1035,7 @@ Licence text:
 > Flix North America (FlixBus and Greyhound) GTFS feed https://gtfs.gis.flix.tech/gtfs_generic_us.zip: no licence text found. The feed host index https://gtfs.gis.flix.tech/ answered HTTP 403 and https://www.flixbus.com/legal (HTTP 200) shows no licence text without a browser (checked 2026-11-07). Lock-only under D-2.3 (unlicensed GTFS): data.lock keeps the zip sha256 and the Alachua stop count only, nothing is shipped and bus headway is not computed from it (D-1.37).
 
 Source: transit-ntad
-Licence class: attribution (redistributed)
+Licence class: attribution (redistributed: a release asset)
 URL: https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NTAD_National_Transit_Map_Stops/FeatureServer/0/query
 Last edit date: 2026-10-16
 Fetched: 2026-11-22
@@ -1042,7 +1044,7 @@ Licence text:
 > U.S. Department of Transportation, Bureau of Transportation Statistics, National Transportation Atlas Database (NTAD), National Transit Map Stops, ArcGIS Online item 959b4adc. Item licenseInfo: "Creative Commons Attribution 3.0 United States (CC-BY-3.0)". Item accessInformation: "Acknowledgment of the United States Department of Transportation (USDOT), Bureau of Transportation Statistics (BTS), and the following agencies with data under the Creative Commons Attribution 3.0 United States (CC-BY-3.0) license: City of Lawndale; and Via Mobility Services." Attribution: Bill2Parcel uses transit stops from the USDOT BTS National Transportation Atlas Database (NTAD) National Transit Map. Team lead approval: STATUS Decisions row "V22 NTAD stops", 2026-11-08.
 
 Source: zoning-proxy
-Licence class: attribution (redistributed)
+Licence class: attribution (redistributed: a release asset)
 URL: https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/Future_Land_Use/MapServer/0
 Last edit date: 2022-04-27
 Fetched: 2026-11-22

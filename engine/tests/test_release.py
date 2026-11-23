@@ -352,8 +352,14 @@ def test_cli_release_build_writes_the_folder_and_never_uploads(
 
 def test_make_release_calls_the_builder() -> None:
     text = (REPO / "Makefile").read_text()
-    recipe = text.split("\nrelease:", 1)[1].split("\n\n", 1)[0]
+    head, recipe = text.split("\nrelease:", 1)[1].split("\n", 1)
+    recipe = recipe.split("\n\n", 1)[0]
     assert "b2p release build --out" in recipe
+    # Gate 1.7 (R7d7): make release builds the offline SBOM first and puts it in
+    # the release folder.
+    assert "sbom-local" in head.split()
+    assert '--sbom "$(SBOM_DIR)"' in recipe
+    assert "SBOM_DIR ?= sbom/local" in text
     assert "release" in text.split(".PHONY:", 1)[1].split("\n", 1)[0]
 
 
@@ -469,3 +475,49 @@ def test_tar_size_at_the_100_byte_name_boundary(
     assert release.tar_size(release.members(scope)) == tar.stat().st_size
     with tarfile.open(tar) as handle:
         assert handle.getnames() == [rel]
+
+
+# Gate 1.7 (R7d7, 2026-11-22): the SBOM is a release file, listed and summed.
+def _sbom(tmp: Path, **override: bytes) -> Path:
+    folder = tmp / "sbom"
+    folder.mkdir()
+    cdx = json.dumps({"bomFormat": "CycloneDX", "components": []}).encode()
+    files = {"python.cdx.json": cdx, "app.cdx.json": cdx, "licences.md": b"# l\n"}
+    for name, body in (files | override).items():
+        if body:
+            (folder / name).write_bytes(body)
+    return folder
+
+
+def test_the_sbom_ships_in_the_release_and_in_sha256sums(
+    env: tuple[Path, Path], tmp_path: Path
+) -> None:
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    sbom = _sbom(tmp)
+    out = tmp_path / "out"
+    assert release.build(out, lock, root, sbom=sbom).problems == []
+    sums = (out / "SHA256SUMS").read_text().splitlines()
+    names = {line.split("  ")[1] for line in sums}
+    want = {f"sbom/{n}" for n in release.SBOM_FILES}
+    assert want <= names
+    for name in release.SBOM_FILES:
+        assert (out / "sbom" / name).read_bytes() == (sbom / name).read_bytes()
+    meta = json.loads((out / "release.json").read_text())
+    assert [s["file"] for s in meta["sbom"]] == sorted(want)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"app.cdx.json": b""}, {"python.cdx.json": b'{"bomFormat": "SPDX"}'},
+     {"app.cdx.json": b"not json"}],
+)  # fmt: skip
+def test_a_missing_or_wrong_sbom_refuses_the_release(
+    env: tuple[Path, Path], tmp_path: Path, override: dict[str, bytes]
+) -> None:
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    out = tmp_path / "out"
+    result = release.build(out, lock, root, sbom=_sbom(tmp, **override))
+    assert result.problems and "sbom" in result.problems[0]
+    assert not out.exists()
