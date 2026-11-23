@@ -247,9 +247,17 @@ def engine_root() -> Path:
 def child_code(body: str, mem_cap_mb: int | None = None) -> str:
     """Return body behind the SIGTERM prelude, as the -c code of a child; with
     mem_cap_mb the memory prelude comes first (spawn it with the same cap). The
-    API's own engine folder goes first on sys.path before the body imports b2p."""
+    API's own engine folder goes first on sys.path before the body imports b2p,
+    unless it is an installed (site-packages) engine."""
     head = "" if mem_cap_mb is None else mem_prelude(mem_cap_mb)
-    engine = f"_b2p_sys.path.insert(0, {str(engine_root())!r})\n"
+    root = engine_root()
+    # A source tree (worktree, checker copy) goes first; an installed engine
+    # (site-packages) is the interpreter's own and needs no insert.
+    engine = (
+        ""
+        if "site-packages" in root.parts
+        else f"_b2p_sys.path.insert(0, {str(root)!r})\n"
+    )
     return head + TERM_PRELUDE + engine + body
 
 

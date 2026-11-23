@@ -466,3 +466,19 @@ def test_a_thread_start_failure_after_spawn_kills_the_child_and_closes_its_fds(
                 os.waitpid(pid, 0)
             except (ProcessLookupError, ChildProcessError, PermissionError):
                 pass
+
+
+def test_child_code_puts_a_source_engine_first_and_leaves_an_installed_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """V28b (lead 2026-11-22): every child runs python -I, so the code puts the API's
+    own engine folder first on sys.path when it is a source tree (a worktree or a
+    checker copy); an installed engine (site-packages) is left to the interpreter."""
+    from b2p_api import supervisor
+
+    src = tmp_path / "wt" / "engine"
+    monkeypatch.setattr(supervisor, "engine_root", lambda: src)
+    assert f"_b2p_sys.path.insert(0, {str(src)!r})" in supervisor.child_code("pass\n")
+    site = tmp_path / "venv" / "lib" / "python3.12" / "site-packages"
+    monkeypatch.setattr(supervisor, "engine_root", lambda: site)
+    assert "path.insert" not in supervisor.child_code("pass\n")
