@@ -213,7 +213,9 @@ function MapHeader({ f, MH, shell, info, rows, passed, zoom }: { f: Frame; MH: s
   const S = `${MH}/Seal (run check)[0]/Frame[1]`;
   const over = pick(f, S, RESULTS_TEMPLATES.seal(info.run_id), "run_id")?.value ?? (FIGMA && passed ? FRAME_TEXT.passedSealOver : "");
   const bt = figuresBacktestState(shell.state, rows.map((r) => r.backtest));
-  const status = FIGMA && passed ? (f.at(S, "number")?.value ?? "") : backtestText(bt);
+  // F7-1 (Session F7): the D2, D2b and D2-zoom200 frames draw the not-passed status; the design fixture carries no backtest fields, so
+  // in figma mode the frame's words are used as on Home (HomeBody) and Phone, never the data rule's "not run yet".
+  const status = FIGMA ? (passed ? (f.at(S, "number")?.value ?? "") : vocabLabel("stamp", "backtest_not_passed")) : backtestText(bt);
   const nPassed = rows.filter((r) => r.backtest === true).length;
   const detail = FIGMA ? (passed ? FRAME_TEXT.passedSealDetail : f.at(S, "number")?.value) : rows.length && bt !== "not_run" ? RESULTS_TEMPLATES.sealDetail(nPassed, rows.length) : undefined;
   const title = passed ? RESULTS.passedHeader : RESULTS.mapHeader;

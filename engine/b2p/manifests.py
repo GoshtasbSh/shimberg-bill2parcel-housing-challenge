@@ -76,6 +76,11 @@ CountyFips = Annotated[
 ]
 GitCommit = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{7,40}$")]
 RunId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$")]
+# Session F7 (Q2, lead decision 2026-11-22): a registered post-run analysis the run
+# computed, "id@semver" (b2p.analyses.ref; the run writes only registered ones).
+AnalysisRef = Annotated[
+    str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*@\d+\.\d+\.\d+$")
+]
 ConsumerStep = Step | Literal["map", "calibration"]
 
 # The licence classes of 06-DESIGN D-2.4 and D-4.9, plus fetch-only (used in runs,
@@ -919,6 +924,18 @@ class Snapshot(BaseModel):
     rows: int = Field(ge=0)
 
 
+class DownloadSize(BaseModel):
+    """The largest single file a layer's fetch downloads, as its publisher lists it
+    (Session F7 for V34, G1, lead decision 2026-11-22): a sample fetch skips a layer
+    listed over b2p.registry.SAMPLE_MAX_BYTES and names it with this size."""
+
+    model_config = _STRICT
+
+    listed_bytes: int = Field(gt=0)
+    extent: Literal["county", "statewide", "national"]
+    listed: str = Field(min_length=1)  # where and when the size was listed
+
+
 class LayerManifest(BaseModel):
     model_config = _STRICT
 
@@ -938,6 +955,8 @@ class LayerManifest(BaseModel):
     # V20-vac: every file the fetch reads when it is more than source_url (NOTICE
     # lists them); left out of the YAML when empty
     source_files: list[HttpsUrl] = Field(default_factory=list)
+    # F7 for V34 (G1): the largest single download, when listed; None when not recorded
+    download: DownloadSize | None = None
 
     @model_validator(mode="after")
     def _status_fits(self) -> "LayerManifest":
@@ -1151,6 +1170,9 @@ class RunManifest(BaseModel):
     # target in some draws, so it adds 0 units there ("12001 3-4 units: no fit-year
     # starts, adds 0 units in 1,023 of 1,024 draws"); 2.x runs only.
     fit_notes: list[str] = Field(default_factory=list)
+    # F7 (Q2): the registered analyses (b2p.analyses) this run computed, empty if none;
+    # the Reproduce page lists them from here only. Metadata, not in run_hash.
+    analyses: list[AnalysisRef] = Field(default_factory=list)
     rules: list[InputRef] = Field(min_length=1)
     assumptions: InputRef
     layer_snapshots: list[LayerSnapshotRef]

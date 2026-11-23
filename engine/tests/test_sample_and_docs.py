@@ -34,15 +34,23 @@ def phony() -> set[str]:
     return set(found[1].split())
 
 
+# Session F7 for V34 (G1): the max_bytes each target's fetch_all call asked for.
+caps: list[int | None] = []
+
+
 def run_target(target: str, monkeypatch: pytest.MonkeyPatch) -> list[object]:
     """Run the target's b2p line through the real parser with fetch_all recorded."""
     [line] = recipe(target)
     argv = shlex.split(line)
     assert argv[:3] == PREFIX
     calls: list[object] = []
+    caps.clear()
 
-    def fake_fetch_all(counties: list[int] | None = None) -> list[LayerState]:
+    def fake_fetch_all(
+        counties: list[int] | None = None, max_bytes: int | None = None
+    ) -> list[LayerState]:
         calls.append(counties)
+        caps.append(max_bytes)
         return []
 
     # b2p data fetch imports fetch_all from b2p.registry when it runs.
@@ -56,6 +64,7 @@ def test_fetch_sample_target_fetches_alachua_for_every_layer(
 ) -> None:
     assert "fetch-sample" in phony()
     assert run_target("fetch-sample", monkeypatch) == [[11]]
+    assert caps == [100_000_000]  # G1: the sample fetch skips any download over 100 MB
 
 
 def test_fetch_target_fetches_alachua_only_on_the_local_machine(
@@ -65,6 +74,7 @@ def test_fetch_target_fetches_alachua_only_on_the_local_machine(
     monkeypatch.delenv("B2P_STATEWIDE", raising=False)
     assert "fetch" in phony()
     assert run_target("fetch", monkeypatch) == [[11]]
+    assert caps == [None]  # make fetch is not capped
 
 
 def test_fetch_target_fetches_every_county_only_on_the_statewide_server(

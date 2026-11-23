@@ -1,0 +1,73 @@
+# This file registers the input groups and settings of the `b2p sensitivity` Sobol job
+# (V26 WP3, B14, D-1.25) beside the approved validation/protocol.yaml, which is not
+# edited. Session V26-sobol wrote it from the team lead's decisions of 2026-11-22
+# (Q1 to Q8); its sha256 is written into every sensitivity output.
+version: 1
+analysis: sobol_saltelli_jansen@1.0.0  # registered in b2p.analyses (A1-5a row 8b)
+seed: 20261122  # design choice: the job's own Saltelli seed, not the run seed
+replicates: 8  # D-4.7: Sobol SEs from 8 scrambled replicates of the estimator
+points: 512  # estimate (design choice): Saltelli base points per replicate, 2^k
+convergence:
+  prefixes: [128, 256, 512]  # nested Sobol prefixes of the same design
+  max_change: 0.05  # estimate (design choice): largest S or T change, 256 to 512
+  max_half_width: 0.10  # estimate (design choice): largest t(R-1) CI half-width
+outputs:
+  effect: "the per-draw state five-year bill minus today total; its mean is the headline mean"
+  meaningful: "1 when the per-draw effect is more than T (protocol thresholds.meaningful_effect, D-3.16), else 0; its mean is P(effect > T)"
+# D-1.25: dependent inputs form one group. Columns are the registered dims columns.
+groups:
+  - id: G1
+    name: construction cost
+    inputs: [hard_cost_per_sqft, hard_cost_scale_1_to_4_units, hard_cost_scale_5_plus_units, soft_cost_share]
+    columns: [0, 1, 2, 3]
+    county_z: false
+  - id: G2
+    name: finance
+    inputs: [cap_rate, interest_rate, loan_to_cost]
+    columns: [5, 6, 7]
+    county_z: false
+    note: "one group: the cap-rate and interest copula makes them dependent"
+  - id: G3
+    name: revenue and margin
+    inputs: [builder_margin, rent_premium_new_build]
+    columns: [4, 8]
+    county_z: false
+  - id: G4
+    name: wind insurance
+    inputs: [wind_insurance_multiplier]
+    columns: [13]
+    county_z: false
+  - id: G5
+    name: demand shocks
+    inputs: [state z, RPC z (10 regions), county z]
+    columns: [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
+    county_z: true
+    note: "the county z is a job-local design column per county (its normal quantile), never added to the dims map"
+  - id: G6
+    name: ADU rate
+    inputs: [adu_rate_u]
+    columns: [27]
+    county_z: false
+    note: "ADUs are never part of permits, so this group cannot move the permits headline"
+  - id: G7
+    name: developer parking
+    inputs: [r_dev_u]
+    columns: [14]
+    county_z: false
+    note: "benchmark 4 (parking) only"
+left_out:
+  - column: 9
+    input: take_up_rate_adu
+    reason: "not consumed by the 2.x hazard (D-4.10)"
+  - column: 10
+    input: take_up_rate_missing_middle
+    reason: "not consumed by the 2.x hazard (D-4.10)"
+  - column: 11
+    input: take_up_rate_multifamily
+    reason: "not consumed by the 2.x hazard (D-4.10)"
+  - column: 12
+    input: local_veto_probability
+    reason: "not consumed by the 2.x hazard (D-4.10)"
+  - column: 15
+    input: e (the study elasticity)
+    reason: "beta is the registered point 0, so e does not reach the headline"

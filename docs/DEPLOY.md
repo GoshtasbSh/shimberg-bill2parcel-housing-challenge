@@ -74,12 +74,29 @@ The output:
 - Measured on the synthetic sample: `b2p publish-run` 2.6 s, `make publish` 1.7 s; 5 files, 48 KB.
 - `publish.json` names each run with its sha, so the site checks every file it loads.
 
-Two conditions:
-- **k must be set, and not by you.** `make publish` is refused while `k` is null in `assumptions/publish.yaml`. k is the minimum number of residential parcels a published 1 km grid cell must hold; smaller cells are suppressed (ARCH-19, D-2.3). No official source gives it: the team lead sets it with counsel, and until then every publish is refused with a message naming k. Never pick k yourself. A test k through `PUBLISH_CONFIG` checks the pipeline only and is never used for a public site.
+Three conditions:
+- **The 1 km grid needs k, and k is not yours to set.** While `k` is null in `assumptions/publish.yaml`, `make publish` writes every page of each run without the 1 km grid: `publish.json` says `"k": null` and `"grid": "not published: small-cell limit not set"`, no grid file is written, and the command prints that the grid is not published. A k below 2 is refused. k is the minimum number of residential parcels a published 1 km grid cell must hold; smaller cells are suppressed (ARCH-19, D-2.3). No official source gives it: the grid needs k from the team lead with counsel. Never pick k yourself. A test k through `PUBLISH_CONFIG` checks the pipeline only and is never used for a public site.
 - **Only real runs go on the judged site.** A run is real only when its store was built from a `data.lock` (the manifest names the lock sha). `make publish` refuses any other run, the synthetic sample included, unless `PUBLISH_ALLOW_SYNTHETIC=1` (CLI `--allow-synthetic`). `publish.json`, `source.json` and `run.json` state each run's `data_kind`, and a site holding a run not stated as real shows "Synthetic data, not real." first on every page.
 - **Mark a run published first.** CLI: `uv run b2p publish-run <run folder> --workspace <workspace> --title "<bill title>"`. API: `POST /api/projects/{id}/runs/{run_id}/publish`. Only marked runs are written. With none marked, `publish.json` lists no runs.
 
 Copy the publish folder into the static build as `data/`: `cp -R <folder> app/dist-static/data` (README, "Publishing the judged site"). A rebuild empties `app/dist-static/`, so copy again after each build.
+
+### 1.3 Check a run before you publish it
+
+Reproduce the run you publish; `b2p reproduce` re-hashes its inputs and compares its outputs (Makefile `reproduce`, `reproduce-sample`).
+
+```sh
+make reproduce-sample            # no data: a synthetic store in a temporary folder, run, calibrate, reproduce
+make reproduce RUN=<run id or run folder>   # a run under workspace/runs, or a run folder; without RUN, the newest run
+```
+
+On a match it prints:
+- `data.lock <sha> verified` (a real run only; the synthetic sample has no data.lock, so the line is absent);
+- `<n> simulated futures, seed <s>`;
+- `outputs match published run_hash <hash>`;
+- `reproduce: run <id> matches (<k> output hashes compared)`.
+
+Measured 2026-11-22 on this Mac: `make reproduce-sample` 33.5 s wall (not judged), last lines `1,000 simulated futures, seed 42`, `outputs match published run_hash 99bf5516...`, `reproduce: run 99bf5516... matches (20 output hashes compared)`. A real run needs its run folder and the Alachua data it read; a layer from a live web service can change upstream, and then reproduce refuses and names each changed input. Reproduce checks one run; it is not a claim that one command reproduces every number on the site.
 
 ## 2. The API and the workbench on one host
 
