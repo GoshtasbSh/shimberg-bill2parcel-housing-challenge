@@ -230,7 +230,7 @@ export const RUN_FIGMA = {
   exactPoint: vocabLabel("source_status", "exact_point"),
   inTen: "8 in 10 futures",
   threshold: "T",
-  holds: "Holds rents, land prices and the permit trend fixed: no price or demand feedback.",
+  holds: `H${vocabLabel("terms", "no_feedback").slice(1)}.`,
   levers: ["Parking cut near transit", "Impact fees, multiplier"],
   leverNotes: ["", "Scales each county's own fee schedule, not a state average."],
   between: "Need a value between points?",
