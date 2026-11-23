@@ -339,3 +339,26 @@ def test_every_point_figure_says_it_has_no_price_or_demand_feedback(
         assert saved is not None, level
         figs = json.loads(saved)["answers"]["figures"]
         assert figs and all(f["cannot_say"].count(NO_FEEDBACK) == 1 for f in figs)
+
+
+def test_a_saved_point_of_an_older_point_schema_is_made_again(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Lead (2026-11-22): the no-feedback line changed what a point holds, so a point
+    saved under the older schema (b2p.lever_point/2, same run, data.lock and levers
+    file) is stale: it is never served and the bake makes it again."""
+    mine = _copy(run, tmp_path)
+    levers.bake(mine, data=data, lever_ids=("cost_scale",))
+    path = levers.point_file(mine, "cost_scale", 1.2)
+    old = json.loads(path.read_text(encoding="utf-8"))
+    old["schema"] = "b2p.lever_point/2"
+    path.write_text(json.dumps(old), encoding="utf-8")
+    assert levers.saved_point(mine, "cost_scale", 1.2) is None
+    report = levers.bake(mine, data=data, lever_ids=("cost_scale",))
+    assert report["made"] == 1
+    assert (
+        json.loads(levers.saved_point(mine, "cost_scale", 1.2) or b"{}")["schema"]
+        == levers.POINT_SCHEMA
+    )

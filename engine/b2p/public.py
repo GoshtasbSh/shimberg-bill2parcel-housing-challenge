@@ -53,6 +53,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "load_levers",
         "point_file",
         "saved_point",
+        "saved_refusal",
     ),
     "b2p.livestore": (  # V23 WP2 (ARCH-15): the live worker's mapped run store
         "LiveStore",
@@ -292,6 +293,7 @@ if TYPE_CHECKING:
         load_levers,
         point_file,
         saved_point,
+        saved_refusal,
     )
     from b2p.livestore import LiveStore, budget_bytes, county_band
     from b2p.manifests import (
@@ -437,6 +439,7 @@ __all__ = [
     "load_levers",
     "point_file",
     "saved_point",
+    "saved_refusal",
     "ChangelogEntry",
     "ChatRequest",
     "Comparison",

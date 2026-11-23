@@ -40,7 +40,9 @@ LEVER_IDS = ("cost_scale", "fee_multiplier", "rent_scale", "r_dev", "beta_quanti
 GRID_DIR = "levers"
 # the saved points a slider reads back (the pre-bake job and the evaluate route)
 POINTS_DIR = Path(GRID_DIR) / "points"
-POINT_SCHEMA = "b2p.lever_point/2"  # /2 (checker A1): the levers file sha
+# /2 (checker A1): the levers file sha; /3 (lead, D-3.2): every Figure's no-feedback
+# line, so a point saved under an older schema is stale (saved_point)
+POINT_SCHEMA = "b2p.lever_point/3"
 # the levers a run lacks, recorded by bake with the key of the points (checker A3)
 REFUSED_FILE = "refused.json"
 GRID_SCHEMA = "b2p.lever_grid/1"
@@ -306,9 +308,25 @@ def saved_point(
     want = key if key is not None else _key(run, levers_file, synthetic)
     try:
         body = point_file(run, lever_id, level).read_bytes()
-        return body if _fresh(json.loads(body), want) else None
+        have = json.loads(body)
+        fresh = _fresh(have, want) and have.get("schema") == POINT_SCHEMA
+        return body if fresh else None
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def saved_refusal(
+    run: Path,
+    lever_id: str,
+    *,
+    synthetic: bool = False,
+    levers_file: Path = LEVERS_FILE,
+) -> str | None:
+    """The reason the bake recorded for refusing lever_id on this run (a lever the
+    run lacks, e.g. r_dev with no developer parking terms), when the record was made
+    from this run, its data.lock, this levers file and this synthetic stamp; None
+    otherwise. A slider then answers the refusal without a live evaluate."""
+    return _refused_of(run, _key(run, levers_file, synthetic)).get(lever_id)
 
 
 def _refused_of(run: Path, key: Mapping[str, Any]) -> dict[str, str]:
