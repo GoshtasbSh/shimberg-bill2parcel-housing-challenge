@@ -124,6 +124,7 @@ from b2p.outcome_draws import (
     outcome_table,
     write_outcome_draws,
 )
+from b2p.parcels_view import universe_log
 from b2p.pipeline import (
     ASSUMPTIONS,
     CAP_FIX,
@@ -185,7 +186,11 @@ class ReproduceError(ValueError):
 
 # Outputs a run written before they existed does not record (V30 F3, G1): reproduce
 # from atoms skips them when the manifest has no sha, never any other output.
-OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE})
+# D-2.1 (V20-complete): every run's parcel universe log (parcels_view.universe_log):
+# the two-way NAL anti-join by DOR_UC and the excluded 093 / 098 rows, per county; a
+# run made before V20-complete lacks it, so it is optional too.
+PARCEL_UNIVERSE_FILE = "parcel_universe.json"
+OPTIONAL_OUTPUTS = frozenset({places.PLACE_UNIT_FILE, PARCEL_UNIVERSE_FILE})
 
 
 def summary_lines(
@@ -1652,6 +1657,8 @@ def _run_simulation(
         found_ceilings = ceiling_bases(root, fips, con=con)
         ceilings = {c: b.annual for c, b in found_ceilings.items()}
         lines.extend(b.line() for _, b in sorted(found_ceilings.items()))
+        # D-2.1 (V20-complete): the parcel universe log, on the run's own connection
+        universe = canonical_bytes(universe_log(root, numbers, con=con))
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
         # fingerprint holds for this run only when no write landed since either.
@@ -1768,6 +1775,9 @@ def _run_simulation(
             (scratch / name).write_bytes(body)
             outputs[name] = hashlib.sha256(body).hexdigest()
             prints[name] = numprint.json_print(json.loads(body))
+        (scratch / PARCEL_UNIVERSE_FILE).write_bytes(universe)
+        outputs[PARCEL_UNIVERSE_FILE] = hashlib.sha256(universe).hexdigest()
+        prints[PARCEL_UNIVERSE_FILE] = numprint.json_print(json.loads(universe))
         draws_table = outcome_table(per_draw)
         draws_path = write_outcome_draws(scratch, per_draw, draws_table)
         outputs[OUTCOME_DRAWS_FILE] = hashlib.sha256(
@@ -2218,6 +2228,9 @@ def reproduce_from_atoms(
         for name, c in _content(state, county, (adu_rows, plat_rows, se_rows)).items()
     }
     made[places.PLACE_FILE] = places.table_bytes(rolled)
+    made[PARCEL_UNIVERSE_FILE] = canonical_bytes(
+        universe_log((data or data_dir()).resolve(), [int(c) for c in m.counties])
+    )
     for fp, t in atomstore.county_tables(merged).items():
         made[f"{atomstore.ATOM_DIR}/{fp}.parquet"] = atomstore.parquet_bytes(t)
     made[atomstore.REPLAY_FILE] = atomstore.replay_bytes(

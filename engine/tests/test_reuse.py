@@ -835,7 +835,9 @@ def test_a_store_without_a_stamp_reads_on_fresh_connections(
     opened = _count_opens(monkeypatch)
     final = run_simulation([11, 12], list(SCENARIOS), tmp_path / "ok", **kw)
     assert (final / "manifest.json").is_file()
-    assert len(opened) == 4  # the first open, one per chunk, the ceilings
+    # the first open, one per chunk, the ceilings and the parcel universe log
+    # (D-2.1, V20-complete: one more read, on its own connection without a stamp)
+    assert len(opened) == 5
     _rebuild_after_first_chunk(root, monkeypatch)
     with pytest.raises(ValueError, match="rebuilt"):
         run_simulation([11, 12], list(SCENARIOS), tmp_path / "bad", **kw)
