@@ -112,7 +112,9 @@ from b2p.sales import per_parcel as sales_per_parcel
 from b2p.scenario import (
     ADU_ARMS,
     ADU_STATUSES,
+    CITATION,
     RULE_PARCEL_COLUMNS,
+    SOURCE_KINDS,
     UNLISTED_PLACE,
     UTILITY_ARMS,
     AduArm,
@@ -1524,6 +1526,87 @@ def adu_baseline(
     return dict(sorted(out.items()))
 
 
+# D-3.18 z: the zoning dimensions of today read from the jurisdiction's own code.
+COVERAGE_ZONING_FIELDS: tuple[str, ...] = (
+    "max_units_by_right",
+    "min_lot_per_unit_sqft",
+    "lot_coverage_max",
+    "height_max_stories",
+)
+# D-3.18 f: the option whose impact fees stand for the parcel's jurisdiction (every
+# jurisdiction levies on the 1-unit housing type; fees.resolve, D-1.20).
+COVERAGE_FEE_OPTION = "single_family_detached"
+
+
+def coverage_counts(
+    zoning: Sequence[Array],
+    parking: Array,
+    fee_complete: Array,
+    co_no: Array,
+    residential: Array,
+    numbers: Sequence[int],
+) -> dict[str, dict[str, Any]]:
+    """Return per county number (text) its residential parcels and how many of them
+    have every zoning dimension (z), the parking minimum (p) from a citation of the
+    jurisdiction's own code (SOURCE_KINDS citation, not PROXY or NOT FOUND) and a
+    complete impact fee (f, no missing part, D-1.20) (V26-sobol, worklist row 2,
+    D-3.18). One bincount per share, O(parcels)."""
+    res = np.asarray(residential, dtype=bool)
+    z = res.copy()
+    for k in zoning:
+        z &= np.asarray(k) == CITATION
+    p = res & (np.asarray(parking) == CITATION)
+    f = res & np.asarray(fee_complete, dtype=bool)
+    size = max(max(numbers, default=0), int(co_no.max(initial=0))) + 1
+    counts = {
+        name: np.bincount(co_no[m], minlength=size)
+        for name, m in (("residential", res), ("z", z), ("f", f), ("p", p))
+    }
+    out: dict[str, dict[str, Any]] = {
+        str(n): {name: int(c[n]) for name, c in counts.items()} for n in numbers
+    }
+    # Lead 2026-11-23: z and p auditable from the outputs. Per county, the residential
+    # parcels by zoning kind pattern (one SOURCE_KINDS name per zoning field, in
+    # COVERAGE_ZONING_FIELDS order, joined by "|") and by parking kind; z is the
+    # all-citation pattern and p the parking citations. One np.unique each.
+    width = len(SOURCE_KINDS)
+    code = np.zeros(int(res.sum()), dtype=np.int64)
+    for k in zoning:
+        code = code * width + np.asarray(k, dtype=np.int64)[res]
+    county = co_no[res].astype(np.int64)
+    park = np.asarray(parking, dtype=np.int64)[res]
+    for n in numbers:
+        out[str(n)]["zoning_fields"] = list(COVERAGE_ZONING_FIELDS)
+        out[str(n)]["zoning_patterns"] = {}
+        out[str(n)]["parking_kinds"] = {}
+    for key, values in (("zoning_patterns", code), ("parking_kinds", park)):
+        if not values.size:
+            continue
+        pairs, hits = np.unique(np.stack([county, values]), axis=1, return_counts=True)
+        for (co, v), h in zip(pairs.T.tolist(), hits.tolist(), strict=True):
+            if str(co) not in out:
+                continue
+            if key == "zoning_patterns":
+                names, rest = [], int(v)
+                for _ in zoning:
+                    names.append(SOURCE_KINDS[rest % width])
+                    rest //= width
+                label = "|".join(reversed(names))
+            else:
+                label = SOURCE_KINDS[int(v)]
+            out[str(co)][key][label] = int(h)
+    for n in numbers:  # sorted keys, so run.json bytes do not depend on unique order
+        for key in ("zoning_patterns", "parking_kinds"):
+            out[str(n)][key] = dict(sorted(out[str(n)][key].items()))
+    return out
+
+
+def residential_mask(parcels: pa.Table, codes: tuple[str, ...]) -> Array:
+    """The parcels whose DOR use code is in codes (residential_parcels' rule)."""
+    hit = pc.is_in(parcels.column("use_code"), value_set=pa.array(codes, pa.string()))
+    return np.asarray(pc.fill_null(hit, False).to_numpy(zero_copy_only=False), bool)
+
+
 def _rules_simulated(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
     """Return the approved rule ids and those recorded but not simulated (A2-2), and
     by_right when an approved rule switches parcels to by-right approval (V30).
@@ -1572,6 +1655,10 @@ def _rules_simulated(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
                 else {}
             ),
         }
+    # V26-sobol (lead decision B 2026-11-23, D-1.27): the rules a parcel column the
+    # data lacks blocks; left out when none, so other runs keep their run.json bytes.
+    if resolved.missing_columns:
+        out["missing_columns"] = dict(sorted(resolved.missing_columns.items()))
     return out
 
 
@@ -2090,6 +2177,11 @@ def run_deterministic_with_parcels(
                 today_core.set_exception(e)
             raise
 
+    coverage: dict[str, dict[str, Any]] = {}
+    resid_codes = cast(
+        tuple[str, ...], setting_values(assumption_set)["residential_use_codes"]
+    )
+
     def _today_side() -> _TodayResult:
         own = _Clock()
         resolved_today = resolve(
@@ -2117,6 +2209,18 @@ def run_deterministic_with_parcels(
             ins=ins,
         )
         today_core.set_result((side, resolved_today.today))
+        src = resolved_today.sources
+        if src is not None:  # V26-sobol (D-3.18): the coverage counts of today
+            coverage.update(
+                coverage_counts(
+                    [src.kind(k) for k in COVERAGE_ZONING_FIELDS],
+                    src.kind("parking_min_per_unit"),
+                    side.pf[COVERAGE_FEE_OPTION].fee_complete,
+                    np.asarray(parcels.column("co_no").to_numpy(), dtype=np.int64),
+                    residential_mask(parcels, resid_codes),
+                    numbers,
+                )
+            )
         setback_counts.update(setback_report(side.fits))
         if sales is not None:  # FI-31: today's option switch from the for-sale path
             before = _before_v14a(
@@ -2400,6 +2504,8 @@ def run_deterministic_with_parcels(
                     setting_values(assumption_set)["residential_use_codes"],
                 ),
             ),
+            # V26-sobol (worklist row 2, D-3.18): z, f, p counts per county.
+            "coverage_counts": coverage,
             "parcels": {
                 "rows": parcels.num_rows,
                 "hash": parcels_hash,

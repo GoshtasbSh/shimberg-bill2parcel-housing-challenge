@@ -1251,6 +1251,10 @@ class ScenarioRules(BaseModel):
     # applies only there and neighbours are not modelled. Left out when None (a
     # statewide bill), so other runs keep their manifest bytes.
     scope: ScenarioScope | None = None
+    # V26-sobol (lead decision B 2026-11-23, worklist row 1, D-1.27): per approved
+    # rule the parcel column it needs and the data lacks (b2p.scenario
+    # MISSING_COLUMN_REASONS says why); left out of the file when empty.
+    missing_columns: dict[str, str] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")
     def _drop_no_term(self, handler: Any) -> Any:
@@ -1259,6 +1263,8 @@ class ScenarioRules(BaseModel):
             for key in ("term_years", "scope"):
                 if out.get(key) is None:
                     out.pop(key, None)
+        if isinstance(out, dict) and not out.get("missing_columns"):
+            out.pop("missing_columns", None)
         return out
 
     @model_validator(mode="after")
@@ -1266,6 +1272,9 @@ class ScenarioRules(BaseModel):
         extra = sorted({r.id for r in self.not_simulated} - set(self.approved))
         if extra:
             raise ValueError(f"not simulated rules not approved: {', '.join(extra)}")
+        stray = sorted(set(self.missing_columns) - set(self.approved))
+        if stray:
+            raise ValueError(f"missing-column rules not approved: {', '.join(stray)}")
         return self
 
 
@@ -1520,6 +1529,18 @@ class BuilderFloor(BaseModel):
 RunManifest.model_rebuild()  # demand_limited and builder_floor name later models
 
 
+class CoverageShares(BaseModel):
+    """V26-sobol (worklist row 2, D-3.18): the shares of a county's residential parcels
+    whose zoning dimensions (z), impact fees (f) and parking minimum (p) come from the
+    jurisdiction's own code; the tier is computed from them with the protocol cuts."""
+
+    model_config = _STRICT
+
+    z: float = Field(ge=0.0, le=1.0)
+    f: float = Field(ge=0.0, le=1.0)
+    p: float = Field(ge=0.0, le=1.0)
+
+
 class CountyResult(BaseModel):
     model_config = _STRICT
 
@@ -1543,6 +1564,17 @@ class CountyResult(BaseModel):
     residential_parcels: int = Field(ge=0)
     backtest_pass: bool | None
     coverage_tier: CoverageTier
+    # V26-sobol (D-3.18): the three shares the tier is computed from; None when the
+    # run holds none (written before them) or the county is excluded.
+    coverage_shares: CoverageShares | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_no_shares(self, handler: Any) -> Any:
+        """A row without shares leaves the key out, so older runs keep their bytes."""
+        out = handler(self)
+        if isinstance(out, dict) and out.get("coverage_shares") is None:
+            out.pop("coverage_shares", None)
+        return out
 
     @model_validator(mode="after")
     def _numbers_fit_reason(self) -> "CountyResult":

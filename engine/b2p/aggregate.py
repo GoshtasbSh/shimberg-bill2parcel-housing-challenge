@@ -31,6 +31,7 @@ from b2p.manifests import (
     BetaSweepRow,
     CeilingNote,
     CountyResult,
+    CoverageShares,
     FunnelStage,
     Level,
     NewPlatResult,
@@ -56,23 +57,86 @@ LAST_STAGE = "permits_authorized_median"
 
 
 @dataclass(frozen=True)
+class Shares:
+    """A county's D-3.18 coverage shares of residential parcels: z zoning dimensions,
+    f impact fees and p parking minimums from the jurisdiction's own code."""
+
+    z: float
+    f: float
+    p: float
+
+    def __post_init__(self) -> None:
+        for name in ("z", "f", "p"):
+            v = getattr(self, name)
+            if not (isinstance(v, int | float) and 0.0 <= v <= 1.0):
+                raise ValueError(f"coverage share {name} must lie in [0, 1]: {v!r}")
+
+
+@dataclass(frozen=True)
 class CountyFlags:
     """What the deterministic run says about one county under one scenario."""
 
     no_estimate_reason: str | None
     proxy_zoning: bool
     residential_parcels: int = 0
+    # V26-sobol (worklist row 2, D-3.18): None on a run written before the shares.
+    shares: Shares | None = None
 
 
-def coverage_tier(f: CountyFlags) -> CoverageTier:
-    """Return a county's coverage tier (D-3.18) from what the engine knows today.
+# protocol.yaml thresholds.coverage_tier_cuts (D-3.18, TL13, `estimate`): (high, low).
+COVERAGE_CUTS_KEY = "coverage_tier_cuts"
 
-    No estimate is "excluded". Otherwise "not_computed": the tier needs the shares z,
-    f and p of parcels with local zoning, fees and parking from data.lock and the
-    per-jurisdiction baseline rows (D-1.40), which no session computes yet; PROXY
-    zoning alone cannot tell tier 2 from tier 3, so no tier is guessed.
-    """
-    return "excluded" if f.no_estimate_reason is not None else "not_computed"
+
+def coverage_cuts(path: Path | None = None) -> tuple[float, float]:
+    """Return the registered tier cuts (high, low) from protocol.yaml; refuse a file
+    without them (a tier is never computed on cuts the protocol does not hold)."""
+    from b2p.figure import PROTOCOL
+    from b2p.rules import read_yaml
+
+    thresholds = read_yaml(path or PROTOCOL).get("thresholds")
+    rule = thresholds.get(COVERAGE_CUTS_KEY) if isinstance(thresholds, dict) else None
+    value = rule.get("value") if isinstance(rule, dict) else None
+    if not (isinstance(value, list) and len(value) == 2):
+        raise ValueError(f"protocol.yaml has no thresholds.{COVERAGE_CUTS_KEY} pair")
+    high, low = float(value[0]), float(value[1])
+    if not 0.0 <= low <= high <= 1.0:
+        raise ValueError(f"coverage tier cuts must be 0 <= low <= high <= 1: {value}")
+    return high, low
+
+
+def shares_of(counts: Mapping[str, int]) -> Shares | None:
+    """Return the shares of one county's coverage counts (run.json coverage_counts),
+    None when the county has no residential parcel (no share to show)."""
+    n = int(counts["residential"])
+    if n <= 0:
+        return None
+    return Shares(z=counts["z"] / n, f=counts["f"] / n, p=counts["p"] / n)
+
+
+def tier_of(s: Shares, cuts: tuple[float, float]) -> CoverageTier:
+    """D-3.18 Florida ladder: tier 1 when z, f and p are all at least the high cut;
+    tier 2 when not tier 1 and z is at least the low cut or f at least the high cut;
+    tier 3 otherwise."""
+    high, low = cuts
+    if s.z >= high and s.f >= high and s.p >= high:
+        return "tier_1"
+    if s.z >= low or s.f >= high:
+        return "tier_2"
+    return "tier_3"
+
+
+def coverage_tier(
+    f: CountyFlags, cuts: tuple[float, float] | None = None
+) -> CoverageTier:
+    """Return a county's coverage tier (D-3.18): "excluded" with no estimate, else the
+    ladder on its shares (tier_of) with the protocol's cuts; "not_computed" only
+    when the run holds no shares (written before V26-sobol, or no residential
+    parcel), so no tier is guessed."""
+    if f.no_estimate_reason is not None:
+        return "excluded"
+    if f.shares is None:
+        return "not_computed"
+    return tier_of(f.shares, coverage_cuts() if cuts is None else cuts)
 
 
 def _metric(metric: str) -> str:
@@ -635,6 +699,10 @@ def county_results(
     county_counts(h) and h is not read.
     """
     counties, scenarios = _counties(flags), _scenarios(flags)
+    # D-3.18 cuts read once per call, only when some county holds its shares.
+    cuts = (
+        coverage_cuts() if any(f.shares is not None for f in flags.values()) else None
+    )
     levels = _yearly(sim, _metric(metric))[:, :, -1]
     sides = _sides(sim, levels, counties, scenarios)
     if counts is None:
@@ -677,7 +745,10 @@ def county_results(
                     # No backtest with a pass rule exists yet (b2p.backtest reports
                     # errors only; the six-origin pass rule is V26): not yet tested.
                     backtest_pass=None,
-                    coverage_tier=coverage_tier(f),
+                    coverage_tier=coverage_tier(f, cuts),
+                    coverage_shares=None
+                    if f.shares is None or f.no_estimate_reason is not None
+                    else CoverageShares(z=f.shares.z, f=f.shares.f, p=f.shares.p),
                 )
             )
     return out
@@ -1035,6 +1106,10 @@ def read_county_flags(
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     numbers = [int(c) for c in run["counties"]]
     residential = {int(k): int(v) for k, v in run["residential_parcels"].items()}
+    # V26-sobol (D-3.18): the coverage counts; absent on a run written before them.
+    coverage = {
+        int(k): shares_of(v) for k, v in (run.get("coverage_counts") or {}).items()
+    }
     fips = dict(zip(numbers, (str(f) for f in run["county_fips"]), strict=True))
     out: dict[tuple[str, str], CountyFlags] = {}
     for scenario in scenarios:
@@ -1098,6 +1173,7 @@ def read_county_flags(
                 no_estimate_reason=reason,
                 proxy_zoning=proxy,
                 residential_parcels=residential[co],
+                shares=coverage.get(co),
             )
     return out
 

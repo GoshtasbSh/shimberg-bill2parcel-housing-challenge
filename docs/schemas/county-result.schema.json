@@ -1,5 +1,36 @@
 {
   "$defs": {
+    "CoverageShares": {
+      "additionalProperties": false,
+      "description": "V26-sobol (worklist row 2, D-3.18): the shares of a county's residential parcels\nwhose zoning dimensions (z), impact fees (f) and parking minimum (p) come from the\njurisdiction's own code; the tier is computed from them with the protocol cuts.",
+      "properties": {
+        "f": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "F",
+          "type": "number"
+        },
+        "p": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "P",
+          "type": "number"
+        },
+        "z": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "z",
+        "f",
+        "p"
+      ],
+      "title": "CoverageShares",
+      "type": "object"
+    },
     "Level": {
       "additionalProperties": false,
       "description": "The median and 80% interval of one side's level (bill or today) at the\nhorizon end, kept beside the bill minus today outcome (lead ruling 9).",
@@ -54,6 +85,17 @@
       "pattern": "^(09|12|49)[0-9]{3}$",
       "title": "County Fips",
       "type": "string"
+    },
+    "coverage_shares": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CoverageShares"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "coverage_tier": {
       "enum": [

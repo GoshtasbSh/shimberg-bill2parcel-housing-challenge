@@ -337,7 +337,8 @@ def test_tod_elimination_needs_both_rules_and_the_area_column() -> None:
         r = resolve(tod_rules(half), class_baseline(), p)
         assert r.bill["parking_min_per_unit"].tolist() == [1.5] * 4
     r = resolve(tod_rules("elim", "mixed"), class_baseline(), PK)
-    assert r.missing_columns == {"elim": "in_tod_area"}
+    # V26-sobol (lead decision B, D-1.27): every rule the column blocks is named
+    assert r.missing_columns == {"elim": "in_tod_area", "mixed": "in_tod_area"}
 
 
 def test_tod_elimination_beats_the_15_percent_cut() -> None:
