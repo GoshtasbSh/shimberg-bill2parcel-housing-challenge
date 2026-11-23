@@ -305,9 +305,11 @@ class Citation(BaseModel):
 
 
 # V25 checker B5 (2026-11-22): a rule id names a folder (amendments/<rule_id>/), so
-# it is a slug: lower-case letters, digits, '.', '_' and '-', at most 64 characters,
-# starting with a letter or digit and never holding '..' (so never '/' or a parent).
-RuleId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
+# it is a slug: letters, digits, '.', '_' and '-', at most 64 characters, starting
+# with a letter or digit and never holding '..' (so never '/' or a parent). Upper case
+# is allowed (the workbench names rules S-1); RulesFile refuses two ids that differ
+# only by case, which a case-insensitive disk would give one folder.
+RuleId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
 
 
 class Rule(BaseModel):
@@ -492,9 +494,9 @@ class RulesFile(BaseModel):
     def _rule_ids_unique(self) -> "RulesFile":
         seen: set[str] = set()
         for rule in self.rules:
-            if rule.id in seen:
+            if rule.id.casefold() in seen:  # case-insensitive: one folder each
                 raise ValueError(f"duplicate rule id: {rule.id}")
-            seen.add(rule.id)
+            seen.add(rule.id.casefold())
         return self
 
     @model_validator(mode="after")
