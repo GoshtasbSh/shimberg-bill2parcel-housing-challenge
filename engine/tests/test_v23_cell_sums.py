@@ -3,9 +3,12 @@
 # (summed over classes) and ADUs per sub row (a geo cell inside a county row), with
 # the row outputs byte-identical with or without them. Session V23 made them; every
 # number is planted, never real.
+import dataclasses
+
 import numpy as np
 import pytest
 from b2p import hazard, hazard_run, methods
+from b2p.atoms import AtomSet
 from test_hazard import NO_CAP, _draws
 from test_v23_places import _found
 
@@ -81,3 +84,28 @@ def test_sub_rows_of_the_wrong_length_are_refused() -> None:
     atoms, _, sub = _cells(found)
     with pytest.raises(ValueError, match="one sub row per atom"):
         hazard.evaluate(atoms, u, methods=NO_CAP, sub=sub[1:], n_sub=found.atoms.n_rows)
+
+
+def test_a_cell_whose_transit_rows_are_apart_is_one_sub_row() -> None:
+    # Lead walk 2026-11-23: a compiled rule set listed a cell's transit rows apart
+    # (cell A, cell B, ..., cell A with transit 1), and the 2.x run failed with
+    # "every sub row must be one contiguous run of atoms". Each row here gets a
+    # transit-1 twin appended after all rows, holding every other atom of the row.
+    found, u = _found(), _draws(5, 64, 2)
+    rows = list(found.rows)
+    twins = [dataclasses.replace(r, transit=1) for r in rows]
+    row = np.asarray(found.atoms.row, dtype=np.int64).copy()
+    row[1::2] += len(rows)
+    order = np.argsort(row, kind="stable")  # atoms stay sorted by row
+    atoms = hazard_run._take(found.atoms, order, row=row[order], n_rows=2 * len(rows))
+    split = AtomSet(
+        atoms=atoms,
+        rows=rows + twins,
+        lots={},
+        missing={},
+    )
+    sim = hazard_run.simulate(split, u, {}, NO_CAP, cells=True)
+    whole = hazard_run.simulate(found, u, {}, NO_CAP, cells=True)
+    assert _rel(sim.cell_units, whole.cell_units) <= 1e-12
+    assert _rel(sim.permits, whole.permits) <= 1e-12
+    assert _rel(sim.cell_adu, whole.cell_adu) <= 1e-12

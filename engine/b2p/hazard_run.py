@@ -190,8 +190,17 @@ def _regroup_now(found: AtomSet) -> tuple[Atoms, list[Group], Array]:
     row = np.asarray(found.atoms.row, dtype=np.int64)
     g = of_row[row] if row.size else np.zeros(0, np.int64)
     order = np.argsort(g, kind="stable")
-    a = _take(found.atoms, order, row=g[order], n_rows=len(order_keys))
     cells, cid_row = cell_keys(found)
+    if row.size:
+        # Lead walk 2026-11-23: a compiled rule set can list a cell's transit rows
+        # apart (cell A, cell B, cell A), which split the cell's atoms and failed
+        # hazard.check_sub. Inside each group, atoms go in the order their cell first
+        # appears, stably: the identity when every cell is already one run, so every
+        # run that worked before keeps its atom order and bytes.
+        pair = g[order] * max(len(cells), 1) + cid_row[row[order]]
+        _, first, inv = np.unique(pair, return_index=True, return_inverse=True)
+        order = order[np.argsort(first[inv], kind="stable")]
+    a = _take(found.atoms, order, row=g[order], n_rows=len(order_keys))
     cid = cid_row[row[order]] if row.size else np.zeros(0, np.int64)
     if len(cells) < len(found.rows):  # some rows differ only in transit: merge
         a, keep = hazard.group_atoms_keep(a, cid[:, None])
