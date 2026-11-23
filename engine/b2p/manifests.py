@@ -1191,6 +1191,18 @@ class SetAsideRent(BaseModel):
         return self
 
 
+class ScenarioScope(BaseModel):
+    """A1-6 (V25 row 8): the scope of a bill for one county or city, as its rules file
+    names it (county FIPS or place GEOID codes) and, for a county, the land it covers
+    (rules.effective_county_area). A statewide bill records none."""
+
+    model_config = _STRICT
+
+    applies_to: Literal["county", "municipality"]
+    jurisdictions: list[str] = Field(min_length=1)
+    county_area: Literal["unincorporated", "whole_county"] | None = None
+
+
 class ScenarioRules(BaseModel):
     """The approved rule ids of one scenario and those recorded but not simulated."""
 
@@ -1205,12 +1217,18 @@ class ScenarioRules(BaseModel):
     # sets; no number reads it, so the Figures say it is not valued. Left out of the
     # file when None, so other runs keep their manifest bytes.
     term_years: float | None = None
+    # V25 row 8 (A1-6): the scope of a county or city bill; the Figures then say it
+    # applies only there and neighbours are not modelled. Left out when None (a
+    # statewide bill), so other runs keep their manifest bytes.
+    scope: ScenarioScope | None = None
 
     @model_serializer(mode="wrap")
     def _drop_no_term(self, handler: Any) -> Any:
         out = handler(self)
-        if isinstance(out, dict) and out.get("term_years") is None:
-            out.pop("term_years", None)
+        if isinstance(out, dict):
+            for key in ("term_years", "scope"):
+                if out.get(key) is None:
+                    out.pop(key, None)
         return out
 
     @model_validator(mode="after")

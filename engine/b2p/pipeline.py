@@ -91,7 +91,14 @@ from b2p.proforma import (
 )
 from b2p.rdev import RDev, of_rules
 from b2p.reftables import REFERENCE_ARMS, references_for
-from b2p.rules import RulesFile, content_hash, load_rules, rules_hash, runnable_problems
+from b2p.rules import (
+    RulesFile,
+    content_hash,
+    effective_county_area,
+    load_rules,
+    rules_hash,
+    runnable_problems,
+)
 from b2p.runhash import resolve_methods, run_hash, run_identity
 from b2p.runnames import DEFAULT_SCENARIOS as DEFAULT_SCENARIOS
 from b2p.sales import (
@@ -1505,6 +1512,18 @@ def _rules_simulated(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
     ]  # fmt: skip
     if terms:
         out["term_years"] = max(terms)
+    # V25 row 8 (A1-6): a county or city bill's scope, for the Figures' scope line;
+    # left out for a statewide bill, so its run.json keeps its bytes.
+    if rf.scope.applies_to != "state":
+        out["scope"] = {
+            "applies_to": rf.scope.applies_to,
+            "jurisdictions": list(rf.scope.jurisdictions),
+            **(
+                {"county_area": effective_county_area(rf)}
+                if rf.scope.applies_to == "county"
+                else {}
+            ),
+        }
     return out
 
 

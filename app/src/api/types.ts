@@ -3001,6 +3001,23 @@ export interface components {
             scenario: string;
         };
         ScenarioRules: unknown;
+        /**
+         * ScenarioScope
+         * @description A1-6 (V25 row 8): the scope of a bill for one county or city, as its rules file
+         *     names it (county FIPS or place GEOID codes) and, for a county, the land it covers
+         *     (rules.effective_county_area). A statewide bill records none.
+         */
+        ScenarioScope: {
+            /**
+             * Applies To
+             * @enum {string}
+             */
+            applies_to: "county" | "municipality";
+            /** County Area */
+            county_area?: ("unincorporated" | "whole_county") | null;
+            /** Jurisdictions */
+            jurisdictions: string[];
+        };
         /** Scope */
         Scope: {
             /**

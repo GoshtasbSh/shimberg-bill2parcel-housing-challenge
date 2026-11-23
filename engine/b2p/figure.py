@@ -408,6 +408,34 @@ EXEMPTION_LINE = (
 AMI_LINE = "up to 120% of area median income; this is not low-income housing"
 
 
+# A1-6 (V25 row 8): every Figure of a county or city bill (AMENDMENT-A1 A1-6, items
+# 3 and 4). The jurisdiction is named by its code (county FIPS, place GEOID): the
+# engine holds no name table, so a name is never written here.
+NEIGHBOURS_LINE = (
+    "Effects on neighbouring cities or counties (people or builders moving across "
+    "the border, price changes) are not modelled."
+)
+_AREA = {"whole_county": "the whole county", "unincorporated": "unincorporated area"}
+
+
+def scope_line(scope: Mapping[str, Any]) -> str:
+    """The A1-6 line of a scoped bill: "This bill applies only to <jurisdiction>.
+    Parcels outside it are unchanged by construction." scope holds applies_to,
+    jurisdictions and, for a county, county_area."""
+    codes = [str(x) for x in scope["jurisdictions"]]
+    kind = "county" if scope["applies_to"] == "county" else "place"
+    names = codes[0] if len(codes) == 1 else ", ".join(codes[:-1]) + f" and {codes[-1]}"
+    where = f"{kind}{'' if len(codes) == 1 else 's'} {names}"
+    area = scope.get("county_area")
+    if area is not None:
+        where += f" ({_AREA[area]})"
+    them = "it" if len(codes) == 1 else "them"
+    return (
+        f"This bill applies only to {where}. Parcels outside {them} are unchanged "
+        "by construction."
+    )
+
+
 def term_line(years: float) -> str:
     """V25 (lead decision 2026-11-22): the affordability term no number reads."""
     return (
@@ -589,6 +617,9 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
         if rules.term_years is not None:
             lines.append(term_line(rules.term_years))
             lines.extend((EXEMPTION_LINE, AMI_LINE))
+        if rules.scope is not None:
+            lines.append(scope_line(rules.scope.model_dump()))
+            lines.append(NEIGHBOURS_LINE)
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,

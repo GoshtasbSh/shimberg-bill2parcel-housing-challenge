@@ -320,6 +320,17 @@
           "title": "Not Simulated",
           "type": "array"
         },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScenarioScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "term_years": {
           "anyOf": [
             {
@@ -338,6 +349,50 @@
         "not_simulated"
       ],
       "title": "ScenarioRules",
+      "type": "object"
+    },
+    "ScenarioScope": {
+      "additionalProperties": false,
+      "description": "A1-6 (V25 row 8): the scope of a bill for one county or city, as its rules file\nnames it (county FIPS or place GEOID codes) and, for a county, the land it covers\n(rules.effective_county_area). A statewide bill records none.",
+      "properties": {
+        "applies_to": {
+          "enum": [
+            "county",
+            "municipality"
+          ],
+          "title": "Applies To",
+          "type": "string"
+        },
+        "county_area": {
+          "anyOf": [
+            {
+              "enum": [
+                "unincorporated",
+                "whole_county"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "County Area"
+        },
+        "jurisdictions": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Jurisdictions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "applies_to",
+        "jurisdictions"
+      ],
+      "title": "ScenarioScope",
       "type": "object"
     },
     "SetAsideRent": {
