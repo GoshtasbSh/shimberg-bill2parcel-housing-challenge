@@ -1,20 +1,15 @@
 // The difference Figure's lines (06-DESIGN D-3.16, FI-16, FI-26): after the unconditional median and 8-in-10 range, the chance the effect
 // is more than T (T rendered with the rule that set it, and its SE or "SE pending"); P(> 0) only in the drill, with the line that it follows
 // from the model's assumptions; and the flip-input line of a ranking (D-3.5). Session V30 (WP3) made it; the words are TEAM LEAD REVIEW rows.
-import type { FlipInput } from "../api/figure";
+import type { CountyFigure, FlipInput } from "../api/figure";
 
 export const ABOVE_ZERO_LINE =
   "Above zero follows from the model's assumptions (builders never respond less to a better margin; this bill only relaxes rules), not from data.";
 
-type Chance = {
-  p_meaningful?: number | null;
-  threshold?: number | null;
-  /** The run's own rule behind threshold, from protocol.yaml via the Figure (lead 2026-11-16): the words follow that one value. */
-  threshold_rule?: { share: number; min_homes?: number | null } | null;
-  se?: number | "SE pending" | null;
-  /** The chance's own RQMC standard error (D-4.7, FI-26), when the Figure carries it; Figure.se is the median's and is never used here. */
-  se_p_meaningful?: number | null;
-};
+/** The chance fields of a Figure, from the generated type (checker low 4: a schema change breaks tsc here, never a local copy). The
+ * Figure's se is the median's; the chance's own RQMC SE is se_p_meaningful (D-4.7, FI-26), and P(> 0)'s is se_p_gt0. */
+type Chance = Partial<Pick<CountyFigure, "p_meaningful" | "threshold" | "threshold_rule" | "se" | "se_p_meaningful">>;
+type AboveZero = Partial<Pick<CountyFigure, "p_gt0" | "se_p_gt0">>;
 
 /** The resolution of a share from 1,024 simulated futures (D-3.9: an SE below it reads "< 1 in 1,024", never 0). */
 const RESOLUTION = 1 / 1024;
@@ -22,7 +17,7 @@ const RESOLUTION = 1 / 1024;
 /** A chance's SE in the line's own unit (lead 2026-11-23): "± 0.2 in 10" (one decimal); below 1/1024 "< 1 in 1,024"; at or above
  * 1/1024 but rounding to 0.0 "± < 0.1 in 10"; none "SE pending". */
 export function seOfChance(se: number | null | undefined): string {
-  if (se === null || se === undefined || !Number.isFinite(se)) return "SE pending";
+  if (se === null || se === undefined || !Number.isFinite(se) || se < 0) return "SE pending"; // checker low 1: invalid is pending
   if (se < RESOLUTION) return "< 1 in 1,024";
   const tenth = Math.round(se * 100) / 10;
   return tenth === 0 ? "± < 0.1 in 10" : `± ${tenth.toFixed(1)} in 10`;
@@ -52,7 +47,7 @@ export function chanceLine(f: Chance, scope: "state" | "county"): string | null 
 }
 
 /** The drill line: P(> 0) with its own SE (se_p_gt0, seOfChance) and its assumption line; null without p_gt0. */
-export function drillLine(f: { p_gt0?: number | null; se_p_gt0?: number | null }): string | null {
+export function drillLine(f: AboveZero): string | null {
   if (f.p_gt0 === null || f.p_gt0 === undefined) return null;
   return `Chance it is above zero: ${tenths(f.p_gt0)} in 10 (${seOfChance(f.se_p_gt0)}). ${ABOVE_ZERO_LINE}`;
 }

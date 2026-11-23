@@ -30,6 +30,8 @@ describe("the chance's SE (D-3.9)", () => {
     expect(seOfChance(0.25)).toBe("± 2.5 in 10");
     expect(seOfChance(null)).toBe("SE pending");
     expect(seOfChance(undefined)).toBe("SE pending");
+    // checker low 1 (2026-11-23): a negative or non-finite SE is invalid, never "< 1 in 1,024"
+    for (const bad of [-0.01, -1e-12, Number.NaN, Number.POSITIVE_INFINITY]) expect(seOfChance(bad)).toBe("SE pending");
     expect(chanceLine({ ...fig, se_p_meaningful: 0.0188672953327 }, "state")).toContain("6 in 10 (± 0.2 in 10).");
     expect(chanceLine({ ...fig, se_p_meaningful: null }, "state")).toContain("(SE pending).");
   });
