@@ -783,7 +783,11 @@ def test_a_summary_recording_that_is_a_symlink_is_refused_and_gives_not_availabl
     summary = ok(inspect(client, run))["summary"]
     assert summary["status"] == "not_available"
     assert summary["reason"].startswith("summary not available: ")
-    assert summary["reason"] != NO_MODEL and "symlink" in summary["reason"]
+    # V28b (lead low 2026-11-22): a fixed sentence and the type name only; the
+    # detail ("symlink") stays in the server log.
+    assert summary["reason"] == parcels.NOT_AVAILABLE + parcels.CALL_FAILED.format(
+        "ProviderError"
+    )
 
 
 def files_under(folder: Path) -> set[Path]:
@@ -1093,6 +1097,47 @@ def test_a_chosen_provider_is_refused_without_echoing_the_key(
         params={**base, "base_url": "https://evil.example/v1"},
         headers={"X-B2P-LLM-Key": canary},
     )
-    assert canary not in refused(elsewhere, 409, "model_config")["reason"]
+    reason = refused(elsewhere, 409, "model_config")["reason"]
+    assert canary not in reason
+    assert reason == parcels.MODEL_CONFIG_REFUSED  # its own sentence (lead low)
     half = client.get(path, params={"scenario": SCENARIO, "model": "m-one"})
     refused(half, 400, "bad_request")
+
+
+def test_a_failed_summary_call_says_a_fixed_sentence_never_the_upstream_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """V28b (lead low 2026-11-22): a ProviderError or AnswerError of the summary call
+    gives a fixed sentence with the error type only; no upstream text, path, value
+    or key reaches the client, and the detail goes to the server log."""
+    from typing import cast
+
+    leak = "upstream said sk-v28b-leak at /srv/b2p/x value 7.25"
+
+    def raising(exc: BaseException) -> Any:
+        def ask(_request: Any) -> Any:
+            raise exc
+
+        return ask
+
+    cases = [
+        (parcels.ProviderError(leak), parcels.CALL_FAILED.format("ProviderError")),
+        (parcels.AnswerError(leak), parcels.ANSWER_UNREADABLE.format("AnswerError")),
+    ]
+    for exc, want in cases:
+        with caplog.at_level("WARNING", logger=parcels.log.name):
+            got = parcels._summarize(cast(Any, None), raising(exc), 5.0)
+        assert (got.status, got.reason) == (
+            "not_available",
+            parcels.NOT_AVAILABLE + want,
+        )
+        assert "sk-v28b-leak" not in (got.reason or "") and "/srv" not in (
+            got.reason or ""
+        )
+    assert "upstream said" in caplog.text  # the detail is in the server log
+
+    def slow(_request: Any) -> Any:
+        time.sleep(1.0)
+
+    got = parcels._summarize(cast(Any, None), slow, 0.05)
+    assert got.reason == parcels.NOT_AVAILABLE + parcels.TIMED_OUT

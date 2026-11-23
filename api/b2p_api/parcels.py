@@ -111,6 +111,16 @@ RECORDING_MAX = 64 * 1024
 SUMMARY_TEXT_MAX = 4000
 NOT_AVAILABLE = "summary not available: "
 NO_MODEL_SUMMARY = NOT_AVAILABLE + "no model configured"
+# V28b (lead low 2026-11-22): what a failed summary call tells the client, never the
+# exception's text (an upstream message, a path, a value or a key); the detail goes to
+# the server log.
+CALL_FAILED = "the model call failed ({})"
+ANSWER_UNREADABLE = "the model answer could not be read ({})"
+TIMED_OUT = "the model did not answer in time (timed out)"
+MODEL_CONFIG_REFUSED = (
+    "This provider cannot be used: its address is not allowed or its settings are "
+    "not valid."
+)
 DROPPED = (
     "The model-written summary was removed because it stated a number that is not "
     "in the engine output."
@@ -1162,7 +1172,16 @@ def ask_with_deadline(
         return future.result(timeout=timeout_s)
     except TimeoutError:
         future.cancel()
-        raise ProviderError("summary timed out") from None
+        raise SummaryTimeout("summary timed out") from None
+
+
+class SummaryTimeout(ProviderError):
+    """The summary call did not answer within the project's time limit."""
+
+
+# b2p.compiler.provider's own fixed wording of a call that timed out (only matched to
+# pick the fixed TIMED_OUT sentence; the message itself never reaches the client).
+_PROVIDER_TIMEOUT = re.compile(r"provider at \S+ timed out")
 
 
 def _not_available(reason: str) -> Summary:
@@ -1175,7 +1194,11 @@ def _summarize(request: ChatRequest, ask: Ask, timeout_s: float) -> Summary:
     except NoRecording:
         return _not_available(NO_MODEL_SUMMARY)
     except (ProviderError, AnswerError) as exc:
-        return _not_available(NOT_AVAILABLE + str(exc))
+        if isinstance(exc, SummaryTimeout) or _PROVIDER_TIMEOUT.match(str(exc)):
+            return _not_available(NOT_AVAILABLE + TIMED_OUT)
+        log.warning("summary call failed: %s: %s", type(exc).__name__, exc)
+        kind = ANSWER_UNREADABLE if isinstance(exc, AnswerError) else CALL_FAILED
+        return _not_available(NOT_AVAILABLE + kind.format(type(exc).__name__))
     except Exception as exc:  # any other failure of the call is not a failed request
         log.warning("summary call failed (%s)", type(exc).__name__)
         return _not_available(NOT_AVAILABLE + "the model call failed")
@@ -1390,7 +1413,8 @@ def chosen_summary_ask(
             config, timeout_s=s.summary_timeout_s, handlers=SUMMARY_HANDLERS
         )
     except ProviderError as exc:
-        raise Refusal(409, "model_config", _sentence_of(exc)) from None
+        log.warning("summary provider refused: %s: %s", type(exc).__name__, exc)
+        raise Refusal(409, "model_config", MODEL_CONFIG_REFUSED) from None
     return ask, f"{endpoint.host} · {model}"
 
 
