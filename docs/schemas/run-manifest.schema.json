@@ -313,6 +313,13 @@
           "title": "By Right",
           "type": "boolean"
         },
+        "missing_columns": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Missing Columns",
+          "type": "object"
+        },
         "not_simulated": {
           "items": {
             "$ref": "#/$defs/RecordedRule"

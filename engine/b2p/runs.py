@@ -69,6 +69,7 @@ from b2p.aggregate import (
     METRICS,
     CountyFlags,
     Metric,
+    Shares,
     adu_results,
     beta_sweep_results,
     county_counts,
@@ -795,6 +796,9 @@ def _replay_context(
     return {
         "flags": [
             [c, sc, f.no_estimate_reason, f.proxy_zoning, int(f.residential_parcels)]
+            # V26-sobol (D-3.18): the shares ride along when the run has them, so a
+            # replay without them keeps its bytes.
+            + ([] if f.shares is None else [[f.shares.z, f.shares.f, f.shares.p]])
             for (c, sc), f in sorted(flags.items())
         ],
         "feasible": [[*k, float(v)] for k, v in feasible.items()],
@@ -2121,8 +2125,13 @@ def load_atoms_run(
                   [float(x) for x in ctx["r_ranges"][1]])
         )  # fmt: skip
         flags = {
-            (str(c), str(sc)): CountyFlags(reason, bool(proxy), int(res))
-            for c, sc, reason, proxy, res in ctx["flags"]
+            (str(row[0]), str(row[1])): CountyFlags(
+                row[2],
+                bool(row[3]),
+                int(row[4]),
+                None if len(row) < 6 else Shares(*(float(x) for x in row[5])),
+            )
+            for row in ctx["flags"]
         }
         counts = (
             {(a, b, c): float(v) for a, b, c, v in ctx["feasible"]},

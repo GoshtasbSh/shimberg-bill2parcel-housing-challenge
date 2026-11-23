@@ -36,6 +36,7 @@ from b2p.manifests import (
     CountyResult,
     RecordedRule,
     RunManifest,
+    ScenarioRules,
     StateResult,
 )
 from b2p.outcome_draws import STATE, OutcomeDraws, read_outcome_draws
@@ -329,23 +330,60 @@ def _untitled(model: dict[str, Any]) -> dict[str, Any]:
 
 
 def not_simulated_line(
-    approved: Sequence[str], not_simulated: Sequence[RecordedRule]
+    approved: Sequence[str],
+    not_simulated: Sequence[RecordedRule],
+    blocked: Sequence[str] = (),
 ) -> str | None:
     """Return "k of n approved rules change the simulation; m are recorded but not
-    simulated: <rule id, field, clause>; ...", or None when every rule is simulated.
+    simulated: <rule id, field, clause>; ...; b are blocked by missing data (see
+    below)", or None when every rule is simulated. A rule blocked by a missing parcel
+    column (lead 2026-11-23, D-1.27) is not in k; its own line names it.
 
     The wording says only that the model does not simulate those clauses, never that
     they have no effect.
     """
-    if not not_simulated:
+    recorded = {r.id for r in not_simulated}
+    stopped = sorted(set(blocked) - recorded)
+    if not not_simulated and not stopped:
         return None
-    n, m = len(approved), len(not_simulated)
-    verb = "is" if m == 1 else "are"
-    names = "; ".join(f"{r.id}, {r.field}, {r.clause}" for r in not_simulated)
-    return (
-        f"{n - m} of {n} approved rules change the simulation; {m} {verb} recorded "
-        f"but not simulated: {names}"
-    )
+    n, m, b = len(approved), len(not_simulated), len(stopped)
+    parts = [f"{n - m - b} of {n} approved rules change the simulation"]
+    if m:
+        verb = "is" if m == 1 else "are"
+        names = "; ".join(f"{r.id}, {r.field}, {r.clause}" for r in not_simulated)
+        parts.append(f"{m} {verb} recorded but not simulated: {names}")
+    if b:
+        verb = "is" if b == 1 else "are"
+        parts.append(f"{b} {verb} blocked by missing data (see below)")
+    return "; ".join(parts)
+
+
+def _and_list(ids: Sequence[str]) -> str:
+    if len(ids) == 1:
+        return ids[0]
+    return f"{', '.join(ids[:-1])} and {ids[-1]}"
+
+
+def missing_column_lines(rules: ScenarioRules) -> list[str]:
+    """V26-sobol (lead decision B 2026-11-23, worklist row 1, D-1.27): one cannot_say
+    line per parcel column the data lacks, naming every approved rule it blocks and
+    why the column is NOT FOUND; [] when none, so other Figures keep their bytes."""
+    from b2p.scenario import MISSING_COLUMN_REASONS
+
+    by: dict[str, list[str]] = {}
+    for rid, col in sorted(rules.missing_columns.items()):
+        by.setdefault(col, []).append(rid)
+    out = []
+    for col in sorted(by):
+        ids = by[col]
+        word = "Rule" if len(ids) == 1 else "Rules"
+        verb = "is" if len(ids) == 1 else "are"
+        reason = MISSING_COLUMN_REASONS.get(col, "no layer builds it")
+        out.append(
+            f"{word} {_and_list(ids)} {verb} not simulated: the parcel column {col} "
+            f"is NOT FOUND ({reason})."
+        )
+    return out
 
 
 BAND_LINE = (
@@ -568,13 +606,16 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
     lines: list[str] = []
     rules = (m.rules_simulated or {}).get(scenario)
     if rules is not None:
-        line = not_simulated_line(rules.approved, rules.not_simulated)
+        line = not_simulated_line(
+            rules.approved, rules.not_simulated, sorted(rules.missing_columns)
+        )
         if line is not None:
             lines.append(line)
         if rules.by_right:
             lines.append(BY_RIGHT_LINE)
         if rules.term_years is not None:
             lines.append(term_line(rules.term_years))
+        lines.extend(missing_column_lines(rules))
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,

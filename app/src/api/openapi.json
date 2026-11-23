@@ -1922,139 +1922,36 @@
         "title": "CountyFigure",
         "type": "object"
       },
-      "CountyResult": {
+      "CountyResult": {},
+      "CoverageShares": {
         "additionalProperties": false,
+        "description": "V26-sobol (worklist row 2, D-3.18): the shares of a county's residential parcels\nwhose zoning dimensions (z), impact fees (f) and parking minimum (p) come from the\njurisdiction's own code; the tier is computed from them with the protocol cuts.",
         "properties": {
-          "backtest_pass": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backtest Pass"
-          },
-          "bill": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Level"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "county_fips": {
-            "pattern": "^(09|12|49)[0-9]{3}$",
-            "title": "County Fips",
-            "type": "string"
-          },
-          "coverage_tier": {
-            "enum": [
-              "tier_1",
-              "tier_2",
-              "tier_3",
-              "excluded",
-              "not_computed"
-            ],
-            "title": "Coverage Tier",
-            "type": "string"
-          },
-          "median": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Median"
-          },
-          "newly_feasible": {
+          "f": {
+            "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Newly Feasible",
-            "type": "integer"
+            "title": "F",
+            "type": "number"
           },
-          "no_estimate_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "No Estimate Reason"
-          },
-          "p10": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "P10"
-          },
-          "p90": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "P90"
-          },
-          "parcels_affected": {
+          "p": {
+            "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Parcels Affected",
-            "type": "integer"
+            "title": "P",
+            "type": "number"
           },
-          "proxy_zoning": {
-            "title": "Proxy Zoning",
-            "type": "boolean"
-          },
-          "residential_parcels": {
+          "z": {
+            "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Residential Parcels",
-            "type": "integer"
-          },
-          "scenario": {
-            "title": "Scenario",
-            "type": "string"
-          },
-          "today": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Level"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "title": "Z",
+            "type": "number"
           }
         },
         "required": [
-          "scenario",
-          "county_fips",
-          "median",
-          "p10",
-          "p90",
-          "parcels_affected",
-          "newly_feasible",
-          "proxy_zoning",
-          "no_estimate_reason",
-          "residential_parcels",
-          "backtest_pass",
-          "coverage_tier"
+          "z",
+          "f",
+          "p"
         ],
-        "title": "CountyResult",
+        "title": "CoverageShares",
         "type": "object"
       },
       "DefaultModel": {

@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
+from b2p import aggregate
 from b2p.figure import AnswersFile, answers_from_run
 from b2p.runhash import methods_ref
 from b2p.runs import run_simulation
@@ -100,8 +101,16 @@ def test_result_rows_carry_gate_fields_without_an_invented_pass(run: Path) -> No
     state = json.loads((run / "state.json").read_text(encoding="utf-8"))
     for row in counties:
         assert row["backtest_pass"] is None
-        want = "excluded" if row["no_estimate_reason"] else "not_computed"
-        assert row["coverage_tier"] == want
+        # V26-sobol (worklist row 2, D-3.18): the tier is the ladder on the shares.
+        if row["no_estimate_reason"]:
+            assert row["coverage_tier"] == "excluded"
+        else:
+            sh = row["coverage_shares"]
+            want = aggregate.tier_of(
+                aggregate.Shares(z=sh["z"], f=sh["f"], p=sh["p"]),
+                aggregate.coverage_cuts(),
+            )
+            assert row["coverage_tier"] == want
         assert row["residential_parcels"] > 0
     for row in state:
         assert row["pooled_gate_passed"] is False
