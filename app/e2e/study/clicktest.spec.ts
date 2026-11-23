@@ -1,5 +1,6 @@
-// Simulated click test T1-T5 on the design fixture. Scripted personas read the page text and pick a status; they are not people.
-// Session V10 made it (WP3). Logs go to docs/reports/v2/study-logs/ only when STUDY_EXPORT=1, so a plain test run leaves no files.
+// Simulated click test T1-T6 on the design fixture. Scripted personas read the page text and pick a status; they are not people.
+// Session V10 made it (WP3); Session V31 added T6 (AMENDMENT-A2.md A2-11 Y11: the W7 parcel drawer, a lot Live Local changes, its
+// clause and status; simulated, n = 6 scripted personas, no time claim). Logs go to docs/reports/v2/study-logs/ only when STUDY_EXPORT=1, so a plain test run leaves no files.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -44,6 +45,7 @@ async function finish(page: Page, task: Task): Promise<void> {
 
 for (const p of PERSONAS) {
   test(`simulated ${p.id} ${p.name} at ${p.width}px`, async ({ page }) => {
+    test.setTimeout(120_000); // six tasks in one session (V31 added T6)
     await page.setViewportSize({ width: p.width, height: 844 });
     const study = page.getByRole("region", { name: "Click study" });
     const errors: string[] = [];
@@ -70,6 +72,11 @@ for (const p of PERSONAS) {
     await study.getByRole("button", { name: "Start task" }).click();
     await page.goto("/workbench/projects/design");
     await finish(page, "T5");
+    // T6: the parcel lookup (the participant is given the address); the design drawer opens on a lot, and its PROXY change row is the answer.
+    await study.getByRole("button", { name: "Start task" }).click();
+    await page.goto("/workbench/projects/design/parcels");
+    await finish(page, "T6");
+    expect(await page.evaluate(() => (sessionStorage.getItem("b2p.study.v1") ?? "").includes('"type":"response","task":"T6","choice":"proxy"')), "T6 answered PROXY").toBe(true);
     expect(errors).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(p.width);
     if (process.env.STUDY_EXPORT === "1") {
