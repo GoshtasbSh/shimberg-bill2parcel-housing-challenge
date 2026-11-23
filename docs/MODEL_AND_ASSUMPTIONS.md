@@ -10,7 +10,7 @@ Main sources:
 - the Alachua fitted file, validation/fitted/12001-f3349e13...json ("fitted file");
 - the 2.x assumption set, assumptions/fl-2026q3-v2.yaml (version 2.0.0, 81 keys);
 - the data page, docs/data.md;
-- the reference run `08d346a2` (method §24 and §25).
+- the reference run `08d346a2` (method §24 and §25), reproduced unchanged on main 594ccd5 as run `5ee27c64` (2.x) and run `bbb4c5d1` (1.x), V20-numbers2, 2026-11-22; the run id changes with the code sha, the values do not.
 
 ## 1. Purpose and scope
 
@@ -176,7 +176,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 - **Builder response at floor.** The study elasticity (high 0.4741) is below the model's mechanical response (e0 0.5126). beta is therefore held at 0, and its effect is shown only in the sweep (A5).
 - **Fit-year zoning NOT FOUND.** The 2016-2019 fit uses today's zoning rules (fitted file `methods` note), so a rule change inside the fit window is not seen.
 - **Thin small-multiplex history.** The 2-4 unit classes are pooled (A4). The 3-4 unit class alone cannot be fitted.
-- **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark permits headline is 0.0 at every beta, because ADUs are their own line (2.7 ADUs, 1.9 to 3.4); the 1.x run gives the adu benchmark 4.8 homes (2.2 to 7.5, run 01406e66).
+- **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark permits headline is 0.0 at every beta, because ADUs are their own line (2.7 ADUs, 1.9 to 3.4). The missing-middle and transit ADU lines are below 0, -8.5 (-19.8 to -3.1) and -2.9 (-6.2 to -1.1), fewer ADUs than today: redevelopment those bills make likelier takes lots that would have added an ADU (D-1.41 competing risk; run 5ee27c64); the 1.x run gives the adu benchmark 4.8 homes (2.2 to 7.5, run 01406e66).
 - **Proxy zoning.** It is right for 56 in 100 of the parcels it calls single-family (A8). It never predicts two_family: the DOR use codes have no duplex code, so 1,005 verified duplex parcels never match.
 - **NOT FOUND values** are flagged, never filled: the demolition cost, the sale-to-just-value ratio (acquisition uses just value), and some fee parts.
 - **Demand-limited headlines.** Where the BEBR ceiling binds, the headline measures household demand, not the bill's supply effect (A6).

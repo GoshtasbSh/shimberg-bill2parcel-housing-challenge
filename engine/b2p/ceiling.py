@@ -101,7 +101,8 @@ class CeilingBasis:
         """The basis as plain JSON values (replay context, run.log)."""
         return {
             "county_fips": self.county_fips,
-            "bebr_annual": self.bebr_annual,
+            # a refused bulletin (bebr_note) records no value (V20-overlap hunt)
+            "bebr_annual": None if self.bebr_note else self.bebr_annual,
             "step_years": self.step_years,
             "origin": self.origin,
             "window": None if self.window is None else list(self.window),
@@ -257,7 +258,8 @@ def origin_bases(
     for f, b in bases(con, fips, t, acs=acs_ok).items():
         if not acs_ok:
             # the ACS cells were not read, so both terms are 1 for this reason alone
-            b = dataclasses.replace(b, terms_note=_refused(ACS, acs_at, t))
+            note = _refused(ACS, acs_at, t) + "; (1 - v) and (1 - GQ share) taken as 1"
+            b = dataclasses.replace(b, terms_note=note)
         if _before(bebr_at, t):
             out[f] = b
             continue

@@ -199,6 +199,19 @@ def summary_lines(
             f"(80% interval {r['p10']:,.1f} to {r['p90']:,.1f})"
         )
 
+    def fewer(r: Mapping[str, Any]) -> str:
+        """V20-aduword: a negative ADU line says so in plain words (vocab)."""
+        median = r.get("median")
+        if median is None or not median < 0:
+            return ""
+        from b2p import vocab
+
+        e = next(
+            x for x in vocab.load().groups["terms"].entries
+            if x.id == "adu_fewer_than_today"
+        )  # fmt: skip
+        return f", {e.label}: {e.gloss}"
+
     out: list[str] = []
     for row in state:
         out.append(f"{row['scenario']}: {metric} {band(row)}")
@@ -213,8 +226,8 @@ def summary_lines(
         for a in adu or []:
             if a.get("scenario") == row["scenario"]:
                 out.append(
-                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}; "
-                    f"{a['label']}"
+                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}"
+                    f"{fewer(a)}; {a['label']}"
                 )
     if floor:
         out.append(f"every headline: {floor}")

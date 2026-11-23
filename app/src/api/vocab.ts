@@ -77,6 +77,7 @@ export const VOCAB = {
     hazard: { label: "hazard", gloss: "the chance each year that a feasible parcel is built on, given it was not built on before" },
     page_not_found: { label: "This page does not exist", gloss: "the address names no page of Bill2Parcel; use the links above" },
     skip_to_main: { label: "Skip to main content", gloss: "moves keyboard focus to the main content" },
+    adu_fewer_than_today: { label: "fewer ADUs than today", gloss: "the bill minus today is below 0: redevelopment the bill makes likelier takes lots that would have added an ADU (D-1.41 competing risk), or the bill lowers ADU margins" },
   },
   map: {
     about: { label: "about", gloss: "a table count rounded to two significant figures from 100 up, signed when it is a change" },
