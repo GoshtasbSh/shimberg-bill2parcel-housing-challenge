@@ -106,6 +106,7 @@ from b2p.scenario import (
     ADU_ARMS,
     CITATION,
     RULE_PARCEL_COLUMNS,
+    SOURCE_KINDS,
     UTILITY_ARMS,
     AduArm,
     Resolved,
@@ -1489,7 +1490,7 @@ def coverage_counts(
     co_no: Array,
     residential: Array,
     numbers: Sequence[int],
-) -> dict[str, dict[str, int]]:
+) -> dict[str, dict[str, Any]]:
     """Return per county number (text) its residential parcels and how many of them
     have every zoning dimension (z), the parking minimum (p) from a citation of the
     jurisdiction's own code (SOURCE_KINDS citation, not PROXY or NOT FOUND) and a
@@ -1506,7 +1507,43 @@ def coverage_counts(
         name: np.bincount(co_no[m], minlength=size)
         for name, m in (("residential", res), ("z", z), ("f", f), ("p", p))
     }
-    return {str(n): {name: int(c[n]) for name, c in counts.items()} for n in numbers}
+    out: dict[str, dict[str, Any]] = {
+        str(n): {name: int(c[n]) for name, c in counts.items()} for n in numbers
+    }
+    # Lead 2026-11-23: z and p auditable from the outputs. Per county, the residential
+    # parcels by zoning kind pattern (one SOURCE_KINDS name per zoning field, in
+    # COVERAGE_ZONING_FIELDS order, joined by "|") and by parking kind; z is the
+    # all-citation pattern and p the parking citations. One np.unique each.
+    width = len(SOURCE_KINDS)
+    code = np.zeros(int(res.sum()), dtype=np.int64)
+    for k in zoning:
+        code = code * width + np.asarray(k, dtype=np.int64)[res]
+    county = co_no[res].astype(np.int64)
+    park = np.asarray(parking, dtype=np.int64)[res]
+    for n in numbers:
+        out[str(n)]["zoning_fields"] = list(COVERAGE_ZONING_FIELDS)
+        out[str(n)]["zoning_patterns"] = {}
+        out[str(n)]["parking_kinds"] = {}
+    for key, values in (("zoning_patterns", code), ("parking_kinds", park)):
+        if not values.size:
+            continue
+        pairs, hits = np.unique(np.stack([county, values]), axis=1, return_counts=True)
+        for (co, v), h in zip(pairs.T.tolist(), hits.tolist(), strict=True):
+            if str(co) not in out:
+                continue
+            if key == "zoning_patterns":
+                names, rest = [], int(v)
+                for _ in zoning:
+                    names.append(SOURCE_KINDS[rest % width])
+                    rest //= width
+                label = "|".join(reversed(names))
+            else:
+                label = SOURCE_KINDS[int(v)]
+            out[str(co)][key][label] = int(h)
+    for n in numbers:  # sorted keys, so run.json bytes do not depend on unique order
+        for key in ("zoning_patterns", "parking_kinds"):
+            out[str(n)][key] = dict(sorted(out[str(n)][key].items()))
+    return out
 
 
 def residential_mask(parcels: pa.Table, codes: tuple[str, ...]) -> Array:
@@ -2072,7 +2109,7 @@ def run_deterministic_with_parcels(
                 today_core.set_exception(e)
             raise
 
-    coverage: dict[str, dict[str, int]] = {}
+    coverage: dict[str, dict[str, Any]] = {}
     resid_codes = cast(
         tuple[str, ...], setting_values(assumption_set)["residential_use_codes"]
     )

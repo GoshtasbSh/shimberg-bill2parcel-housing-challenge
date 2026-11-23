@@ -73,11 +73,26 @@ def test_coverage_counts_count_residential_parcels_per_county() -> None:
     parking = np.array([c, nf, c, c, px, c], np.int8)
     fees = np.array([True, False, True, True, True, True])
     got = pipeline.coverage_counts(zoning, parking, fees, co_no, resid, [11, 12, 13])
-    assert got == {
+    core = {
+        k: {n: v[n] for n in ("residential", "z", "f", "p")} for k, v in got.items()
+    }
+    assert core == {
         "11": {"residential": 3, "z": 2, "f": 2, "p": 2},
         "12": {"residential": 2, "z": 1, "f": 2, "p": 1},
         "13": {"residential": 0, "z": 0, "f": 0, "p": 0},
     }
+    # lead 2026-11-23: z and p auditable from the counts by source kind
+    assert got["11"]["parking_kinds"] == {"citation": 2, "NOT FOUND": 1}
+    assert got["12"]["parking_kinds"] == {"citation": 1, "PROXY": 1}
+    assert got["11"]["zoning_patterns"] == {
+        "citation|citation": 2,
+        "PROXY|citation": 1,
+    }
+    assert got["12"]["zoning_patterns"] == {
+        "citation|citation": 1,
+        "NOT FOUND|citation": 1,
+    }
+    assert got["13"]["zoning_patterns"] == {} and got["13"]["parking_kinds"] == {}
     shares = aggregate.shares_of(got["11"])
     assert shares == Shares(z=2 / 3, f=2 / 3, p=2 / 3)
     assert aggregate.shares_of(got["13"]) is None  # no residential parcel: no share
@@ -101,3 +116,18 @@ def test_a_run_writes_each_county_tier_with_its_shares(run: Path) -> None:
         assert r["coverage_shares"] == pytest.approx(want, rel=1e-11)  # 12 digits
         assert r["coverage_tier"] == aggregate.tier_of(shares, CUTS)
         assert r["coverage_tier"] != "not_computed"
+
+
+def test_z_and_p_recount_from_the_kind_counts(run: Path) -> None:
+    """An auditor recounts z from the all-citation patterns and p from the parking
+    citations, and the marginals of the patterns match the residential count."""
+    (det,) = (run / "deterministic").iterdir()
+    counts = json.loads((det / "run.json").read_text(encoding="utf-8"))
+    for c in counts["coverage_counts"].values():
+        pats = c["zoning_patterns"]
+        assert sum(pats.values()) == c["residential"]
+        full = "|".join(["citation"] * len(pipeline.COVERAGE_ZONING_FIELDS))
+        assert pats.get(full, 0) == c["z"]
+        assert sum(c["parking_kinds"].values()) == c["residential"]
+        assert c["parking_kinds"].get("citation", 0) == c["p"]
+        assert c["zoning_fields"] == list(pipeline.COVERAGE_ZONING_FIELDS)
