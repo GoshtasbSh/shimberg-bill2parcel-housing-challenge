@@ -562,7 +562,17 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wpl-rect{position:absolute;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:2px;background:var(--bg-surface)}
 .wpl-rect.grey{background:var(--tier-3)}
 .wpl-rect.on{border:3px solid var(--accent-default);background:var(--accent-soft)}
-.wpl-sketch{position:absolute;inset:80px 24px 24px;width:calc(100% - 48px);height:auto;max-height:780px;object-fit:contain}
+.wpl-sketch{position:absolute;inset:80px 24px 24px;display:flex;flex-direction:column;align-items:center;gap:8px}
+/* lead walk 2026-11-23: real basemap tiles under the parcel outlines, placed by the sketch's Web Mercator box */
+.wpl-basemap{position:relative;max-width:100%;overflow:hidden;border-radius:8px;background:var(--map-water);box-shadow:0 0 0 1px var(--line-default)}
+.wpl-tile{position:absolute;display:block;max-width:none;user-select:none;pointer-events:none}
+.wpl-sketch-svg{position:absolute;inset:0;width:100%;height:100%}
+.wpl-sketch>.wpl-sketch-svg{position:static;width:100%;height:auto;max-height:780px;object-fit:contain}
+.wpl-basebar{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:696px;font-size:12px;line-height:16px;color:var(--text-secondary)}
+.wpl-basebar>span{display:inline-flex;gap:4px}
+.wpl-basebtn{font:inherit;padding:4px 10px;border:1px solid var(--line-default);border-radius:6px;background:var(--bg-surface);color:var(--text-primary);cursor:pointer}
+.wpl-basebtn[aria-pressed="true"]{border-color:var(--text-primary);font-weight:500}
+.wpl-credit{color:var(--text-secondary)}
 .wpl-search{position:absolute;left:24px;top:24px;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:440px;height:46px;padding:0 14px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface)}
 .wpl-search>svg{flex:none;color:var(--text-tertiary)}
 .wpl-q{flex:1 1 0;min-width:0;border:0;background:transparent;padding:0;font-family:var(--font-mono);font-size:13px;line-height:20px;color:var(--text-primary);outline:none;white-space:pre}

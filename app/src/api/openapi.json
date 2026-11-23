@@ -4310,6 +4310,20 @@
             "title": "Label",
             "type": "string"
           },
+          "map_box": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Map Box"
+          },
           "not_computed": {
             "items": {
               "$ref": "#/components/schemas/NotComputed"

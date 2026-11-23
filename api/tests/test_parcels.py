@@ -445,8 +445,34 @@ PATH_D = re.compile(r"^(?:[MLZ]|-?\d+(?:\.\d+)?)(?: (?:[MLZ]|-?\d+(?:\.\d+)?))*$
 ALLOWED_ATTRS = {
     "svg": {"viewBox", "width", "height", "preserveAspectRatio", "role"},
     "title": set(),
-    "path": {"class", "d", "fill", "stroke", "stroke-width", "fill-rule"},
+    "path": {
+        "class",
+        "d",
+        "fill",
+        "stroke",
+        "stroke-width",
+        "fill-rule",
+        "fill-opacity",
+    },
 }
+
+
+def test_the_sketch_is_in_web_mercator_with_its_lon_lat_box_for_a_basemap(
+    client: TestClient, run: tuple[str, str]
+) -> None:
+    # Lead walk 2026-11-23: the parcel map had no basemap. The sketch is drawn in Web
+    # Mercator (EPSG:3857, as map tiles are) and map_box gives the lon/lat of its
+    # viewBox, so the page lays tiles under it at the exact place.
+    import pyproj
+
+    body = ok(inspect(client, run, CLEAN, summary="false"))
+    west, south, east, north = body["map_box"]
+    assert -180 < west < east < 180 and -85 < south < north < 85
+    to_m = pyproj.Transformer.from_crs(4326, 3857, always_xy=True)
+    (x0, x1), (y0, y1) = to_m.transform([west, east], [south, north])
+    vb = [float(v) for v in parse_svg(body["svg"]).attrib["viewBox"].split()]
+    assert vb[:2] == [0.0, 0.0]
+    assert abs(vb[2] - (x1 - x0)) <= 0.02 and abs(vb[3] - (y1 - y0)) <= 0.02
 
 
 def test_the_svg_contains_only_numbers_in_its_coordinates(

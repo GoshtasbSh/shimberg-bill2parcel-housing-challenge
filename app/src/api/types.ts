@@ -2462,6 +2462,8 @@ export interface components {
             county_fips: string;
             /** Label */
             label: string;
+            /** Map Box */
+            map_box?: number[] | null;
             /** Not Computed */
             not_computed: components["schemas"]["NotComputed"][];
             /** Parcel Id */

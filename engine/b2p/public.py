@@ -197,6 +197,9 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "record_path",
         "run_sensitivity",
     ),
+    # Lead walk 2026-11-23: the store's metric CRS, so the parcel sketch is projected
+    # to Web Mercator for the basemap.
+    "b2p.states": ("metric_crs",),
     "b2p.store": ("COUNTY_FIPS", "STORE", "build_store"),
     # V25b WP2 (A1-4, A2-M5): the variant job and its delta Figure.
     "b2p.variant_delta": ("VariantDelta", "variant_delta"),
@@ -388,6 +391,7 @@ if TYPE_CHECKING:
         record_path,
         run_sensitivity,
     )
+    from b2p.states import metric_crs
     from b2p.store import COUNTY_FIPS, STORE, build_store
     from b2p.store import connect as connect_store
     from b2p.variant_delta import VariantDelta, variant_delta
@@ -432,6 +436,7 @@ __all__ = [
     "ARTIFACT",
     "BoxIndex",
     "COUNTY_FIPS",
+    "metric_crs",
     "DEFAULT_SCENARIOS",
     "DETERMINISTIC",
     "EVAL_INPUTS",

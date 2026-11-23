@@ -35,6 +35,7 @@ from typing import Annotated, Any, Literal, cast
 import duckdb
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
+import pyproj
 import shapely  # type: ignore[import-untyped]
 from b2p.public import (
     A17_LINE,
@@ -67,6 +68,7 @@ from b2p.public import (
     lot_outlook,
     lot_place,
     lot_run,
+    metric_crs,
     navigator_provider,
 )
 from fastapi import APIRouter, Depends, Query, Request
@@ -315,6 +317,9 @@ class ParcelPayload(BaseModel):
     results: list[ParcelResult]
     not_computed: list[NotComputed]
     svg: str
+    # Lead walk 2026-11-23: lon/lat (west, south, east, north) of the sketch's
+    # viewBox, which is drawn in Web Mercator, so tiles go under it; None: no shape.
+    map_box: list[float] | None = None
     summary: Summary | None
     label: str
     # V28b WP3: the A1-7 card of a 2.x run; None for a 1.x run.
@@ -529,12 +534,49 @@ def _title(parcel_id: str) -> str:
     )
 
 
+def _frame(bounds: tuple[float, ...]) -> tuple[float, float, float, float]:
+    """The sketch's viewBox in projected metres: the shapes' bounds plus 5%."""
+    x0, y0, x1, y1 = bounds
+    pad = max(x1 - x0, y1 - y0, 1.0) * 0.05
+    return x0 - pad, y0 - pad, x1 + pad, y1 + pad
+
+
+# Lead walk 2026-11-23 (basemap): the sketch is drawn in Web Mercator, the projection
+# of map tiles, from the store's metric CRS; the transformers are not thread safe.
+_MERC_LOCK = threading.Lock()
+_MERC: dict[str, tuple[pyproj.Transformer, pyproj.Transformer]] = {}
+
+
+def _mercator() -> tuple[pyproj.Transformer, pyproj.Transformer]:
+    src = metric_crs()
+    if src not in _MERC:
+        _MERC[src] = (
+            pyproj.Transformer.from_crs(src, "EPSG:3857", always_xy=True),
+            pyproj.Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True),
+        )
+    return _MERC[src]
+
+
+def _to_mercator(shapes: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+    fwd, _ = _mercator()
+
+    def move(xy: np.ndarray) -> np.ndarray:
+        x, y = fwd.transform(xy[:, 0], xy[:, 1])
+        return np.column_stack([x, y])
+
+    return [(kind, shapely.transform(g, move)) for kind, g in shapes]
+
+
+def _lon_lat_box(frame: tuple[float, ...]) -> list[float]:
+    _, back = _mercator()
+    lon, lat = back.transform([frame[0], frame[2]], [frame[1], frame[3]])
+    return [float(lon[0]), float(lat[0]), float(lon[1]), float(lat[1])]
+
+
 def _svg(
     parcel_id: str, shapes: list[tuple[str, Any]], bounds: tuple[float, ...]
 ) -> str:
-    x0, y0, x1, y1 = bounds
-    pad = max(x1 - x0, y1 - y0, 1.0) * 0.05
-    x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+    x0, y0, x1, y1 = _frame(bounds)
     stroke = f"{max(x1 - x0, y1 - y0) / 250:.3f}"
     head = (
         '<svg xmlns="http://www.w3.org/2000/svg" '
@@ -542,11 +584,13 @@ def _svg(
         'preserveAspectRatio="xMidYMid meet" role="img">'
         f"<title>{_title(parcel_id)}</title>"
     )
+    # Colours fixed (the sketch is an image over a basemap, not page text): the lot in
+    # teal at 35% over the map, neighbours as dark outlines.
     style = {
-        "neighbor": f'fill="none" stroke="currentColor" stroke-width="{stroke}"',
+        "neighbor": f'fill="none" stroke="#1f2937" stroke-width="{stroke}"',
         "parcel": (
-            f'fill="currentColor" stroke="currentColor" stroke-width="{stroke}" '
-            'fill-rule="evenodd"'
+            f'fill="#0f766e" fill-opacity="0.35" stroke="#0f766e" '
+            f'stroke-width="{float(stroke) * 2:.3f}" fill-rule="evenodd"'
         ),
     }
     # shapes[0] is the parcel, drawn last (on top) and always kept; neighbors are
@@ -565,13 +609,22 @@ def _svg(
 def parcel_svg(
     s: Settings, con: duckdb.DuckDBPyConnection, county: int, parcel_id: str
 ) -> str:
+    """Return the SVG of parcel_sketch."""
+    return parcel_sketch(s, con, county, parcel_id)[0]
+
+
+def parcel_sketch(
+    s: Settings, con: duckdb.DuckDBPyConnection, county: int, parcel_id: str
+) -> tuple[str, list[float] | None]:
     """Return an SVG sketch of the parcel and its neighbors within 30 m (at most 60),
-    built from numbers only; the parcel id is the only text, XML-escaped in <title>."""
+    built from numbers only (the parcel id is the only text, XML-escaped in <title>),
+    in Web Mercator, and the lon/lat box (west, south, east, north) of its viewBox
+    for the basemap; None when there is no shape to place."""
     t = _county_tree(s, con, county)
     i = t.index.get(parcel_id)
     target = None if i is None else t.shapes([i])[0]
     if target is None or target.is_empty:
-        return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0))
+        return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0)), None
     # Candidates: boxes within NEIGHBOR_M of the parcel's box, in store order; the
     # exact test is the distance. Nearest first; equal distances keep store order.
     x0, y0, x1, y1 = target.bounds
@@ -586,10 +639,13 @@ def parcel_svg(
         found = found[order][:NEIGHBORS_MAX]
     shapes = [("parcel", _simplified(target))]
     shapes += [("neighbor", _simplified(g)) for g in found if g is not None]
-    bounds = tuple(shapely.total_bounds([g for _, g in shapes]).tolist())
-    if not all(math.isfinite(b) for b in bounds):
-        return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0))
-    return _svg(parcel_id, shapes, bounds)
+    with _MERC_LOCK:
+        shapes = _to_mercator(shapes)
+        bounds = tuple(shapely.total_bounds([g for _, g in shapes]).tolist())
+        if not all(math.isfinite(b) for b in bounds):
+            return _svg(parcel_id, [], (0.0, 0.0, 1.0, 1.0)), None
+        box = _lon_lat_box(_frame(bounds))
+    return _svg(parcel_id, shapes, bounds), box
 
 
 # Results: options.parquet rows of the parcel and, per option, the share of the run's
@@ -1492,7 +1548,7 @@ def _inspect(
             raise _no_parcel()
         results, missing = parcel_results(s, m, rows, parcel_id)
         address = _address(cur, co_no, parcel_id)
-        svg = parcel_svg(s, cur, co_no, parcel_id)
+        svg, map_box = parcel_sketch(s, cur, co_no, parcel_id)
     finally:
         cur.close()
     card, card_note = None, None
@@ -1511,6 +1567,7 @@ def _inspect(
         results=results,
         not_computed=missing,
         svg=svg,
+        map_box=map_box,
         summary=None,
         label=s.label,
         card=card,

@@ -10,6 +10,7 @@ import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { GlyphText } from "../kit/GlyphText";
 import { counties } from "../map/flMapData";
+import { BASEMAPS, type Basemap, mercBox, tilesFor, zoomFor } from "./basemap";
 import { designTexts, FIGMA, keyer, useApi, useLoad } from "./client";
 import { NAV, PARCEL, PARCEL_FIGMA } from "./copy";
 import { designRects } from "./fixtureTransport";
@@ -109,8 +110,10 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
             ? designRects(FRAME).map(([x, y, w, h, cls, key]) => (
                 <span key={key} className={`wpl-rect${RECT_CLASS[cls] ?? ""}`} style={{ left: x, top: y, width: w, height: h }} {...fk(k(key))} />
               ))
-            : chosen && picked ? <Sketch projectId={projectId} runId={runId} hit={picked} scenario={scenario} /> : null}
+            : null}
         </div>
+        {/* lead walk 2026-11-23: the live map sits beside the decorative grid, not in it (the grid is aria-hidden and 820 px wide) */}
+        {!FIGMA && chosen && picked ? <Sketch projectId={projectId} runId={runId} hit={picked} scenario={scenario} /> : null}
         <form className="wpl-search" role="search" onSubmit={(e) => void search(e)} {...fk(k(`${MAP}/Frame[1]`))}>
           <label htmlFor={searchId} className="sr">{PARCEL.searchLabel}</label>
           <Search size={16} {...fk(k(`${MAP}/Frame[1]/Icon/search[0]`))} />
@@ -146,12 +149,41 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
   );
 }
 
-/** The lot's sketch from the API (an SVG built from numbers only), shown as an image so no markup of it runs in the page. */
+/** The lot and its neighbours from the parcel polygons (the API's SVG, built from numbers only, in Web Mercator), shown as an image
+ * so no markup of it runs in the page, over a real basemap placed by the sketch's lon/lat box (lead walk 2026-11-23). Without a box
+ * (an older API) or with no network, the outlines show alone on the map background. */
 function Sketch({ projectId, runId, hit, scenario }: { projectId: string; runId: string; hit: ParcelHit; scenario: string }): React.JSX.Element | null {
   const api = useApi();
+  const [which, setWhich] = useState<Basemap["id"]>("streets");
   const p = useLoad(() => api.inspectParcel(projectId, runId, hit.co_no, hit.parcel_id, scenario), [api, projectId, runId, hit.co_no, hit.parcel_id, scenario]);
   if (p.state !== "ready" || !p.data.svg) return null;
-  return <img className="wpl-sketch" alt={PARCEL.sketch(hit.parcel_id)} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.data.svg)}`} />;
+  const img = <img className="wpl-sketch-svg" alt={PARCEL.sketch(hit.parcel_id)} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.data.svg)}`} />;
+  const box = p.data.map_box;
+  if (!box || box.length !== 4) return <div className="wpl-sketch">{img}</div>;
+  const [x0, y0, x1, y1] = mercBox(box);
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const scale = Math.min(696 / w, 760 / h);
+  const map = BASEMAPS[which];
+  const tiles = tilesFor(box, zoomFor(box, w * scale), map);
+  return (
+    <div className="wpl-sketch">
+      <div className="wpl-basemap" style={{ width: `${w * scale}px`, aspectRatio: `${w} / ${h}` }}>
+        {tiles.map((t) => (
+          <img key={t.key} className="wpl-tile" alt="" src={t.src} draggable={false} style={{ left: `${t.left}%`, top: `${t.top}%`, width: `${t.width}%`, height: `${t.height}%` }} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+        ))}
+        {img}
+      </div>
+      <div className="wpl-basebar">
+        <span role="group" aria-label={PARCEL.basemap}>
+          {(Object.keys(BASEMAPS) as Basemap["id"][]).map((id) => (
+            <button key={id} type="button" className="wpl-basebtn" aria-pressed={which === id} onClick={() => setWhich(id)}>{PARCEL.basemapName[id]}</button>
+          ))}
+        </span>
+        <a className="wpl-credit" href={map.creditUrl} target="_blank" rel="noreferrer">{map.credit}</a>
+      </div>
+    </div>
+  );
 }
 
 function Note({ k }: { k?: K }): React.JSX.Element {
