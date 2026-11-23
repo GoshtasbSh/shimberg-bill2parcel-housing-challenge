@@ -94,7 +94,7 @@ from b2p.assumptions import (
     major,
     stochastic_keys,
 )
-from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
+from b2p.atoms import CAP_BYTES, AtomSet, fold_once, run_atoms
 from b2p.ceiling import CeilingBasis
 from b2p.datalock import lock_path, lock_sha_of, read_lock
 from b2p.download import REPO, data_dir
@@ -866,7 +866,9 @@ def _hazard_setup(
     hd = hazard_run.draws_for(
         s, fips, params, prior, seed=seed, points=points, r_dev=r_ranges, beta=beta
     )
-    found = hazard_run.merge(parts, fips)
+    # D-1.32 (V20-complete): at most PATTERN_CAP rule patterns per scenario, folded
+    # once on the merged atoms, so the run, its sweep and a reproduce read the same
+    found = fold_once(hazard_run.merge(parts, fips))
     return _Hazard(
         params, hd, found, hazard_run.regroup(found), beta,
         prior_labels + beta_labels, prior, r_ranges,
