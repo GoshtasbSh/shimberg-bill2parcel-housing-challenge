@@ -1026,7 +1026,9 @@ def _bounds_at(
     the g_free certificate only) widens a dependent slot's other cost to its
     interval over the draws' r_dev range; g falls in that cost (dA = -(k + phi l),
     dB = -k), so the lowest g reads its high end. A slot whose interval is not
-    certified, or whose k + phi l is not positive over the box, is not sure."""
+    certified, or whose k + phi l is not positive over the box, is not sure; with
+    r_dev terms but draws without r_dev a dependent slot is never sure, so the
+    full pass refuses it as before (checker of 3eeab94)."""
     b = _Block(atoms, at, ov)
     fin = b.fin[0]
     box = _rdev_box(b, u) if rdev_box else None
@@ -1089,6 +1091,8 @@ def _bounds_at(
     if box is not None:  # P1r: g falls in the other cost only where k + phi l > 0
         falls = (np.asarray(kpl[0]) > 0.0) & (np.asarray(k_box[0]) > 0.0)
         sure &= box[2] & (b.rd_keep[0] | falls)
+    elif rdev_box and b.rdev is not None:  # draws without r_dev: a dependent slot
+        sure &= b.rd_keep[0]  # cannot be priced, so it is never certified (refusal)
     down = [s == -1 for s in signs]  # take the high end for the lowest g
     box_c = (c_lo, c_hi)
     boxes: tuple[_Iv, ...] = (box_c, k_box, rt_box, l_box, (p0, p1), w_box, (s0, s1))

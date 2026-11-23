@@ -13,12 +13,13 @@ This report covers the hazard speed-up branch v3/V21-hazfast (from main ecd17ed,
   - certified where units x cps >= 0 and k + phi l > 0, else not sure (so still priced);
   - the corners read the matching end (the lowest g at the highest cost).
   - The cost expression is one body (`_Block._rdev_other_at`) for the per-draw path and the bounds. max_g keeps excluding r_dev atoms. The max_g settle keeps its bounds.
-- Tests (`engine/tests/test_v21_hazfast.py`, 47 cases):
+- Tests (`engine/tests/test_v21_hazfast.py`, 59 cases):
   - r_dev atoms are free at beta 0, and the bytes equal the full pass (3 seeds);
   - the bounds hold every draw's g (20 seeds x 2 cost scales);
   - a falling parking cost is not certified;
   - above beta 0 r_dev atoms are priced;
   - a non-finite parking cost gives the same refusal on both paths;
+  - checker fix (Sonnet checker of 3eeab94, lead 2026-11-22): atoms with r_dev terms on draws without r_dev lost the refusal on the fast path (`_rdev_box` None, the stored cost certified the dependent slots). Now `_bounds_at(rdev_box=True)` marks a dependent slot not sure when the draws carry no r_dev, so it is priced and refused with the same message as fast=False (6 seeds x dep share 0.5 and 1.0; the checker's nord.py seeds 1 to 3 raise on both paths);
   - a hand-made atom (lead 2026-11-22) whose binding loan line switches inside the parking cost range (D = A - B > 0 at low r, < 0 at high r; 1 - phi cap changes sign): the bounds hold every draw and the bytes equal the full pass.
 - Mutants: no certificate, 1 test fails; corners swapped, 1 fails; stored cost in the t interval (M2, survived the random fixtures), killed by the hand-made atom: it certifies a wrong corner and the bounds test fails.
 - Regression: test_hazard (V16 golden fixtures), test_settle, test_v21_fastpath, test_v21_rdev, test_v21_smooth, test_v21_run_v2, test_v23_reproduce_atoms, test_v21_sweep, test_v21_adu: 271 passed, 3 skipped (existing skips); after the M2 test, test_hazard + test_settle + fastpath + rdev + smooth + hazfast 152 passed, 1 skipped. ruff and mypy clean on the changed files.

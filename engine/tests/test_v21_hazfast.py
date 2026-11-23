@@ -160,3 +160,29 @@ def test_a_loan_line_switch_inside_the_cost_range_keeps_the_bounds() -> None:
         assert (g <= bd.g_hi[0, 0] + tol).all()
     fast = hazard.evaluate(atoms, u, methods=SMOOTH)
     _same(fast, hazard.evaluate(atoms, u, methods=SMOOTH, fast=False))
+
+
+# ---- draws with no r_dev (checker of 3eeab94, lead 2026-11-22) --------------------
+@pytest.mark.parametrize("seed", [1, 2, 3, 31, 32, 33])
+@pytest.mark.parametrize("dep_share", [0.5, 1.0])
+def test_atoms_with_r_dev_terms_on_draws_without_r_dev_are_refused_on_both_paths(
+    seed: int, dep_share: float
+) -> None:
+    """A dependent slot's g cannot be priced without the draw's r_dev, so the fast
+    path must not certify it from the stored cost: the refusal stays."""
+    base = _parcels(seed, 400, 3, 4, 2)
+    terms = _terms(base, seed, dep_share)
+    terms = terms._replace(adu_dep=np.zeros_like(np.asarray(terms.adu_dep)))
+    atoms = _with(base, terms)
+    u = dataclasses.replace(_draws(seed, 16, 2), beta=np.zeros(16))
+    assert u.r_dev is None
+    main = (np.asarray(terms.dep, bool) & np.asarray(atoms.valid, bool)).any(axis=1)
+    assert main.any()
+    free = hazard.g_free(atoms, u, None, SMOOTH.option_rule)
+    assert free is None or not free[main].any()
+    with pytest.raises(ValueError) as full:
+        hazard.evaluate(atoms, u, methods=SMOOTH, fast=False)
+    with pytest.raises(ValueError) as fast:
+        hazard.evaluate(atoms, u, methods=SMOOTH)
+    assert str(fast.value) == str(full.value)
+    assert "have no r_dev" in str(fast.value)
