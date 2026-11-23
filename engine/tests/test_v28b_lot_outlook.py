@@ -241,3 +241,49 @@ def test_the_yearly_chance_is_the_five_year_chance_of_the_units_annualised(
                 s.units, by_class[:, a, :].sum(axis=1), rtol=1e-9, atol=1e-12
             )
             assert s.p_band.p10 <= s.p_band.median <= s.p_band.p90
+
+
+def test_a_same_size_edit_with_the_old_mtime_put_back_still_refuses(
+    ctx: lot.LotRun,
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stamp holds st_ctime_ns (lead checker 2026-11-22): a one-byte in-place
+    edit of the same size, with os.utime putting the old mtime back, still moves the
+    change time, so the next card re-hashes and refuses."""
+    import dataclasses
+    import os
+
+    from b2p.runs import resolve_input
+
+    monkeypatch.setattr(lot, "_RESOLVERS", {})
+    inputs, copied = [], None
+    for i in ctx.manifest.inputs:
+        if i.role == "rules" and copied is None:
+            copied = tmp_path / "rules.yaml"
+            copied.write_bytes(resolve_input(i.path, data).read_bytes())
+            i = i.model_copy(update={"path": str(copied)})
+        inputs.append(i)
+    assert copied is not None
+    mine = dataclasses.replace(
+        ctx, manifest=ctx.manifest.model_copy(update={"inputs": inputs})
+    )
+    pid = lots_of(run)[0]
+    assert lot.lot_changes(mine, 11, pid, data) is not None
+    before = copied.stat()
+    body = bytearray(copied.read_bytes())
+    at = body.rindex(b"#") if b"#" in body else len(body) - 2
+    body[at + 1] = ord("X") if body[at + 1] != ord("X") else ord("Y")
+    with copied.open("r+b") as f:  # in place: same inode, same size
+        f.write(bytes(body))
+    os.utime(copied, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = copied.stat()
+    assert (after.st_size, after.st_mtime_ns, after.st_ino) == (
+        before.st_size,
+        before.st_mtime_ns,
+        before.st_ino,
+    )
+    with pytest.raises(ValueError, match="rules or baseline changed"):
+        lot.lot_changes(mine, 11, pid, data)

@@ -278,19 +278,20 @@ class _Resolver:
     parcels: Any
     extra: tuple[str, ...]
     cfg: Any
-    stamps: tuple[tuple[str, int, int, int] | None, ...]
+    stamps: tuple[tuple[str, int, int, int, int] | None, ...]
 
 
 _RESOLVERS: dict[tuple[str, int, str], _Resolver] = {}
 
 
-def _stamps(m: Any, root: Path) -> tuple[tuple[str, int, int, int] | None, ...]:
-    """The stat stamp (path, mtime_ns, size, inode) of each rules and baseline input,
+def _stamps(m: Any, root: Path) -> tuple[tuple[str, int, int, int, int] | None, ...]:
+    """The stat stamp (path, mtime_ns, ctime_ns, size, inode) of each rules and
+    baseline input (ctime: an edit that puts the old mtime back still moves it),
     None when it cannot be read: a cached resolver is used only while every stamp
     is the one its files were hashed at."""
     from b2p.runs import resolve_input
 
-    out: list[tuple[str, int, int, int] | None] = []
+    out: list[tuple[str, int, int, int, int] | None] = []
     for i in m.inputs:
         if i.role in ("rules", "baseline"):
             path = resolve_input(i.path, root)
@@ -299,7 +300,9 @@ def _stamps(m: Any, root: Path) -> tuple[tuple[str, int, int, int] | None, ...]:
             except OSError:
                 out.append(None)
                 continue
-            out.append((str(path), st.st_mtime_ns, st.st_size, st.st_ino))
+            out.append(
+                (str(path), st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+            )
     return tuple(out)
 
 
