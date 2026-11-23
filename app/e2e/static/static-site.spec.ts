@@ -223,6 +223,19 @@ test("a published beta_sweep.json or ledger.json whose bytes differ from its sha
   await expect(page.getByText(/Clause ledger: not computed/)).toHaveCount(0);
 });
 
+// Session V23 (real-site page walk, 2026-11-22): no published page scrolls sideways at 1440 or 390. A real run showed the home seal's
+// 64-hex run id and a long rule field name in the note's limits list running past the viewport.
+test("no published page scrolls sideways", async ({ page }) => {
+  const base = `/fl/published/${RUN.slice(0, 8)}`;
+  const paths = [...KIND_PAGES(base), `${base}/note?run_hash=${RUN}`, `${base}/reproduce?run_hash=${RUN}`, `${RESULTS}&view=map`];
+  for (const path of paths) {
+    await page.goto(path);
+    await settle(page);
+    const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    expect(sw, `${path} is ${sw} px wide in a ${w} px window`).toBeLessThanOrEqual(w);
+  }
+});
+
 test("no write route: the static build has no workbench page and makes no request outside data/", async ({ page }) => {
   const seen = track(page);
   await page.goto(`/workbench?run_hash=${RUN}`);
