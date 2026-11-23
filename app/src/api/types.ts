@@ -1009,6 +1009,32 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AduBaseline
+         * @description One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of
+         *     base_use_codes_adu) and those whose ADU status today is "not allowed" or
+         *     "unknown" in assumptions/baseline-zoning.yaml.
+         */
+        AduBaseline: {
+            /** Eligible Lots */
+            eligible_lots: number;
+            not_allowed: components["schemas"]["AduStatusCount"];
+            unknown: components["schemas"]["AduStatusCount"];
+            /** Use Codes */
+            use_codes: string[];
+        };
+        /**
+         * AduStatusCount
+         * @description One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many
+         *     eligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)
+         *     any of them lie in.
+         */
+        AduStatusCount: {
+            /** Jurisdictions */
+            jurisdictions: string[];
+            /** Lots */
+            lots: number;
+        };
+        /**
          * AmendRequest
          * @description One amendment: a clause lever's rule id and one of its levels.
          */
@@ -2786,6 +2812,10 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Adu Baseline */
+            adu_baseline?: {
+                [key: string]: components["schemas"]["AduBaseline"];
+            } | null;
             /** Adu Pooled */
             adu_pooled?: {
                 [key: string]: "region" | "state";

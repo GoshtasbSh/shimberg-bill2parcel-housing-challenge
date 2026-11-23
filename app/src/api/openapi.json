@@ -1,6 +1,63 @@
 {
   "components": {
     "schemas": {
+      "AduBaseline": {
+        "additionalProperties": false,
+        "description": "One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of\nbase_use_codes_adu) and those whose ADU status today is \"not allowed\" or\n\"unknown\" in assumptions/baseline-zoning.yaml.",
+        "properties": {
+          "eligible_lots": {
+            "minimum": 0.0,
+            "title": "Eligible Lots",
+            "type": "integer"
+          },
+          "not_allowed": {
+            "$ref": "#/components/schemas/AduStatusCount"
+          },
+          "unknown": {
+            "$ref": "#/components/schemas/AduStatusCount"
+          },
+          "use_codes": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Use Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "use_codes",
+          "eligible_lots",
+          "not_allowed",
+          "unknown"
+        ],
+        "title": "AduBaseline",
+        "type": "object"
+      },
+      "AduStatusCount": {
+        "additionalProperties": false,
+        "description": "One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many\neligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)\nany of them lie in.",
+        "properties": {
+          "jurisdictions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Jurisdictions",
+            "type": "array"
+          },
+          "lots": {
+            "minimum": 0.0,
+            "title": "Lots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lots",
+          "jurisdictions"
+        ],
+        "title": "AduStatusCount",
+        "type": "object"
+      },
       "AmendRequest": {
         "additionalProperties": false,
         "description": "One amendment: a clause lever's rule id and one of its levels.",
@@ -5269,6 +5326,20 @@
       "RunManifest": {
         "additionalProperties": false,
         "properties": {
+          "adu_baseline": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/AduBaseline"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adu Baseline"
+          },
           "adu_pooled": {
             "anyOf": [
               {

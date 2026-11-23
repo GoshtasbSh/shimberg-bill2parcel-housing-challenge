@@ -102,6 +102,7 @@ from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_setti
 from b2p.hardcost import run_fallback_shares
 from b2p.histograms import Histograms, HistogramSettings, build, merge
 from b2p.manifests import (
+    AduBaseline,
     BuilderFloor,
     DemandLimitedSummary,
     FunnelStage,
@@ -1544,6 +1545,7 @@ def _run_simulation(
         store_prints: list[Any] = []
         rules_simulated: dict[str, ScenarioRules] = {}
         set_aside_rent: dict[str, dict[str, dict[str, int | None]]] = {}  # V25
+        adu_counts: dict[str, dict[str, Any]] = {}  # V25 row 10 (D-1.40)
         hard_cells: list[dict[str, Any]] = []
         hard_year: Any = None
         found_parts: list[AtomSet] = []
@@ -1581,6 +1583,18 @@ def _run_simulation(
                     )
                     for info in run["scenarios"]
                 }
+            for f, c in (run.get("adu_baseline") or {}).items():  # V25 row 10
+                have = adu_counts.setdefault(
+                    f, {"use_codes": c["use_codes"], "eligible_lots": 0,
+                        "not_allowed": {"lots": 0, "jurisdictions": []},
+                        "unknown": {"lots": 0, "jurisdictions": []}},
+                )  # fmt: skip
+                have["eligible_lots"] += int(c["eligible_lots"])
+                for k in ("not_allowed", "unknown"):
+                    have[k]["lots"] += int(c[k]["lots"])
+                    have[k]["jurisdictions"] = sorted(
+                        {*have[k]["jurisdictions"], *c[k]["jurisdictions"]}
+                    )
             for info in run["scenarios"]:  # V25: summed over the chunks' counties
                 for f, r in (info.get("set_aside_rent") or {}).items():
                     have = set_aside_rent.setdefault(str(info["id"]), {}).setdefault(
@@ -1874,6 +1888,13 @@ def _run_simulation(
                 }
                 or None
             ),
+            adu_baseline=(
+                {
+                    f: AduBaseline.model_validate(c)
+                    for f, c in sorted(adu_counts.items())
+                }
+                or None
+            ),
             layer_variant=(
                 LayerVariant(
                     parent=variant_of,
@@ -1908,6 +1929,7 @@ def _run_simulation(
                 "builder_floor",
                 "adu_pooled",
                 "set_aside_rent",
+                "adu_baseline",
                 "ledgers",
                 "layer_variant",
                 "method_variant",

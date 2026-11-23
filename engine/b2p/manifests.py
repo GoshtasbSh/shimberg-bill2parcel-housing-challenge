@@ -1166,6 +1166,36 @@ class RecordedRule(BaseModel):
     clause: str = Field(min_length=1)
 
 
+class AduStatusCount(BaseModel):
+    """One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many
+    eligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)
+    any of them lie in."""
+
+    model_config = _STRICT
+
+    lots: int = Field(ge=0)
+    jurisdictions: list[str]
+
+
+class AduBaseline(BaseModel):
+    """One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of
+    base_use_codes_adu) and those whose ADU status today is "not allowed" or
+    "unknown" in assumptions/baseline-zoning.yaml."""
+
+    model_config = _STRICT
+
+    use_codes: list[str] = Field(min_length=1)
+    eligible_lots: int = Field(ge=0)
+    not_allowed: AduStatusCount
+    unknown: AduStatusCount
+
+    @model_validator(mode="after")
+    def _within(self) -> "AduBaseline":
+        if self.not_allowed.lots + self.unknown.lots > self.eligible_lots:
+            raise ValueError("more lots by status than eligible lots")
+        return self
+
+
 class SetAsideRent(BaseModel):
     """One county of a set-aside: the parcels with a set-aside share, those of them
     with both a cap rent and a market rent (measured; NOT FOUND on the rest), and
@@ -1356,6 +1386,9 @@ class RunManifest(BaseModel):
     # the parcels it reaches and those whose 120% AMI cap rent is below market rent;
     # None (left out of the file) on a run without a set-aside.
     set_aside_rent: dict[str, dict[str, "SetAsideRent"]] | None = None
+    # V25 row 10 (D-1.40): per county the eligible lots and those whose ADU status
+    # today is not allowed or unknown; None (left out of the file) on a run before it.
+    adu_baseline: dict[str, AduBaseline] | None = None
     # V27 (lead decision 2026-11-22, D-4.12): the sha256 of the clause ledger beside
     # each rules file of the run (<stem>-clause-ledger.csv), keyed by that rules
     # input's path. A recorded input, not in run_hash: the ledger changes no number,

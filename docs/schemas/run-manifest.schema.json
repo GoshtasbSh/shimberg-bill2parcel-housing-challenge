@@ -1,5 +1,62 @@
 {
   "$defs": {
+    "AduBaseline": {
+      "additionalProperties": false,
+      "description": "One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of\nbase_use_codes_adu) and those whose ADU status today is \"not allowed\" or\n\"unknown\" in assumptions/baseline-zoning.yaml.",
+      "properties": {
+        "eligible_lots": {
+          "minimum": 0,
+          "title": "Eligible Lots",
+          "type": "integer"
+        },
+        "not_allowed": {
+          "$ref": "#/$defs/AduStatusCount"
+        },
+        "unknown": {
+          "$ref": "#/$defs/AduStatusCount"
+        },
+        "use_codes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Use Codes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "use_codes",
+        "eligible_lots",
+        "not_allowed",
+        "unknown"
+      ],
+      "title": "AduBaseline",
+      "type": "object"
+    },
+    "AduStatusCount": {
+      "additionalProperties": false,
+      "description": "One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many\neligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)\nany of them lie in.",
+      "properties": {
+        "jurisdictions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Jurisdictions",
+          "type": "array"
+        },
+        "lots": {
+          "minimum": 0,
+          "title": "Lots",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lots",
+        "jurisdictions"
+      ],
+      "title": "AduStatusCount",
+      "type": "object"
+    },
     "BuilderFloor": {
       "additionalProperties": false,
       "description": "The builder-response floor of a 2.x run (lead F1, 2026-11-22, D-1.39 (d)): the\nrun's option rule, its registered mechanical response e0 (protocol.yaml\nbeta_floor), the top of the fitted file's e range (its e_to_beta, written from the\ne prior high) and the floor label; e0 is above that top, so every study value\nsits below the floor.",
@@ -433,6 +490,21 @@
   },
   "additionalProperties": false,
   "properties": {
+    "adu_baseline": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/AduBaseline"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adu Baseline"
+    },
     "adu_pooled": {
       "anyOf": [
         {

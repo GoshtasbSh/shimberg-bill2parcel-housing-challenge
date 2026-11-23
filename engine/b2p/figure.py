@@ -32,6 +32,7 @@ from pydantic import (
 from pydantic.json_schema import models_json_schema
 
 from b2p.manifests import (
+    AduBaseline,
     CountyFips,
     CountyResult,
     RecordedRule,
@@ -436,6 +437,46 @@ def scope_line(scope: Mapping[str, Any]) -> str:
     )
 
 
+ADU_STATEMENT = (
+    "Florida ADUs are a local option (s.163.31771(3)); today = the local ordinance "
+    "where found, else unknown, shown both ways; "
+)
+ADU_BENCHMARK = "adu-benchmark"  # benchmark 1 (D-1.40)
+
+
+def adu_statement(rows: Sequence[AduBaseline]) -> str:
+    """The D-1.40 statement of benchmark 1 (V25 row 10) over rows, one per county of
+    the Figure: n jurisdictions where ADUs are not allowed covering x% of eligible
+    lots, unknown in m covering y%. A jurisdiction counts when any of its eligible
+    lots has that status (the status is per jurisdiction and zoning class); NOT
+    FOUND without eligible lots or without the count (a run before it)."""
+    blank = (
+        "ADUs not allowed in n jurisdictions covering x% of eligible lots, unknown in "
+        "m covering y%: NOT FOUND"
+    )
+    if not rows:
+        return f"{ADU_STATEMENT}{blank} (the run predates the count; re-run it)"
+    eligible = sum(r.eligible_lots for r in rows)
+    if eligible == 0:
+        return f"{ADU_STATEMENT}{blank} (no eligible lots in the run)"
+    codes = sorted({c for r in rows for c in r.use_codes})
+
+    def part(key: str) -> tuple[int, float]:
+        names = {j for r in rows for j in getattr(r, key).jurisdictions}
+        lots = sum(getattr(r, key).lots for r in rows)
+        return len(names), 100.0 * lots / eligible
+
+    n, x = part("not_allowed")
+    k, y = part("unknown")
+    word = "jurisdiction" if n == 1 else "jurisdictions"
+    return (
+        f"{ADU_STATEMENT}ADUs not allowed in {n} {word} covering {x:.1f}% of eligible "
+        f"lots, unknown in {k} covering {y:.1f}% (eligible lots: DOR use codes "
+        f"{', '.join(codes)}; a jurisdiction counts when any of its eligible lots "
+        "has that status)"
+    )
+
+
 def term_line(years: float) -> str:
     """V25 (lead decision 2026-11-22): the affordability term no number reads."""
     return (
@@ -706,6 +747,9 @@ def county_figure(
         lines.append(NOT_BACKTESTED_LINE)
     if _far_recorded(m, row.scenario):
         lines.append(far_line([row.county_fips]))
+    if row.scenario == ADU_BENCHMARK:
+        mine = (m.adu_baseline or {}).get(row.county_fips)
+        lines.append(adu_statement([] if mine is None else [mine]))
     rent = (m.set_aside_rent or {}).get(row.scenario, {}).get(row.county_fips)
     if rent is not None:
         lines.append(
@@ -780,6 +824,8 @@ def state_figure(
         lines.append(NO_POOLED_GATE_LINE)
     if _far_recorded(m, row.scenario):
         lines.append(far_line([c.county_fips for c in counties]))
+    if row.scenario == ADU_BENCHMARK:
+        lines.append(adu_statement(list((m.adu_baseline or {}).values())))
     rents = (m.set_aside_rent or {}).get(row.scenario)
     if rents:
         lines.append(state_set_aside_rent_line(rents))
