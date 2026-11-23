@@ -56,6 +56,9 @@
 .pg-term-fill{flex:1 1 auto}
 .pg-term-copy{display:flex;align-items:center;gap:6px;padding:0;border:0;border-radius:4px;background:none;color:inherit;font-family:inherit;font-size:var(--type-label-default-size);line-height:var(--type-label-default-line);font-weight:500;cursor:pointer}
 .pg-term-copy>svg{flex:none}
+.pg-term-act{display:inline-flex;align-items:center}
+.pg-term-status{font-size:var(--type-label-default-size);line-height:var(--type-label-default-line)}
+.pg-term-status:not(:empty){margin-inline-end:8px}
 .pg-term-line{display:block;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-inverse)} /* V31 WP1: a long command wraps inside the terminal (1.4.12) */
 .pg-term-line.out{color:var(--data-gain-1)}
 .pg-term-scroll{align-self:stretch;overflow-x:auto}
