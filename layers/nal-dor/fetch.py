@@ -39,7 +39,9 @@ PORTAL = DEFAULT_BASE + quote(NAL)
 JSON = "application/json;odata=nometadata"
 INCOMING = "incoming/nal-dor"
 MAX_LISTING_BYTES = 5_000_000
-MAX_ZIP_BYTES = 200_000_000
+# V20-alachua: no single download over 100 MB without asking (CLAUDE.md); Alachua's
+# NAL zip is about 8.6 MB, a larger county zip is refused (TooLarge) until asked.
+MAX_ZIP_BYTES = 100_000_000
 MAX_CSV_BYTES = 2_000_000_000
 ALL_COUNTIES = range(11, 78)  # DOR county numbers
 # DOR county names in county number order, 11 to 77 (2026 NAL users guide, field 1).

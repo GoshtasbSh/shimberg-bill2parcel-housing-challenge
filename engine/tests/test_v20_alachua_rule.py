@@ -119,3 +119,124 @@ def test_the_readme_says_make_fetch_skips_large_downloads() -> None:
     readme = (root / "README.md").read_text(encoding="utf-8")
     row = next(x for x in readme.splitlines() if x.startswith("| `make fetch` |"))
     assert "100 MB" in row and "--allow-large" in row
+
+
+# --- checker lows (lead, 2026-11-22) ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"counties": None},
+        {"counties": "11"},
+        {"counties": 11},
+        [],
+        {"counties": []},
+        {"counties": [[11]]},
+        {"counties": ["11"]},
+        {"counties": [True]},
+    ],
+)
+def test_a_manifest_without_a_county_list_is_refused_not_allowed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], body: Any
+) -> None:
+    # low 1: a run folder whose manifest names no county list cannot be shown to be
+    # Alachua, so it is refused, never let through
+    folder = tmp_path / "run"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(body))
+    for argv in _commands(folder):
+        assert cli.main(argv) == 2, (argv, body)
+        assert "Alachua only" in capsys.readouterr().err
+
+
+def test_listed_over_tells_a_small_layer_from_an_over_cap_one(tmp_path: Path) -> None:
+    # low 2: side by side, so dropping the size check (the surviving mutant) fails
+    root = Path(__file__).resolve().parents[2] / "layers"
+    assert registry.listed_over("nal-prior-dor", layers=root) == 872_655_425
+    assert registry.listed_over("counties-census", layers=root) is None  # 83,989,800
+    assert registry.listed_over("zoning-rules", layers=root) is None  # no entry
+    assert registry.listed_over("counties-census", 50_000_000, layers=root) == (
+        83_989_800
+    )
+    assert registry.listed_over("no-such-layer", layers=root) is None
+
+
+# --- low 3 in the lead's (3') form: no layer can make a single download over 100 MB
+# without a listed size (which the fetch then refuses without --allow-large) ---------
+
+CAP = 100_000_000
+# Layers that read the network through a capped helper instead of download().
+ARCGIS = {"acsc-boundaries", "flood-nfhl", "transit-ntad", "zoning-proxy",
+          "zoning-verified"}  # fmt: skip
+PBF = {"parcels-fgio-rest"}
+RANGE = {"rents-acs"}  # HTTP Range reads of a few KB (b2p.acs_summary), never a body
+# Committed-table or local-file layers: no network read at all.
+LOCAL = {"impact-fees", "zoning-rules", "parcels-fgio"}
+NETWORK_WORDS = ("download(", "b2p.arcgis", "acs_summary", "dor_portal", "urlopen")
+
+
+def _cap_tokens(path: Path) -> list[str]:
+    """Each download() or portal.download() call's byte cap as source text; a cap
+    that is the enclosing function's parameter is read at that function's calls."""
+    import ast
+
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    owner: dict[int, ast.FunctionDef] = {}
+    for f in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+        for n in ast.walk(f):
+            owner[id(n)] = f
+    out: list[str] = []
+    for n in ast.walk(tree):
+        name = getattr(n, "func", None)
+        if not isinstance(n, ast.Call) or "download" not in (
+            getattr(name, "id", None),
+            getattr(name, "attr", None),
+        ):
+            continue
+        kw = {k.arg: k.value for k in n.keywords}
+        tok = kw.get("max_bytes") or (n.args[2] if len(n.args) > 2 else None)
+        assert tok is not None, f"{path}: a download call with no byte cap"
+        text, f = ast.unparse(tok), owner.get(id(n))
+        params = [a.arg for a in f.args.args] if f else []
+        if text not in params:
+            out.append(text)
+            continue
+        i = params.index(text)
+        for c in ast.walk(tree):
+            if isinstance(c, ast.Call) and getattr(c.func, "id", None) == f.name:
+                out += [ast.unparse(c.args[i])] if len(c.args) > i else []
+                out += [ast.unparse(k.value) for k in c.keywords if k.arg == text]
+    return out
+
+
+def test_every_layer_download_is_capped_at_100_mb_or_listed() -> None:
+    root = Path(__file__).resolve().parents[2] / "layers"
+    seen, bad = set(), []
+    for path in sorted(root.glob("*/fetch.py")):
+        layer = path.parent.name
+        seen.add(layer)
+        src = path.read_text(encoding="utf-8")
+        tokens = _cap_tokens(path)
+        if not tokens:
+            if layer in LOCAL:
+                assert not any(w in src for w in NETWORK_WORDS), layer
+            else:
+                assert layer in ARCGIS | PBF | RANGE, f"{layer}: unclassified reader"
+            continue
+        mod = registry.fetch_function(layer, root).__globals__
+        nfip = registry.fetch_function("nfip-policies", root).__globals__
+        listed = registry.listed_over(layer, layers=root)
+        for tok in tokens:
+            value = (nfip if tok.startswith("mod.") else mod)[tok.split(".")[-1]]
+            assert isinstance(value, int), (layer, tok)
+            # a cap above 100 MB is allowed only where the manifest lists a size
+            # over 100 MB, so b2p data fetch refuses it without --allow-large
+            if value > CAP and listed is None:
+                bad.append((layer, tok, value))
+    assert bad == []
+    assert seen >= ARCGIS | PBF | RANGE | LOCAL
+    from b2p import arcgis, arcgis_pbf
+
+    assert arcgis.MAX_PAGE_BYTES <= CAP and arcgis_pbf.MAX_PAGE_BYTES <= CAP
