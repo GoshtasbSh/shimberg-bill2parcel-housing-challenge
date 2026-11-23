@@ -839,7 +839,10 @@ def _parcel_rules(resolved: Resolved, n: int) -> tuple[Array, list[str]]:
     for name in fields:
         order += [r for r in resolved.causing_rules[name] if r not in order]
     values, inverse = np.unique(bits, return_inverse=True)
-    texts: list[str] = []
+    # V20-repro: two patterns the same rules explain (one rule changing two fields)
+    # join to one text; each text is kept once, since a dictionary holding a value
+    # twice makes pyarrow write uninitialized bytes and b2p reproduce fail.
+    per_pattern = []
     for value in values:
         ids = {
             r
@@ -847,16 +850,43 @@ def _parcel_rules(resolved: Resolved, n: int) -> tuple[Array, list[str]]:
             if int(value) >> i & 1
             for r in resolved.causing_rules[f]
         }
-        texts.append(", ".join(r for r in order if r in ids))
-    return inverse.reshape(-1).astype(np.int32), texts
+        per_pattern.append(", ".join(r for r in order if r in ids))
+    remap, texts = _distinct_texts(per_pattern)
+    return _codes(remap, inverse, len(texts)), texts
 
 
 def _missing_column(bits: Array) -> pa.DictionaryArray:
     """Return the missing input names per row as text codes over distinct patterns."""
     values, inverse = np.unique(bits, return_inverse=True)
-    texts = [", ".join(missing_names(int(value))) for value in values]
-    codes = pa.array(inverse.reshape(-1).astype(np.int32))
+    # V20-repro: two patterns can name the same inputs (zoning class bits without a
+    # NOT FOUND bit name nothing), and a repeated dictionary value makes the bytes vary.
+    remap, texts = _distinct_texts(
+        [", ".join(missing_names(int(value))) for value in values]
+    )
+    codes = pa.array(_codes(remap, inverse, len(texts)))
     return pa.DictionaryArray.from_arrays(codes, pa.array(texts, pa.string()))
+
+
+def _codes(remap: Array, inverse: Array, n_texts: int) -> Array:
+    """Return the int32 code per row: inverse itself when no text repeats (remap is
+    the identity, so no gather pass; speed only), else remap[inverse] (V20-repro)."""
+    flat = inverse.reshape(-1)
+    if n_texts == len(remap):
+        return flat.astype(np.int32)
+    return remap[flat]
+
+
+def _distinct_texts(per_pattern: list[str]) -> tuple[Array, list[str]]:
+    """Return (remap, texts): texts holds each text of per_pattern once, in first-seen
+    order, and remap[j] is the index in texts of per_pattern[j] (V20-repro)."""
+    texts: list[str] = []
+    slot: dict[str, int] = {}
+    remap = np.empty(len(per_pattern), dtype=np.int32)
+    for j, text in enumerate(per_pattern):
+        remap[j] = slot.setdefault(text, len(slot))
+        if remap[j] == len(texts):
+            texts.append(text)
+    return remap, texts
 
 
 def _coded(values: Array, names: tuple[str, ...]) -> pa.DictionaryArray:
