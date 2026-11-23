@@ -1325,16 +1325,34 @@ def test_cancelling_one_of_two_identical_concurrent_runs_leaves_the_other_to_pub
         a = main.submit("run", run_project, work)
         b = other.submit("run", run_project, work)
 
-        def scratch_of(r: Any, job_id: str) -> str | None:
-            proc = r.get(job_id).process
-            return None if proc is None else proc.scratch
+        def scratch_on_disk(job_id: str) -> str | None:
+            # A run's scratch is made when it starts: .tmp-<run hash>-<job id> (V04).
+            here = (
+                [p for p in out.glob(f".tmp-*-{job_id}") if p.is_dir()]
+                if (out.is_dir())
+                else []
+            )
+            return str(here[0]) if here else None
 
+        # Lead (2026-11-22, V27a and V30 under load): the two runs only overlapped by
+        # chance (4,000 draws). Under load A could publish before B's child started,
+        # and B then reused A's folder (correct, but nothing left to test). So the
+        # first run to make its scratch is held (its process group stopped) until the
+        # other has made its own; then it goes on, and A is cancelled.
+        held: tuple[Any, str] | None = None
         end = time.monotonic() + 60
-        # Both identical runs are building, each in its own scratch.
-        while not (scratch_of(main, a.id) and scratch_of(other, b.id)):
+        while not (scratch_on_disk(a.id) and scratch_on_disk(b.id)):
             assert time.monotonic() < end
+            for r, job_id in ((main, a.id), (other, b.id)):
+                proc = r.get(job_id).process
+                if held is None and proc is not None and scratch_on_disk(job_id):
+                    os.killpg(proc.pgid, signal.SIGSTOP)
+                    held = (proc.pgid, job_id)
             time.sleep(0.001)
-        a_scratch, b_scratch = scratch_of(main, a.id), scratch_of(other, b.id)
+        if held is not None:
+            os.killpg(held[0], signal.SIGCONT)
+        # Both identical runs are building, each in its own scratch.
+        a_scratch, b_scratch = scratch_on_disk(a.id), scratch_on_disk(b.id)
         assert a_scratch and b_scratch and a_scratch != b_scratch
         # B's run folder once it publishes: .tmp-<run_hash>-<nonce> becomes <run_hash>.
         b_final = out / Path(b_scratch).name[len(".tmp-") :].rsplit("-", 1)[0]
