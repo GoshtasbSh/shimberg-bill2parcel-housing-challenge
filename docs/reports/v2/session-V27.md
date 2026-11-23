@@ -580,4 +580,9 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Checks: test_statewide_exposed, test_exposure, test_job_quota, test_jobs, test_runs, test_layers, test_exports, test_alachua_scope: 268 passed. ruff, mypy api, import and call lint clean. No full suite.
 - Bench: API only, no engine stage touched; a local submit adds one is_loopback call. Not timed.
 
+
+## First load, quiet-window measure by the lead (main adb7a5b, 2026-11-22)
+
+- The lead ran `app/scripts/static-first-load.mjs` on the real sb1730 site in the quiet window (CPU 4x, Fast 4G, cache off, cold context, median of 5). LCP at 1440 / 390 wide: home 1,520 / 1,496 ms, results 1,780 / 1,748, why 1,740 / 1,744, compare 936 / 936. TBT 0. Every page is under the 2,000 ms target (D-4.12, gate 5.7).
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
