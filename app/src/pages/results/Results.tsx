@@ -13,6 +13,7 @@ import { figmaState } from "../../figma/state";
 import { useFocusH1 } from "../../data/PageState";
 import { useResults } from "./data";
 import { DeskBar, DeskBody, useRouteParams, useView, ZoomBar, type DeskSlug } from "./Desk";
+import { scopeName } from "../../content/scope";
 import { FIGMA, frameOf } from "./parts";
 import { MapSlot, type MapComponent } from "./mapSlot";
 import PhonePage from "./Phone";
@@ -88,7 +89,7 @@ function Page(): React.JSX.Element {
   if (zoom) {
     return (
       <div className="rs-zoom" {...(slug ? { "data-figma-key": slug } : {})}>
-        <ZoomBar f={frameOf(slug)} params={params} view={view} onView={setView} />
+        <ZoomBar f={frameOf(slug)} params={params} view={view} onView={setView} scope={scopeName(shell?.places)} />
         {body}
       </div>
     );

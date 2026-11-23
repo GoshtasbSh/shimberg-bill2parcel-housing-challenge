@@ -56,6 +56,7 @@ import { laterNodes } from "../../fixtures/laterField";
 import { FIGMA, frameOf, pick, type Frame, type Val } from "./parts";
 import { figuresCsv, saveCsv } from "./csv";
 import { billTitle } from "../../data/defaultRun";
+import { scopeName } from "../../content/scope";
 import "./county-page.css";
 
 export type CountyUnits = readonly [ShellUnit, RunUnit, CountyUnit];
@@ -365,7 +366,7 @@ export function CountyDesk({ result, fips, params }: CountyProps): React.JSX.Ele
           const marker = f.at(`${DF}/Frame[0]/Source marker[0]`);
           return (
             <>
-              <Breadcrumb f={f} params={params} run={run} last={crumb} />
+              <Breadcrumb f={f} params={params} run={run} last={crumb} scope={scopeName(shell.places)} />
               <div className="cy-body" {...key(f.k("Body[0]"))}>
                 <main id="main" className="cy-main" {...key(f.k(M))}>
                   {!fips || !name || !diff ? (
