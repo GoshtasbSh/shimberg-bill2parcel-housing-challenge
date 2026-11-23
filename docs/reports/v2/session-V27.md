@@ -675,4 +675,14 @@ Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no c
   - vitest: src/data and perf 307 passed; static e2e 29 passed, 3 skipped;
   - first-route gz: default 90,866 B, static 90,904 B.
 
+
+## F6 live sliders (W6), steps 1 to 5 (v3/V27-wp1c-main, scope freeze 2026-11-23)
+
+- Step 1 (9b416c6b, 924ca807): GET runs/{run}/levers (levers.yaml levers, levels, default; [] for a 1.x run); workbench client listLevers, evaluate (200 point or 202 job), readPoint (404 no_point is null).
+- Steps 2 and 3 (e73e06b5, 88e3055b, dfe206c7): W6 lever cards (native range over the exact levels, number field snapping to the nearest level, bars of the state median at each saved point) on the liveLever controller; D-3.2 busy line, no exact-point chip and a dashed stale figure while a point re-runs; job lane followed then read; a point without the no-feedback line is never shown. w6 and w6-rerunning pixel gate green in both themes (0 misses, 108/108), axe 0 violations, full figma gate 489+ passed (the map specimen plant test made robust). Approved masks and 12.5% ceilings recorded (STATUS rows).
+- Step 4: slider == job byte for byte on a real Alachua 2.x run at cost_scale 1.2, fee_multiplier 0.5, rent_scale 0.9 (22,625 to 22,629 B each; medians include 246.16).
+- Step 5 (c19dbadd): wp1c merged; lever export tests updated (allow_synthetic; a default point adds the no-feedback line); engine 206 and app 679 tests pass.
+- First-route gz: production 91,477 B, static 91,124 B (cap 92,160).
+- NOT DONE: listed in the READY message to the lead (scope freeze).
+
 CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)
