@@ -45,7 +45,8 @@
 .seal-disc{flex:none;width:40px;height:40px;color:var(--text-primary);transform:translate(-.5px,-.5px)}
 .seal-disc circle{fill:var(--bg-surface);stroke:currentColor}
 .seal-text{display:flex;flex-direction:column;gap:2px;min-width:0}
-.seal-over{font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}
+/* V23: a 64-hex run id breaks inside the overline instead of running past the seal (break-word keeps the min-content width). */
+.seal-over{overflow-wrap:break-word;font-size:var(--type-label-overline-size);line-height:var(--type-label-overline-line);font-weight:var(--type-label-overline-weight);letter-spacing:var(--type-label-overline-tracking);text-transform:uppercase;color:var(--text-secondary)}
 .seal-status{font-size:var(--type-body-strong-size);line-height:var(--type-body-strong-line);font-weight:500}
 .seal-detail{font-size:var(--type-label-caption-size);line-height:var(--type-label-caption-line);color:var(--text-secondary)}
 
