@@ -32,7 +32,7 @@ from scipy.special import expit  # type: ignore[import-untyped]
 
 from b2p import methods as registry
 from b2p.draws import DrawFrame, RentSplit, cap_factor
-from b2p.histograms import NFIN, FinanceTerms, financed_g
+from b2p.histograms import NFIN, FinanceTerms, financed_cols, financed_g
 from b2p.methods import Resolved, five_year
 from b2p.options import (
     BPS_CLASSES,
@@ -756,6 +756,11 @@ class _Block:
         if fee != 0.0:
             fin[:, :, 2] += fee * self.units
         self.fin = fin[None]
+        # V20-hazperf (C): each fin column once as its own contiguous (1, m, K) array,
+        # so the per-tile financed residual reads them unstrided (same values)
+        self.fin_cols = tuple(
+            np.ascontiguousarray(fin[None, :, :, j]) for j in range(fin.shape[-1])
+        )
         self.acq = np.where(self.valid, fin[:, :, 3], 1.0)[None]
         self.carry = np.where(self.valid, np.asarray(atoms.carry, np.float64)[at], 0)
         self.cap = np.where(self.valid, np.asarray(atoms.cap, np.float64)[at], 0)
@@ -801,10 +806,13 @@ class _Block:
         if ov.cost_scale != 1.0:
             c = c * ov.cost_scale
         other = None if self.rdev is None else self._rdev_other(u, t)
-        s = financed_g(
-            self.fin, self.carry[None], self.cap[None], self.tau, c, r3,
+        fc = self.fin_cols  # V20-hazperf (C): financed_g on contiguous columns
+        s = financed_cols(
+            fc[0], fc[1], fc[2] if other is None else other, fc[3],
+            fc[4] if len(fc) > 4 else None, fc[5] if len(fc) > 5 else None,
+            self.carry[None], self.cap[None], self.tau, c, r3,
             k, u.rate[t, None, None], u.ltc[t, None, None], q3,
-            u.wind[t, None, None], other=other,
+            u.wind[t, None, None],
         )  # fmt: skip
         s /= self.acq
         if self.some_invalid:
