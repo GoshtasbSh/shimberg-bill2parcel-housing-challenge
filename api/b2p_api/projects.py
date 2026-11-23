@@ -101,6 +101,12 @@ SHORT_KEY = (
     f"The X-B2P-LLM-Key header is too short: a model key needs at least {KEY_MIN} "
     "characters."
 )
+# V20-keyrule (A1-2 audit): the CLI refuses a model name or base url holding the key
+# (compiler/user_provider.py); the route does too, before the name reaches a job.
+KEY_IN_NAME = (
+    "The model name or base url holds your key; send the key only in the "
+    "X-B2P-LLM-Key header."
+)
 NO_MODEL = (
     "no model configured; add .env with B2P_LLM_BASE_URL, B2P_LLM_API_KEY and "
     "B2P_LLM_MODEL. Only the fixture bills can be compiled without one."
@@ -525,6 +531,12 @@ def provider_for(s: Settings, bill_sha256: str) -> tuple[Ask, str, str, str | No
             raise Refusal(409, "model_config", reason) from None
     else:
         register_secret(config.api_key.get_secret_value())
+        key = config.api_key.get_secret_value()
+        if key and (key in config.model or key in config.base_url):  # as cli._ask
+            reason = "The model settings (B2P_LLM_*) cannot be used: " + (
+                "B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key."
+            )
+            raise Refusal(409, "model_config", reason)
         ask = navigator_provider(config, handlers=PROVIDER_HANDLERS)
         return ask, "navigator", config.model, None
     fake = fixture_provider(s, bill_sha256)
@@ -699,6 +711,8 @@ def chosen_provider(
     """Build the ask for a per-request provider choice (A1-2) and return it with the
     provider name, the model id and the host. The key lives only in the ask's
     ProviderConfig (a SecretStr) and is dropped with it when the job ends."""
+    if key and (key in choice.model or key in choice.base_url):
+        raise Refusal(409, "model_config", KEY_IN_NAME)
     try:
         endpoint = check_base_url(choice.base_url)
     except ProviderError as exc:
