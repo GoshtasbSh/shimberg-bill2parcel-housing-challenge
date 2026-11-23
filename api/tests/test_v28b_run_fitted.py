@@ -132,3 +132,35 @@ def test_a_1x_run_takes_no_fitted_file(
         )
     assert res.status_code == 409, res.text
     assert res.json()["code"] == "fitted_refused"
+
+
+def test_the_run_child_imports_the_engine_of_the_apis_own_tree(
+    client2x: tuple[TestClient, Settings],
+    project_maker: Callable[[TestClient], str],
+    job_waiter: Callable[..., dict[str, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every child runs python -I (PYTHONPATH ignored), so in a worktree or a checker
+    copy it could import another tree's b2p and give another run hash than the
+    API's own engine (lead checker 2026-11-22, run_fitted hash mismatch). The child
+    code puts the API's engine folder first; a planted engine there proves the run
+    child imports it."""
+    from b2p_api import supervisor
+
+    fake = tmp_path / "engine" / "b2p"
+    fake.mkdir(parents=True)
+    (fake / "__init__.py").write_text("", encoding="utf-8")
+    (fake / "public.py").write_text(
+        "def run_simulation(*a, **k):\n"
+        "    raise ValueError('planted engine of the API tree')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(supervisor, "engine_root", lambda: tmp_path / "engine")
+    client, _ = client2x
+    pid = project_maker(client)
+    res = client.post(f"/api/projects/{pid}/runs", json={"draws": DRAWS, "seed": SEED})
+    assert res.status_code == 202, res.text
+    job = job_waiter(client, res.json()["id"], timeout_s=120)
+    assert job["state"] == "failed", job
+    assert "planted engine of the api tree" in job["error"]["reason"].lower()
