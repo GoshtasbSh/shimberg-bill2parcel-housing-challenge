@@ -1633,7 +1633,39 @@ export interface components {
             threshold_rule: components["schemas"]["ThresholdRule"] | null;
             units_basis: string;
         };
-        CountyResult: unknown;
+        /** CountyResult */
+        CountyResult: {
+            /** Backtest Pass */
+            backtest_pass: boolean | null;
+            bill?: components["schemas"]["Level"] | null;
+            /** County Fips */
+            county_fips: string;
+            coverage_shares?: components["schemas"]["CoverageShares"] | null;
+            /**
+             * Coverage Tier
+             * @enum {string}
+             */
+            coverage_tier: "tier_1" | "tier_2" | "tier_3" | "excluded" | "not_computed";
+            /** Median */
+            median: number | null;
+            /** Newly Feasible */
+            newly_feasible: number;
+            /** No Estimate Reason */
+            no_estimate_reason: string | null;
+            /** P10 */
+            p10: number | null;
+            /** P90 */
+            p90: number | null;
+            /** Parcels Affected */
+            parcels_affected: number;
+            /** Proxy Zoning */
+            proxy_zoning: boolean;
+            /** Residential Parcels */
+            residential_parcels: number;
+            /** Scenario */
+            scenario: string;
+            today?: components["schemas"]["Level"] | null;
+        };
         /**
          * CoverageShares
          * @description V26-sobol (worklist row 2, D-3.18): the shares of a county's residential parcels

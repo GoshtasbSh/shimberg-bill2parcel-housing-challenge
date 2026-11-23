@@ -44,7 +44,8 @@ test("new project -> fixture bill -> fake compile -> review -> commit -> check -
   const hosts = new Set<string>();
   page.on("request", (r) => hosts.add(new URL(r.url()).host));
 
-  const id = await newProject(page, `F5 flow ${Date.now()}`);
+  const title = `F5 flow ${Date.now()}`;
+  const id = await newProject(page, title);
 
   // Bill and compile: the gold bill's bytes select the fake replay provider (provider_for), so no provider call leaves the API.
   await pasteBill(page, id, BILL);
@@ -85,8 +86,8 @@ test("new project -> fixture bill -> fake compile -> review -> commit -> check -
 
   // Second visit: the V28 dashboard lists the bills; its Open link reopens this project.
   await page.goto("/workbench");
-  await page.getByRole("link", { name: new RegExp(`^Open F5 flow `) }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/workbench/projects/[^/]+$`));
+  await page.getByRole("link", { name: `Open ${title}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/workbench/projects/${id}$`));
   // Zero provider calls: the browser spoke only to the app, and the compile ran on the replay provider.
   expect([...hosts]).toEqual([`127.0.0.1:${ports().preview}`]);
 });

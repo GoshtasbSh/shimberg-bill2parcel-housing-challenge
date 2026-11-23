@@ -1566,15 +1566,11 @@ class CountyResult(BaseModel):
     coverage_tier: CoverageTier
     # V26-sobol (D-3.18): the three shares the tier is computed from; None when the
     # run holds none (written before them) or the county is excluded.
-    coverage_shares: CoverageShares | None = None
-
-    @model_serializer(mode="wrap")
-    def _drop_no_shares(self, handler: Any) -> Any:
-        """A row without shares leaves the key out, so older runs keep their bytes."""
-        out = handler(self)
-        if isinstance(out, dict) and out.get("coverage_shares") is None:
-            out.pop("coverage_shares", None)
-        return out
+    # A row without shares leaves the key out, so older runs keep their bytes;
+    # exclude_if, not a wrap serializer, keeps the OpenAPI schema (lead merge fix).
+    coverage_shares: CoverageShares | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def _numbers_fit_reason(self) -> "CountyResult":
