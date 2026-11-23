@@ -1,6 +1,7 @@
 // W7 Parcel lookup on the production build with a mocked API (page.route, synthetic bodies): search, open a parcel and read its card
 // (the A1-7 line, the run's chance before the county ceiling, What changed here and why), axe with zero violations in light and dark, and
-// no page-level horizontal scroll. It runs in both projects (1440 and 390 px). Session V28b made it (WP3); every value is synthetic.
+// no page-level horizontal scroll; focus into the drawer and back to the result (V31). It runs in both projects (1440 and 390 px).
+// Session V28b made it (WP3); every value is synthetic.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { AXE_TAGS } from "./a11y-checks";
@@ -64,3 +65,43 @@ for (const scheme of ["light", "dark"] as const) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+// V31 (WCAG 2.4.3, 4.1.3): opening a result moves focus to the drawer heading, Close returns it to that result, and a refused card's
+// status is in the drawer after the heading (read next from where focus lands).
+test("W7: focus moves into the drawer on open and back to the result on Close", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/workbench/projects/syn1/parcels");
+  const box = page.getByLabel("Search parcels by parcel ID or site address");
+  await box.fill("SYN");
+  await box.press("Enter");
+  const hit = page.getByRole("button", { name: /SYN-1/ });
+  await hit.focus();
+  await page.keyboard.press("Enter");
+  const heading = page.getByRole("heading", { name: "Parcel SYN-1" });
+  await expect(heading).toBeFocused();
+  await page.getByRole("button", { name: "Close the parcel" }).click();
+  await expect(hit).toBeFocused();
+});
+
+test("W7: a refused card says why in a status the reader reaches after the heading", async ({ page }) => {
+  await mockApi(page);
+  const path = `/api/projects/syn1/runs/${RUN}/parcels/11/SYN-1`;
+  await page.route(`**${path}*`, (route: Route) =>
+    route.fulfill({ status: 200, json: { ...(API[`GET ${path}`] as object), card: null, card_note: "A synthetic rules file changed." } }),
+  );
+  await page.goto("/workbench/projects/syn1/parcels");
+  const box = page.getByLabel("Search parcels by parcel ID or site address");
+  await box.fill("SYN");
+  await box.press("Enter");
+  await page.getByRole("button", { name: /SYN-1/ }).press("Enter");
+  const drawer = page.getByRole("complementary", { name: "Parcel SYN-1" });
+  await expect(drawer.getByRole("heading", { name: "Parcel SYN-1" })).toBeFocused();
+  const status = drawer.getByRole("status");
+  await expect(status).toHaveText(/The parcel card is not shown: A synthetic rules file changed\./);
+  const after = await drawer.evaluate((el) => {
+    const h = el.querySelector("h2");
+    const st = el.querySelector('[role="status"]');
+    return !!h && !!st && (h.compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  });
+  expect(after).toBe(true);
+});

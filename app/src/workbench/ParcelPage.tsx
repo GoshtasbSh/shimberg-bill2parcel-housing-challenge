@@ -3,7 +3,7 @@
 // card: the A1-7 line first, the lot's store facts and scope, each side's best option with its yearly chance and five-year homes (p10 to
 // p90, before the county demand ceiling), What changed here and why (A2-8) and the priced options. Session V28b made it (WP3); figma
 // mode draws the frame's texts and decorative parcel grid from the design fixture, live mode the run's own numbers and the lot's sketch.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useParams } from "react-router";
 import type { ParcelHit, ParcelPayload } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -72,6 +72,20 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
   const scenario = scenarios[0] ?? "";
   const figmaHit = useLoad(async () => (FIGMA ? (await api.findParcels(projectId, runId, "design"))[0] ?? null : null), [api, projectId, runId]);
   const chosen = FIGMA ? (figmaHit.state === "ready" ? figmaHit.data : null) : picked;
+  // V31 (WCAG 2.4.3): opening a result moves focus into the drawer (its heading); Close returns it to the result that opened it, else
+  // to the search box. The result list stays, so that button is still there to return to.
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (picked) {
+      wasOpen.current = true;
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    (opener.current?.isConnected ? opener.current : input.current)?.focus();
+  }, [picked]);
 
   const search = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -101,7 +115,7 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
           {FIGMA ? (
             <span className="wpl-q" {...fk(k(searchItem?.key))}>{searchItem?.value}</span>
           ) : (
-            <input id={searchId} className="wpl-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={PARCEL.searchHint} autoComplete="off" spellCheck={false} />
+            <input ref={input} id={searchId} className="wpl-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={PARCEL.searchHint} autoComplete="off" spellCheck={false} />
           )}
         </form>
         {!FIGMA && (hits || error) ? (
@@ -112,7 +126,7 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
               <ul aria-label={PARCEL.hits}>
                 {hits.map((h) => (
                   <li key={`${h.co_no}/${h.parcel_id}`}>
-                    <button type="button" className="wpl-hit" onClick={() => { setPicked(h); setHits(null); }}>
+                    <button type="button" className="wpl-hit" aria-current={picked === h ? "true" : undefined} onClick={(e) => { opener.current = e.currentTarget; setPicked(h); }}>
                       <span className="wpl-hid">{h.parcel_id}</span>
                       <span className="wpl-addr">{[h.address, h.city].filter(Boolean).join(", ") || countyName(h.county_fips)}</span>
                     </button>
@@ -260,6 +274,8 @@ function LiveDrawer({ projectId, runId, hit, scenario, onClose }: { projectId: s
   const X = FIGMA_ICONS.x;
   const Alert = FIGMA_ICONS.alert;
   const title = PARCEL.title(hit.parcel_id);
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => heading.current?.focus(), [hit.co_no, hit.parcel_id]);
   let body: React.ReactNode;
   if (p.state === "pending") body = <Pending />;
   else if (p.state === "error") body = <ErrorBox error={p.error} />;
@@ -269,7 +285,7 @@ function LiveDrawer({ projectId, runId, hit, scenario, onClose }: { projectId: s
     <aside className="wpl-drawer" aria-label={title}>
       <div className="wpl-head">
         <Pin size={18} />
-        <h2 className="wpl-title">{title}</h2>
+        <h2 className="wpl-title" ref={heading} tabIndex={-1}>{title}</h2>
         <span className="wb-fill" aria-hidden="true" />
         <button type="button" className="wpl-close" onClick={onClose} aria-label={PARCEL.close}><X size={18} /></button>
       </div>

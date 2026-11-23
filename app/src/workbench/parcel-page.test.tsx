@@ -153,6 +153,19 @@ describe("W7 Parcel lookup", () => {
     }
   });
 
+  it("moves focus to the drawer heading on open and back to the result on Close (V31, WCAG 2.4.3)", async () => {
+    mount(fake([runRow]));
+    const box = await screen.findByLabelText(PARCEL.searchLabel);
+    fireEvent.change(box, { target: { value: "SYN" } });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    const hit = await screen.findByRole("button", { name: /SYN-1/ });
+    fireEvent.click(hit);
+    const heading = await screen.findByRole("heading", { name: "Parcel SYN-1" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    fireEvent.click(screen.getByRole("button", { name: PARCEL.close }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /SYN-1/ })));
+  });
+
   it("asks for a run first when the project has none", async () => {
     mount(fake([]));
     await waitFor(() => expect(screen.getByText(PARCEL.noRun)).toBeTruthy());
