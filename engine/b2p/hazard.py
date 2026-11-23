@@ -824,6 +824,11 @@ class _Block:
                 "have no r_dev (Draws.r_dev)"
             )
         r = np.asarray(u.r_dev, dtype=np.float64)[t][:, self.rd_rcls][:, None, :]
+        return self._rdev_other_at(r)
+
+    def _rdev_other_at(self, r: Array) -> Array:
+        """The other cost at r (d, 1, K), the operation order of _rdev_other (one
+        body: the per-draw path and the r_dev bounds read the same bits)."""
         o = np.maximum(self.rd_base, r)
         np.maximum(o, 0.0, out=o)
         o *= self.units[None]
@@ -998,10 +1003,33 @@ def _join(sa: Array, sb: Array, use_a: Array, use_b: Array) -> Array:
     return np.asarray(np.where(varies, 2, np.where(a != 0, a, b)), dtype=np.int8)
 
 
-def _bounds_at(atoms: Atoms, u: Draws, ov: Overrides, at: Any) -> Bounds:
-    """bounds of the atoms at `at` (a slice or sorted positions)."""
+def _rdev_box(b: "_Block", u: Draws) -> tuple[Array, Array, Array] | None:
+    """The other cost (fin column 2) of the block's slots at the lowest and highest
+    r_dev the draws span, per class (v3/V21-hazfast P1r), and where that interval
+    is certified: a dependent slot's cost max(max(base, r), 0) x units x cps +
+    fees + review never falls as r rises when units x cps >= 0, so its ends are at
+    the ends of r; a slot that does not depend on r keeps its stored number. None
+    when the block has no r_dev terms or the draws no r_dev."""
+    if b.rdev is None or u.r_dev is None:
+        return None
+    r = np.asarray(u.r_dev, dtype=np.float64)[:, b.rd_rcls]
+    lo = b._rdev_other_at(r.min(axis=0)[None, None, :])[0]
+    hi = b._rdev_other_at(r.max(axis=0)[None, None, :])[0]
+    ok = b.rd_keep[0] | ((b.units * b.rd_cps[0]) >= 0.0)
+    return lo, hi, ok
+
+
+def _bounds_at(
+    atoms: Atoms, u: Draws, ov: Overrides, at: Any, rdev_box: bool = False
+) -> Bounds:
+    """bounds of the atoms at `at` (a slice or sorted positions). rdev_box (P1r,
+    the g_free certificate only) widens a dependent slot's other cost to its
+    interval over the draws' r_dev range; g falls in that cost (dA = -(k + phi l),
+    dB = -k), so the lowest g reads its high end. A slot whose interval is not
+    certified, or whose k + phi l is not positive over the box, is not sure."""
     b = _Block(atoms, at, ov)
     fin = b.fin[0]
+    box = _rdev_box(b, u) if rdev_box else None
     m = b.valid.shape[0]
     rent = ~b.for_sale
     v, h, o, f, i_f, i_w = (fin[..., j] for j in range(NFIN))
@@ -1032,7 +1060,8 @@ def _bounds_at(atoms: Atoms, u: Draws, ov: Overrides, at: Any) -> Bounds:
     e = _add(_mul(pr, _iv(v)), _neg(_add(_iv(i_f), _mul(w_box, _iv(i_w)))))
     qe = _mul(q, e)
     phi = _add(_mul(_iv(carry), rt_box), _iv(b.tau))
-    t = _add(_mul(c_box, _iv(h)), _iv(o))
+    o_iv: _Iv = _iv(o) if box is None else (box[0], box[1])
+    t = _add(_mul(c_box, _iv(h)), o_iv)
     om = _add(_iv(1.0), _neg(_mul(phi, _iv(capv))))
     kpl = _add(k_box, _mul(phi, l_box))
     zero = np.zeros_like(v)
@@ -1057,6 +1086,9 @@ def _bounds_at(atoms: Atoms, u: Draws, ov: Overrides, at: Any) -> Bounds:
     )  # fmt: skip
     signs = [_join(_sign(pa), _sign(pb), use_a, use_b) for pa, pb in partials]
     sure = np.logical_and.reduce([s != 2 for s in signs]) & b.valid
+    if box is not None:  # P1r: g falls in the other cost only where k + phi l > 0
+        falls = (np.asarray(kpl[0]) > 0.0) & (np.asarray(k_box[0]) > 0.0)
+        sure &= box[2] & (b.rd_keep[0] | falls)
     down = [s == -1 for s in signs]  # take the high end for the lowest g
     box_c = (c_lo, c_hi)
     boxes: tuple[_Iv, ...] = (box_c, k_box, rt_box, l_box, (p0, p1), w_box, (s0, s1))
@@ -1072,7 +1104,11 @@ def _bounds_at(atoms: Atoms, u: Draws, ov: Overrides, at: Any) -> Bounds:
         qq = cap_factor(u.cap0, ss, b.millage[:, None])
         r3 = np.where(rent, pp * qq * rho, 1.0)
         q3 = np.where(rent, qq, 1.0)
-        g = financed_g(fin, carry, capv, b.tau, cc, r3, kk, rr, ll, q3, ww)
+        f_c = fin
+        if box is not None:  # the lowest g at the highest other cost, and back
+            f_c = fin.copy()
+            f_c[..., 2] = box[0] if high else box[1]
+        g = financed_g(f_c, carry, capv, b.tau, cc, r3, kk, rr, ll, q3, ww)
         g /= b.acq[0]
         return np.asarray(np.where(b.valid, g, -np.inf))
 
@@ -1357,11 +1393,13 @@ def g_free(
     free = nv == 0
     if (np.asarray(u.beta) == 0.0).all():
         one = nv >= 1 if smooth else nv == 1
-        if atoms.rdev is not None:
+        if atoms.rdev is not None and not smooth:
             one &= ~atoms.rdev.dependent()
         at = np.flatnonzero(one)
         if at.size:
-            bd = _bounds_at(atoms, u, _checked(overrides), at)
+            # P1r (v3/V21-hazfast): under smooth_max an r_dev atom is certified over
+            # the draws' r_dev range (its g is never read at beta 0, only checked)
+            bd = _bounds_at(atoms, u, _checked(overrides), at, rdev_box=smooth)
             if smooth:
                 fin = bd.sure & np.isfinite(bd.g_lo) & np.isfinite(bd.g_hi)
                 ok = (fin | ~valid[at]).all(axis=1)
