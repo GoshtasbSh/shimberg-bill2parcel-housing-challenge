@@ -187,3 +187,34 @@ def test_the_child_imports_the_engine_of_the_apis_own_tree(
     done = _wait(client, job.id)
     assert done["state"] == "failed", done
     assert "planted engine of the api tree" in done["error"]["reason"].lower()
+
+
+def test_a_published_runs_job_says_to_publish_again(
+    client: TestClient, settings: Settings, run_project: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Lead condition (2026-11-22, F7 analyses): the job lists its analysis in the
+    run's manifest; when the run is the project's published run, its result says the
+    site does not show the new analysis until the run is published again."""
+    from b2p import sensitivity
+    from b2p_api import runs as api_runs
+
+    pid = run_project
+    a = run_done(client, pid, seed=25)
+    _as_2x(settings, pid, a)
+    pub = client.post(f"/api/projects/{pid}/runs/{a}/publish")
+    assert pub.status_code == 200, pub.text
+
+    def fake(ctx: Any, s: Any, run: Path) -> str:
+        m = load_run_manifest(run / "manifest.json")
+        path = sensitivity.record_path(run)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(_record(run.name, str(m.run_hash))), "utf-8")
+        return path.name
+
+    monkeypatch.setattr(api_runs, "sensitivity_child", fake)
+    job = client.post(f"/api/projects/{pid}/runs/{a}/sensitivity")
+    assert job.status_code == 202, job.text
+    done = _wait(client, job.json()["id"])
+    assert done["state"] == "done", done
+    assert done["result"] == {"run_id": a, "notice": api_runs.REPUBLISH}, done
