@@ -545,6 +545,8 @@ def test_a_missing_or_wrong_sbom_refuses_the_release(
     result = release.build(out, lock, root, sbom=_sbom(tmp, **override))
     assert result.problems and "sbom" in result.problems[0]
     assert not out.exists()
+
+
 @pytest.mark.parametrize(
     "column", ["owner_occupied", "ownership_share", "renter_vs_owner", "mailing",
                "gmail", "Owner-Occupied units"],
