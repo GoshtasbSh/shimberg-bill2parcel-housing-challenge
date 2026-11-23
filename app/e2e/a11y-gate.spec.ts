@@ -67,11 +67,13 @@ for (const r of PUBLIC) for (const theme of THEMES) for (const width of WIDTHS) 
   });
 }
 
-// The refusal pages (session V31-catchall): an unknown run_hash (UNKNOWN_RUN_TITLE) and a run whose data file fails to load (the
-// "failed" state, the run chunk answered 404). Each test first checks the refusal heading is shown, so an empty page cannot pass.
+// The refusal pages and the catch-all page (session V31-catchall): an unknown run_hash (UNKNOWN_RUN_TITLE), a run whose data file
+// fails to load (the "failed" state, the run chunk answered 404) and an unmatched URL (F7's NotFound on the * route). Each test first
+// checks the page's own h1 is shown, so an empty page cannot pass.
 const RESULTS_URL = fillPath("/fl/:bill/:run", bill.latest_run_of_bill);
 const REFUSALS = [
   { name: "unknown run", url: fillPath("/fl/:bill/:run", "b".repeat(64)), heading: "This run is not in this workspace", setup: async (_page: Page) => {} },
+  { name: "catch-all", url: "/no-such-page", heading: null, setup: async (_page: Page) => {} },
   {
     name: "failed run file",
     url: RESULTS_URL,
@@ -81,11 +83,12 @@ const REFUSALS = [
 ];
 
 for (const r of REFUSALS) for (const theme of THEMES) for (const width of WIDTHS) {
-  test(`axe refusal page (${r.name}) ${theme} ${width}: zero violations`, async ({ page }, info) => {
+  test(`axe ${r.name} page ${theme} ${width}: zero violations`, async ({ page }, info) => {
     test.skip(one(info.project.name), "viewport set here; one project is enough");
     await r.setup(page);
     await open(page, r.url, theme, width);
-    await expect(page.getByRole("heading", { name: r.heading })).toBeVisible();
+    if (r.heading) await expect(page.getByRole("heading", { name: r.heading })).toBeVisible();
+    else await expect(page.locator("main[data-page-state='not_found'] h1")).toHaveText(/\S/);
     expect(await violations(page)).toEqual([]);
   });
 }
