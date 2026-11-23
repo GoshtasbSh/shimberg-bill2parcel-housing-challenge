@@ -22,7 +22,10 @@ function Copy({ frame, parent, text, className }: { frame: Frame; parent: string
 const STAT_LABELS = ["rules approved by a person", "edited by the reviewer", "restrict building", "clauses with no rule"];
 const IDENTIFIERS = ["density_max_du_ac", "height_max_stories", "parking_cut_pct"];
 const HEADLINES = ["Highest density allowed anywhere in the city", null, null];
-const TRANSIT = "Applies to: major transit stops (rail, bus rapid transit)";
+// The D5 frame names the node "... (rail, bus rapid transit)"; that name stays the Figma key, but the page says what the engine counts
+// (D-1.37: bus rapid transit is not counted where no licensed GTFS feed exists; V20 audit 2026-11-23). Build note BN-transit, masks.json.
+const TRANSIT_FIGMA = "Applies to: major transit stops (rail, bus rapid transit)";
+const TRANSIT = "Applies to: major transit stops (rail, light rail and subway)";
 const MARKED = new Set([3, 4, 15, 16]);
 
 function BillSpecimen({ frame }: { frame: Frame }): React.JSX.Element {
@@ -100,7 +103,7 @@ function RuleCards({ frame }: { frame: Frame }): React.JSX.Element {
                 ) : <span key={item.key} data-figma-key={item.key}>{item.value}</span>
               ))}
             </h2>
-            <p className="f4-rule-applies" data-figma-key={applies?.key ?? frame.k(`${card}/${TRANSIT}[0]`)}>{applies?.value ?? TRANSIT}</p>
+            <p className="f4-rule-applies" data-figma-key={applies?.key ?? frame.k(`${card}/${TRANSIT_FIGMA}[0]`)}>{applies && applies.value !== TRANSIT_FIGMA ? applies.value : TRANSIT}</p>
             <div className="f4-rule-review">
               <IconCheckCircle size={14} data-figma-key={frame.k(`${review}/Icon/check-circle[0]`)} />
               {reviewed ? <span data-figma-key={reviewed.key}>{reviewed.value}</span> : null}

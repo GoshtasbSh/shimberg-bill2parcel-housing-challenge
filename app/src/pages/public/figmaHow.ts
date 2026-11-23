@@ -48,7 +48,10 @@ export const FRAME_HOW = FIGMA
           ["demand_ceiling", "none", "<v>", "design choice, no published source", "no", "no", "(none)"],
           ["beta_source", "studies", "<v>", "sourced", "yes", "no", "citation ↗"],
         ],
-        note: "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.",
+        // The D6 node keeps its frame name as the Figma key; the text says what the registry does (V20 audit 2026-11-23). Build note
+        // BN-registry, masks.json.
+        noteKey: "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.",
+        note: "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. Known retired formulas are refused at registration (a text check backed by review and oracle tests).",
         adding: "Adding a method ↗",
       },
     }
