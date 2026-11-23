@@ -610,4 +610,12 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
   - Axe, both themes: `cd app && B2P_SESSION=F6 FIGMA_REQUIRED=1 pnpm e2e:axe --grep "axe w6"`
   - V31 keyboard and slider script (on main): `cd app && pnpm exec playwright test e2e/a11y-gate.spec.ts`
 
+
+## F6 step 3 decisions (lead 2026-11-22)
+
+- (1) Sliders and the exact-point chip are built, never masked.
+- (2) County tier-fill region on W6: APPROVED as a permanent mask by the project lead (same rule as the F3 county masks): masks.json F6-w6-map-tiers-light and -dark, the 69 tier-fill keys F5 named, kind pixel, approved_by "project lead", approved_date 2026-11-22, large_area true, reason "the design pack holds no per-county tier colour (F3 precedent)".
+- (3) A w6 tile_baselines entry is added once the sliders are built (it is measured on the finished render).
+- Open: with the tier mask, W6's masks cover 12.46% of the frame (two strip masks 2.86%, large_area false, plus the tier fills). The gate lifts the 5% cap only when every mask of the frame is large_area, so W6 needs a lead ruling: a w6 cap ceiling (MASK_CAP_CEILINGS plus an allowances mask_caps row, as d2b 7.1%) or large_area true on the strip masks.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
