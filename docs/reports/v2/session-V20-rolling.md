@@ -55,9 +55,22 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
 - NB_NOTE is not shown in any output. Dispersion.note is printed only by tools/v20_fit_inputs.py, and it is not in the fitted file's labels. Its text is correct, so it is unchanged.
 - My earlier message that NB_NOTE was a slip was wrong. The note uses r for the size, I had used r for its inverse.
 
+## Fit-years parameter (lead, 2026-11-22; no real refit)
+
+- `fit_write.build(spec, years=YEARS)`, `targets(years)` and `_wp3_inputs(cur, tg, fit_years)` take the fit years. The s_exist and target read is (first - 1, *years), as (2015, 2016-2019) was, and upb uses last_year = the last fit year.
+- `build` refuses, before any work, a pairs file without a pair for every fit year.
+- `fit_label(years)` writes the first label "real Alachua fit, fit years <first>-<last> (V20-fit)". b2p.rolling's guard reads it to refuse a fit that saw the origin year. The default is byte-identical to the committed file f3349e13 (test).
+- `parse_years("first-last")`: consecutive years in 2016-2024 (2015 has no 2014F PIN roll). `b2p fit write-fitted --years 2016-2021` takes it; without --years the fit is 2016-2019 as before.
+- The parser imports fit_write only when --years is given. fit_write costs about 2.5 s cumulative to import (`python -X importtime`), and `build_parser` still imports it 0 times.
+- Tests first: engine/tests/test_v20_fit_years.py, 6 tests, all red before the change. With fit_write, fitted, cli, fit_inputs, e0 and rolling: 306 passed. make_docs --check 0; ruff, mypy, import_lint and call_lint clean.
+- A refit for origin t is then two steps, in the lead's quiet window:
+  - `uv run python -I tools/v20_fit_year.py --out <folder> --first 2016 --last <t-1>` for the fit-year stores and pairs (2020-2024 need the 2019F-2023F PIN rolls, already in the store);
+  - `uv run b2p fit write-fitted --pairs <pairs.json> --years 2016-<t-1> --out <folder>`.
+- graphify: 1 query (fit_write build, YEARS, targets, cli), which found fit_write.build; the callers were found by git grep.
+
 ## For the quiet window (the lead's schedule)
 
-1. Refits for origins 2021-2025 on fit years 2016 to t-1. fit_write.build reads the constant YEARS (2016-2019), so it needs a years parameter, or one fit-year spec per origin. That is not built here.
+1. Refits for origins 2021-2025 on fit years 2016 to t-1, with the two steps above.
 2. `uv run python tools/v20_rolling.py --out <folder> --fitted 2020=f3349e13... 2021=<sha> ...`, then the report row.
 
 ## FOR THE TEAM LEAD

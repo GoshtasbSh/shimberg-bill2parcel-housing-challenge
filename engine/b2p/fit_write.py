@@ -39,6 +39,34 @@ from b2p.pipeline import ASSUMPTIONS, RUN_OPTIONS
 
 FIPS = "12001"
 YEARS = (2016, 2017, 2018, 2019)
+# The first year a fit may use: 2015 has no {2014}F PIN roll (V11b: over the 100 MB
+# cap, never fetched), so its vintage atoms do not exist. LAST_FIT_YEAR is the last
+# year a rolling-origin refit can need (origin 2025 fits years up to 2024).
+FIRST_FIT_YEAR, LAST_FIT_YEAR = 2016, 2024
+
+
+def fit_label(years: Any) -> str:
+    """The fitted file's first label, naming its fit years (b2p.rolling reads it to
+    refuse a fit that saw the origin year, D-1.8)."""
+    ys = [int(y) for y in years]
+    return f"real Alachua fit, fit years {ys[0]}-{ys[-1]} (V20-fit)"
+
+
+def parse_years(text: str) -> tuple[int, ...]:
+    """Return the fit years of "first-last" (V20-rolling): consecutive, from
+    FIRST_FIT_YEAR to LAST_FIT_YEAR, first <= last; anything else is refused."""
+    parts = str(text).split("-")
+    if len(parts) != 2 or not all(p.strip().isdigit() for p in parts):
+        raise ValueError(f"fit years must read first-last, got {text!r}")
+    lo, hi = int(parts[0]), int(parts[1])
+    if not FIRST_FIT_YEAR <= lo <= hi <= LAST_FIT_YEAR:
+        raise ValueError(
+            f"fit years {lo}-{hi} must lie in {FIRST_FIT_YEAR}-{LAST_FIT_YEAR}, first "
+            "<= last"
+        )
+    return tuple(range(lo, hi + 1))
+
+
 METHOD_LABEL = (
     "fit-year zoning NOT FOUND, today's rules used; e0 denominator e0_treated_area; "
     "beta = 0 with a labelled sweep (beta_rule)"
@@ -172,7 +200,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
              shock_sd: float, shock_sd_by_class: list[float],
              target_new_plat: list[float], nb_k: list[float], upb: list[float],
              rho_y: dict[str, Any], e_prior_high: float, data_lock_sha: str,
-             code_sha: str) -> fitted.Fitted:  # fmt: skip
+             code_sha: str, years: Any = YEARS) -> fitted.Fitted:  # fmt: skip
     """The real Fitted record (planted False): alpha_draws = the beta 0 rows."""
     zero = by_beta[repr(0.0)]
     c = hazard.CLASSES
@@ -192,7 +220,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
         },  # fmt: skip
         methods={fit.DEFAULT_RULE: METHOD_LABEL, SMOOTH_METHOD: fitted.SMOOTH_LABEL},
         labels=[
-            "real Alachua fit, fit years 2016-2019 (V20-fit)",
+            fit_label(years),
             "e_to_beta is flat: the registered beta rule is point 0",
         ],  # fmt: skip
         data_lock_sha=data_lock_sha,
@@ -221,10 +249,10 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
     )
 
 
-def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
+def _wp3_inputs(cur: Path, tg: fi.Target, fit_years: Any = YEARS) -> dict[str, Any]:
     """NB k, units per building and rho_y as WP3 measured them
     (tools/v20_fit_inputs)."""
-    years = (2015, *YEARS)
+    years = (int(fit_years[0]) - 1, *fit_years)
     se = fi.read_s_exist(cur / "nal-dor/co_no=11/part.parquet",
                          cur / "parcels-mapdata-dor/co_no=11/part.parquet",
                          years=years)  # fmt: skip
@@ -232,7 +260,7 @@ def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
     al = bps.all_rows
     cols = (al["year"], al["county_fips"], al["structure"], al["bldgs"], al["units"])
     up = fi.units_per_building(*cols, states.active().county_region,
-                               last_year=YEARS[-1])  # fmt: skip
+                               last_year=int(fit_years[-1]))  # fmt: skip
     i = up.counties.index(FIPS)
     use = [years.index(y) for y in tg.years]
     share1 = np.nan_to_num(se.rows[0].share[use])
@@ -256,9 +284,9 @@ def _code_sha() -> str:
     return out.stdout.decode().strip()
 
 
-def targets() -> tuple[fi.Target, fi.H0]:
+def targets(years: Any = YEARS) -> tuple[fi.Target, fi.H0]:
     cur = data_dir() / "current"
-    ys = (2015, *YEARS)
+    ys = (int(years[0]) - 1, *years)
     nal = cur / "nal-dor/co_no=11/part.parquet"
     pins = cur / "parcels-mapdata-dor/co_no=11/part.parquet"
     se = fi.read_s_exist(nal, pins, years=ys)
@@ -390,18 +418,23 @@ def _pooled_info(pooled: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
+def build(
+    spec: dict[str, list[str]], years: Any = YEARS
+) -> tuple[fitted.Fitted, dict[str, Any]]:
     """Measure everything the real file holds from the fit-year pairs: the draws at
     the registered beta point, the pooled shock sd, beta_cap, alpha per draw at each
     sweep beta (stacked fit-year atoms 1/Y), the new-plat line and the WP3 inputs."""
+    missing = [y for y in years if str(y) not in spec]
+    if missing:
+        raise ValueError(f"the pairs file has no fit-year pair for {missing}")
     t0 = time.perf_counter()
     s = load_assumptions(ASSUMPTIONS)
     seed = simulation_settings(s)[1]
     rule = ea.cell_rule()
     brule = protocol.beta_rule()
     prior = protocol.e_prior()
-    tg, _ = targets()
-    ys = [year_pair(spec[str(y)], rule) for y in YEARS]
+    tg, _ = targets(years)
+    ys = [year_pair(spec[str(y)], rule) for y in years]
     full_k, live = keep_live(fy.stack([y["pair"] for y in ys]))
     kw: dict[str, Any] = {"counties": [FIPS], "seed": seed,
                           "e_ppf": protocol.e_ppf(prior), "beta": brule.point,
@@ -423,14 +456,14 @@ def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
     h0 = float(np.mean([y["area"].h0_sqft for y in ys]))
     e0s = smooth_e0(full_k, in_cell[live], u, sm, sd, h0, _sqft(s))
     t5 = time.perf_counter()
-    wp3 = _wp3_inputs(data_dir() / "current", tg)
+    wp3 = _wp3_inputs(data_dir() / "current", tg, years)
     f = assemble(county=FIPS, by_beta=by, pooled=pooled, smooth_by=sm, seed=seed,
                  points=hd.POINTS, shock_sd=sd,
                  shock_sd_by_class=sd_by, target_new_plat=tg.new_plat[0].tolist(),
                  nb_k=wp3["nb_k"], upb=wp3["upb"], rho_y=wp3["rho_y"],
                  e_prior_high=prior.params["high"],
                  data_lock_sha=current_lock_sha(lock_path()),
-                 code_sha=_code_sha())  # fmt: skip
+                 code_sha=_code_sha(), years=years)  # fmt: skip
     info = {"beta_cap": bcap, "betas": betas, "shock_sd": sd, "draws": int(u.n),
             "atoms_kept": int(full_k.base.size), "unfit_cells_at_0": int(
                 np.isnan(by[repr(0.0)]).any(axis=0).sum()),
@@ -448,7 +481,7 @@ def build(spec: dict[str, list[str]]) -> tuple[fitted.Fitted, dict[str, Any]]:
 def cli(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
     spec = json.loads(Path(args.pairs).read_text(encoding="utf-8"))
-    f, info = build(spec)
+    f, info = build(spec, tuple(getattr(args, "years", None) or YEARS))
     out = fitted.write(f, args.out or fitted.FITTED)
     info["file"] = str(out)
     info["wall_s"] = round(time.perf_counter() - t0, 1)
