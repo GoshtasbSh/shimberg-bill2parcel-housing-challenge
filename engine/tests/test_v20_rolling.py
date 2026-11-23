@@ -238,3 +238,66 @@ def test_an_origin_without_its_refit_returns_the_quiet_window_reason() -> None:
     got = fc(2023)
     assert got == rolling.refit_needed(2023)
     assert "2016-2022" in got and "quiet window" in got
+
+
+# --- checker round 1 (lead, 2026-11-22) -----------------------------------------------
+
+TOOL = Path(__file__).resolve().parents[2] / "tools" / "v20_rolling.py"
+
+
+def _tool() -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("v20_rolling_tool", TOOL)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class _Read(Exception):
+    """Raised by a patched data_dir: the tool tried to read the store."""
+
+
+def _no_read() -> Path:
+    raise _Read
+
+
+def test_the_tool_refuses_without_the_real_opt_in_and_reads_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tool = _tool()
+    monkeypatch.delenv("B2P_ROLLING_REAL", raising=False)
+    monkeypatch.setattr(tool, "data_dir", _no_read)
+    monkeypatch.setattr(tool, "lock_path", _no_read)
+    assert tool.main(["--out", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "team lead" in err and "Phase S" in err and "--real-ok" in err
+
+
+def test_the_tool_reads_the_store_only_with_the_opt_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = _tool()
+    monkeypatch.setattr(tool, "data_dir", _no_read)
+    with pytest.raises(_Read):
+        tool.main(["--out", str(tmp_path), "--real-ok"])
+    monkeypatch.setenv("B2P_ROLLING_REAL", "1")
+    with pytest.raises(_Read):
+        tool.main(["--out", str(tmp_path)])
+
+
+def test_the_tool_refuses_an_empty_origin_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tool = _tool()
+    monkeypatch.setattr(tool, "data_dir", _no_read)
+    assert tool.main(["--out", str(tmp_path), "--real-ok", "--origins"]) == 2
+    assert "no origins" in capsys.readouterr().err
+
+
+def test_empty_years_and_origins_are_clear_refusals(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no years"):
+        rolling.read_counts(_bps(tmp_path), "12001", [])
+    with pytest.raises(ValueError, match="no origins"):
+        rolling.run([], lambda t: _forecast(), {})

@@ -135,6 +135,8 @@ def read_counts(path: Path, fips: str, years: Iterable[int]) -> dict[int, Array]
     from b2p.fit_inputs import STRUCTURE_CLASS
 
     yrs = sorted(int(y) for y in years)
+    if not yrs:
+        raise ValueError("read_counts: no years asked for")
     out = {y: np.zeros(C, dtype=np.int64) for y in yrs}
     con = duckdb.connect()
     try:
@@ -267,6 +269,8 @@ def run(
     origin's Forecast, or a reason text when the origin cannot run yet (for example a
     refit not run). One generator seeded with the registered PIT seed feeds every
     cell's PIT, origin by origin. The result is never sealed and has no stamp."""
+    if not origins:
+        raise ValueError("run: no origins given")
     rng = np.random.default_rng(seed)
     rows: list[dict[str, Any]] = []
     for t in origins:

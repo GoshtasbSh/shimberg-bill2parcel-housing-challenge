@@ -4,13 +4,16 @@ sealed read and sets no stamp. Session V20-rolling made it; the lead runs it in 
 window once the per-origin refits exist.
 
 Usage, from the repo root: uv run python tools/v20_rolling.py --out <folder>
-[--fitted 2020=<sha> 2021=<sha> ...] [--origins 2020 2021 ...]. An origin without a
-fitted file is reported "not run" with the refit reason. Writes only under --out.
+--real-ok [--fitted 2020=<sha> 2021=<sha> ...] [--origins 2020 2021 ...]. Without
+--real-ok (or B2P_ROLLING_REAL=1) it refuses before reading anything: real scoring is
+held for the Phase S sealed read (team lead 2026-11-22). An origin without a fitted
+file is reported "not run" with the refit reason. Writes only under --out.
 """
 
 import argparse
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -22,12 +25,30 @@ from b2p.vintage_build import SEALED
 ASSUMPTIONS_2X = Path(__file__).resolve().parents[1] / "assumptions/fl-2026q3-v2.yaml"
 
 
-def main() -> int:
+HOLD = (
+    "refused: real scoring of the rolling-origin backtest is held for the Phase S "
+    "sealed read (team lead 2026-11-22); nothing was read. Run it only with the team "
+    "lead's word, passing --real-ok or B2P_ROLLING_REAL=1"
+)
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--fitted", nargs="*", default=[], help="origin=sha pairs")
     ap.add_argument("--origins", type=int, nargs="*", default=list(SEALED))
-    a = ap.parse_args()
+    ap.add_argument("--real-ok", action="store_true",
+                    help="the team lead lifted the hold (see HOLD)")  # fmt: skip
+    a = ap.parse_args(argv)
+    # The hold comes before any data read: the store, its lock and the BPS file hold
+    # the sealed years 2020-2025 (lead checker round 1, 2026-11-22).
+    if not (a.real_ok or os.environ.get("B2P_ROLLING_REAL") == "1"):
+        print(HOLD, file=sys.stderr)
+        return 2
+    if not a.origins:
+        print("refused: no origins given (--origins needs at least one year)",
+              file=sys.stderr)  # fmt: skip
+        return 2
     src, lock = data_dir(), lock_path()
     shas = {int(k): v for k, v in (x.split("=", 1) for x in a.fitted)}
     ceilings = {

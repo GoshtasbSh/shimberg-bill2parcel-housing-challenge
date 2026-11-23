@@ -48,9 +48,10 @@ def test_a_refit_names_its_own_years_and_rolling_reads_them() -> None:
 
 def test_fit_years_parse_and_refuse() -> None:
     assert fw.parse_years("2016-2021") == (2016, 2017, 2018, 2019, 2020, 2021)
-    assert fw.parse_years("2016-2016") == (2016,)
     # 2015 has no {2014}F PIN roll (V11b: over the 100 MB cap, never fetched)
-    for bad in ("2015-2019", "2019-2016", "2016", "x-y", "2016-2031"):
+    # one fit year is refused: the pooled shock sd and the NB dispersion are moments
+    # over the fit years (D-1.23), so a fit needs at least 2
+    for bad in ("2015-2019", "2019-2016", "2016", "x-y", "2016-2031", "2016-2016"):
         with pytest.raises(ValueError):
             fw.parse_years(bad)
 
@@ -72,7 +73,8 @@ def test_the_cli_takes_fit_years_and_defaults_to_the_v20_fit() -> None:
 
 def test_the_registered_fit_file_is_unchanged_by_the_parameter() -> None:
     # the default label is the one in the committed fitted file f3349e13
-    path = next(Path("validation/fitted").glob("12001-f3349e13*.json"))
+    root = Path(__file__).resolve().parents[2]
+    path = next((root / "validation/fitted").glob("12001-f3349e13*.json"))
     import json
 
     labels = json.loads(path.read_text())["labels"]

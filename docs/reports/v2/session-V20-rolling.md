@@ -88,6 +88,20 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
   - (3) the repro graph was linked first. This worktree's own graph is built by the post-commit hook.
   - The fit and smooth seams (fit_write, smooth, hazard_run.draws_for, runs._hazard_setup) were found by reading those modules.
 
+## Checker round 1 (Sonnet, on 2403c96; lead 2026-11-22)
+
+The verdict was NEEDS WORK: no bug in the rolling windows, 4 mutants killed, renumber correct. Every item below was fixed with its test first; each new test failed before the fix.
+
+| # | item | fix | test |
+|---|---|---|---|
+| 1 MEDIUM | tools/v20_rolling.py had no hold: by default it read the real BPS, sealed years included | refuses with exit 2 before any data read unless --real-ok or B2P_ROLLING_REAL=1; the message names the team-lead hold and Phase S | test_the_tool_refuses_without_the_real_opt_in_and_reads_nothing (data_dir and lock_path patched to raise); test_the_tool_reads_the_store_only_with_the_opt_in (both opt-ins) |
+| 2 LOW | test_v20_fit_years read validation/fitted relative to the cwd | anchored on __file__ | passes from the repo root and from engine/ |
+| 3 LOW | parse_years accepted one year (2016-2016) | refuses fewer than 2 years: the pooled shock sd and the NB dispersion are moments over the fit years (D-1.23) | "2016-2016" in the refused list |
+| 4 LOW | empty years or origins gave a bare IndexError | read_counts and run refuse with a clear message; the tool refuses an empty --origins | test_empty_years_and_origins_are_clear_refusals; test_the_tool_refuses_an_empty_origin_list |
+| 5 LOW | fit_years_of trusts the label text | not fixed, noted. fit_write writes the label from the fit years it used (fit_label), and fitted.load checks the file's sha256 against its name, so an edited label means a new file and a new sha. A hand-written file with a false label would still pass the guard. The guard checks the fit window; it does not prove it | none |
+
+- Tests: test_v20_rolling 21 and test_v20_fit_years 6 pass, from the root and from engine/. Ruff and mypy are clean on the changed files.
+
 ## Main merge (lead, END QUIET 2026-11-22)
 
 - Main 2595fe2 was merged in. Two conflicts were resolved by keeping both sides:

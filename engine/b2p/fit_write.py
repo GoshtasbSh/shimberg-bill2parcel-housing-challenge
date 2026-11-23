@@ -54,15 +54,16 @@ def fit_label(years: Any) -> str:
 
 def parse_years(text: str) -> tuple[int, ...]:
     """Return the fit years of "first-last" (V20-rolling): consecutive, from
-    FIRST_FIT_YEAR to LAST_FIT_YEAR, first <= last; anything else is refused."""
+    FIRST_FIT_YEAR to LAST_FIT_YEAR, at least 2 years (the pooled shock sd and the NB
+    dispersion are moments over the fit years, D-1.23); anything else is refused."""
     parts = str(text).split("-")
     if len(parts) != 2 or not all(p.strip().isdigit() for p in parts):
         raise ValueError(f"fit years must read first-last, got {text!r}")
     lo, hi = int(parts[0]), int(parts[1])
-    if not FIRST_FIT_YEAR <= lo <= hi <= LAST_FIT_YEAR:
+    if not FIRST_FIT_YEAR <= lo < hi <= LAST_FIT_YEAR:
         raise ValueError(
-            f"fit years {lo}-{hi} must lie in {FIRST_FIT_YEAR}-{LAST_FIT_YEAR}, first "
-            "<= last"
+            f"fit years {lo}-{hi} must lie in {FIRST_FIT_YEAR}-{LAST_FIT_YEAR}, at "
+            "least 2 years, first < last"
         )
     return tuple(range(lo, hi + 1))
 
