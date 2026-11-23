@@ -148,15 +148,22 @@ def test_make_publish_has_a_target_that_calls_the_cli() -> None:
     assert "publish" in makefile.split("\n", 5)[4].split()  # in .PHONY
 
 
-def test_make_publish_refuses_while_k_is_null(tmp_path: Path, job: Path) -> None:
-    # Q2 binding: the repo's assumptions/publish.yaml holds k: null until the team
-    # lead sets k with counsel; make publish must refuse and write nothing.
+def test_make_publish_with_k_null_writes_the_site_without_a_grid(
+    tmp_path: Path, job: Path
+) -> None:
+    # Lead decision 2026-11-22: the repo's assumptions/publish.yaml holds k: null
+    # until the team lead sets k with counsel; make publish writes every page of the
+    # run and labels the 1 km grid not published (no grid file).
     ws = _workspace(tmp_path, job)
     out = tmp_path / "site"
-    code, _, err = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}")
-    assert code != 0
-    assert "NOT FOUND" in err
-    assert not out.exists()
+    code, text, err = _make(f"PUBLISH_WORKSPACE={ws}", f"PUBLISH_OUT={out}")
+    assert code == 0, err
+    assert "grid not published" in text
+    site = json.loads((out / "publish.json").read_bytes())
+    assert site["k"] is None
+    assert site["grid"] == "not published: small-cell limit not set"
+    assert (out / RUNS_DIR / job.name / RUN_FILE).is_file()
+    assert not [p for p in out.rglob("*") if "grid" in p.name]
     assert not list(tmp_path.glob(".site.tmp-*"))
 
 
@@ -370,9 +377,10 @@ def test_publish_run_then_publish_ships_a_cli_run(
     assert (project / "runs" / job.name / "manifest.json").read_bytes() == (
         job / "manifest.json"
     ).read_bytes()
-    # k null (the repo file) still refuses and writes nothing
-    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 1
-    assert "NOT FOUND" in capsys.readouterr().err and not out.exists()
+    # k null (the repo file) publishes the run without the 1 km grid
+    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 0
+    assert "grid not published" in capsys.readouterr().out
+    assert json.loads((out / "publish.json").read_bytes())["k"] is None
     args = ["--workspace", str(ws), "--out", str(out)]
     cfg = str(_config(tmp_path, FIXTURE_K))
     assert main(["publish", *args, "--config", cfg]) == 0

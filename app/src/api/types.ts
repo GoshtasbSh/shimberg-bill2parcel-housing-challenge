@@ -762,6 +762,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/sensitivity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sensitivity
+         * @description Return the run's Sobol record (schema sensitivity.v1): 409 not_a_2x_run for
+         *     a 1.x run, 404 no_sensitivity until the job has written it.
+         */
+        get: operations["get_sensitivity_api_projects__project_id__runs__run_id__sensitivity_get"];
+        put?: never;
+        /**
+         * Create Sensitivity
+         * @description Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a
+         *     1.x run is refused not_a_2x_run.
+         */
+        post: operations["create_sensitivity_api_projects__project_id__runs__run_id__sensitivity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/settings": {
         parameters: {
             query?: never;
@@ -1396,6 +1422,27 @@ export interface components {
             name: string;
         };
         /**
+         * Group
+         * @description One registered input group (D-1.25: dependent inputs form one group).
+         */
+        Group: {
+            /** Columns */
+            columns: number[];
+            /**
+             * County Z
+             * @default false
+             */
+            county_z: boolean;
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: string[];
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
          * InputCheck
          * @description The full input check: every input hashed again and compared.
          */
@@ -1446,7 +1493,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep";
+            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "sensitivity";
             /**
              * Pins
              * @default []
@@ -1587,6 +1634,18 @@ export interface components {
             id: string;
             /** Sha256 */
             sha256: string;
+        };
+        /**
+         * LeftOut
+         * @description A dims column left out of the design, with its reason.
+         */
+        LeftOut: {
+            /** Column */
+            column: number;
+            /** Input */
+            input: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * Level
@@ -2088,6 +2147,8 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Analyses */
+            analyses?: string[];
             assumptions: components["schemas"]["InputRef"];
             builder_floor?: components["schemas"]["BuilderFloor"] | null;
             /** Cap Fix */
@@ -2140,6 +2201,10 @@ export interface components {
             inputs?: components["schemas"]["InputHash"][];
             /** Layer Snapshots */
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
+            /** Ledgers */
+            ledgers?: {
+                [key: string]: string;
+            } | null;
             /** Lock Sha */
             lock_sha?: string | null;
             /**
@@ -2314,6 +2379,121 @@ export interface components {
             thresholds?: {
                 [key: string]: boolean | number | string;
             };
+        };
+        /**
+         * SensitivityConvergence
+         * @description The nested-prefix check (addendum limits are estimates, design choice).
+         */
+        SensitivityConvergence: {
+            /** By Prefix */
+            by_prefix: {
+                [key: string]: components["schemas"]["SensitivityIndex"][] | null;
+            };
+            /** Converged */
+            converged: boolean;
+            /** Max Change */
+            max_change: number | null;
+            /** Max Half Width */
+            max_half_width: number | null;
+            /** Prefixes */
+            prefixes: number[];
+            /** Stamp */
+            stamp: string | null;
+        };
+        /**
+         * SensitivityIndex
+         * @description One group's first-order (Saltelli) and total-order (Jansen) index, replicate
+         *     SE and t(R - 1) interval.
+         */
+        SensitivityIndex: {
+            /** First */
+            first: number;
+            /** First Ci */
+            first_ci: [
+                number,
+                number
+            ];
+            /** First Se */
+            first_se: number;
+            /** Group */
+            group: string;
+            /** Name */
+            name: string;
+            /** Total */
+            total: number;
+            /** Total Ci */
+            total_ci: [
+                number,
+                number
+            ];
+            /** Total Se */
+            total_se: number;
+        };
+        /**
+         * SensitivityOutput
+         * @description One scenario's output: effect (per-draw state five-year bill minus today) or
+         *     meaningful (1 when the effect is more than T); its mean and variance over the
+         *     A and B points, the indices, or why none were computed.
+         */
+        SensitivityOutput: {
+            convergence: components["schemas"]["SensitivityConvergence"] | null;
+            /** Indices */
+            indices: components["schemas"]["SensitivityIndex"][] | null;
+            /** Mean */
+            mean: number | null;
+            /** Not Computed */
+            not_computed: string | null;
+            /**
+             * Output
+             * @enum {string}
+             */
+            output: "effect" | "meaningful";
+            /** Scenario */
+            scenario: string;
+            /** Variance */
+            variance: number | null;
+        };
+        /**
+         * SensitivityRecord
+         * @description The sensitivity job's own record of one run (lead decision Q7: the run
+         *     manifest lists it only when the job ran for that run); Figure-ready.
+         */
+        SensitivityRecord: {
+            /** Addendum Sha256 */
+            addendum_sha256: string;
+            /** Analysis */
+            analysis: string;
+            /** Beta */
+            beta: number;
+            /** Code Id */
+            code_id: string;
+            /** Groups */
+            groups: components["schemas"]["Group"][];
+            /** Labels */
+            labels: string[];
+            /** Left Out */
+            left_out: components["schemas"]["LeftOut"][];
+            /** Model Runs */
+            model_runs: number;
+            /** Outputs */
+            outputs: components["schemas"]["SensitivityOutput"][];
+            /** Points */
+            points: number;
+            /** Replicates */
+            replicates: number;
+            /** Run Hash */
+            run_hash: string;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "sensitivity.v1";
+            /** Seed */
+            seed: number;
+            /** Wall S */
+            wall_s: number;
         };
         /** Snapshot */
         Snapshot: {
@@ -5021,6 +5201,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_sensitivity_api_projects__project_id__runs__run_id__sensitivity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensitivityRecord"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    create_sensitivity_api_projects__project_id__runs__run_id__sensitivity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Bad Request */

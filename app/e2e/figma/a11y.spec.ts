@@ -91,6 +91,8 @@ for (const e of built) {
     // Tab-walk mode (team lead 2026-11-08, frames with no routes.json actions): identity is the browser's computed role and
     // accessible name (aria snapshot of the focused element), counted per name so losing one of two same-named controls fails.
     // A walk stops when focus reaches the page body or a control it already visited (also ends a focus trap), capped at 400 steps.
+    // Session F7 (F7-3): the route h1 holds focus at the start (useFocusH1), so controls before it (the top bar) come only after the walk
+    // wraps past the page body once; the walk now stops at the second body or a repeated control, as a keyboard user's wrap does.
     // Menus count (team lead 2026-11-08, "most same as the Figma design"): at 320 px each menu button (aria-expanded="false" or
     // aria-haspopup) is opened with Enter in a fresh page and the walk goes on from there; a control counts if any walk reaches it.
     type Step = Control & { menu: boolean };
@@ -100,6 +102,7 @@ for (const e of built) {
       const seen = new Set<string>();
       let opened = !open;
       let hits = 0;
+      let bodies = 0;
       for (let i = 0; i < 400; i++) {
         await page.keyboard.press("Tab");
         const info = await page.evaluate(() => {
@@ -109,7 +112,7 @@ for (const e of built) {
           const menu = el.getAttribute("aria-expanded") === "false" || (el.hasAttribute("aria-haspopup") && el.getAttribute("aria-haspopup") !== "false");
           return { tag: el.dataset.walkId, menu };
         });
-        if (info === null) { if (seen.size) break; else continue; }
+        if (info === null) { if (++bodies > 1) break; else continue; }
         if (seen.has(info.tag)) break;
         seen.add(info.tag);
         const c = await controlOf(page.locator(":focus"));
@@ -118,6 +121,7 @@ for (const e of built) {
           opened = true;
           await page.keyboard.press("Enter");
           seen.clear();
+          bodies = 0;
         }
       }
       return steps;

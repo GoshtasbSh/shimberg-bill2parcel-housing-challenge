@@ -957,3 +957,9 @@ def test_a_2x_run_without_its_place_unit_is_refused(
     with pytest.raises(ExportRefused, match="no place unit"):
         publish_site(ws, out, cfg)
     assert not out.exists()
+
+
+def test_a_2x_run_records_that_it_computed_no_analysis(run: Path) -> None:
+    # Session F7 (Q2, lead decision 2026-11-22): the manifest lists the registered
+    # analyses the run computed; a 2.x run computes none (no tornado, no Sobol yet).
+    assert load_run_manifest(run / "manifest.json").analyses == []
