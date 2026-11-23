@@ -529,6 +529,7 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Phone wording, corrected: a comma-separated number list passes; a space-separated 352 555 0147 is a phone form and is refused (kept on purpose).
 - Tests first: test_publish_pii.py 57 -> 90 (the 10 checker texts plus 6 that only one guard stops, 4 addresses still found, 8 store values out of context, 5 in context), test_release.py +6 tenure columns. 13 mutants of the new code, all killed. test_publish*.py and test_release*.py 205 passed; ruff, format, mypy, import and call lint clean.
 - Real sites with the real store: 0 hits on sb1730 cc337278, livelocal d4e26040, benchmarks 656c391f. Store read 0.99 s cold; scan 31, 65 and 27 ms per site.
+
 ## Dated-bill clause ledgers (lead GO 2026-11-22, v3/V27-ledgers)
 
 - `b2p clause-ledger <rules> --statutes <texts> --subsection 7` (instead of --log) builds a ledger from the split of the statute texts alone: provider none, no compile, zero model calls. The Source line names each text with its sha256, Input sha256 lists the text shas, and the Regenerate line gives the command. A rule citing a clause the split lacks is refused (names the clause, writes nothing).
