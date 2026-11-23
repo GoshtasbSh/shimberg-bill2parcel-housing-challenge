@@ -247,6 +247,21 @@ def refuse_statewide(s: Settings, counties: Iterable[int]) -> None:
         raise Refusal(403, STATEWIDE_CODE, STATEWIDE_REASON)
 
 
+OTHER_COUNTIES_CODE = "county_not_allowed"
+OTHER_COUNTIES_REASON = (
+    "This run covers counties this server does not run (Alachua only on a local "
+    "machine, team lead rule A3); it is refused before anything is queued."
+)
+
+
+def refuse_other_counties(s: Settings, counties: Iterable[int]) -> None:
+    """Raise 400 when a job would rerun a run's counties that are not all the server's
+    counties (V20-alachua): the variant, sensitivity and calibrate routes take the
+    run's own counties, never the request's, so the runs route check never sees them."""
+    if set(counties) - set(s.counties):
+        raise Refusal(400, OTHER_COUNTIES_CODE, OTHER_COUNTIES_REASON)
+
+
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Read the settings from env (default the process environment); refuse bad ones."""
     env = os.environ if env is None else env

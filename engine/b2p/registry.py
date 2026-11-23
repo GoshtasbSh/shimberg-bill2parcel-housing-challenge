@@ -565,18 +565,46 @@ def _over(state: LayerState, max_bytes: int | None) -> bool:
     return max_bytes is not None and d is not None and d.listed_bytes > max_bytes
 
 
-def _skipped(state: LayerState) -> LayerState:
-    """The state of a layer the sample fetch skips: its listed size, extent and the
-    exact command that fetches it on purpose (its manifest fetch_command)."""
+def listed_over(
+    layer_id: str, max_bytes: int = SAMPLE_MAX_BYTES, layers: Path | None = None
+) -> int | None:
+    """Return the listed bytes of a layer whose manifest lists a single download over
+    max_bytes, else None (V20-alachua: the CLI and the API ask before such a fetch,
+    CLAUDE.md "ask before any single download over 100 MB")."""
+    root = layers or layers_dir()
+    folder = root / layer_id
+    if not folder.is_dir():
+        return None
+    entries = {e.id: e for e in read_index(root)}
+    state = _folder_state(folder, entries.get(layer_id))
+    if not _over(state, max_bytes) or state.manifest is None:
+        return None
+    d = state.manifest.download
+    return None if d is None else int(d.listed_bytes)
+
+
+def skipped_problem(state: LayerState) -> str:
+    """The SKIPPED problem of a layer listing a download over the cap: its listed size,
+    extent and the exact command that fetches it on purpose, its manifest
+    fetch_command plus --allow-large (V20-alachua); "" when no download is listed."""
     m = state.manifest
-    if m is None or m.download is None:  # _over checked both
-        return state
+    if m is None or m.download is None:
+        return ""
     d = m.download
-    problem = (
-        f"{SKIPPED}its largest download is listed at {d.listed_bytes:,} bytes "
-        f"({d.extent}; {d.listed}); fetch it on purpose with: {m.fetch_command}"
+    cmd = f"{m.fetch_command} --allow-large".replace(
+        "--allow-large --allow-large", "--allow-large"
     )
-    return replace(state, problem=problem)
+    return (
+        f"{SKIPPED}its largest download is listed at {d.listed_bytes:,} bytes "
+        f"({d.extent}; {d.listed}); ask the team lead first, then fetch it on purpose "
+        f"with: {cmd}"
+    )
+
+
+def _skipped(state: LayerState) -> LayerState:
+    """The state of a layer the capped fetch skips, with skipped_problem."""
+    problem = skipped_problem(state)
+    return replace(state, problem=problem) if problem else state
 
 
 def fetch_all(
