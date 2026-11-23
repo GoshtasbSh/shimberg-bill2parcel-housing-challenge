@@ -499,7 +499,7 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 
 - Every page misses the 2 s target by 50 to 520 ms.
 - TBT is about 0, so the cost is the request chain, not the main thread. The static build renders only after the published index is read (main.tsx boot), and results, why and compare then read run.json and the lazy validator before the first number. That is why their FCP is about 2.0 s against 1.35 s on home.
-- The bytes are vite preview's, uncompressed. A static host that gzips sends fewer bytes; the round trips stay.
+- The bytes are what goes over the wire from vite preview, which gzips text (its @polka/compression middleware), so they are close to a gzip static host. They include JS, CSS, the preloaded Inter font and the data files.
 - Not built, lead to decide:
   - (a) render the shell before boot and let boot fill the default run;
   - (b) `<link rel=preload>` for data/publish.json and data/bills.json in index.html, plus modulepreload for the staticSource chunk;
