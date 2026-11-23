@@ -442,7 +442,15 @@ def build(out: Path, lock_file: Path, root: Path, sbom: Path | None = None) -> R
 
 
 def cli(out: Path, sbom: Path | None = None) -> int:
-    """b2p release build --out <dir>: one line per row; exit 1 on any problem."""
+    """b2p release build --out <dir> --sbom <dir>: one line per row; exit 1 on any
+    problem. A release always carries its SBOM (gate 1.7), so no sbom refuses."""
+    if sbom is None:
+        print(
+            "release refused: no SBOM folder; run make sbom-local and pass --sbom "
+            "(make release does both); nothing was written",
+            file=sys.stderr,
+        )
+        return 1
     from b2p.datalock import lock_path
     from b2p.download import data_dir
 

@@ -1466,7 +1466,7 @@ def build_parser() -> argparse.ArgumentParser:
     rb.add_argument(
         "--sbom",
         type=Path,
-        default=None,
+        required=True,
         help="the make sbom-local folder; its SBOM files ship in sbom/ (gate 1.7)",
     )
     fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")

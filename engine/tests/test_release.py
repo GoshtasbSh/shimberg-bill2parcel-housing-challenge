@@ -342,12 +342,36 @@ def test_cli_release_build_writes_the_folder_and_never_uploads(
     monkeypatch.setenv("B2P_DATA_LOCK", str(lock))
     monkeypatch.setenv("B2P_DATA_DIR", str(root))
     out = tmp_path / "rel"
-    assert cli.main(["release", "build", "--out", str(out)]) == 0
+    sbom = ["--sbom", str(_sbom(tmp))]
+    assert cli.main(["release", "build", "--out", str(out), *sbom]) == 0
     text = capsys.readouterr().out
     assert "asset: rents-acs 12001" in text
     assert "not uploaded" in text
     assert (out / "assets" / "rents-acs-12001.tar").is_file()
-    assert cli.main(["release", "build", "--out", str(out)]) == 1
+    assert (out / "sbom" / "app.cdx.json").is_file()
+    assert cli.main(["release", "build", "--out", str(out), *sbom]) == 1
+
+
+# Gate 1.7 checker LOW (2026-11-22): the CLI never builds a release without its SBOM.
+def test_cli_release_build_without_sbom_is_refused_and_writes_nothing(
+    env: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from b2p import cli
+
+    tmp, root = env
+    lock = _lock(tmp, [_row("rents-acs", _layer(root, "rents-acs"))])
+    monkeypatch.setenv("B2P_DATA_LOCK", str(lock))
+    monkeypatch.setenv("B2P_DATA_DIR", str(root))
+    out = tmp_path / "rel"
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["release", "build", "--out", str(out)])
+    assert exc.value.code == 2
+    assert "--sbom" in capsys.readouterr().err
+    assert not out.exists()
+    assert release.cli(out, None) == 1
+    assert "make sbom-local" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_make_release_calls_the_builder() -> None:
