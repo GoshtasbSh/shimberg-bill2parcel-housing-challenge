@@ -153,7 +153,7 @@ function Body({ shell }: { shell: ShellUnit }): React.JSX.Element {
             </tbody>
           </table>
           <div className="pg-reg-foot" {...key(b("Methods registry[0]/Frame[7]"))}>
-            <T cls="t-label-caption pg-tert" k={b(`Methods registry[0]/Frame[7]/${reg.note}[0]`)}>{reg.note}</T>
+            <T cls="t-label-caption pg-tert" k={b(`Methods registry[0]/Frame[7]/${"noteKey" in reg ? reg.noteKey : reg.note}[0]`)}>{reg.note}</T>
           </div>
         </Card>
       ) : null}
