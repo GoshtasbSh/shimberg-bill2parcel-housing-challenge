@@ -122,3 +122,43 @@ def test_an_unwired_source_is_not_modeled_not_missing() -> None:
     assert terms is not None and terms["single_family_detached"].found.tolist() == [
         True
     ]
+
+
+def test_flood_found_but_oir_wind_missing_is_not_found() -> None:
+    # checker mutant (lead 2026-11-22): wind_ok always True survived. 12003 has its
+    # NFIP group but no OIR wind row, and 12005's wind is NaN: both are NOT FOUND.
+    from b2p.insurance import GroupStat, per_parcel
+
+    stat = GroupStat(2, 1600.0, 2.0)
+    nfip = {f: {"single_family": stat} for f in ("12001", "12003", "12005")}
+    ins = _insurance(nfip, {"12001": 2000.0, "12005": math.nan})
+    terms = per_parcel(ins, ["12001", "12003", "12005"], [SFD])
+    assert terms is not None
+    sfd = terms[SFD]
+    assert np.isfinite(sfd.flood).tolist() == [True, True, True]
+    assert sfd.found.tolist() == [True, False, False]
+
+
+def test_the_pro_forma_leaves_an_option_not_computed_when_insurance_is_not_found() -> (
+    None
+):
+    # checker mutant (lead 2026-11-22): dropping `ok &= ins_found` survived. The
+    # Session 04 Gainesville ADU fixture (feasible without financing) twice, $0
+    # insurance on both, found only on the first.
+    from b2p.insurance import InsuranceTerms
+    from b2p.proforma import proforma
+    from test_proforma import design_bill, design_fees, no_financing, table
+
+    n = 2
+    ins = InsuranceTerms(
+        np.zeros(n), np.zeros(n), np.zeros(n, dtype=bool),
+        found=np.array([True, False]),
+    )  # fmt: skip
+    bill = {k: np.repeat(v, n) for k, v in design_bill().items()}
+    pf = proforma(
+        "adu", np.ones(n), bill, table(n), no_financing(), "bill",
+        fee_ctx=design_fees(n), insurance=ins,
+    )  # fmt: skip
+    assert pf.computed.tolist() == [True, False]
+    assert pf.feasible.tolist() == [True, False]
+    assert pf.insurance_found.tolist() == [True, False]

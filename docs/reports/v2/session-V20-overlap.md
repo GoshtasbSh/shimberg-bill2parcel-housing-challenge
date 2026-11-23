@@ -106,6 +106,8 @@ Not judged. The load average was 28 to 72.
 ## Tests
 
 These were targeted only: test_v20_overlap (6 new), test_backtest, test_calibrate, test_v20_ceiling_floor and api test_exports, 76 in total, all passing. Ruff is clean. tools/make_docs.py --check exited 0. No full make test lint was run (another session holds the lock).
+- Checker mutants (lead, 2026-11-22): test_v20_refused_values gains two tests. One: a parcel whose NFIP group is found but whose OIR wind row is missing or NaN is NOT FOUND (kills `wind_ok` always True). Two: the pro forma leaves the feasible Session 04 ADU fixture not computed and not feasible when its insurance is not found (kills dropping `ok &= ins_found`). Each mutant was applied by hand and failed its test; the sources are unchanged. 12 passed.
+- LOW (insurance 0 for unfound parcels): not changed. The pro forma's annual insurance on an unfound row holds the found parts with NaN counted 0. The parcel-detail API prints it as `insurance_annual_usd` (api/b2p_api/parcels.py:581) without the found flag, so an unfound parcel could show a partial dollar figure. NaN there would make that float NaN in the response. A safe fix is null in the pipeline's insurance column where insurance_found is False. Real Alachua has 0 unfound parcels, so no current output changes.
 
 ## FOR THE TEAM LEAD
 
