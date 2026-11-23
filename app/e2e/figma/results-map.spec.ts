@@ -140,11 +140,31 @@ async function componentClassMisses(browser: Browser, theme: "light" | "dark", p
     const spec = page.locator(sel).first();
     await spec.locator("path[data-fips]").first().waitFor({ timeout: 15_000 });
     await spec.scrollIntoViewIfNeeded();
+    // Session V27: the specimen sets some county tiers late (seen: a county going tier-1 -> tier-3 after the first paths render), so wait
+    // until the county classes hold still for 500 ms before planting and shooting (flaky on a loaded Mac otherwise).
+    await page.waitForLoadState("networkidle");
+    const read = () => page.evaluate((s) => Array.from(document.querySelectorAll(`${s} path[data-fips]`)).map((p) => p.getAttribute("class")).join("|"), sel);
+    for (let last = await read(), i = 0; i < 40; i++) {
+      await page.waitForTimeout(500);
+      const now = await read();
+      if (now === last) break;
+      last = now;
+    }
     if (plant) await plant(page);
     const points = await countyPoints(page, sel);
     const box = await spec.evaluate((n) => { const r = n.getBoundingClientRect(); return [r.left + window.scrollX, r.top + window.scrollY]; });
-    const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: "disabled", caret: "hide" }));
-    return { misses: classMisses(points, shot, png, (p) => ({ x: Math.round(p.x - box[0]), y: Math.round(p.y - box[1]) })), points: points.length };
+    const classes = plant ? await page.evaluate((s) => Array.from(document.querySelectorAll(`${s} path[data-fips]`)).map((p) => p.getAttribute("class")).join("|"), sel) : "";
+    // Session V27: shoot the specimen itself, not the full page: a full-page shot resizes the viewport and the specimen re-renders
+    // during it, which put a planted class back (the plant test failed with the plant gone at the shot).
+    const shot = PNG.sync.read(await spec.screenshot({ animations: "disabled", caret: "hide" }));
+    if (plant) {
+      const after = await page.evaluate((s) => Array.from(document.querySelectorAll(`${s} path[data-fips]`)).map((p) => p.getAttribute("class")).join("|"), sel);
+      const a0 = classes.split("|"), a1 = after.split("|");
+      const diff = a0.map((c, i) => (c === a1[i] ? null : `${i}: ${c} -> ${a1[i]}`)).filter(Boolean).slice(0, 4);
+      expect(diff, `the plant still stands at the shot (${a0.length} -> ${a1.length} paths)`).toEqual([]);
+    }
+    const rel = (p: Pt) => ({ x: Math.round(p.x - box[0]), y: Math.round(p.y - box[1]) });
+    return { misses: classMisses(points, shot, png, rel, rel), points: points.length };
   } finally {
     await ctx.close();
   }

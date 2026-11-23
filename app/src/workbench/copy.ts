@@ -168,6 +168,13 @@ export const NEW_COPY = {
   emptyResults: "This run has no results for this scenario.",
   emptyCounties: "No county rows for this scenario.",
   tierMap: "Florida counties by coverage tier",
+  // Session V27 (F6): the W6 lever panel; the re-running line is D-3.2's words.
+  leverBusy: (run: string) => `Re-running; values shown are from previous settings (run ${run})`,
+  leverReset: (median: string) => `Run default: about ${median}. Reset`,
+  leverNote: (level: string) => `Bars: median change at each exact point. ${level} is this run as computed.`,
+  // Lead 2026-11-23: a cost, fee or rent lever whose every saved point is the run's own median (the headline builder response beta 0).
+  leverFlat: "At the headline builder response (beta 0) cost, fee and rent do not change permits; move the builder-response slider to see their effect.",
+  leverSummary: (median: string, p10: string, p90: string) => `Median ${median}; in 8 of 10 futures between ${p10} and ${p90}.`,
 } as const;
 
 /** W3, W3c, W3d, W3e strings the frames draw (the live page uses them where they are true of the API data). */
@@ -237,6 +244,8 @@ export const RUN_FIGMA = {
   levers: ["Parking cut near transit", "Impact fees, multiplier"],
   leverNotes: ["", "Scales each county's own fee schedule, not a state average."],
   between: "Need a value between points?",
+  // Session V27 (F6): the W6-rerunning frame's line (the live page prints D-3.2's words with the full run_hash, NEW_COPY.leverBusy).
+  rerunning: "Re-running; values shown are from the previous settings (run 7e3b…c41a).",
 } as const;
 
 export const FIGMA_COPY = {

@@ -68,6 +68,8 @@ function unit(f: RunFile, req: UnitRequest): unknown {
       return f.place_rollup;
     case "sweep":
       return f.beta_sweep ? { run_hash: f.run_hash, rows: f.beta_sweep } : null;
+    default:
+      return null; // V27: the synthetic runs publish no lever points or clause levels
   }
 }
 
@@ -87,8 +89,9 @@ export function fixtureLoader(opts: FixtureSourceOptions = {}): UnitLoader {
       }
       const f = await p;
       const data = unit(f, req);
-      // V27: a synthetic run without a sweep publishes none: absent, "not computed".
-      return { found: true, data, fixture: true, superseded_by: f.superseded_by, ...(req.unit === "sweep" && data === null ? { absent: true } : {}) };
+      // V27: a synthetic run without a sweep, and every synthetic run for the point units, publishes none: absent, "not computed".
+      const none = data === null && (req.unit === "sweep" || req.unit === "levers" || req.unit === "lever_point" || req.unit === "clauses" || req.unit === "clause_level");
+      return { found: true, data, fixture: true, superseded_by: f.superseded_by, ...(none ? { absent: true } : {}) };
     },
     laterField: (key, frame) => laterField(key, frame),
     latestKnown: () => LATEST,

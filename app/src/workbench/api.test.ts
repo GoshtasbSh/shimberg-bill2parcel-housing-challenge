@@ -141,3 +141,30 @@ function importers(dir: string): string[] {
   walk(dir);
   return out;
 }
+
+// Session V27 (F6 WP1): the W6 slider calls over V25's routes. A point answered at once is the point; a point the server turned into a
+// job is the job's id (the controller follows it, then reads the saved point); a point not saved yet reads as null.
+describe("W6 slider calls (F6)", () => {
+  it("levers, evaluate and readPoint use the V25 paths; evaluate posts the lever and level", async () => {
+    const { calls, api } = recorder(200, []);
+    await api.listLevers("p1", "r1");
+    await api.evaluate("p1", "r1", "fee_multiplier", 1.5);
+    await api.readPoint("p1", "r1", "fee_multiplier", 1.5);
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      "GET /api/projects/p1/runs/r1/levers",
+      "POST /api/projects/p1/runs/r1/evaluate",
+      "GET /api/projects/p1/runs/r1/points/fee_multiplier/1.5",
+    ]);
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({ lever: "fee_multiplier", level: 1.5 });
+  });
+  it("a 200 evaluate is the point and a 202 is the job the server made", async () => {
+    expect(await recorder(200, { schema: "b2p.lever_point/2" }).api.evaluate("p1", "r1", "cost_scale", 1.1)).toEqual({ kind: "point", point: { schema: "b2p.lever_point/2" } });
+    expect(await recorder(202, { id: "j9", state: "queued" }).api.evaluate("p1", "r1", "cost_scale", 1.1)).toEqual({ kind: "job", job_id: "j9" });
+  });
+  it("a point not saved yet (404) reads as null; any other refusal is an ApiError", async () => {
+    expect(await recorder(404, { code: "no_point", reason: "not made yet", items: [] }).api.readPoint("p1", "r1", "r_dev", 0.25)).toBeNull();
+    await expect(recorder(400, { code: "not_a_level", reason: "x", items: [] }).api.readPoint("p1", "r1", "r_dev", 0.3)).rejects.toBeInstanceOf(ApiError);
+    await expect(recorder(404, { code: "no_run", reason: "There is no run r1.", items: [] }).api.readPoint("p1", "r1", "r_dev", 0.25)).rejects.toBeInstanceOf(ApiError);
+  });
+});
+

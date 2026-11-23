@@ -110,9 +110,13 @@ export type MaskCap = { frame: string; theme: "light" | "dark"; cap_pct: number;
 export const MASK_CAP_OVERRIDE_MAX = 10;
 /** Session FU1 (F3 follow-up 2): the approved ceiling of each frame that may carry a mask_caps override (STATUS "F3 masks", team lead
  *  2026-11-09: d2 and d2-loading 5.2%, d2b 7.1%; both themes). An override for any other frame, or above its ceiling, is an error and is
- *  never applied; MASK_CAP_OVERRIDE_MAX stays only as the outer bound. */
-export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1 });
+ *  never applied; MASK_CAP_OVERRIDE_MAX stays only as the outer bound. F6 step 3 (project lead 2026-11-22): w6 12.5% (two strip masks
+ *  2.86% + the county tier fills, about 9.6%: the design pack has no tier colours). */
+export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5, "w6-rerunning": 12.5 });
 const capCeiling = (frame: unknown): number | undefined => (typeof frame === "string" && Object.hasOwn(MASK_CAP_CEILINGS, frame) ? MASK_CAP_CEILINGS[frame] : undefined);
+/** F6 step 3 (project lead 2026-11-22): a row's outer bound is max(MASK_CAP_OVERRIDE_MAX, its frame's own ceiling), so only a frame with an
+ *  approved ceiling above 10 (w6) may pass 10; the global bound itself never moves. */
+const capBound = (frame: unknown): number => Math.max(MASK_CAP_OVERRIDE_MAX, capCeiling(frame) ?? 0);
 export function validateMaskCaps(file: unknown): string[] {
   const list = (file as { mask_caps?: unknown }).mask_caps;
   if (list === undefined) return [];
@@ -123,7 +127,7 @@ export function validateMaskCaps(file: unknown): string[] {
     const at = `mask_caps[${i}]${typeof c.frame === "string" ? ` (${c.frame} ${String(c.theme)})` : ""}`;
     if (typeof c.frame !== "string" || !/^[a-z0-9-]+$/.test(c.frame)) errors.push(`${at}: frame must be a frame slug`);
     if (c.theme !== "light" && c.theme !== "dark") errors.push(`${at}: theme must be light or dark`);
-    if (typeof c.cap_pct !== "number" || !(c.cap_pct > 0 && c.cap_pct <= MASK_CAP_OVERRIDE_MAX)) errors.push(`${at}: cap_pct must be over 0 and at most ${MASK_CAP_OVERRIDE_MAX}`);
+    if (typeof c.cap_pct !== "number" || !(c.cap_pct > 0 && c.cap_pct <= capBound(c.frame))) errors.push(`${at}: cap_pct must be over 0 and at most ${capBound(c.frame)}`);
     const ceiling = capCeiling(c.frame);
     if (ceiling === undefined) errors.push(`${at}: no approved cap ceiling for frame ${String(c.frame)} (only ${Object.keys(MASK_CAP_CEILINGS).join(", ")})`);
     else if (typeof c.cap_pct === "number" && c.cap_pct > ceiling) errors.push(`${at}: cap_pct ${c.cap_pct} is over the approved ceiling ${ceiling} for ${String(c.frame)}`);
@@ -141,7 +145,7 @@ export function validateMaskCaps(file: unknown): string[] {
 export function maskCapFor(caps: MaskCap[] | undefined, frame: string, theme: string): number {
   const c = (caps ?? []).find((x) => x.frame === frame && x.theme === theme);
   const ceiling = capCeiling(frame);
-  if (!c || ceiling === undefined || c.approved_by === "PENDING" || !c.approved_by?.trim() || !(typeof c.approved_date === "string" && DATE.test(c.approved_date)) || !(c.cap_pct > 0 && c.cap_pct <= MASK_CAP_OVERRIDE_MAX && c.cap_pct <= ceiling)) return MASK_CAP_PCT;
+  if (!c || ceiling === undefined || c.approved_by === "PENDING" || !c.approved_by?.trim() || !(typeof c.approved_date === "string" && DATE.test(c.approved_date)) || !(c.cap_pct > 0 && c.cap_pct <= capBound(frame) && c.cap_pct <= ceiling)) return MASK_CAP_PCT;
   return c.cap_pct;
 }
 
@@ -811,7 +815,9 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[], yFree: Set<
   for (const r of missing) out.push(`text "${r.text.slice(0, 40)}" line ${r.line}: recorded in ${entry.id} but missing from the build`);
   for (const [r, d] of pairs) {
     const at = `text "${r.text.slice(0, 40)}" line ${r.line}`;
-    if (Math.fround(d.size) !== Math.fround(r.size)) out.push(`${at}: size ${d.size} != Figma ${r.size}`); // V28b W4-5: Figma sizes are float32
+    // V28b W4-5: Figma sizes are float32; F6: Chromium serialises a computed size to about six significant digits (10.5085 for
+    // 10.508474349975586). Equal at float32 precision or within 0.001 px passes; any real difference (0.005 px and up) still fails.
+    if (Math.fround(d.size) !== Math.fround(r.size) && Math.abs(d.size - r.size) > 0.001) out.push(`${at}: size ${d.size} != Figma ${r.size}`);
     if (d.weight !== r.weight) out.push(`${at}: weight ${d.weight} != Figma ${r.weight}`);
     const fw = r.figma[2];
     const w = d.box[2];

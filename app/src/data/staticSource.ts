@@ -4,6 +4,7 @@
 // and its bytes are checked against that sha before they are parsed. createSource (source.ts) then does the run_hash, schema and
 // V09 validator checks. Nothing here is a fixture: every result has fixture false. The chunk loads on the first unit call (context.tsx).
 // Session V23 (deploy): a site with a run that publish.json does not state as real data (data_kind) shows a synthetic-data label.
+import { pyFloat, SLUG } from "./points";
 import { createSource, isRunHash, type DataSource, type RawUnit, type UnitLoader, type UnitRequest } from "./source";
 
 /** Returns the bytes at a path under the site's data folder, or null when there is no such file. */
@@ -16,7 +17,16 @@ const RUN_FILE = "run.json";
 const PLACES_FILE = "places_unit.json";
 const SWEEP_FILE = "beta_sweep.json";
 /** Units published as whole files of their own (V27 item c: engine/b2p/publish.py _rules_files), parsed by createSource as they are. */
-const OWN_FILE: Partial<Record<UnitRequest["unit"], string>> = { places: PLACES_FILE, rules: "rules.json", ledger: "ledger.json" };
+const OWN_FILE: Partial<Record<UnitRequest["unit"], string>> = { places: PLACES_FILE, rules: "rules.json", ledger: "ledger.json", levers: "levers.json", clauses: "clauses.json" };
+
+/** The file of one lever point or clause level (V27 after WP1c): levers/<lever>/<repr(level)>.json, clauses/<rule>/<repr(level)>.json;
+ *  null (nothing fetched) for an id that is no slug or a level with no exact engine name. */
+function pointFile(req: UnitRequest): string | null | undefined {
+  if (req.unit !== "lever_point" && req.unit !== "clause_level") return undefined;
+  const id = req.unit === "lever_point" ? req.lever : req.rule_id;
+  const name = pyFloat(req.level);
+  return SLUG.test(id) && name !== null ? `${req.unit === "lever_point" ? "levers" : "clauses"}/${id}/${name}.json` : null;
+}
 
 /** One published run as publish.json lists it: its file shas by name. */
 type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null; synthetic: boolean; titles: Map<string, string> };
@@ -111,8 +121,7 @@ function unit(r: unknown, req: UnitRequest): unknown {
     case "grid":
     case "rules":
     case "ledger":
-    case "places":
-    case "sweep":
+    default:
       return null;
   }
 }
@@ -164,11 +173,13 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: 
       const files = i.runs.get(run_hash);
       if (!files) return { found: false, latest_run_of_bill: i.latest };
       let data: unknown;
-      const own = OWN_FILE[req.unit];
+      const own = OWN_FILE[req.unit] ?? pointFile(req);
       const listed = req.unit === "sweep" ? SWEEP_FILE : own;
-      // An unlisted file: the run publishes no such unit ("not computed"); a listed one that fails its sha or parse is refused.
+      // An unlisted file: the run publishes no such unit ("not computed"); a listed one that fails its sha or parse is refused. A point
+      // id or level with no exact file name (own null) fetches nothing and is refused.
       if (listed && !Object.hasOwn(files, listed)) return { found: true, data: null, fixture: false, superseded_by: null, absent: true };
-      if (own) data = await readFile(fetchBytes, run_hash, files, own);
+      if (own === null) data = null;
+      else if (own) data = await readFile(fetchBytes, run_hash, files, own);
       else if (req.unit === "sweep") {
         // beta_sweep.json is the engine's bare row list; its sha in publish.json ties it to this run, so the run_hash is the route's.
         const rows = await readFile(fetchBytes, run_hash, files, SWEEP_FILE);

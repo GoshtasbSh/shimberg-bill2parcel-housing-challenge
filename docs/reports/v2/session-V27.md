@@ -383,6 +383,28 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Tests first: 7 new, 6 failed before the code, and 4 mutants were killed (archive check, publish checks, overwrite guard, and the first run of the overwrite mutant before its test was added). The end-to-end test goes CLI run, `b2p publish-run`, `b2p publish` refused with k null, `b2p publish` with the test-only k (1 published run, bills.json, run.json). `app/e2e/static/make_site.py` now marks its run the same way, and the static e2e is still 15 passed, 1 skipped.
 - k stays counsel-gated: the repo file holds `k: null` and every publish path refuses on it.
 
+## WP1c lever grid and clause level export (lead queue 2026-11-22, branch v3/V27-wp1c)
+
+Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no conflicts), V25's file contract (session-V25.md WP3 part 6). It is rebased or merged on main once V25 lands.
+
+- WP2b (statewide-job 403) is verified on 26a1917:
+  - `api/b2p_api/exposure.EXPOSED_403` holds `^/api/projects/[^/]+/amendments/statewide`, and `api/tests/test_exposure.py` has the exposed 403 and the loopback pass tests.
+  - A plain run request is held to the `B2P_API_COUNTIES` allowlist (`runs._queue_run`, default Alachua), so an exposed server cannot queue a statewide job unless its operator lists every county.
+- Code (7bec8bc), `engine/b2p/publish.run_payload`:
+  - Lever points: every baked point `<run>/levers/points/<lever>/<level>.json` (V25 `levers.bake`, the bytes `evaluate_point` gives) goes out unchanged as `runs/<run_id>/levers/<lever>/<level>.json`. `levers.json` lists, per lever, the registered levels that are baked (in levers.yaml order) and the default, with the note "exact pre-computed points; other values need the workbench" (D-4.12).
+  - A point folder that is not a registered lever, a file that is not a registered level, a point of another run, lever or level, a link or a non-JSON file is refused.
+  - Clause levels: every finished level `<run>/amendments/<rule>/<level>/` (amendment.json written last) ships its figure.json unchanged as `clauses/<rule>/<level>.json`. `clauses.json` lists, per clause, the field, the bill's own value, the finished levels and the affected counties. A level without amendment.json is unfinished and skipped.
+  - A record of another base run, a figure whose level or rule differs from its record or folder, or a file that is not a `b2p.amended_figure/1` is refused.
+  - Every file counts toward the 25 MB run cap and is listed with its sha256 in publish.json, so the static loader checks it like run.json.
+  - No k is needed: points and amended Figures are state and county bands; no cell counts go out.
+- Tests first (`engine/tests/test_publish_levers.py`, 12, on the V21 planted 2.x run with two levers baked; 11 failed or errored before the code):
+  - baked points byte for byte, with their index;
+  - the default point's Figures equal the published job Figures byte for byte (the checker gate "grid point == job Figure byte-equal");
+  - a run without points ships no lever files;
+  - 4 point refusals, finished clause levels with their index (an unfinished one skipped), and 4 clause refusals.
+- Mutants killed, 5 of 5: point run_hash check, unregistered level check, base run hash check, level folder name check (killed after the folder-name case was added), clause export dropped.
+- Counts: engine publish, levers, clauses and v21 128 passed, 1 skipped, plus 12 new; api publish, amend and evaluate 35 passed; bench 188; app src/data and static-build 245 passed, 2 skipped; make lint 0. No full suite.
+- Not yet: the static DataSource does not read levers.json or clauses.json. The sliders that snap to these points are F6.
 
 ## Judged-site gaps (lead order 2026-11-22, branch v3/V27-static, tests first)
 | Item | Commit | What |
@@ -401,6 +423,11 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Not done here: the static levers.json and clauses.json units (they live on v3/V27-wp1c with WP1c's files), grids (WP1c after V25).
 
 
+## Static point units over the WP1c exports (lead order 2026-11-22, branch v3/V27-wp1c)
+- f6ea287 merges v3/V27-static into v3/V27-wp1c (publish keeps the lever, clause, rules and ledger exports; engine publish tests 69 passed).
+- 133c55e: `DataSource.points(run_hash, req)` with req levers, lever_point, clauses or clause_level. The static adapter fetches only listed files: levers.json, `levers/<lever>/<repr(level)>.json`, clauses.json, `clauses/<rule>/<repr(level)>.json`, sha checked. A lever point's answers go through the V09 validator; a point or level of another run, lever, rule, level or schema is refused. An id that is no slug, or a level whose Python repr name JS cannot match exactly (below 1e-4, from 1e16), fetches nothing. One method for the four keeps the lazy first-route delegate to one line: the four-method form cost +47 B and left 1 B under the cap.
+- gz first route on this branch: default 92,112 to 92,125 B, static 92,111 B (cap 92,160). Tests first: 30 new in src/data/points.test.ts; src/data, compare and static-build 310 passed. make lint rc 0.
+- No page reads them yet: the D2d slider card is F6 (Q3 (a)).
 ## Lead fixes after the 7c9c6ea merge (branch v3/V27-fix from main 7c9c6ea)
 | Fix | Commit | What |
 |---|---|---|
@@ -580,4 +607,89 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Checks: test_statewide_exposed, test_exposure, test_job_quota, test_jobs, test_runs, test_layers, test_exports, test_alachua_scope: 268 passed. ruff, mypy api, import and call lint clean. No full suite.
 - Bench: API only, no engine stage touched; a local submit adds one is_loopback call. Not timed.
 
-CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
+
+## First load, quiet-window measure by the lead (main adb7a5b, 2026-11-22)
+
+- The lead ran `app/scripts/static-first-load.mjs` on the real sb1730 site in the quiet window (CPU 4x, Fast 4G, cache off, cold context, median of 5). LCP at 1440 / 390 wide: home 1,520 / 1,496 ms, results 1,780 / 1,748, why 1,740 / 1,744, compare 936 / 936. TBT 0. Every page is under the 2,000 ms target (D-4.12, gate 5.7).
+
+
+## wp1c and F6 before V25 merges (lead (a) 2026-11-22, v3/V27-wp1c-main from main 2595fe2)
+
+- V25 (levers.py, the evaluate and points routes) is not on main 2595fe2, so wp1c (the lever point export) and the F6 wiring wait for its merge. v3/V25 is not merged into this branch.
+- 64c4506, `app/src/workbench/liveLever.ts`: the W6 live-slider controller, with the evaluate, job-follow and point-read calls injected, so it needs no V25 code.
+  - A move keeps the previous values shown, busy, with their run_hash and no "exact pre-computed point" chip, until the point settles (D-3.2).
+  - The latest move wins: an overtaken answer, job state or read is dropped.
+  - V25's POST evaluate answers 200 with the point or 202 with a job when live work would be too slow (D-4.6, decided by the server). The controller follows the job, shows its state and reads GET points when it is done.
+  - A point that fails its check (run_hash, validator, cannot_say line) is never shown; a failed job or an evaluate error keeps the previous values and names the error.
+  - Each settled point is announced once (median and range, polite).
+  - Tests first: liveLever.test.ts, 9 cases; 7 mutants killed (one survived at first, so a stale-read test was added).
+- F6 design after V25 merges: workbench.ts gets evaluate(project, run, lever, level), readPoint and the job follow from the V25 types. W6 (ResultsPage) renders one GridSlider per lever from the run's lever grid, busy and runHash from this controller, and the exact-point chip from state.chip. Then the masks.json W6 mask goes, the pixel and axe gates run (the design pack must be restored first), and slider == job byte-equal for 3 grid points (D-4.5).
+- Gap for the lead: D-3.2 says every slider Figure carries the cannot_say line "holds rents, land prices and the permit trend fixed: no price or demand feedback" (G142). On v3/V25 the engine does not write it into a point's cannot_say; the line exists only as Figma-mode copy (app/src/workbench/copy.ts RUN_FIGMA.holds). It must come from the engine (V25) for the controller's check to pass on real points.
+
+
+## F6 step 3 ready: design pack and W6 gate commands (lead 2026-11-22)
+
+- Design pack restored with the RUNBOOK-v3 command from private-docs 8069db5 (docs/design/, 40 MB, gitignored, never committed); docs/design/figma-v2/INDEX.md is present.
+- Scope check (lib/pack.ts loadScope, no browser): with B2P_SESSION=F6, w6 and w6-rerunning are both checked with no mask (39 frames in scope, 0 errors). Without an id, w6 carries the F6-pending mask and w6-rerunning is "not built yet (builder F6)". So the F5 mask goes away by the F6 id itself, with no masks.json edit; the two strip masks (final-approval build condition) stay.
+- Commands, from worktrees/V27 after the F6 wiring:
+  - W6 pixel, both themes, while building: `cd app && pnpm fixtures:design && B2P_SESSION=F6 FIGMA_REQUIRED=1 pnpm e2e:figma --grep "^w6"`
+  - Full pixel gate (every built frame, RUNBOOK-v3 section 1 step 2): `B2P_SESSION=F6 FIGMA_REQUIRED=1 make figma-diff`
+  - Axe, both themes: `cd app && B2P_SESSION=F6 FIGMA_REQUIRED=1 pnpm e2e:axe --grep "axe w6"`
+  - V31 keyboard and slider script (on main): `cd app && pnpm exec playwright test e2e/a11y-gate.spec.ts`
+
+
+## F6 step 3 decisions (lead 2026-11-22)
+
+- (1) Sliders and the exact-point chip are built, never masked.
+- (2) County tier-fill region on W6: APPROVED as a permanent mask by the project lead (same rule as the F3 county masks): masks.json F6-w6-map-tiers-light and -dark, the 69 tier-fill keys F5 named, kind pixel, approved_by "project lead", approved_date 2026-11-22, large_area true, reason "the design pack holds no per-county tier colour (F3 precedent)".
+- (3) A w6 tile_baselines entry is added once the sliders are built (it is measured on the finished render).
+- Open: with the tier mask, W6's masks cover 12.46% of the frame (two strip masks 2.86%, large_area false, plus the tier fills). The gate lifts the 5% cap only when every mask of the frame is large_area, so W6 needs a lead ruling: a w6 cap ceiling (MASK_CAP_CEILINGS plus an allowances mask_caps row, as d2b 7.1%) or large_area true on the strip masks.
+
+## wp1c checker fix (8f51579 NEEDS WORK) on v3/V27-wp1c
+
+- a44be3e merges v3/V25 cdb2cbd (lever_point/2 with levers_sha, saved_point). 72d07b2 merges v3/V27-fix 464afe6.
+- d11fd05: the static reader reads lever_point/2. 89be3b5: the exporter (engine/b2p/publish.py _lever_files, _clause_files).
+- A point goes out only when levers.saved_point accepts it. The key is the run_hash, lock_sha, levers file sha and store stamp; the stamp is true only when the project label is the sample label. The key is built once per run; a test pins it equal to levers._key.
+- A stale point is left out and out of the index, and a lever with no point left leaves the index.
+- Bench (baked fixture, 10 points, 20 alternated calls, load 40 to 80): _lever_files 2.8 ms before, 3.9 ms after. Without the once-per-run key it was 5.9 ms.
+
+| Item | Test |
+|---|---|
+| saved_point only (levers.yaml edited after bake, other store stamp, other data.lock) | test_a_point_saved_point_refuses_is_not_exported[levers-yaml, synthetic, lock]; test_a_lever_with_no_point_left_is_not_in_the_index; test_the_exporters_point_key_is_saved_points_key |
+| P2 point level vs file name | test_a_point_that_is_not_the_runs_is_refused[level-vs-name] |
+| P3 lever vs folder | test_a_point_that_is_not_the_runs_is_refused[lever-vs-folder] |
+| P4 lever folder link or file | test_a_point_that_is_not_the_runs_is_refused[lever-dir-link, lever-dir-file] |
+| P6 record and Figure both another run | test_a_clause_level_that_is_not_the_runs_is_refused[both-other-run] |
+| P7 partial bake | test_a_partial_bake_lists_only_its_baked_levels |
+| P9 clause rule id (app slug rule) | test_a_clause_level_that_is_not_the_runs_is_refused[rule-id] |
+| P10 amendment schema | test_a_clause_level_that_is_not_the_runs_is_refused[record-schema] |
+| J10 answers.run_hash in the static reader | app src/data/points.test.ts "leverPoint refuses answers of another run (checker J10)" |
+| Low: .tmp- files, refused.json | test_temp_files_and_the_refusal_record_are_skipped |
+| Low: a directory named <level>.json | test_a_point_that_is_not_the_runs_is_refused[level-dir] |
+| Low: exporter answers.run_hash | test_a_point_that_is_not_the_runs_is_refused[answers-other-run] |
+| Low: clause levels the app cannot name; a clause level on another data.lock | test_a_clause_level_the_site_cannot_serve_is_left_out[unnamed-small, unnamed-big, stale-lock] |
+
+- Mutation sweep over the 14 guards in publish.py: all killed. The only survivor at first, an index keeping a lever with no level, was killed by the no-point-left test. The J10 mutant was killed after its case was made consistent in itself, so the V09 validator no longer caught it first.
+- Checks:
+  - engine: publish_run, publish_rules, publish_levers and levers 90 passed; ruff, mypy and import lint clean;
+  - vitest: src/data and perf 307 passed; static e2e 29 passed, 3 skipped;
+  - first-route gz: default 90,866 B, static 90,904 B.
+
+
+## F6 live sliders (W6), steps 1 to 5 (v3/V27-wp1c-main, scope freeze 2026-11-23)
+
+- Step 1 (9b416c6b, 924ca807): GET runs/{run}/levers (levers.yaml levers, levels, default; [] for a 1.x run); workbench client listLevers, evaluate (200 point or 202 job), readPoint (404 no_point is null).
+- Steps 2 and 3 (e73e06b5, 88e3055b, dfe206c7): W6 lever cards (native range over the exact levels, number field snapping to the nearest level, bars of the state median at each saved point) on the liveLever controller; D-3.2 busy line, no exact-point chip and a dashed stale figure while a point re-runs; job lane followed then read; a point without the no-feedback line is never shown. w6 and w6-rerunning pixel gate green in both themes (0 misses, 108/108), axe 0 violations, full figma gate 489+ passed (the map specimen plant test made robust). Approved masks and 12.5% ceilings recorded (STATUS rows).
+- Step 4: slider == job byte for byte on a real Alachua 2.x run at cost_scale 1.2, fee_multiplier 0.5, rent_scale 0.9 (22,625 to 22,629 B each; medians include 246.16).
+- Step 5 (c19dbadd): wp1c merged; lever export tests updated (allow_synthetic; a default point adds the no-feedback line); engine 206 and app 679 tests pass.
+- First-route gz: production 91,477 B, static 91,124 B (cap 92,160).
+- Step 5 real export check (scratch Alachua store, k null): a real 2.x run (f98beb3bd3b4), levers.bake made 25 points (none refused, 291 s), make publish rc 0, 33 files 658,648 B, 31 sha checks with 0 mismatches, levers.json lists all 5 levers with their levels, 25 points shipped. Static e2e on that site 71 passed, 41 skipped; on the synthetic site 34 passed, 78 skipped.
+- 9e046f49 (lead 2026-11-23): on a run where every saved point of cost_scale, fee_multiplier or rent_scale has the run's own median (the headline builder response beta 0), that card says why it moves nothing and points to the builder-response slider; never on another lever, never when a median differs. Tests first, both cases; 2 mutants killed. No model change.
+- Known limits:
+  - the W6 number field snaps to the nearest registered level; the off-grid evaluate of V25-walk is not wired (it waits for that merge);
+  - the bars read every saved point (5 levers x 5 levels per page load, each a full Figure body): correct, heavy statewide; a compact grid route is a follow-up;
+  - the "Need a value between points?" card is figma only; there is no between-points job;
+  - the static-site sliders (D2d, worklist row 7) are not built (scope freeze);
+  - the a11y slider keyboard script ran on the W6 route over the 1.x API sample, which draws no slider, so it exercised none.
+
+CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)

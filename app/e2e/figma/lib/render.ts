@@ -1,6 +1,7 @@
 // Browser-side steps of the FIGMA PIXEL GATE: open a frame's route in a fixed render context, wait for fonts the section 5.0 way,
 // collect every data-figma-key element (box, text Range box and lines, computed type and colour) and ask CDP which font face drew it.
 // Session F1 made it (WP3); gate.spec.ts, a11y.spec.ts, axe.spec.ts and fonts.spec.ts use it.
+import { STILL_LOADING } from "./ready";
 import type { Browser, BrowserContext, CDPSession, Page } from "@playwright/test";
 import { FIGMA_FONTS, type FigmaFamily } from "../fonts.ts";
 import { frameUrl, type RouteSpec, type TextNode, type Theme } from "./pack.ts";
@@ -57,7 +58,8 @@ export async function openFrame(browser: Browser, r: RouteSpec, o: OpenOptions):
   await page.goto(frameUrl(r, o.state === undefined ? (r.figma_state?.value ?? null) : o.state));
   // Lazy routes (WP2: /gallery is a React.lazy chunk) render a Suspense fallback with aria-busy first; wait until the route is in.
   await page.waitForLoadState("networkidle");
-  await page.waitForFunction(() => !!document.querySelector("#root > *") && !document.querySelector("[aria-busy='true']"));
+  // Session V27 (F6): lib/ready.ts STILL_LOADING; a re-running lever (data-live-busy) does not hold the shot, any other aria-busy does.
+  await page.waitForFunction((loading) => !!document.querySelector("#root > *") && !document.querySelector(loading), STILL_LOADING);
   return { ctx, page };
 }
 

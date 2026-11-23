@@ -1,8 +1,9 @@
 // W6 static results (/workbench/projects/:id/runs/:run): GET /runs/{id} (state[] per scenario; scenario names from manifest.scenarios),
 // then /counties?scenario= and /funnel?scenario=. The bill-effect band is the engine's own median, p10 and p90 from state[] and the county
-// rows; the page never subtracts two percentiles and makes no diff call. Session F5 made it (WP3). The slider levers, the exact-point chip
-// and the between-points job are F6 (masked in the pixel gate, figma mode only); Publish stays locked (V28 owns the unlock).
-import { Fragment, useId, useState } from "react";
+// rows; the page never subtracts two percentiles and makes no diff call. Session F5 made it (WP3); Publish stays locked (V28 owns the unlock).
+// Session V27 (F6): the lever sliders (GET levers, V25 evaluate, saved points, the job lane; one lever moves at a time and the figure shows
+// the shown point), the exact-point chip (hidden while re-running) and the D-3.2 re-running line. The between-points job stays figma only.
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { vocabLabel } from "../api/vocab";
 import { isPartial, partialPrefix } from "../data/partial";
@@ -12,6 +13,14 @@ import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { backtestStampKind, backtestText as runBacktestText, runBacktestState } from "../data/backtest";
 import { Stamp } from "../kit/Stamp";
+import { type JobState, jobText as jobTextFor, useLiveRegion } from "../kit/LiveRegion";
+import { nearestIndex } from "../kit/GridSlider";
+import { loadValidator } from "../data/source";
+import type { LeverOut, WorkbenchApi } from "../api/workbench";
+import { ApiError } from "../api/workbench";
+import { createLiveLever, type LiveLever, type LiveState } from "./liveLever";
+import { barHeights, formatLevel, type LeverPoint, pointOf } from "./levers";
+import { type LeverCardData, LeverPanel } from "./LeverPanel";
 import { designOr, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NEW_COPY, RUN_FIGMA } from "./copy";
 import { sideState, useProjectData } from "./ProjectPage";
@@ -21,6 +30,7 @@ import { TierMap } from "./TierMap";
 import "./workbench.css";
 
 const C = "Main[0]/Content[0]";
+const EXACT = vocabLabel("source_status", "exact_point");
 const FIG = `${C}/Frame[0]/Figure (live)[0]`;
 
 /** A whole number as the engine sent it, grouped ("1,234", "-56"); formatting only, no arithmetic on two values. */
@@ -129,14 +139,21 @@ export function SweepBlock({ run, scenario }: { run: RunDetail; scenario: string
 }
 
 /** One scenario's figure: the band, the strip, the county rows (map and table) and the funnel; counties and funnel load per scenario. */
-function useScenario({ projectId, run, scenario, k }: { projectId: string; run: RunDetail; scenario: string; k: (p?: string) => string | undefined }): { figure: React.ReactNode; map: React.ReactNode; tables: React.ReactNode } {
+/** What the lever panel lays over the figure: the shown point (null: the run itself), the re-running line, the chip and the reset row. */
+type LiveView = { shown: LeverPoint | null; busy: boolean; busyText: string; reset: (() => void) | null };
+
+function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: string; run: RunDetail; scenario: string; k: (p?: string) => string | undefined; frame: string; live: LiveView }): { figure: React.ReactNode; map: React.ReactNode; tables: React.ReactNode } {
   const api = useApi();
   const counties = useLoad(() => api.runCounties(projectId, run.manifest.run_id, scenario), [api, projectId, run.manifest.run_id, scenario]);
   const funnel = useLoad(() => api.runFunnel(projectId, run.manifest.run_id, scenario), [api, projectId, run.manifest.run_id, scenario]);
-  const s = run.state.find((x) => x.scenario === scenario) ?? null;
+  const s0 = run.state.find((x) => x.scenario === scenario) ?? null;
+  // F6: a settled point other than the run's own replaces the run's median and range (each value as the engine sent it for that point).
+  const s = s0 && live.shown && live.shown.median !== null && live.shown.p10 !== null && live.shown.p90 !== null ? { ...s0, median: live.shown.median, p10: live.shown.p10, p90: live.shown.p90 } : s0;
+  const o = live.busy ? 1 : 0; // the re-running frame puts its line first, so the overline and reset rows move down one
   const Undo = FIGMA_ICONS.undo;
   const over = FIGMA ? RUN_FIGMA.overline : NEW_COPY.overline(run.manifest.horizon_years);
-  const head = s ? designOr("w6", FIG, headline(s)) : "";
+  const head = s ? designOr(frame, FIG, headline(s)) : "";
+  const resetText = FIGMA ? designOr(frame, `${FIG}/Frame[${o + 1}]`, "") : s0 ? NEW_COPY.leverReset(num(s0.median)) : "";
   // V30 (LEAD DECISION 2026-11-16): "not passed" only for a backtest that ran; pooled false with no county result is "not run yet".
   const runBt = runBacktestState(s?.pooled_gate_passed, counties.state === "ready" ? counties.data.map((r) => r.backtest_pass) : []);
   const figure = s ? (
@@ -148,14 +165,29 @@ function useScenario({ projectId, run, scenario, k }: { projectId: string; run: 
       </div>
       {isPartial(s) && s.partial_label ? <p className="wb-fnote">{s.partial_label}</p> : null}
       {(run.fit_notes ?? []).map((n) => <p key={n} className="wb-fnote">{n}</p>)}
-      <div className="wb-fover" {...fk(k(`${FIG}/Frame[0]`))}>
-        <span className="wb-over" {...fk(k(`${FIG}/Frame[0]/${over}[0]`))}>{over}</span>
+      {live.busy ? (
+        <p className="wb-fbusy" role="status" {...fk(k(`${FIG}/Frame[0]`))}>
+          <span {...fk(k(`${FIG}/Frame[0]/${live.busyText}[0]`))}>{live.busyText}</span>
+        </p>
+      ) : null}
+      <div className="wb-fover" {...fk(k(`${FIG}/Frame[${o}]`))}>
+        <span className="wb-over" {...fk(k(`${FIG}/Frame[${o}]/${over}[0]`))}>{over}</span>
+        <span className="wb-fline" aria-hidden="true" {...fk(k(`${FIG}/Frame[${o}]/Frame[0]`))} />
+        {live.busy ? null : (
+          <span className="wb-fchip" {...fk(k(`${FIG}/Frame[${o}]/Frame[1]`))}>
+            <span {...fk(k(`${FIG}/Frame[${o}]/Frame[1]/${EXACT}[0]`))}>{EXACT}</span>
+          </span>
+        )}
       </div>
       <p className="wb-rhead" {...fk(k(`${FIG}/${head}[0]`))}>{head}</p>
-      {FIGMA ? (
-        <p className="wb-freset" {...fk(k(`${FIG}/Frame[1]`))}>
-          <Undo size={14} {...fk(k(`${FIG}/Frame[1]/Icon/undo[0]`))} />
-          <span {...fk(k(`${FIG}/Frame[1]/${designOr("w6", `${FIG}/Frame[1]`, "")}[0]`))}>{designOr("w6", `${FIG}/Frame[1]`, "")}</span>
+      {FIGMA || live.reset ? (
+        <p className="wb-freset" {...fk(k(`${FIG}/Frame[${o + 1}]`))}>
+          <Undo size={14} {...fk(k(`${FIG}/Frame[${o + 1}]/Icon/undo[0]`))} />
+          {live.reset ? (
+            <button type="button" className="wb-linkbtn" onClick={live.reset}>{resetText}</button>
+          ) : (
+            <span {...fk(k(`${FIG}/Frame[${o + 1}]/${resetText}[0]`))}>{resetText}</span>
+          )}
         </p>
       ) : null}
       <RunStrip s={s} figmaKey={k(`${FIG}/Futures strip (20 dots)[0]`)} />
@@ -176,10 +208,141 @@ function useScenario({ projectId, run, scenario, k }: { projectId: string; run: 
   return { figure, map, tables };
 }
 
-function Results({ projectId, run, k }: { projectId: string; run: RunDetail; k: (p?: string) => string | undefined }): React.JSX.Element {
+const HOLDS = vocabLabel("terms", "no_feedback");
+const BAR_MAX = 75.7; // px: the tallest bar of the frame's lever cards
+const POLL_MS = 500;
+// Lead 2026-11-23: the levers that act through the builder response, so at beta 0 they move nothing.
+const BETA_BOUND = new Set(["cost_scale", "fee_multiplier", "rent_scale"]);
+
+/** Follow a job to its end over GET /jobs/{id}, reporting each state it passes through. */
+async function followJob(api: WorkbenchApi, jobId: string, onState: (state: string) => void): Promise<"done" | "failed" | "cancelled"> {
+  for (;;) {
+    const j = await api.getJob(jobId);
+    onState(j.state);
+    if (j.state === "done" || j.state === "failed" || j.state === "cancelled") return j.state;
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+}
+
+/**
+ * F6: the lever panel's data and the one live lever. Levers and bars come from GET levers and the saved points; a move asks V25's evaluate
+ * through the controller (liveLever.ts), so the panel shows the previous values busy until the point settles. One lever moves at a time
+ * (a point moves one lever, the others stay at the run's own value). Figma mode reads the drawn level of each lever from its chip.
+ */
+function useLevers({ api, projectId, run, scenario, frame, k }: { api: WorkbenchApi; projectId: string; run: RunDetail; scenario: string; frame: string; k: (p?: string) => string | undefined }) {
+  const rid = run.manifest.run_id;
+  const runHash = run.manifest.run_hash ?? rid;
+  const levers = useLoad(() => api.listLevers(projectId, rid), [api, projectId, rid]);
+  const list: LeverOut[] = levers.state === "ready" ? levers.data : [];
+  const want = useCallback((lever: string, level: number) => ({ runHash, lever, level, scenario, holds: HOLDS }), [runHash, scenario]);
+  const bars = useLoad(async () => {
+    if (!list.length) return [] as Array<Array<number | null>>;
+    const v = await loadValidator();
+    return Promise.all(list.map((l) => Promise.all(l.levels.map(async (lv) => {
+      const body = await api.readPoint(projectId, rid, l.id, lv).catch(() => null);
+      if (body === null) return null;
+      try {
+        return pointOf(v, body, want(l.id, lv)).median;
+      } catch {
+        return null; // a point that fails its checks draws no bar
+      }
+    }))));
+  }, [api, projectId, rid, levers.state, want]); // prettier-ignore
+  const s0 = run.state.find((x) => x.scenario === scenario) ?? null;
+  const live = useLiveRegion();
+  const [active, setActive] = useState<{ lever: string; ctl: LiveLever<LeverPoint> } | null>(null);
+  const [st, setSt] = useState<LiveState<LeverPoint> | null>(null);
+  const said = useRef("");
+  useEffect(() => {
+    setActive(null);
+    setSt(null);
+  }, [scenario, rid]);
+  const onMove = useCallback((leverId: string, index: number) => {
+    const l = list.find((x) => x.id === leverId);
+    if (!l || !s0) return;
+    let a = active;
+    if (!a || a.lever !== leverId) {
+      const initial: LeverPoint = { level: l.default, run_hash: runHash, median: s0.median, p10: s0.p10, p90: s0.p90 };
+      const ctl = createLiveLever<LeverPoint>({
+        evaluate: async (level) => {
+          const r = await api.evaluate(projectId, rid, leverId, level);
+          return r.kind === "job" ? r : { kind: "point", point: pointOf(await loadValidator(), r.point, want(leverId, level)) };
+        },
+        follow: (jobId, onState) => followJob(api, jobId, (state) => {
+          onState(state);
+          if (["queued", "running", "done", "failed", "cancelled"].includes(state)) live.job(state as JobState);
+        }),
+        read: async (level) => {
+          const body = await api.readPoint(projectId, rid, leverId, level);
+          return body === null ? null : pointOf(await loadValidator(), body, want(leverId, level));
+        },
+        check: () => null, // pointOf checked the run, lever, level, validator and the no-feedback line
+        summary: (p) => (p.median === null || p.p10 === null || p.p90 === null ? "" : NEW_COPY.leverSummary(num(p.median), num(p.p10), num(p.p90))),
+      }, initial);
+      ctl.subscribe(setSt);
+      a = { lever: leverId, ctl };
+      setActive(a);
+      setSt(ctl.state());
+    }
+    void a.ctl.move(l.levels[index]);
+  }, [active, api, list, live, projectId, rid, runHash, s0, want]); // prettier-ignore
+  useEffect(() => {
+    if (st?.announce && st.announce !== said.current) {
+      said.current = st.announce;
+      live.result(st.announce);
+    }
+  }, [st?.announce, live]);
+  const figmaBusy = FIGMA && frame === "w6-rerunning";
+  const busy = figmaBusy || Boolean(st?.busy);
+  const B = `${C}/Frame[0]/Frame[0]`;
+  const heights = bars.state === "ready" ? barHeights(bars.data, BAR_MAX) : list.map((l) => l.levels.map(() => 0));
+  const cards: LeverCardData[] = list.map((l, j) => {
+    const K = `${B}/Lever: ${l.label}[0]`;
+    const drawn = FIGMA ? Number(designOr(frame, `${K}/Frame[0]/Frame[1]`, "").replace(/[^\d.]/g, "")) : NaN;
+    const level = active?.lever === l.id && st ? st.level : Number.isFinite(drawn) ? l.levels[nearestIndex(l.levels, drawn)] : l.default;
+    return {
+      id: l.id,
+      label: l.label,
+      unit: l.unit,
+      levels: l.levels,
+      index: Math.max(0, l.levels.indexOf(level)),
+      bars: heights[j] ?? l.levels.map(() => 0),
+      medians: bars.state === "ready" ? (bars.data[j] ?? []) : l.levels.map(() => null),
+      // Figma: the frame's caption (a data string), or its copy note where the frame's note is copy (RUN_FIGMA.leverNotes).
+      why:
+        !FIGMA && BETA_BOUND.has(l.id) && bars.state === "ready" && s0 !== null && (bars.data[j] ?? []).length === l.levels.length && (bars.data[j] ?? []).every((m) => m !== null && m === s0.median)
+          ? NEW_COPY.leverFlat
+          : null,
+      note: FIGMA ? designOr(frame, K, "") || (RUN_FIGMA.leverNotes[(RUN_FIGMA.levers as readonly string[]).indexOf(l.label)] ?? "") : NEW_COPY.leverNote(formatLevel(l.unit, l.default)),
+    };
+  });
+  const moved = active && st && !st.busy && st.shown.level !== list.find((x) => x.id === active.lever)?.default ? st.shown : null;
+  const busyText = FIGMA ? RUN_FIGMA.rerunning : st ? NEW_COPY.leverBusy(st.shownRunHash) : "";
+  const view: LiveView = {
+    shown: moved,
+    busy,
+    busyText: st?.job ? `${busyText} ${jobTextOf(st.job.state)}` : busyText,
+    reset: moved ? () => { setActive(null); setSt(null); } : null, // prettier-ignore
+  };
+  const error = levers.state === "error" && !(levers.error instanceof ApiError && levers.error.status === 404) ? levers.error : st?.error ?? null;
+  const panel = (
+    <>
+      <LeverPanel levers={cards} busy={busy} onMove={onMove} k={(p) => k(`${B}${p}`)} />
+      {error ? <p className="wb-fnote" role="alert">{error instanceof Error ? error.message : String(error)}</p> : null}
+      {live.region}
+    </>
+  );
+  return { view, panel, has: cards.length > 0 };
+}
+
+const jobTextOf = (state: string): string => (["queued", "running", "done", "failed", "cancelled"].includes(state) ? jobTextFor(state as JobState) : state);
+
+function Results({ projectId, run, k, frame }: { projectId: string; run: RunDetail; k: (p?: string) => string | undefined; frame: string }): React.JSX.Element {
+  const api = useApi();
   const [scenario, setScenario] = useState(run.manifest.scenarios[0] ?? "");
   const pick = useId();
-  const { figure, map, tables } = useScenario({ projectId, run, scenario, k });
+  const levers = useLevers({ api, projectId, run, scenario, frame, k });
+  const { figure, map, tables } = useScenario({ projectId, run, scenario, k, frame, live: levers.view });
   const title = FIGMA ? RUN_FIGMA.w6Title : NEW_COPY.resultsTitle;
   return (
     <>
@@ -194,8 +357,11 @@ function Results({ projectId, run, k }: { projectId: string; run: RunDetail; k: 
             </select>
           </p>
         ) : null}
-        <section className="wb-card wb-figure" aria-label={NEW_COPY.resultsTitle} {...fk(k(FIG))}>{figure}</section>
-        {FIGMA ? <div className="wb-f6slot" aria-hidden="true" {...fk(k(`${C}/Frame[0]/Frame[0]`))} /> : null}
+        <section className="wb-card wb-figure" aria-label={NEW_COPY.resultsTitle} data-busy={levers.view.busy ? "" : undefined} {...fk(k(FIG))}>
+          {levers.view.busy ? <svg className="wb-fstale" aria-hidden="true"><rect rx="12" ry="12" /></svg> : null}
+          {figure}
+        </section>
+        {levers.panel}
         {tables}
       </div>
       <div className="wb-aside wb-raside" {...fk(k(`${C}/Frame[1]`))}>
@@ -228,7 +394,7 @@ export default function ResultsPage(): React.JSX.Element {
   const api = useApi();
   const load = useProjectData(id);
   const run = useLoad<RunDetail>(() => api.getRun(id, runId), [api, id, runId]);
-  const frame = "w6";
+  const frame = FIGMA && new URLSearchParams(window.location.search).get("figma-state") === "re-running" ? "w6-rerunning" : "w6";
   const k = keyer(frame);
   const top = designOr(frame, "Main[0]/Workbench top bar[0]", NEW_COPY.resultsTop(runId));
   if (load.state !== "ready" || run.state !== "ready") {
@@ -242,7 +408,7 @@ export default function ResultsPage(): React.JSX.Element {
   const d = load.data;
   return (
     <Shell frame={frame} active="results" project={d.project} side={sideState(d)} title={top} tray={trayFor(d.jobs)}>
-      <Results key={run.data.manifest.run_id} projectId={d.project.id} run={run.data} k={k} />
+      <Results key={run.data.manifest.run_id} projectId={d.project.id} run={run.data} k={k} frame={frame} />
     </Shell>
   );
 }

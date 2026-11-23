@@ -832,6 +832,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/levers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Levers
+         * @description The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in
+         *     the registered order; 404 for an unknown run, 409 for an unfinished one. A 1.x
+         *     run has no atoms to move, so it lists none and W6 draws no slider.
+         */
+        get: operations["list_levers_api_projects__project_id__runs__run_id__levers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/parcels": {
         parameters: {
             query?: never;
@@ -2151,6 +2173,24 @@ export interface components {
             p10: number;
             /** P90 */
             p90: number;
+        };
+        /**
+         * LeverOut
+         * @description One lever a W6 slider may move: its exact levels (rising) and its default.
+         */
+        LeverOut: {
+            /** Default */
+            default: number;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Levels */
+            levels: number[];
+            /** Source */
+            source: string;
+            /** Unit */
+            unit: string;
         };
         /** Limitation */
         Limitation: {
@@ -6292,6 +6332,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FunnelStage"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    list_levers_api_projects__project_id__runs__run_id__levers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeverOut"][];
                 };
             };
             /** @description Bad Request */
