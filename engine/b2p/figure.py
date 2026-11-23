@@ -36,6 +36,7 @@ from b2p.manifests import (
     CountyResult,
     RecordedRule,
     RunManifest,
+    SeResult,
     StateResult,
 )
 from b2p.outcome_draws import STATE, OutcomeDraws, read_outcome_draws
@@ -126,6 +127,11 @@ class _Figure(BaseModel):
     stamp: Stamp | None = Field(description="the face stamp; None: none applies yet")
     p_gt0: Share | None = None
     p_meaningful: Share | None = None
+    # V23 (lead pick B 2026-11-23, D-3.9, D-4.7, FI-26): the chances' own RQMC standard
+    # errors, copied from the run's replicate rows (se.json); None with se_p_note why.
+    se_p_gt0: float | None = Field(default=None, ge=0)
+    se_p_meaningful: float | None = Field(default=None, ge=0)
+    se_p_note: str | None = None
     threshold: float | None = None
     # V30 (checker 2026-11-16): the meaningful-effect rule behind threshold, read from
     # protocol.yaml at run time, so the caption's words follow the one editable value.
@@ -155,6 +161,10 @@ class _Figure(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> "_Figure":
+        if self.se_p_gt0 is not None and self.p_gt0 is None:
+            raise ValueError("se_p_gt0 needs p_gt0")
+        if self.se_p_meaningful is not None and self.p_meaningful is None:
+            raise ValueError("se_p_meaningful needs p_meaningful")
         numbers = (self.median, self.p10, self.p90)
         if self.no_value_reason is not None:
             if any(n is not None for n in numbers):
@@ -604,6 +614,52 @@ def _in_scope(m: RunManifest) -> bool:
     return m.outcome_metric == "permits_authorized" and m.horizon_years == 5
 
 
+# V23 (lead pick B 2026-11-23, FI-26): why a difference Figure's chance SEs are None.
+SE_NO_REPLICATES = (
+    "SE pending: this run has no RQMC replicate rows (se.json), so the chances have "
+    "no standard error"
+)
+SE_MISMATCH = (
+    "SE pending: the run's replicate rows do not match this Figure's chances, so their "
+    "standard errors are not shown"
+)
+SE_NO_MEANINGFUL = (
+    "SE pending: the run's replicate rows have no chance above T, so that chance has "
+    "no standard error"
+)
+SeRows = Mapping[tuple[str, str | None], SeResult]
+
+
+def _same(a: float | None, b: float | None) -> bool:
+    return (a is None and b is None) or (
+        a is not None and b is not None and abs(a - b) <= 1e-12
+    )
+
+
+def _chance_se(
+    row: SeResult | None, p_gt0: float, p_meaningful: float | None
+) -> dict[str, Any]:
+    """The chance SEs of one difference Figure from its replicate row (D-4.7): each is
+    copied only when the row's chance is this Figure's, else None and se_p_note
+    says why."""
+    if row is None:
+        return {"se_p_note": SE_NO_REPLICATES}
+    if row.no_estimate_reason is not None:
+        return {"se_p_note": f"SE pending: {row.no_estimate_reason}"}
+    if not _same(row.p_gt0, p_gt0):
+        return {"se_p_note": SE_MISMATCH}
+    out: dict[str, Any] = {"se_p_gt0": row.se_p_gt0}
+    if p_meaningful is None:
+        return out
+    if row.p_meaningful is None:
+        out["se_p_note"] = SE_NO_MEANINGFUL
+    elif not _same(row.p_meaningful, p_meaningful):
+        out["se_p_note"] = SE_MISMATCH
+    else:
+        out["se_p_meaningful"] = row.se_p_meaningful
+    return out
+
+
 def _stats(
     draws: OutcomeDraws | None,
     key: tuple[str, str],
@@ -611,19 +667,23 @@ def _stats(
     county: bool,
     m: RunManifest,
     lines: list[str],
+    se: SeRows | None = None,
 ) -> dict[str, Any]:
     """The per-draw fields of a difference Figure (V30 WP1), empty without draws.
-    Outside five-year permits P(effect > T) is left unset and cannot_say says why."""
+    Outside five-year permits P(effect > T) is left unset and cannot_say says why.
+    se: the run's replicate rows by (scenario, county or None), for the chance SEs."""
     if draws is None or key not in draws.diff:
         return {}
     if effect is not None and not _in_scope(m):
         effect = None
         lines.append(P_MEANINGFUL_SCOPE_LINE)
     st = difference_stats(draws.diff[key], draws.today[key], effect, county)
+    row = None if se is None else se.get((key[0], key[1] if county else None))
     return {
         "mean": st.mean,
         "p_gt0": st.p_gt0,
         "p_meaningful": st.p_meaningful,
+        **_chance_se(row, st.p_gt0, st.p_meaningful),
         "threshold": st.threshold,
         "threshold_rule": (
             None
@@ -648,6 +708,7 @@ def county_figure(
     m: RunManifest,
     draws: OutcomeDraws | None = None,
     effect: MeaningfulEffect | None = None,
+    se: SeRows | None = None,
 ) -> CountyFigure:
     """Return the difference Figure of one county result row of run m; with the run's
     per-draw outcomes it also carries mean, P(> 0) and P(effect > T), and with the
@@ -655,7 +716,7 @@ def county_figure(
     fields, lines = _common(m, row.scenario)
     if row.no_estimate_reason is None:
         fields.update(
-            _stats(draws, (row.scenario, row.county_fips), effect, True, m, lines)
+            _stats(draws, (row.scenario, row.county_fips), effect, True, m, lines, se)
         )
     if row.backtest_pass is None:
         lines.append(NOT_BACKTESTED_LINE)
@@ -727,10 +788,11 @@ def state_figure(
     m: RunManifest,
     draws: OutcomeDraws | None = None,
     effect: MeaningfulEffect | None = None,
+    se: SeRows | None = None,
 ) -> StateFigure:
     """Return the difference Figure of one state result row, given its county rows."""
     fields, lines = _common(m, row.scenario)
-    fields.update(_stats(draws, (row.scenario, STATE), effect, False, m, lines))
+    fields.update(_stats(draws, (row.scenario, STATE), effect, False, m, lines, se))
     if not row.pooled_gate_passed:
         lines.append(NO_POOLED_GATE_LINE)
     if _far_recorded(m, row.scenario):
@@ -846,10 +908,13 @@ def answers(
     counties: Sequence[CountyResult],
     draws: OutcomeDraws | None = None,
     effect: MeaningfulEffect | None = None,
+    se: Sequence[SeResult] | None = None,
 ) -> AnswersFile:
     """Return the answers file of run m: with per-draw outcomes, first the stamped
     state baseline Figure, then per scenario its state Figure and county Figures, in
-    scenario and county order."""
+    scenario and county order. se: the run's RQMC replicate rows (se.json), for the
+    chance SEs of the difference Figures (V23, FI-26); None: they say SE pending."""
+    rows = None if se is None else {(r.scenario, r.county_fips): r for r in se}
     if m.methods is None or m.methods_ref is None or m.run_hash is None:
         raise ValueError(f"refused: run {m.run_id} has no methods map or methods_ref")
     figures: list[Figure] = []
@@ -858,8 +923,8 @@ def answers(
         figures.append(Figure(baseline_figure(m, list(one.values()), draws)))
     for row in state:
         own = [c for c in counties if c.scenario == row.scenario]
-        figures.append(Figure(state_figure(row, own, m, draws, effect)))
-        figures.extend(Figure(county_figure(c, m, draws, effect)) for c in own)
+        figures.append(Figure(state_figure(row, own, m, draws, effect, rows)))
+        figures.extend(Figure(county_figure(c, m, draws, effect, rows)) for c in own)
     return AnswersFile(
         schema_version=SCHEMA_VERSION,
         run_hash=m.run_hash,
@@ -879,6 +944,12 @@ def answers_from_run(run_dir: Path, protocol: Path = PROTOCOL) -> AnswersFile:
     m = RunManifest.model_validate(read("manifest.json"))
     state = [StateResult.model_validate(r) for r in read("state.json")]
     counties = [CountyResult.model_validate(r) for r in read("counties.json")]
+    # V23: the replicate rows of a 2.x run; a run without se.json gets SE pending.
+    se = (
+        [SeResult.model_validate(r) for r in read("se.json")]
+        if (run_dir / "se.json").is_file()
+        else None
+    )
     return answers(
-        m, state, counties, read_outcome_draws(run_dir), meaningful_effect(protocol)
+        m, state, counties, read_outcome_draws(run_dir), meaningful_effect(protocol), se
     )
