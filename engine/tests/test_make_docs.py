@@ -241,6 +241,31 @@ def test_make_docs_refuses_to_write_when_the_gate_fails(
         t.main(["--check"])
 
 
+# A1-5 (AMENDMENT-A1, worklist row 37): every equation the method doc prints cites its
+# opened source; a planted equation without one fails the gate and nothing is written.
+def test_every_shipped_equation_cites_a_source() -> None:
+    assert tool().equation_problems(hazard.equations()) == []
+
+
+@pytest.mark.parametrize("source", [None, "", "   "])
+def test_a_planted_equation_without_a_source_fails_the_gate(
+    monkeypatch: pytest.MonkeyPatch, source: str | None
+) -> None:
+    t = tool()
+    planted = [dict(eq) for eq in hazard.equations()]
+    if source is None:
+        del planted[0]["source"]
+    else:
+        planted[0]["source"] = source
+    problems = t.equation_problems(planted)
+    assert problems == [f"equation {planted[0]['title']!r}: no source (A1-5)"]
+    monkeypatch.setattr(t.hazard, "equations", lambda: planted)
+    with pytest.raises(SystemExit):
+        t.main(["--check"])
+    with pytest.raises(ValueError, match="no source"):
+        t.block_equations(t.Sources(ROOT))
+
+
 # 6. clause-ledger totals per compiled bill
 def test_every_clause_ledger_total_is_in_the_method_doc() -> None:
     text = METHOD.read_text(encoding="utf-8")
