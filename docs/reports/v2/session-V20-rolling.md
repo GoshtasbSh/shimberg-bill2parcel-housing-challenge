@@ -1,0 +1,61 @@
+# Session V20-rolling: the Alachua 2.x rolling-origin backtest, as a diagnostic
+
+This report covers the lead's decision of 2026-11-22 on the PREP note (docs/reports/v2/prep-2x-backtest.md on v3/V20-numbers2). The build is the D-1.8 rolling-origin backtest for Alachua as a DIAGNOSTIC, not sealed and with no stamp; the sealed read stays for Phase S, statewide. It is code and tests on synthetic inputs only, with no refit on the real store. Branch v3/V20-rolling from v3/V20-repro 1df6489 (the reproduce fix). bill2parcel/data was not written.
+
+## What was built
+
+- engine/b2p/rolling.py (new):
+  - `nb_size`: the fitted nb_k is the overdispersion r of fit_inputs.nb_dispersion (variance mu + r mu^2). The NegBin size of passrule.nb_mixture_cdf is 1 / r, and r <= 0 is Poisson. The NB_NOTE text calls the stored value "k = 1/r", but the code stores r. Without the inversion the 1-unit cell would use size 0.025 instead of 39.4.
+  - `class_forecast`: expected annual units per draw and class at beta 0. It runs smooth.class_units on the origin's today atoms, with the 3-4 options on the pooled 2-4 intercept (as hazard_run._smooth_alpha does), plus the new-plat line. The two classes add to the pooled fit exactly (test).
+  - `cap`: scales a draw down in proportion above the origin's annual ceiling (estimate: the engine caps totals only).
+  - `score_cell`: the D-4.8 (0) mixture predictive on buildings, randomized PIT, coverage of the central 80%, and CRPS in units for the model and for the 5-year persistence ensemble. It uses the registered b2p.passrule functions, unchanged.
+  - `read_counts`, `persistence`: BPS buildings per class. A missing class counts 0; a missing persistence year is refused, never filled.
+  - `score_origin`: a class with no units per building is NOT FOUND and not scored.
+  - `run`: origins in order, one generator seeded with the registered PIT seed 20261116, blocks {2020-21, 2022-25}. The registered pooled rule is applied and reported as `would_pass_registered_rule`, never as passed. The result always has `sealed: False`, `stamp: None` and the lead's label.
+  - `window_label`: 2015-2020 is in-sample for 2.x (fit years 2016-2019).
+  - The real hook, `origin_forecaster`, is not run on real data yet. Per origin it does:
+    - builds the {t-1}F PIN store (fit_year.build) and runs its today atoms (fit_year.run_pair);
+    - loads the origin's fitted file;
+    - draws as a 2.x run does (hazard_run.params_of, e_prior_of, beta_of, draws_for);
+    - calls `forecast_from`. That function refuses a fitted file whose labels name a fit year at or after t (D-1.8). An origin without its refit returns the reason "refit for fit years 2016-(t-1) not run yet (the lead schedules the refits in a quiet window)".
+- tools/v20_rolling.py (new): runs the diagnostic on the store in B2P_DATA_DIR, with `--fitted origin=sha` pairs, and prints JSON. It reads the ceilings from runs.origin_ceiling_bases.
+- docs/method.md section 28: the method, labels and run line. It names the ceiling section as 27, the number after v3/V20-numbers2 merges.
+
+## Tests (written first)
+
+- engine/tests/test_v20_rolling.py, 17 tests: nb size; the pooled split; the cap; covered and not covered cells; seed determinism; counts; persistence; a NOT FOUND cell; the run never seals or stamps, and a missing refit is reported; same inputs give the same result; a better forecast scores more skill; the in-sample window; the hook's fit-year guard and beta-0 forecast; the quiet-window reason.
+- The 13 scoring tests failed first because the module did not exist.
+- I wrote the 4 hook tests after a first draft of the hook. I then took the hook out, saw the 4 tests fail, and put it back, so they were red before the code they test was in place.
+- Related files (passrule, passrule_sim, make_docs, smooth, fit_year, methods and the new file): 764 passed. Ruff, format, mypy, import_lint and call_lint are clean. make_docs --check exits 0.
+
+## Real store (smoke only, no refit, no scoring)
+
+- `tools/v20_rolling.py` on the scratch store (worktrees/V20-scratch) with no fitted files ran every origin as "not run" with its refit reason.
+- Ceilings read: 2020 1,653.2, 2021 1,772.4, 2022 1,996.2, 2023 2,119.4, 2024 2,129.8, 2025 2,015.8 units a year.
+- Origin 2020 could run now: the current fitted file f3349e13 fits 2016-2019, which is before 2020. It costs one store build and two deterministic runs plus scoring. I did not run it; it scores a sealed year, so that is the lead's call.
+
+## Timings (NOT JUDGED; `uptime` load 30 to 72)
+
+- Scoring six synthetic origins at 1,024 draws took 4.5 s (median of 5). No existing code path changed, so there is no regression to measure.
+
+## For the quiet window (the lead's schedule)
+
+1. Refits for origins 2021-2025 on fit years 2016 to t-1. fit_write.build reads the constant YEARS (2016-2019), so it needs a years parameter, or one fit-year spec per origin. That is not built here.
+2. `uv run python tools/v20_rolling.py --out <folder> --fitted 2020=f3349e13... 2021=<sha> ...`, then the report row.
+
+## FOR THE TEAM LEAD
+
+- Label: the lead's text says "origins before 2024" are pseudo-out-of-sample. Origin 2025 also has no prior-year NAL (2024F was not fetched), and the BEBR and ACS inputs are dated 2026 for every origin. So each origin also carries its own sample label from its store's protocol. Expect every origin, 2024 included, to read pseudo-out-of-sample.
+- The fitted nb_k naming (NB_NOTE "k = 1/r", value r) is a documentation slip in fit_inputs. The value is used correctly here. I left NB_NOTE alone because it is part of the fitted file's labels.
+- On v3/V20-numbers2, the 1.x lines quoting 2015-2020 should also carry "in-sample for 2.x". I add that there as a separate commit, to keep this branch free of conflicts.
+- graphify: 3 queries.
+  - (1) pass rule, PIT, CRPS, persistence: it found test_protocol and assumptions, which led to validation/protocol.yaml pass_rule and b2p.passrule.
+  - (2) method.md backtest section: it returned app pages only, so git grep was used instead.
+  - (3) the repro graph was linked first. This worktree's own graph is built by the post-commit hook.
+  - The fit and smooth seams (fit_write, smooth, hazard_run.draws_for, runs._hazard_setup) were found by reading those modules.
+
+## NEXT
+
+- The quiet-window refits and run, as above. Then the full make test lint under worktrees/.fulltest.lock before merge.
+
+READY: unblocks V20-rolling-refits
