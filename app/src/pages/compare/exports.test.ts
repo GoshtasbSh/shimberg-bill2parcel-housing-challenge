@@ -59,3 +59,13 @@ describe("comparison PDF", () => {
     expect(t).toContain("s149");
   });
 });
+
+// Session V23 (lead, 2026-11-22): the PDF header names the run's place scope (content/scope.ts scopeName), "statewide" only for a
+// statewide run (scope null).
+describe("comparison PDF scope (V23)", () => {
+  it("names the county of a one-county run, and says statewide only without a scope", () => {
+    expect(text(comparisonPdf(ROWS, null, H, "Alachua County"))).toContain("over five years, Alachua County");
+    expect(text(comparisonPdf(ROWS, null, H, "Alachua County"))).not.toContain("statewide");
+    expect(text(comparisonPdf(ROWS, null, H))).toContain("over five years, statewide");
+  });
+});
