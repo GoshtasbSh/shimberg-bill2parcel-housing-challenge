@@ -1707,6 +1707,11 @@ def _run_simulation(
                 f"cap {CAP_BYTES:,}: {store_layout}"
                 + (" (live lane refused for the shard over the cap)" if over else "")
             )
+            # D-2.6 (V25 row 33): the atoms counted per county, with the timers
+            lines.append(
+                "atoms by county: "
+                + ", ".join(f"{c}={tables[c].num_rows}" for c in sorted(tables))
+            )
             mark = tick("place rollup and atom store", mark)
             cap_fix = None
             counts = county_counts(h)
