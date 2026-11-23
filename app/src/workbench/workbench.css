@@ -594,3 +594,7 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wpl-bsub,.wpl-kind{color:var(--text-secondary)}
 .wpl-after{color:var(--text-primary)}
 .wpl-head>svg:first-child{color:var(--accent-text)}
+.wpl-summary{display:grid;gap:8px;font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wpl-summary p{margin:0}
+.wpl-stext{color:var(--text-primary)}
+.wpl-slabel{font-size:12px;line-height:16px;color:var(--text-tertiary)}

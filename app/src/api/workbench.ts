@@ -134,8 +134,12 @@ export function workbenchApi(t: Transport) {
     listProviders: () => call<Providers>("GET", "/api/llm/providers"),
     // V28b (WP3, A1-7): parcel search by id or site address, and one parcel's card (summary off; Q2 adds the chosen provider).
     findParcels: (id: string, runId: string, q: string) => call<ParcelHit[]>("GET", `${P}/runs/{run_id}/parcels`, { project_id: id, run_id: runId }, { query: { q } }),
-    inspectParcel: (id: string, runId: string, coNo: number, parcelId: string, scenario: string) =>
-      call<ParcelPayload>("GET", `${P}/runs/{run_id}/parcels/{co_no}/{parcel_id}`, { project_id: id, run_id: runId, co_no: String(coNo), parcel_id: parcelId }, { query: { scenario, summary: "false" } }),
+    // V28b (Q2): with summary, the held provider choice rides in the query (base_url, model) and its key only in the header.
+    inspectParcel: (id: string, runId: string, coNo: number, parcelId: string, scenario: string, summary?: { provider?: ProviderChoice; key?: string }) =>
+      call<ParcelPayload>("GET", `${P}/runs/{run_id}/parcels/{co_no}/{parcel_id}`, { project_id: id, run_id: runId, co_no: String(coNo), parcel_id: parcelId }, {
+        query: { scenario, summary: summary ? "true" : "false", ...(summary?.provider ? { base_url: summary.provider.base_url, model: summary.provider.model } : {}) },
+        ...(summary?.key !== undefined ? { key: summary.key } : {}),
+      }),
     // Session F5 (WP2): the review writes. base_hash always comes from the last GET /draft or the DraftView a PATCH returned.
     patchRule: (id: string, ruleId: string, body: RulePatch) => call<DraftView>("PATCH", `${P}/draft/rules/{rule_id}`, { project_id: id, rule_id: ruleId }, { body }),
     commitRules: (id: string, body: CommitRequest) => call<RulesVersion>("POST", `${P}/rules/commit`, { project_id: id }, { body }),

@@ -13,6 +13,7 @@ import { counties } from "../map/flMapData";
 import { designTexts, FIGMA, keyer, useApi, useLoad } from "./client";
 import { NAV, PARCEL, PARCEL_FIGMA } from "./copy";
 import { designRects } from "./fixtureTransport";
+import { compileAuth } from "./keyStore";
 import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor } from "./Shell";
 import { ErrorBox, ErrorState, Pending } from "./states";
@@ -277,8 +278,41 @@ function LiveDrawer({ projectId, runId, hit, scenario, onClose }: { projectId: s
         <span>{p.state === "ready" && p.data.card ? p.data.card.line : PARCEL.a17}</span>
       </p>
       {body}
+      {p.state === "ready" && p.data.card ? <SummaryBox projectId={projectId} runId={runId} hit={hit} scenario={scenario} /> : null}
       <Note />
     </aside>
+  );
+}
+
+/** V28b (Q2): a model-written summary on request, by the provider held on Settings (its key only in the request header). */
+function SummaryBox({ projectId, runId, hit, scenario }: { projectId: string; runId: string; hit: ParcelHit; scenario: string }): React.JSX.Element {
+  const api = useApi();
+  const [state, setState] = useState<{ text: string; by: string | null } | { error: unknown } | { off: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const write = async (): Promise<void> => {
+    const auth = compileAuth();
+    if (auth === null) return setState({ off: PARCEL.aiOff });
+    setBusy(true);
+    try {
+      const got = await api.inspectParcel(projectId, runId, hit.co_no, hit.parcel_id, scenario, auth);
+      const s = got.summary;
+      setState(s && s.status === "ok" && s.text ? { text: s.text, by: s.written_by ?? null } : { off: s?.reason ?? PARCEL.noSummary });
+    } catch (e) {
+      setState({ error: e });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="wpl-summary" aria-label={PARCEL.summary}>
+      <button type="button" className="btn secondary m" onClick={() => void write()} disabled={busy}>{PARCEL.writeSummary}</button>
+      {state && "text" in state ? (
+        <div role="status">
+          <p className="wpl-stext">{state.text}</p>
+          <p className="wpl-slabel">{PARCEL.modelWritten(state.by)}</p>
+        </div>
+      ) : state && "off" in state ? <p role="status">{state.off}</p> : state && "error" in state ? <ErrorBox error={state.error} compact /> : null}
+    </section>
   );
 }
 

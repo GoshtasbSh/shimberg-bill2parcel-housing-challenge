@@ -387,6 +387,11 @@ export const PARCEL = {
   proxy: PROXY_LABEL,
   usd: (x: number | null) => (x === null ? NOT_FOUND : x.toLocaleString("en-US", { maximumFractionDigits: 0 })),
   workbenchOnly: "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+  summary: "Model-written summary",
+  writeSummary: "Write a summary with AI",
+  aiOff: "AI is off (None is chosen on Settings).",
+  noSummary: "No summary came back.",
+  modelWritten: (by: string | null) => `Model-written${by ? ` by ${by}` : ""}; every number is the engine's, checked before it is shown.`,
 } as const;
 
 /** W7 copy the frame draws in figma mode only (Session V28b, WP3): its labels and its sample change rows; the live page writes the

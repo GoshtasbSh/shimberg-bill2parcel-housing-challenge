@@ -9,6 +9,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { PARCEL } from "./copy";
+import { forgetKey, holdChoice, holdKey } from "./keyStore";
 
 const P = "/api/projects/{project_id}";
 const RUN = "a".repeat(64);
@@ -38,7 +39,7 @@ function fake(runs: unknown[], c: unknown = card): Transport & { calls: WbReques
     "GET /api/layers": [],
     [`GET ${P}/runs/{run_id}`]: { manifest: { scenarios: ["synthetic-bill"] } },
     [`GET ${P}/runs/{run_id}/parcels`]: [{ parcel_id: "SYN-1", co_no: 11, county_fips: "12001", address: "1 Synthetic St", city: "Synthville", zip: null }],
-    [`GET ${P}/runs/{run_id}/parcels/{co_no}/{parcel_id}`]: payload(c),
+    [`GET ${P}/runs/{run_id}/parcels/{co_no}/{parcel_id}`]: { ...payload(c), summary: { text: "A synthetic summary.", model_written: true, status: "ok", reason: null, written_by: "claude.example.test · m1" } },
   };
   return {
     calls,
@@ -98,6 +99,31 @@ describe("W7 Parcel lookup", () => {
     fireEvent.submit(box.closest("form") as HTMLFormElement);
     fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
     expect(await screen.findByText(PARCEL.noCard)).toBeTruthy();
+  });
+
+  it("writes a summary with the held provider: the key only in that request's header", async () => {
+    const KEY = `v28b-canary-${crypto.randomUUID()}`;
+    holdChoice({ id: "anthropic", label: "Anthropic Claude", host: "claude.example.test", base_url: "https://claude.example.test/v1", model: "m1" });
+    holdKey(KEY);
+    try {
+      const t = fake([runRow]);
+      mount(t);
+      const box = await screen.findByLabelText(PARCEL.searchLabel);
+      fireEvent.change(box, { target: { value: "SYN" } });
+      fireEvent.submit(box.closest("form") as HTMLFormElement);
+      fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+      fireEvent.click(await screen.findByRole("button", { name: PARCEL.writeSummary }));
+      expect(await screen.findByText("A synthetic summary.")).toBeTruthy();
+      expect(screen.getByText(PARCEL.modelWritten("claude.example.test · m1"))).toBeTruthy();
+      const keyed = t.calls.filter((c) => c.key !== undefined);
+      expect(keyed).toHaveLength(1);
+      expect(keyed[0].key).toBe(KEY);
+      expect(keyed[0].query).toEqual({ scenario: "synthetic-bill", summary: "true", base_url: "https://claude.example.test/v1", model: "m1" });
+      for (const c of t.calls) expect(JSON.stringify(c.query ?? {})).not.toContain(KEY);
+    } finally {
+      forgetKey();
+      holdChoice(null);
+    }
   });
 
   it("asks for a run first when the project has none", async () => {
