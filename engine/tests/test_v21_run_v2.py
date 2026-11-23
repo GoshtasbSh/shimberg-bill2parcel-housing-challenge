@@ -765,8 +765,9 @@ def test_the_state_figure_carries_the_demand_label_and_the_uncapped_band(
     assert f.ceiling_binding is state["demand_limited"]
     assert (state["demand_limited_label"] in f.labels) is state["demand_limited"]
     line = figure.uncapped_line(
-        state["uncapped_delta"], state["uncapped_bill"], state["uncapped_today"]
-    )
+        state["uncapped_delta"], state["uncapped_bill"], state["uncapped_today"],
+        figure.metric_unit("permits_authorized", 5),  # V28b: the run's metric unit
+    )  # fmt: skip
     assert line in f.cannot_say
     assert line.startswith("uncapped supply potential (before the demand ceiling): ")
 

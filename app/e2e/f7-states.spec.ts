@@ -36,7 +36,9 @@ function failures(page: Page): string[] {
 }
 
 const NOT_FOUND = VOCAB.terms.page_not_found;
-for (const path of ["/no-such-page", "/fl/no/such/deep/path", "/workbench/projects/syn1/data", "/workbench/projects/syn1/parcels", "/workbench/settings"]) {
+// V28b built /workbench/settings (W8), /workbench/projects/:id/parcels (W7) and /data (W4, layers only), so they leave this list; their
+// own e2e (settings-key, parcel-lookup, data-layers) cover them.
+for (const path of ["/no-such-page", "/fl/no/such/deep/path", "/workbench/projects/syn1/no-such-section"]) {
   test(`F7-9 ${path}: the catch-all page with its h1 and gloss`, async ({ page }) => {
     const errs = failures(page);
     await mockApi(page);

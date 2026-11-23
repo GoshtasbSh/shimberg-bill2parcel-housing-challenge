@@ -112,6 +112,9 @@ export const NEW_COPY = {
   failed: "Failed",
   stoppedState: (state: string) => `Drafting stopped: ${state}`,
   refusedBodyLive: "The key may be wrong or expired. It was never stored. Runs never need the AI.",
+  // V28b (WP1): the compile with None held, and the link to the provider settings.
+  aiOff: "AI drafting is off (None is chosen on Settings). Write or import rules by hand, or choose a provider.",
+  openSettings: "Open AI provider settings",
   // WP2 (TEAM NOTE copy): W3, W3c, W3d, W3e and M8 strings no frame draws, or live variants of frame text that would be untrue live.
   reviewerName: "Reviewer name",
   needReviewer: "Enter your name as reviewer to decide rules.",
@@ -274,6 +277,147 @@ export const DASH = {
   notStarted: NEW_COPY.notStarted,
 } as const;
 
+/** W8 Settings: AI provider (Session V28b, WP1): the frame's labels plus the live strings of states the frame does not draw. */
+export const SETTINGS = {
+  title: "AI provider",
+  lead: "The AI only drafts rules for a person to review. Runs, results and replication never need it.",
+  legend: "AI provider for drafting rules",
+  yourKey: "your key",
+  yourModel: "your model",
+  compatible: "OpenAI-compatible host",
+  allowedList: "choose from the allowed list",
+  local: "Local model on this computer",
+  // The local row's line is built from the loopback host (another frame tags the whole line as a data value, so it never ships whole).
+  localSub: ["127.0.0.1", "no key", "free"].join(" · "),
+  localOff: "127.0.0.1 · needs local mode (B2P_LOCAL_MODE=1)",
+  localHost: "127.0.0.1",
+  none: "None",
+  noneSub: "No AI. Write or import rules by hand.",
+  noneNote: "Full replication works with no model",
+  notMeasured: "Compiler score: not measured",
+  notMeasuredModel: "Compiler score: not measured for this model",
+  score: (precision: number, recall: number, n: number) => `Compiler score: precision ${precision.toFixed(2)}, recall ${recall.toFixed(2)} (n = ${n})`,
+  keyLabel: (name: string) => `Your ${name} key`,
+  show: "Show",
+  hide: "Hide",
+  held: (tail: string) => `Key ending …${tail}, held in this tab's memory.`,
+  enterKey: "Enter your key. It stays in this tab's memory only.",
+  keyOptional: "Optional: with no key of your own, the server's model settings are used.",
+  hostLabel: "Host",
+  modelLabel: "Model id",
+  modelHint: "model id, as the host names it",
+  localUrlLabel: "Local model address",
+  localUrlHint: "http://127.0.0.1:PORT/v1",
+  use: "Use this provider",
+  forget: "Forget key now",
+  forgotten: "The key is forgotten.",
+  saved: (name: string, model: string) => `Drafting now uses ${name} (${model}) in this tab.`,
+  savedDefault: (name: string) => `Drafting now uses ${name} with the server's own settings.`,
+  savedNone: "No AI: drafting is off. Write or import rules by hand.",
+  needModel: "Enter the model id first.",
+  needKey: "Enter your key first.",
+  needHost: "No allowed host is listed for this choice.",
+  needLocalUrl: "Enter the local model address first.",
+  lastDraft: (host: string | null, model: string, score: string) => `Last draft in this project: ${host ?? "recorded replay"} · ${model}. ${score}.`,
+  where: "Where your key goes",
+  kept: "Kept only in this tab's memory.",
+  notSaved: "Not saved on this device: no cookies, no storage, not in the URL.",
+  reload: "Reloading or closing the tab forgets it.",
+  sentTo: (host: string) => `Sent only to ${host} through the local Bill2Parcel API, for drafting rules.`,
+  nothingSent: "Nothing is sent: with None no model is called.",
+  neverWritten: "Never written to logs, runs, recordings or exports.",
+} as const;
+
+/** The live sidebar AI pill (Session V28b, WP1); figma mode draws COPY.aiName and COPY.aiKey. */
+export const PILL = {
+  name: (label: string) => `AI: ${label.replace(/ \(default\)$/, "")}`,
+  serverDefault: "AI: server default",
+  off: "AI: off",
+  offSub: "drafting by hand",
+  noKey: "no key in this tab",
+} as const;
+
+/** W7 Parcel lookup (Session V28b, WP3): the live strings; figma mode draws the frame's own texts. */
+/** V28b: the source-status labels the parcel card shows, from vocab.ts (D-3.12: never typed elsewhere). */
+const PROXY_LABEL = vocabLabel("source_status", "proxy");
+const NOT_FOUND = vocabLabel("source_status", "not_found");
+
+export const PARCEL = {
+  searchLabel: "Search parcels by parcel ID or site address",
+  searchHint: "parcel ID or address",
+  hits: "Parcels found",
+  noHits: "No parcel of this run matches.",
+  noRun: "No run yet: start a run on Check and run, then look up its parcels.",
+  pick: "Search a parcel ID or a site address, then open a result.",
+  sketch: (id: string) => `Sketch of parcel ${id} and its neighbours, from the store's shapes`,
+  title: (id: string) => `Parcel ${id}`,
+  close: "Close the parcel",
+  a17: "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
+  noCard: "This run is not a 2.x run, so it has no parcel card.",
+  cardRefused: (why: string) => `The parcel card is not shown: ${why}`,
+  county: "County",
+  zoning: "Zoning today",
+  zoningText: (cls: string | null, code: string | null, source: string | null) =>
+    [cls ?? NOT_FOUND, code ? `(${code})` : null].filter(Boolean).join(" ") + (source ? `, ${source}` : ""),
+  lot: "Lot",
+  lotText: (acres: number | null, use: string | null) => [acres === null ? `size ${NOT_FOUND}` : `${acres.toFixed(2)} acres`, use ? `DOR use code ${use}` : null].filter(Boolean).join(" · "),
+  inScope: (bill: string) => `In scope of ${bill}`,
+  yes: "Yes",
+  no: "No",
+  notFound: NOT_FOUND,
+  bestOver: "Best option: today vs the bill",
+  today: "Today",
+  under: (bill: string) => `Under ${bill}`,
+  nothing: "Nothing worth building",
+  gBelow: "g below zero in every future",
+  option: (name: string, units: number) => `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${units.toFixed(units % 1 ? 1 : 0)} units`,
+  gPositive: (n: number) => `g positive in ${n} of 10 futures`,
+  chance: (m: string, lo: string, hi: string) => `yearly chance ${m} (80% interval ${lo} to ${hi})`,
+  homes5: (m: string, lo: string, hi: string) => `five-year homes ${m} (80% interval ${lo} to ${hi})`,
+  why: "What changed here and why",
+  noChange: "The bill changes no field of this lot.",
+  todayVal: (v: string) => `Today ${v}`,
+  billVal: (v: string) => `→ bill ${v}`,
+  rule: (id: string, clause: string) => `${id} · ${clause} · quote`,
+  noQuote: "no evidence quote recorded",
+  priced: "Priced options under the bill (USD)",
+  option0: "Option",
+  value: "Value",
+  costs: "Costs",
+  margin: "Margin",
+  proxy: PROXY_LABEL,
+  usd: (x: number | null) => (x === null ? NOT_FOUND : x.toLocaleString("en-US", { maximumFractionDigits: 0 })),
+  workbenchOnly: "Workbench only. Not shown on the public site until counsel confirms parcel data can be republished.",
+  summary: "Model-written summary",
+  writeSummary: "Write a summary with AI",
+  aiOff: "AI is off (None is chosen on Settings).",
+  noSummary: "No summary came back.",
+  modelWritten: (by: string | null) => `Model-written${by ? ` by ${by}` : ""}; every number is the engine's, checked before it is shown.`,
+} as const;
+
+/** W7 copy the frame draws in figma mode only (Session V28b, WP3): its labels and its sample change rows; the live page writes the
+ *  run's own fields (PARCEL). */
+export const PARCEL_FIGMA = {
+  a17: PARCEL.a17,
+  county: "County",
+  zoning: "Zoning today",
+  lot: "Lot",
+  scopeYes: "Yes: commercial zoning",
+  over: "Best option: today vs the bill",
+  today: "Today",
+  nothing: "Nothing worth building",
+  gBelow: "g below zero",
+  why: "What changed here and why",
+  c1: "Max density",
+  c2: "Parking per unit",
+  relaxing: "relaxing",
+  t1: "Today A du/acre",
+  t2: "Today A",
+  cite: "code § cite",
+  proxy: PROXY_LABEL,
+  b1: "→ bill B du/acre",
+} as const;
+
 /** The login page (V23, ARCH-24 (b), TL12): the API's password login. No Figma frame; built from F1 components and tokens. */
 export const LOGIN_COPY = {
   title: "Log in to the workbench",
@@ -288,4 +432,59 @@ export const LOGIN_COPY = {
   logout: "Log out",
   loggedOut: "You are logged out.",
   loginOff: "This server has no login: the workbench is open on this machine only (loopback).",
+} as const;
+
+/** V28b WP2a (frame W4, lead Q5 and W4-1 to W4-4, 2026-11-22): the Layers-only Data page. The Source column is the layer's source_url
+ *  host (never an invented publisher), the Status column the registry's own status word, and the switches show state only: variant runs
+ *  exist (V25b: b2p run variant, POST /runs/{id}/variants) but W4 has no UI button for them (lead 2026-11-22). */
+export const DATA = {
+  title: "Data and methods",
+  lede: "Turning a layer off or swapping it creates a new run. The published run is never changed.",
+  tabs: "Data and methods views",
+  layers: "Layers",
+  methods: "Methods",
+  caption: "Data layers: source, version, the steps that use each and its status",
+  switchCol: "In use",
+  layer: "Layer",
+  source: "Source",
+  version: "Version",
+  usedBy: "Used by",
+  status: "Status",
+  inUse: "In use",
+  notInUse: "Not in use",
+  noSource: "no source recorded",
+  notFetched: "not fetched",
+  fetched: (date: string) => `fetched ${date}`,
+  limits: (n: number) => `Known limits (${n})`,
+  variantLater:
+    "Turning a layer off or swapping it makes a data-sensitivity variant run. Variant runs are started from the command line (b2p run variant) or the API (POST …/runs/{run}/variants); this page lists the layers only.",
+  methodsLater:
+    "This page lists the data layers only. A method variant run is started from the command line (b2p run variant) or the API (POST …/runs/{run}/variants).",
+  licence: "Licence check",
+  licenceText: "A new layer needs a free licence and a direct download. Layers that fail stay fetch-only and are never shipped.",
+  none: "No data layers are registered yet.",
+} as const;
+
+/** W4 copy the frame draws in figma mode only (Session V28b, WP2a): its sample layer rows [layer, source, version, used by, stamp], the
+ *  Add a layer button and the pending variant card's literals. A null cell is a design-fixture data value (a version, a source, the
+ *  variant sentence): figma mode reads it from the fixture in node order, so no fixture value ships in the production bundle. The live
+ *  page writes the API's own layers (DATA). */
+const NOT_COMPUTED = vocabLabel("source_status", "not_computed");
+export const DATA_FIGMA = {
+  add: "Add a layer",
+  rows: [
+    ["Parcels", "Florida Geographic Information Office", "2026", "All stages", "found"],
+    ["Parcel attributes", "Dept. of Revenue NAL", null, "All stages", "found"],
+    ["Today's zoning", null, null, "Feasibility", PROXY_LABEL],
+    ["Impact fees", "County and city schedules", "2025", "Costs", "found"],
+    ["Rents", null, null, "Value", "found"],
+    ["Construction cost", "Census BPS value per unit", "2025", "Costs", "estimate"],
+    ["Flood zones", "FEMA NFHL", null, "Eligibility", "found"],
+    ["Transit stops", "National Transit Map + GTFS", null, "Parking rule", "found"],
+    ["Property insurance", "Citizens / OIR territories", "not fetched", "Costs", NOT_COMPUTED],
+  ] as ReadonlyArray<readonly [string, string | null, string | null, string, string]>,
+  notComputed: NOT_COMPUTED,
+  variantOver: "Pending variant",
+  variantTitle: "Property insurance turned off",
+  variantButton: "Create variant run",
 } as const;

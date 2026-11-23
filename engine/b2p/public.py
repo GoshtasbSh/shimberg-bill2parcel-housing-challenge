@@ -99,6 +99,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "default_sampling",
         "fake_provider",
         "load_config",
+        "llm_hosts",  # V28b: the Settings screen lists the allowlist
+        "local_mode",  # V28b: and whether a loopback model is allowed
         "navigator_provider",
         "read_env_file",
     ),
@@ -161,12 +163,23 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "unconsumed_fields",
         "value_problems",
     ),
+    # V28b WP3 (A1-7, A2-8): one lot of a finished 2.x run, for the parcel card.
+    "b2p.lot": (
+        "A17_LINE",
+        "UNCAPPED_LABEL",
+        "lot_changes",
+        "lot_facts",
+        "lot_outlook",
+        "lot_place",
+        "lot_run",
+    ),
     "b2p.runnames": ("DEFAULT_SCENARIOS", "Metric"),
     "b2p.runs": (
         "BETA_SWEEP_FILE",
         "DETERMINISTIC",
         "RESULT_FILES",
         "check_inputs",
+        "resolve_fitted",  # V28b (lead F7-7): a workbench 2.x run's fitted files
         "run_simulation",
         "require_sweep",
         "run_sweep",
@@ -271,7 +284,9 @@ if TYPE_CHECKING:
         check_base_url,
         default_sampling,
         fake_provider,
+        llm_hosts,
         load_config,
+        local_mode,
         navigator_provider,
         read_env_file,
     )
@@ -294,6 +309,15 @@ if TYPE_CHECKING:
         saved_point,
     )
     from b2p.livestore import LiveStore, budget_bytes, county_band
+    from b2p.lot import (
+        A17_LINE,
+        UNCAPPED_LABEL,
+        lot_changes,
+        lot_facts,
+        lot_outlook,
+        lot_place,
+        lot_run,
+    )
     from b2p.manifests import (
         BetaSweepRow,
         CountyResult,
@@ -344,6 +368,7 @@ if TYPE_CHECKING:
         RESULT_FILES,
         check_inputs,
         require_sweep,
+        resolve_fitted,
         run_simulation,
         run_sweep,
         run_variant,
@@ -412,7 +437,9 @@ __all__ = [
     "PASTE_CODES",
     "RECORDED_TARGET",
     "RESULT_FILES",
+    "A17_LINE",
     "RUN_OPTIONS",
+    "UNCAPPED_LABEL",
     "STORE",
     "AnswerError",
     "Ask",
@@ -501,11 +528,18 @@ __all__ = [
     "ingest",
     "ingest_bytes",
     "inspect_lot",
+    "lot_changes",
+    "lot_facts",
+    "lot_outlook",
+    "lot_place",
+    "lot_run",
     "is_active",
     "keys_citing",
     "layer_dir",
     "license_problem",
     "load_assumptions",
+    "llm_hosts",
+    "local_mode",
     "load_config",
     "load_evidence",
     "load_layer",
@@ -522,6 +556,7 @@ __all__ = [
     "registry",
     "rules_hash",
     "run_label",
+    "resolve_fitted",
     "run_simulation",
     "runnable_problems",
     "serialize_draft",

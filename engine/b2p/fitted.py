@@ -504,6 +504,60 @@ def load(
     return f
 
 
+_SHA_NAME = re.compile(r"[0-9a-f]{64}")
+
+
+def registered(
+    county_fips: str,
+    folder: Path = FITTED,
+    protocol_path: Path = protocol.PROTOCOL,
+    sha_path: Path = protocol.SHA_FILE,
+    *,
+    allow_planted: bool = False,
+) -> list[str]:
+    """Return the shas, sorted, of the county's files in folder that load() accepts:
+    a missing, edited, unregistered or (without allow_planted) planted file is left
+    out. Session V28b (lead F7-7): the set a workbench 2.x run picks its default from
+    and checks an override against."""
+    out = []
+    try:
+        proto = tuple(_stat(p) for p in (protocol_path, sha_path))
+    except OSError:
+        return []
+    for path in sorted(folder.glob(f"{county_fips}-*.json")):
+        sha = path.stem[len(county_fips) + 1 :]
+        if not _SHA_NAME.fullmatch(sha):
+            continue
+        try:
+            key = (str(path), _stat(path), proto, allow_planted)
+        except OSError:
+            continue
+        ok = _REGISTERED.get(key)
+        if ok is None:
+            try:
+                load(county_fips, sha, folder, protocol_path, sha_path,
+                     allow_planted=allow_planted)  # fmt: skip
+                ok = True
+            except (OSError, ValueError):
+                ok = False
+            if len(_REGISTERED) > 256:
+                _REGISTERED.clear()
+            _REGISTERED[key] = ok
+        if ok:
+            out.append(sha)
+    return out
+
+
+# registered(): one load per file state (path, size, mtime, the protocol's), since a
+# load reads and checks the whole file (about 40 ms for the 1.25 MB Alachua one).
+_REGISTERED: dict[tuple[Any, ...], bool] = {}
+
+
+def _stat(path: Path) -> tuple[int, int]:
+    st = path.stat()
+    return (st.st_size, st.st_mtime_ns)
+
+
 def rebind(
     path: Path,
     folder: Path = FITTED,

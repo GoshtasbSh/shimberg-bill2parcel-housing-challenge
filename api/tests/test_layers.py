@@ -111,6 +111,24 @@ def test_listing_layers_shows_status_snapshot_and_steps(client: TestClient) -> N
     assert found[FAKE]["snapshot"] is None
 
 
+def test_each_listed_layer_carries_its_source_url_and_licence(
+    client: TestClient, settings: Settings
+) -> None:
+    """V28b W4-1 (lead 2026-11-22): the Data page's Source column shows the layer's
+    own source_url host, never an invented publisher, so the listing carries the
+    manifest's source_url and licence (None when the layer has no manifest)."""
+    import yaml
+
+    for lid, row in listed(client).items():
+        path = settings.layers_dir / lid / "manifest.yaml"
+        if not path.is_file() or row["status"] in ("missing", "invalid"):
+            assert row["source_url"] is None and row["license"] is None, lid
+            continue
+        m = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert row["source_url"] == m.get("source_url"), lid
+        assert row["license"] == m.get("license"), lid
+
+
 def test_a_layer_folder_deleted_by_hand_shows_status_missing(
     client: TestClient, layers_copy: Path
 ) -> None:

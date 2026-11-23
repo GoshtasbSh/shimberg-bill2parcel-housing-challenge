@@ -2,11 +2,15 @@
 SVG sketch built from numbers only, and a checked model-written summary.
 
 Session 08 made it (moved out of runs.py in the final review, with no behavior change).
-The summary is dropped when it states a number the engine did not produce.
+The summary is dropped when it states a number the engine did not produce. Session
+V28b (WP3, A1-7, A2-8) added the 2.x parcel card: the lot's chance on the run's own
+draws (b2p.lot), its priced options and What changed here and why, workbench only.
 """
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import hashlib
 import html
 import json
@@ -33,10 +37,12 @@ import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from b2p.public import (
+    A17_LINE,
     COUNTY_FIPS,
     DETERMINISTIC,
     RUN_OPTIONS,
     STORE,
+    UNCAPPED_LABEL,
     AnswerError,
     Ask,
     AssumptionSet,
@@ -44,25 +50,43 @@ from b2p.public import (
     ChatRequest,
     DrawFrame,
     FinanceTerms,
+    Level,
     ParcelResult,
+    ProviderConfig,
     ProviderError,
     RunManifest,
     assumptions_hash,
+    chat_provider,
+    check_base_url,
     draw_frame,
     inspect_lot,
     load_assumptions,
     load_config,
+    lot_changes,
+    lot_facts,
+    lot_outlook,
+    lot_place,
+    lot_run,
     navigator_provider,
 )
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import (
     BaseModel,
+    SecretStr,
     ValidationError,
 )
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, register_secret, settings_of
-from b2p_api.runs import cached, project_run, scenario_of
+from b2p_api.app import (
+    ApiError,
+    Refusal,
+    Settings,
+    register_secret,
+    request_secret,
+    settings_of,
+)
+from b2p_api.projects import NO_KEY, request_key
+from b2p_api.runs import _STATE, _results, cached, is_2x, project_run, scenario_of
 
 router = APIRouter(
     responses={
@@ -87,6 +111,16 @@ RECORDING_MAX = 64 * 1024
 SUMMARY_TEXT_MAX = 4000
 NOT_AVAILABLE = "summary not available: "
 NO_MODEL_SUMMARY = NOT_AVAILABLE + "no model configured"
+# V28b (lead low 2026-11-22): what a failed summary call tells the client, never the
+# exception's text (an upstream message, a path, a value or a key); the detail goes to
+# the server log.
+CALL_FAILED = "the model call failed ({})"
+ANSWER_UNREADABLE = "the model answer could not be read ({})"
+TIMED_OUT = "the model did not answer in time (timed out)"
+MODEL_CONFIG_REFUSED = (
+    "This provider cannot be used: its address is not allowed or its settings are "
+    "not valid."
+)
 DROPPED = (
     "The model-written summary was removed because it stated a number that is not "
     "in the engine output."
@@ -161,6 +195,109 @@ class Summary(BaseModel):
     model_written: bool = True
     status: Literal["ok", "off", "not_available", "dropped"]
     reason: str | None
+    # V28b (Q2): "host · model" of a summary written by the user's chosen provider.
+    written_by: str | None = None
+
+
+class LotOptionOut(BaseModel):
+    """One option slot on one side: units, whether valid, share of draws g >= 0."""
+
+    option: str
+    units: float
+    valid: bool
+    g_positive_share: float
+
+
+class LotSideOut(BaseModel):
+    """One side of the lot: yearly chance, five-year homes and ADU homes, each
+    before the county demand ceiling, the best option and every option slot."""
+
+    scenario: str
+    side: str
+    yearly_chance: Level
+    homes_5y: Level
+    adu_5y: Level
+    best: str | None
+    options: list[LotOptionOut]
+    # The run's demand-limited label of this bill scenario when the run covers only
+    # the lot's county (its state row is that county's; county rows carry no demand
+    # fields): the county ceiling binds in enough draws that the lot's uncapped
+    # numbers overstate what the county would build. None otherwise.
+    demand_limited_label: str | None = None
+
+
+class OptionFactsOut(BaseModel):
+    """One priced option of the lot on one side (USD; None: no number)."""
+
+    scenario: str
+    side: str
+    option: str
+    allowed: bool | None
+    units: float | None
+    value: float | None
+    cost_hard_soft: float | None
+    cost_fees: float | None
+    cost_parking: float | None
+    cost_review: float | None
+    cost_total: float | None
+    residual: float | None
+    proxy: bool
+    missing: str | None
+
+
+class RuleCiteOut(BaseModel):
+    rule_id: str
+    clause: str
+    quote: str | None
+
+
+class ChangeOut(BaseModel):
+    """One field the bill changes on the lot (A2-8)."""
+
+    field: str
+    today: str
+    today_kind: str | None
+    today_source: str | None
+    bill: str
+    rules: list[RuleCiteOut]
+    direction: str | None
+
+
+class FitLimitOut(BaseModel):
+    option: str
+    today: str | None
+    bill: str | None
+
+
+class LotChangesOut(BaseModel):
+    scenario: str
+    in_scope: bool
+    changes: list[ChangeOut]
+    fit_limits: list[FitLimitOut]
+
+
+class LotPlaceOut(BaseModel):
+    """The lot's store facts: zoning class and source, zoning code, acres, DOR use
+    code; never an owner field."""
+
+    county_fips: str
+    zoning_class: str | None
+    zoning_source: str | None
+    zoning_code: str | None
+    acres: float | None
+    use_code: str | None
+
+
+class LotCard(BaseModel):
+    """The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,
+    every side's chance, the priced options and What changed here and why."""
+
+    line: str
+    label: str
+    place: LotPlaceOut | None
+    sides: list[LotSideOut]
+    facts: list[OptionFactsOut]
+    changes: list[LotChangesOut]
 
 
 class ParcelPayload(BaseModel):
@@ -176,6 +313,11 @@ class ParcelPayload(BaseModel):
     svg: str
     summary: Summary | None
     label: str
+    # V28b WP3: the A1-7 card of a 2.x run; None for a 1.x run.
+    card: LotCard | None = None
+    # Why a 2.x run's card is absent (the engine refused it, e.g. a rules file
+    # changed since the run); the option results above still show.
+    card_note: str | None = None
 
 
 def _parcel_cursor(s: Settings) -> duckdb.DuckDBPyConnection:
@@ -1030,7 +1172,16 @@ def ask_with_deadline(
         return future.result(timeout=timeout_s)
     except TimeoutError:
         future.cancel()
-        raise ProviderError("summary timed out") from None
+        raise SummaryTimeout("summary timed out") from None
+
+
+class SummaryTimeout(ProviderError):
+    """The summary call did not answer within the project's time limit."""
+
+
+# b2p.compiler.provider's own fixed wording of a call that timed out (only matched to
+# pick the fixed TIMED_OUT sentence; the message itself never reaches the client).
+_PROVIDER_TIMEOUT = re.compile(r"provider at \S+ timed out")
 
 
 def _not_available(reason: str) -> Summary:
@@ -1043,7 +1194,13 @@ def _summarize(request: ChatRequest, ask: Ask, timeout_s: float) -> Summary:
     except NoRecording:
         return _not_available(NO_MODEL_SUMMARY)
     except (ProviderError, AnswerError) as exc:
-        return _not_available(NOT_AVAILABLE + str(exc))
+        if isinstance(exc, SummaryTimeout) or _PROVIDER_TIMEOUT.match(str(exc)):
+            return _not_available(NOT_AVAILABLE + TIMED_OUT)
+        # A1-2: the type only, never the text (an upstream error may hold a key or
+        # a path).
+        log.warning("summary call failed (%s)", type(exc).__name__)
+        kind = ANSWER_UNREADABLE if isinstance(exc, AnswerError) else CALL_FAILED
+        return _not_available(NOT_AVAILABLE + kind.format(type(exc).__name__))
     except Exception as exc:  # any other failure of the call is not a failed request
         log.warning("summary call failed (%s)", type(exc).__name__)
         return _not_available(NOT_AVAILABLE + "the model call failed")
@@ -1070,14 +1227,20 @@ def cached_summary(
     run_id: str,
     payload: ParcelPayload,
     ask: Ask | None,
+    written_by: str | None = None,
 ) -> Summary:
     """The summary from the project's summaries/ cache, else asked and cached.
 
     The cache file name is the sha256 of run id, parcel id, scenario and request key,
     so no request text is ever part of a path. Only ok and dropped answers are kept.
-    """
+    V28b (Q2): written_by ("host · model" of the user's chosen provider) joins the
+    key, so one provider's summary is never served as another's; the key is never
+    part of it."""
     request = summary_request(payload)
-    key = json.dumps([run_id, payload.parcel_id, payload.scenario, request.key])
+    parts: list[str] = [run_id, payload.parcel_id, payload.scenario, request.key]
+    if written_by is not None:
+        parts.append(written_by)
+    key = json.dumps(parts)
     folder = store.project_dir(s, project_id) / "summaries"
     path = folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
     try:
@@ -1087,6 +1250,8 @@ def cached_summary(
     if ask is None:
         return _not_available(NO_MODEL_SUMMARY)
     summary = _summarize(request, ask, s.summary_timeout_s)
+    if written_by is not None:
+        summary = summary.model_copy(update={"written_by": written_by})
     if summary.status in ("ok", "dropped"):
         try:
             folder.mkdir(exist_ok=True)
@@ -1111,6 +1276,164 @@ def _address(con: duckdb.DuckDBPyConnection, county: int, parcel_id: str) -> str
     return None if row is None or row[0] is None else str(row[0])
 
 
+_LOT_RUNS: OrderedDict[tuple[str, tuple[int, int, int], str], Any] = OrderedDict()
+_LOT_LOCK = threading.Lock()
+
+
+def _lot_ctx(s: Settings, folder: Path) -> Any:
+    """The run's draws for lot_outlook, built once per run folder and manifest
+    state (about 0.4 s on real Alachua), at most 2 kept."""
+    st = (folder / "manifest.json").stat()
+    key = (str(folder), (st.st_mtime_ns, st.st_ctime_ns, st.st_ino), str(s.data_dir))
+    with _LOT_LOCK:
+        hit = _LOT_RUNS.get(key)
+        if hit is not None:
+            _LOT_RUNS.move_to_end(key)
+            return hit
+    ctx = lot_run(folder, s.data_dir)
+    with _LOT_LOCK:
+        _LOT_RUNS[key] = ctx
+        while len(_LOT_RUNS) > 2:
+            _LOT_RUNS.popitem(last=False)
+    return ctx
+
+
+def _band(b: Any) -> Level:
+    """A band as the engine's Level (median, p10, p90; one model, ARCH-17)."""
+    return Level(median=b.median, p10=b.p10, p90=b.p90)
+
+
+CARD_REFUSALS: tuple[type[BaseException], ...] = (
+    OSError,
+    ValueError,
+    LookupError,  # KeyError and pyarrow's ArrowKeyError
+    TypeError,
+    pa.ArrowException,
+    duckdb.Error,
+)
+
+
+def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard | None:
+    """The A1-7 card of one lot of a 2.x run folder, or None when it is not a 2.x
+    run or the lot is not in it; every engine refusal (a changed input, a missing or
+    malformed run file: OSError, ValueError, LookupError, TypeError, an Arrow or
+    DuckDB error) is a 409 card_refused, never a 500."""
+    if not is_2x(folder):
+        return None
+    try:
+        ctx = _lot_ctx(s, folder)
+        outlook = lot_outlook(ctx, co_no, parcel_id)
+        if outlook is None:
+            return None
+        facts = lot_facts(ctx, co_no, parcel_id) or []
+        changes = lot_changes(ctx, co_no, parcel_id, s.data_dir) or []
+        place = lot_place(ctx, co_no, parcel_id, s.data_dir)
+    except CARD_REFUSALS as exc:
+        log.warning("parcel card refused: %s", type(exc).__name__)
+        raise Refusal(409, "card_refused", _sentence_of(exc)) from None
+    except Exception as exc:  # noqa: BLE001
+        # The card is optional: a bug in it must not hide the option results. The log
+        # names the type and the failing frame (file, line), never the exception's
+        # text (A1-2); the client gets the type name only.
+        tb = exc.__traceback__
+        while tb is not None and tb.tb_next is not None:
+            tb = tb.tb_next
+        at = (
+            f"{Path(tb.tb_frame.f_code.co_filename).name}:{tb.tb_lineno}" if tb else "?"
+        )
+        log.warning("parcel card failed (%s at %s)", type(exc).__name__, at)
+        raise Refusal(409, "card_refused", _sentence_of(exc)) from None
+    limited = _demand_labels(folder, ctx.manifest, co_no)
+    sides = [
+        LotSideOut(
+            scenario=x.scenario,
+            side=x.side,
+            yearly_chance=_band(x.p_band),
+            homes_5y=_band(x.units_band),
+            adu_5y=_band(x.adu_band),
+            best=x.best,
+            options=[LotOptionOut(**dataclasses.asdict(o)) for o in x.options],
+            demand_limited_label=limited.get(x.scenario) if x.side == "bill" else None,
+        )  # fmt: skip
+        for x in outlook.sides.values()
+    ]
+    return LotCard(
+        line=A17_LINE,
+        label=UNCAPPED_LABEL,
+        place=None if place is None else LotPlaceOut(**dataclasses.asdict(place)),
+        sides=sides,
+        facts=[OptionFactsOut(**dataclasses.asdict(f)) for f in facts],
+        changes=[LotChangesOut.model_validate(dataclasses.asdict(c)) for c in changes],
+    )
+
+
+CARD_UNREADABLE = (
+    "The run's files for this lot could not be read ({}), so it has no card."
+)
+CARD_CHANGED = (
+    "The run's rules or baseline changed since the run, so this lot has no card."
+)
+CHANGED_MARK = "rules or baseline changed"  # b2p.lot's changed-input refusal
+
+
+def _demand_labels(folder: Path, m: Any, co_no: int) -> dict[str, str]:
+    """{scenario: demand-limited label} of a run whose only county is the lot's (its
+    state rows are that county's); {} for a run of several counties or when the
+    run's state.json cannot be read (the card then shows no label, never a wrong
+    one)."""
+    if [int(c) for c in m.counties] != [int(co_no)]:
+        return {}
+    try:
+        state = _results(folder, "state.json", _STATE)
+    except Refusal:
+        return {}
+    return {
+        r.scenario: r.demand_limited_label
+        for r in state
+        if r.demand_limited_label is not None
+    }
+
+
+def _sentence_of(exc: BaseException) -> str:
+    """An engine refusal as one sentence for the client: never the exception's text,
+    which can hold a server path or a value (hosted mode, lead checker 2026-11-22).
+    The engine's changed-input refusal is CARD_CHANGED; any other names only the
+    error type."""
+    if isinstance(exc, ValueError) and CHANGED_MARK in str(exc):
+        return CARD_CHANGED
+    return CARD_UNREADABLE.format(type(exc).__name__)
+
+
+def chosen_summary_ask(
+    s: Settings, base_url: str, model: str, key: str | None
+) -> tuple[Ask, str]:
+    """The summary ask of a provider the user chose (A1-2, V28b Q2) and its
+    "host · model": the base url must pass check_base_url (llm_hosts.yaml, or a
+    loopback model in local mode); a hosted provider needs the request's key, which
+    lives only in the ask's config (a SecretStr) for this request."""
+    try:
+        endpoint = check_base_url(base_url)
+        if not endpoint.local and not key:
+            raise Refusal(409, "no_key", NO_KEY)
+        config = ProviderConfig(
+            base_url=base_url, model=model, api_key=SecretStr(key or "")
+        )
+        ask = chat_provider(
+            config, timeout_s=s.summary_timeout_s, handlers=SUMMARY_HANDLERS
+        )
+    except ProviderError as exc:
+        log.warning("summary provider refused (%s)", type(exc).__name__)  # A1-2
+        raise Refusal(409, "model_config", MODEL_CONFIG_REFUSED) from None
+    return ask, f"{endpoint.host} · {model}"
+
+
+ProviderModel = Annotated[
+    str | None,
+    Query(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:/@-]+$"),
+]
+ProviderUrl = Annotated[str | None, Query(max_length=200)]
+
+
 @router.get("/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id:path}")
 def inspect_parcel(
     project_id: str,
@@ -1119,9 +1442,40 @@ def inspect_parcel(
     parcel_id: str,
     scenario: str,
     s: SettingsDep,
+    request: Request,
     summary: bool = True,
+    base_url: ProviderUrl = None,
+    model: ProviderModel = None,
 ) -> ParcelPayload:
-    """One parcel of the run: per option results, a sketch and a checked summary."""
+    """One parcel of the run: per option results, a sketch and a checked summary.
+    V28b (Q2): with base_url and model the summary is written by that provider with
+    the key of this request's X-B2P-LLM-Key header, redacted from every log line
+    while the request runs and never stored."""
+    if (base_url is None) != (model is None):
+        raise Refusal(400, "bad_request", BOTH_OR_NEITHER)
+    key = request_key(request)
+    with contextlib.ExitStack() as scope:
+        if key is not None:
+            scope.enter_context(request_secret(key))
+        return _inspect(
+            project_id, run_id, co_no, parcel_id, scenario, s, summary,
+            None if base_url is None or model is None else (base_url, model, key),
+        )  # fmt: skip
+
+
+BOTH_OR_NEITHER = "Name both the provider base_url and the model, or neither."
+
+
+def _inspect(
+    project_id: str,
+    run_id: str,
+    co_no: int,
+    parcel_id: str,
+    scenario: str,
+    s: Settings,
+    summary: bool,
+    chosen: tuple[str, str, str | None] | None,
+) -> ParcelPayload:
     project, folder, m = project_run(s, project_id, run_id)
     name = scenario_of(m, scenario)
     path = options_path(folder, name, co_no) if co_no in m.counties else None
@@ -1137,6 +1491,13 @@ def inspect_parcel(
         svg = parcel_svg(s, cur, co_no, parcel_id)
     finally:
         cur.close()
+    card, card_note = None, None
+    try:
+        card = lot_card(s, folder, co_no, parcel_id)
+    except Refusal as exc:
+        if exc.error.code != "card_refused":
+            raise
+        card_note = exc.error.reason
     payload = ParcelPayload(
         parcel_id=parcel_id,
         co_no=co_no,
@@ -1148,9 +1509,14 @@ def inspect_parcel(
         svg=svg,
         summary=None,
         label=s.label,
+        card=card,
+        card_note=card_note,
     )
     if not summary or not project.settings.summary_enabled:
         found = Summary(text=None, status="off", reason=None)
+    elif chosen is not None:
+        ask, who = chosen_summary_ask(s, *chosen)
+        found = cached_summary(s, project_id, run_id, payload, ask, who)
     else:
         found = cached_summary(s, project_id, run_id, payload, summary_ask(s))
     return payload.model_copy(update={"summary": found})

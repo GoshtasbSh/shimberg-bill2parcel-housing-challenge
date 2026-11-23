@@ -3,7 +3,8 @@ the compile job that turns the bill into a draft.
 
 Session 08 made it. File work runs in the threadpool (plain def handlers, or
 run_in_threadpool from the one async upload handler), and a compile writes its draft
-to a temp file renamed into place under the project lock.
+to a temp file renamed into place under the project lock. Session V28b added GET
+/llm/providers, the read-only list the Settings screen (A1-2) picks a provider from.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Literal, NoReturn
 
 from b2p.public import (
     EVAL_INPUTS,
@@ -44,11 +45,14 @@ from b2p.public import (
     check_base_url,
     check_url,
     compile_bill,
+    compiler_score,
     default_sampling,
     fake_provider,
     fetch_url,
     ingest,
+    llm_hosts,
     load_config,
+    local_mode,
     move_file,
     navigator_provider,
     pdf,
@@ -535,6 +539,95 @@ def env_host(s: Settings) -> str | None:
         return check_base_url(load_config(env_file=s.env_file).base_url).host
     except ProviderError:
         return None
+
+
+class LlmHostOut(BaseModel):
+    """One allowlisted model host as the Settings screen lists it (V28b)."""
+
+    id: str
+    label: str
+    host: str
+    base_url: str
+    adapter: str
+
+
+class DefaultModel(BaseModel):
+    """The model a compile uses with no provider choice: the env file's (kind
+    navigator, whatever allowlisted host it names) or the recorded replay of the
+    fixture bills. server_key says only whether the env file holds a key."""
+
+    kind: Literal["navigator", "replay"]
+    host: str | None
+    model: str | None
+    server_key: bool
+
+
+class MeasuredScore(BaseModel):
+    """The committed compiler evaluation totals of the one measured host and model."""
+
+    host: str
+    model: str
+    precision: float
+    recall: float
+    matched: int
+    gold: int
+    inputs: int
+
+
+class Providers(BaseModel):
+    """GET /llm/providers: everything the provider picker needs, never a key."""
+
+    hosts: list[LlmHostOut]
+    local_mode: bool
+    default: DefaultModel
+    scores: list[MeasuredScore]
+
+
+@router.get("/llm/providers")
+def list_providers(s: SettingsDep) -> Providers:
+    """The allowlisted hosts (llm_hosts.yaml) with the base url a compile sends, local
+    mode, the default model and the measured compiler score (V05d compiler_score).
+    The env file's key is read by load_config into a SecretStr and dropped here."""
+    hosts = [
+        LlmHostOut(
+            id=h.id,
+            label=h.label,
+            host=h.host,
+            base_url=f"https://{h.host}/v1",
+            adapter=h.adapter,
+        )
+        for h in llm_hosts().values()
+    ]
+    try:
+        config = load_config(env_file=s.env_file)
+        default = DefaultModel(
+            kind="navigator",
+            host=check_base_url(config.base_url).host,
+            model=config.model,
+            server_key=True,
+        )
+        del config
+    except ProviderError:
+        default = DefaultModel(kind="replay", host=None, model=None, server_key=False)
+    target = RECORDED_TARGET
+    got = compiler_score(target.host, target.model)
+    scores = []
+    if isinstance(got, dict):
+        t = got["all"]
+        scores.append(
+            MeasuredScore(
+                host=target.host,
+                model=target.model,
+                precision=t["precision"],
+                recall=t["recall"],
+                matched=t["matched"],
+                gold=t["gold"],
+                inputs=t["inputs"],
+            )
+        )
+    return Providers(
+        hosts=hosts, local_mode=local_mode(), default=default, scores=scores
+    )
 
 
 def fixture_provider(

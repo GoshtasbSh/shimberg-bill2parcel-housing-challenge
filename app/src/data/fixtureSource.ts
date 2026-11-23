@@ -3,6 +3,7 @@
 // Session F2 made it (WP3). In the Vite mode figma it also serves figma-run.<hash>.json under the F1 harness run_hash
 // (sha256 of "bill2parcel design fixture (not a run)", app/e2e/figma/lib/pack.ts) and reads later fields through the F1 laterField().
 import { latest_run_of_bill } from "../fixtures/synthetic/public/bill.json";
+import { fixtureBill } from "./defaultRun";
 import { vocabLabel } from "../api/vocab";
 import { laterField, laterNodes } from "../fixtures/laterField";
 import { createSource, type DataSource, type RawUnit, type UnitLoader, type UnitRequest } from "./source";
@@ -91,6 +92,7 @@ export function fixtureLoader(opts: FixtureSourceOptions = {}): UnitLoader {
     },
     laterField: (key, frame) => laterField(key, frame),
     latestKnown: () => LATEST,
+    bill: fixtureBill,
   };
 }
 

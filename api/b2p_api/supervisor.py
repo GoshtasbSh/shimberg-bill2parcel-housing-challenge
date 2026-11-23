@@ -230,11 +230,35 @@ def mem_hook_code() -> str:
     )
 
 
+@functools.cache
+def _engine_folder() -> str:
+    import b2p
+
+    return str(Path(b2p.__file__).resolve().parents[1])
+
+
+def engine_root() -> Path:
+    """The folder that holds the API's own b2p package (V28b, lead checker
+    2026-11-22): every child runs python -I, which ignores PYTHONPATH, so without it a
+    worktree or checker copy could import another tree's engine (another run hash)."""
+    return Path(_engine_folder())
+
+
 def child_code(body: str, mem_cap_mb: int | None = None) -> str:
     """Return body behind the SIGTERM prelude, as the -c code of a child; with
-    mem_cap_mb the memory prelude comes first (spawn it with the same cap)."""
+    mem_cap_mb the memory prelude comes first (spawn it with the same cap). The
+    API's own engine folder goes first on sys.path before the body imports b2p,
+    unless it is an installed (site-packages) engine."""
     head = "" if mem_cap_mb is None else mem_prelude(mem_cap_mb)
-    return head + TERM_PRELUDE + body
+    root = engine_root()
+    # A source tree (worktree, checker copy) goes first; an installed engine
+    # (site-packages) is the interpreter's own and needs no insert.
+    engine = (
+        ""
+        if "site-packages" in root.parts
+        else f"_b2p_sys.path.insert(0, {str(root)!r})\n"
+    )
+    return head + TERM_PRELUDE + engine + body
 
 
 def _high_pipe() -> tuple[int, int]:

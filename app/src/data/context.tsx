@@ -4,6 +4,7 @@
 import { createContext, useContext } from "react";
 import { useSearchParams } from "react-router";
 import { laterField } from "../fixtures/laterField";
+import { defaultBill } from "./defaultRun";
 import type { DataSource } from "./source";
 
 const Ctx = createContext<DataSource | null>(null);
@@ -58,6 +59,7 @@ export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => Dat
     places: call("places"),
     sweep: call("sweep"),
     laterField: import.meta.env.MODE === "figma" ? (key, frame) => laterField(key, frame) : () => undefined, // laterField is figma-only
+    bill: defaultBill, // V28b x V27: the static build's first published bill (set at boot), else the fixture's
   };
 }
 

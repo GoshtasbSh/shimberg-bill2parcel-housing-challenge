@@ -1002,6 +1002,74 @@
         "title": "BuilderFloor",
         "type": "object"
       },
+      "ChangeOut": {
+        "description": "One field the bill changes on the lot (A2-8).",
+        "properties": {
+          "bill": {
+            "title": "Bill",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCiteOut"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "today_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Kind"
+          },
+          "today_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Source"
+          }
+        },
+        "required": [
+          "field",
+          "today",
+          "today_kind",
+          "today_source",
+          "bill",
+          "rules",
+          "direction"
+        ],
+        "title": "ChangeOut",
+        "type": "object"
+      },
       "ChangelogEntry": {
         "additionalProperties": false,
         "properties": {
@@ -1989,6 +2057,53 @@
         "title": "CountyResult",
         "type": "object"
       },
+      "DefaultModel": {
+        "description": "The model a compile uses with no provider choice: the env file's (kind\nnavigator, whatever allowlisted host it names) or the recorded replay of the\nfixture bills. server_key says only whether the env file holds a key.",
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "kind": {
+            "enum": [
+              "navigator",
+              "replay"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "server_key": {
+            "title": "Server Key",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "host",
+          "model",
+          "server_key"
+        ],
+        "title": "DefaultModel",
+        "type": "object"
+      },
       "DeltaRow": {
         "additionalProperties": false,
         "description": "One scenario and area (county_fips \"\" is the state) of a delta Figure.",
@@ -2389,6 +2504,43 @@
           }
         ],
         "title": "Figure"
+      },
+      "FitLimitOut": {
+        "properties": {
+          "bill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          }
+        },
+        "required": [
+          "option",
+          "today",
+          "bill"
+        ],
+        "title": "FitLimitOut",
+        "type": "object"
       },
       "FlipInput": {
         "additionalProperties": false,
@@ -2968,6 +3120,17 @@
             "title": "Known Limits",
             "type": "array"
           },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2992,6 +3155,17 @@
                 "type": "null"
               }
             ]
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
           },
           "status": {
             "title": "Status",
@@ -3187,6 +3361,337 @@
         "title": "Limitation",
         "type": "object"
       },
+      "LlmHostOut": {
+        "description": "One allowlisted model host as the Settings screen lists it (V28b).",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "host",
+          "base_url",
+          "adapter"
+        ],
+        "title": "LlmHostOut",
+        "type": "object"
+      },
+      "LotCard": {
+        "description": "The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,\nevery side's chance, the priced options and What changed here and why.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/LotChangesOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionFactsOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LotPlaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sides": {
+            "items": {
+              "$ref": "#/components/schemas/LotSideOut"
+            },
+            "title": "Sides",
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "label",
+          "place",
+          "sides",
+          "facts",
+          "changes"
+        ],
+        "title": "LotCard",
+        "type": "object"
+      },
+      "LotChangesOut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "fit_limits": {
+            "items": {
+              "$ref": "#/components/schemas/FitLimitOut"
+            },
+            "title": "Fit Limits",
+            "type": "array"
+          },
+          "in_scope": {
+            "title": "In Scope",
+            "type": "boolean"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "in_scope",
+          "changes",
+          "fit_limits"
+        ],
+        "title": "LotChangesOut",
+        "type": "object"
+      },
+      "LotOptionOut": {
+        "description": "One option slot on one side: units, whether valid, share of draws g >= 0.",
+        "properties": {
+          "g_positive_share": {
+            "title": "G Positive Share",
+            "type": "number"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "number"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "option",
+          "units",
+          "valid",
+          "g_positive_share"
+        ],
+        "title": "LotOptionOut",
+        "type": "object"
+      },
+      "LotPlaceOut": {
+        "description": "The lot's store facts: zoning class and source, zoning code, acres, DOR use\ncode; never an owner field.",
+        "properties": {
+          "acres": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acres"
+          },
+          "county_fips": {
+            "title": "County Fips",
+            "type": "string"
+          },
+          "use_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Code"
+          },
+          "zoning_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Class"
+          },
+          "zoning_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Code"
+          },
+          "zoning_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Source"
+          }
+        },
+        "required": [
+          "county_fips",
+          "zoning_class",
+          "zoning_source",
+          "zoning_code",
+          "acres",
+          "use_code"
+        ],
+        "title": "LotPlaceOut",
+        "type": "object"
+      },
+      "LotSideOut": {
+        "description": "One side of the lot: yearly chance, five-year homes and ADU homes, each\nbefore the county demand ceiling, the best option and every option slot.",
+        "properties": {
+          "adu_5y": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best"
+          },
+          "demand_limited_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Limited Label"
+          },
+          "homes_5y": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/LotOptionOut"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "yearly_chance": {
+            "$ref": "#/components/schemas/Level"
+          }
+        },
+        "required": [
+          "scenario",
+          "side",
+          "yearly_chance",
+          "homes_5y",
+          "adu_5y",
+          "best",
+          "options"
+        ],
+        "title": "LotSideOut",
+        "type": "object"
+      },
+      "MeasuredScore": {
+        "description": "The committed compiler evaluation totals of the one measured host and model.",
+        "properties": {
+          "gold": {
+            "title": "Gold",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "inputs": {
+            "title": "Inputs",
+            "type": "integer"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "precision": {
+            "title": "Precision",
+            "type": "number"
+          },
+          "recall": {
+            "title": "Recall",
+            "type": "number"
+          }
+        },
+        "required": [
+          "host",
+          "model",
+          "precision",
+          "recall",
+          "matched",
+          "gold",
+          "inputs"
+        ],
+        "title": "MeasuredScore",
+        "type": "object"
+      },
       "MethodVariant": {
         "additionalProperties": false,
         "description": "A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent\nit was made from (None for a run started with a methods map directly), the slots\noff the pre-registered defaults with their \"id@version\", and the stamps every\nFigure of the run carries.",
@@ -3267,6 +3772,155 @@
         "title": "NotComputed",
         "type": "object"
       },
+      "OptionFactsOut": {
+        "description": "One priced option of the lot on one side (USD; None: no number).",
+        "properties": {
+          "allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed"
+          },
+          "cost_fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Fees"
+          },
+          "cost_hard_soft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Hard Soft"
+          },
+          "cost_parking": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Parking"
+          },
+          "cost_review": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Review"
+          },
+          "cost_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Total"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "proxy": {
+            "title": "Proxy",
+            "type": "boolean"
+          },
+          "residual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residual"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "scenario",
+          "side",
+          "option",
+          "allowed",
+          "units",
+          "value",
+          "cost_hard_soft",
+          "cost_fees",
+          "cost_parking",
+          "cost_review",
+          "cost_total",
+          "residual",
+          "proxy",
+          "missing"
+        ],
+        "title": "OptionFactsOut",
+        "type": "object"
+      },
       "ParcelHit": {
         "description": "One parcel found by a search.",
         "properties": {
@@ -3340,6 +3994,27 @@
               }
             ],
             "title": "Address"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LotCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "card_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Note"
           },
           "co_no": {
             "title": "Co No",
@@ -3844,6 +4519,40 @@
         "title": "ProviderChoice",
         "type": "object"
       },
+      "Providers": {
+        "description": "GET /llm/providers: everything the provider picker needs, never a key.",
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/DefaultModel"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/LlmHostOut"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
+          "local_mode": {
+            "title": "Local Mode",
+            "type": "boolean"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/MeasuredScore"
+            },
+            "title": "Scores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "hosts",
+          "local_mode",
+          "default",
+          "scores"
+        ],
+        "title": "Providers",
+        "type": "object"
+      },
       "RecordedRule": {
         "additionalProperties": false,
         "description": "An approved rule the engine records but does not simulate (A2-2): its field is\noutside the field registry or not read by the engine, or it has no value (a lookup\ntable rule). Its clause may still matter; the run only cannot model it.",
@@ -4159,6 +4868,36 @@
           "status"
         ],
         "title": "Rule",
+        "type": "object"
+      },
+      "RuleCiteOut": {
+        "properties": {
+          "clause": {
+            "title": "Clause",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "clause",
+          "quote"
+        ],
+        "title": "RuleCiteOut",
         "type": "object"
       },
       "RulePatch": {
@@ -5022,6 +5761,24 @@
               }
             ],
             "title": "Draws"
+          },
+          "fitted": {
+            "anyOf": [
+              {
+                "maxProperties": 67,
+                "patternProperties": {
+                  "^12\\d{3}$": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitted"
           },
           "metric": {
             "default": "permits_authorized",
@@ -6531,6 +7288,24 @@
             ],
             "title": "Draws"
           },
+          "fitted": {
+            "anyOf": [
+              {
+                "maxProperties": 67,
+                "patternProperties": {
+                  "^12\\d{3}$": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitted"
+          },
           "metric": {
             "default": "permits_authorized",
             "enum": [
@@ -6829,6 +7604,17 @@
               }
             ],
             "title": "Text"
+          },
+          "written_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written By"
           }
         },
         "required": [
@@ -7824,6 +8610,75 @@
           }
         },
         "summary": "Refresh Layer"
+      }
+    },
+    "/api/llm/providers": {
+      "get": {
+        "description": "The allowlisted hosts (llm_hosts.yaml) with the base url a compile sends, local\nmode, the default model and the measured compiler score (V05d compiler_score).\nThe env file's key is read by load_config into a SecretStr and dropped here.",
+        "operationId": "list_providers_api_llm_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Providers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Providers"
       }
     },
     "/api/projects": {
@@ -10589,7 +11444,7 @@
     },
     "/api/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id}": {
       "get": {
-        "description": "One parcel of the run: per option results, a sketch and a checked summary.",
+        "description": "One parcel of the run: per option results, a sketch and a checked summary.\nV28b (Q2): with base_url and model the summary is written by that provider with\nthe key of this request's X-B2P-LLM-Key header, redacted from every log line\nwhile the request runs and never stored.",
         "operationId": "inspect_parcel_api_projects__project_id__runs__run_id__parcels__co_no___parcel_id__get",
         "parameters": [
           {
@@ -10645,6 +11500,42 @@
               "default": true,
               "title": "Summary",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base_url",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Url"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:/@-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
             }
           }
         ],

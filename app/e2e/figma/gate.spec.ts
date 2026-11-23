@@ -165,7 +165,8 @@ for (const entry of frames) {
         for (const it of dom.items) byKey.set(it.key, [...(byKey.get(it.key) ?? []), it]);
         res.unknownKeys = [...byKey.keys()].filter((k) => !keys[k]);
         res.maskErrors.push(...maskKeyErrors(frameMasks, keys));
-        const geo = geometryCheck(nodes, dom.items, [0, 0, fw, fh], exempt, new Map((tw?.geometry ?? []).map((g) => [g.key, { dx: g.dx, dw: g.dw }])));
+        const chars = new Map(texts.map((t) => [t.key, t.characters])); // V28b W4-5: an empty TEXT is checked for its box only
+        const geo = geometryCheck(nodes.map((n) => (chars.has(n.key) ? { ...n, characters: chars.get(n.key) } : n)), dom.items, [0, 0, fw, fh], exempt, new Map((tw?.geometry ?? []).map((g) => [g.key, { dx: g.dx, dw: g.dw }])));
         res.coverage = { matched: geo.matched, required: geo.required };
         res.unmatched = geo.unmatched;
         res.geometryMisses = geo.misses;

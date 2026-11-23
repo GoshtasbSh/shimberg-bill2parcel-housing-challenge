@@ -690,11 +690,26 @@ def county_figure(
 FLOOR_BADGE: Badge = "builder_response_at_floor"
 
 
-def uncapped_line(delta: Any, bill: Any, today: Any) -> str:
+# V28b (lead 2026-11-22, low): what one unit of a run's outcome metric counts.
+METRIC_UNIT = {
+    "permits_authorized": "homes permitted",
+    "completions": "homes completed",
+    "stock": "homes in the stock",
+}
+
+
+def metric_unit(metric: str, horizon: int) -> str:
+    """The unit of a run's metric over its horizon ("homes permitted in five
+    years"); an unknown metric is named as it is."""
+    years = _YEARS.get(horizon, str(horizon))
+    return f"{METRIC_UNIT.get(metric, metric)} in {years} years"
+
+
+def uncapped_line(delta: Any, bill: Any, today: Any, unit: str) -> str:
     """The cannot_say line of a 2.x state Figure's uncapped supply potential (team
     lead decision 2026-11-22): bill minus today before the demand ceiling, paired by
-    draw, and each side's level, in five-year homes. Each band is a Level or its
-    dict."""
+    draw, and each side's level, in the run's unit (metric_unit; V28b, never a fixed
+    "five-year homes"). Each band is a Level or its dict."""
 
     def band(x: Any) -> str:
         v = x if isinstance(x, dict) else x.model_dump()
@@ -702,7 +717,7 @@ def uncapped_line(delta: Any, bill: Any, today: Any) -> str:
 
     return (
         "uncapped supply potential (before the demand ceiling): bill minus today "
-        f"{band(delta)} five-year homes; bill {band(bill)}, today {band(today)}"
+        f"{band(delta)} {unit}; bill {band(bill)}, today {band(today)}"
     )
 
 
@@ -748,7 +763,12 @@ def state_figure(
         and (row.uncapped_today is not None)
     ):
         lines.append(
-            uncapped_line(row.uncapped_delta, row.uncapped_bill, row.uncapped_today)
+            uncapped_line(
+                row.uncapped_delta,
+                row.uncapped_bill,
+                row.uncapped_today,
+                metric_unit(m.outcome_metric, m.horizon_years),
+            )  # fmt: skip
         )
     return StateFigure(
         **fields,
