@@ -100,9 +100,9 @@ Measured 2026-11-22 on this Mac: `make reproduce-sample` 33.5 s wall (not judged
 
 ### 1.4 Release the judged site from a real run
 
-The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA_DIR`, built from `data.lock`). They publish a real run, so no flag is needed and the site shows no synthetic label. Times are from a dry run on 2026-11-22 on this Mac with a scratch copy of the store (not judged).
+The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA_DIR`, built from `data.lock`). They publish a real run, so no flag is needed and the site shows no synthetic label. Times are from a dry run of `main` 2595fe2 on 2026-11-22 on this Mac with a scratch copy of the store (not judged).
 
-1. Make the run (12.2 s). `--out` must be an absolute path: a path with a `..` part is refused. `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
+1. Make the run (25.3 s). `--out` may be relative or absolute; a path with a `..` part, a symbolic link or a file in its place is refused (`runs._check_out`). `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
 
    ```sh
    uv run b2p run simulate --counties 11 --scenarios livelocal-sb1730-2025 \
@@ -111,34 +111,36 @@ The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA
    ```
 
    The run's `manifest.json` must name `lock_sha` (the sha256 of `data.lock`) and `git_dirty: false`.
-2. Run its beta sweep (15.3 s). `publish-run` refuses a 2.x run without one.
+2. Run its beta sweep (24.1 s). `publish-run` refuses a 2.x run without one.
 
    ```sh
    uv run b2p run sweep <run folder>
    ```
-3. Reproduce it. **It must print `reproduce: run <id> matches (<k> output hashes compared)`. This step is blocked until the options.parquet fix lands:** today a re-run gives the same run_hash but different `options.parquet` bytes (the `causing_rules` column), so it prints `does not reproduce; 1 of 16 output hashes differ`. Do not publish until it matches.
+3. Reproduce it (24.5 s). **It must print `reproduce: run <id> matches (<k> output hashes compared)`; do not publish until it does.** On the dry run it printed `data.lock <sha> verified`, `1,024 simulated futures, seed 42`, `outputs match published run_hash <hash>` and `reproduce: run <id> matches (16 output hashes compared)`.
 
    ```sh
    make reproduce RUN=<run folder>
    ```
-4. Mark it the bill's published run (3.3 s). The title is the team lead's wording.
+4. Mark it the bill's published run (4.1 s). The title is the team lead's wording.
 
    ```sh
    uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"
    ```
-5. Write the site (3.0 s), with no `PUBLISH_CONFIG` and no `PUBLISH_ALLOW_SYNTHETIC`. While k is null it prints `publish: 1 published runs, k null (grid not published: small-cell limit not set), to <folder>`.
+5. Write the site (4.0 s), with no `PUBLISH_CONFIG` and no `PUBLISH_ALLOW_SYNTHETIC`. While k is null it prints `publish: 1 published runs, k null (grid not published: small-cell limit not set), to <folder>`.
 
    ```sh
    make publish
    ```
 
-   Check: `publish.json` lists the run with `"data_kind": "real"`; its `source.json` and `run.json` say `real` too; no grid file. The dry run wrote 7 files, 66,659 B, every sha matching `publish.json`.
+   Check: `publish.json` lists the run with `"data_kind": "real"`; its `source.json` and `run.json` say `real` too; no grid file. The dry run wrote 8 files, 87,883 B (`ledger.json` included), every sha matching `publish.json`.
 6. Build the pages and add the data. Add `--base /<path>/` (no `--`) when the site is not at the host root.
 
    ```sh
    pnpm -C app build:static
    cp -R publish app/dist-static/data
    ```
+
+   The dry run: `build:static` 4.3 s; `app/dist-static/` with the data is 93 files, 1.5 MB; first-route JS 90,942 B gzip.
 7. Test that exact site, then host `app/dist-static/`. On the dry run: 31 passed, 3 skipped, no synthetic label on any page.
 
    ```sh
@@ -203,7 +205,7 @@ Static site:
 - [ ] A deep link (for example `/<base>/fl/hb/r/rules`) loads directly, not as the host's 404 page.
 - [ ] Every navigation link stays under the base path.
 - [ ] No request goes to `/api/` (the browser network panel is empty for it).
-- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run.
+- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest held for the sealed statewide read" until the backtest has run (team lead 2026-11-22).
 - [ ] No page shows "Synthetic data, not real." on the judged site; if one does, a synthetic run was published (`publish.json` `data_kind`).
 
 API and workbench:

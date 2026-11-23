@@ -4,7 +4,7 @@
 import type { StateFigure } from "../api/figure";
 import { vocabLabel } from "../api/vocab";
 import { IconInfo } from "../kit/figma-icons/info";
-import { fmt } from "./chartUtil";
+import { about } from "./chartUtil";
 
 export type RankRow = Pick<StateFigure, "scenario" | "median" | "p10" | "p90" | "no_value_reason">;
 type KeyedText = { key: string; value: string };
@@ -132,8 +132,9 @@ export function RankAcrossBeta({ rows, fixture, sweep, sweepPending, sweepFailed
       {rows.map(({ scenario, median, p10, p90, no_value_reason }) => (
         <li key={scenario}>
           <span>{scenario}</span>
-          <strong>{median === null ? (no_value_reason ?? vocabLabel("empty_value", "no_value")) : fmt(median)}</strong>
-          {p10 !== null && p90 !== null ? <span>{fmt(p10)} to {fmt(p90)}</span> : null}
+          {/* V23: the results pages' rounding; the exact numbers are in the CSV and PDF downloads */}
+          <strong>{median === null ? (no_value_reason ?? vocabLabel("empty_value", "no_value")) : `about ${about(median)}`}</strong>
+          {p10 !== null && p90 !== null ? <span>{`${about(p10)} to ${about(p90)}`}</span> : null}
         </li>
       ))}
     </ul>

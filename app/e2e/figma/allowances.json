@@ -28045,7 +28045,7 @@
      "dy": 0.0
     },
     {
-     "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.",
+     "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. Known retired formulas are refused at registration (a text check backed by review and oracle tests).",
      "line": 0,
      "figma": [
       79.0,
@@ -28053,15 +28053,15 @@
       760.0,
       16.0
      ],
-     "build_w": 758.42,
-     "delta_w": -1.58,
+     "build_w": 1112.94,
+     "delta_w": 352.94,
      "size": 12.0,
      "weight": 400,
      "method": "box",
      "label": "estimate",
      "fill": [
       {
-       "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.",
+       "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. Known retired formulas are refused at registration (a text check backed by review and oracle tests).",
        "rgba": [
         94,
         109,
@@ -29220,7 +29220,7 @@
     {
      "key": "d6/Body[0]/Methods registry[0]/Frame[7]/Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.[0]",
      "dx": 0.0,
-     "dw": -1.58
+     "dw": 352.94
     },
     {
      "key": "d6/Body[0]/Glossary[0]/Frame[0]/AI's own rating[0]",
@@ -33378,7 +33378,7 @@
      "dy": 0.0
     },
     {
-     "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.",
+     "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. Known retired formulas are refused at registration (a text check backed by review and oracle tests).",
      "line": 0,
      "figma": [
       79.0,
@@ -33386,15 +33386,15 @@
       760.0,
       16.0
      ],
-     "build_w": 758.42,
-     "delta_w": -1.58,
+     "build_w": 1112.94,
+     "delta_w": 352.94,
      "size": 12.0,
      "weight": 400,
      "method": "box",
      "label": "estimate",
      "fill": [
       {
-       "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.",
+       "text": "Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. Known retired formulas are refused at registration (a text check backed by review and oracle tests).",
        "rgba": [
         135,
         150,
@@ -34563,7 +34563,7 @@
     {
      "key": "d6/Body[0]/Methods registry[0]/Frame[7]/Methods are swappable through a tested, cited registry; alternatives run as labelled sensitivities. No retired formula can be registered.[0]",
      "dx": 0.0,
-     "dw": -1.58
+     "dw": 352.94
     },
     {
      "key": "d6/Body[0]/Glossary[0]/Frame[0]/AI's own rating[0]",
@@ -256495,7 +256495,7 @@
      "dy": -0.5
     },
     {
-     "text": "Applies to: major transit stops (rail, bus rapid transit)",
+     "text": "Applies to: major transit stops (rail, light rail and subway)",
      "line": 0,
      "figma": [
       933.63,
@@ -256503,15 +256503,15 @@
       344.5,
       20
      ],
-     "build_w": 345.64,
-     "delta_w": 1.14,
+     "build_w": 374.14,
+     "delta_w": 29.64,
      "size": 14,
      "weight": 400,
      "method": "ink",
      "label": "estimate",
      "fill": [
       {
-       "text": "Applies to: major transit stops (rail, bus rapid transit)",
+       "text": "Applies to: major transit stops (rail, light rail and subway)",
        "rgba": [
         79,
         95,
@@ -259157,7 +259157,7 @@
     {
      "key": "d5/Body[0]/Frame[3]/Rules[0]/Frame[2]/Applies to: major transit stops (rail, bus rapid transit)[0]",
      "dx": 0,
-     "dw": -114.4
+     "dw": -85.86
     },
     {
      "key": "d5/Body[0]/Frame[3]/Rules[0]/Frame[3]/Icon/arrow-right[0]",
@@ -262168,7 +262168,7 @@
      "dy": -0.5
     },
     {
-     "text": "Applies to: major transit stops (rail, bus rapid transit)",
+     "text": "Applies to: major transit stops (rail, light rail and subway)",
      "line": 0,
      "figma": [
       933.62,
@@ -262176,15 +262176,15 @@
       344.5,
       20
      ],
-     "build_w": 345.64,
-     "delta_w": 1.14,
+     "build_w": 374.14,
+     "delta_w": 29.64,
      "size": 14,
      "weight": 400,
      "method": "ink",
      "label": "estimate",
      "fill": [
       {
-       "text": "Applies to: major transit stops (rail, bus rapid transit)",
+       "text": "Applies to: major transit stops (rail, light rail and subway)",
        "rgba": [
         169,
         183,
@@ -265040,7 +265040,7 @@
     {
      "key": "d5/Body[0]/Frame[3]/Rules[0]/Frame[2]/Applies to: major transit stops (rail, bus rapid transit)[0]",
      "dx": 0,
-     "dw": -114.4
+     "dw": -85.86
     },
     {
      "key": "d5/Body[0]/Frame[3]/Rules[0]/Frame[3]/Icon/arrow-right[0]",

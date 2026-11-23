@@ -319,6 +319,18 @@
           },
           "title": "Not Simulated",
           "type": "array"
+        },
+        "term_years": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Term Years"
         }
       },
       "required": [
@@ -327,10 +339,64 @@
       ],
       "title": "ScenarioRules",
       "type": "object"
+    },
+    "SetAsideRent": {
+      "additionalProperties": false,
+      "description": "One county of a set-aside: the parcels with a set-aside share, those of them\nwith both a cap rent and a market rent (measured; NOT FOUND on the rest), and\nthose measured whose cap rent is below market rent (elsewhere among the measured\nthe set-aside lowers no rent).",
+      "properties": {
+        "cap_below_market": {
+          "minimum": 0,
+          "title": "Cap Below Market",
+          "type": "integer"
+        },
+        "measured": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Measured"
+        },
+        "parcels": {
+          "minimum": 0,
+          "title": "Parcels",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "parcels",
+        "cap_below_market"
+      ],
+      "title": "SetAsideRent",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "properties": {
+    "adu_pooled": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "enum": [
+              "region",
+              "state"
+            ],
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adu Pooled"
+    },
     "analyses": {
       "items": {
         "pattern": "^[a-z][a-z0-9_]*@\\d+\\.\\d+\\.\\d+$",
@@ -699,6 +765,24 @@
       "minimum": 0,
       "title": "Seed",
       "type": "integer"
+    },
+    "set_aside_rent": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/SetAsideRent"
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Set Aside Rent"
     },
     "started_at": {
       "format": "date-time",

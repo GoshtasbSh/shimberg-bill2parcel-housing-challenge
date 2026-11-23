@@ -3,7 +3,7 @@
 // Session V27 made them before the code.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import bill from "../fixtures/synthetic/public/bill.json";
-import { defaultBill, defaultRunHash, setStaticLatest } from "./defaultRun";
+import { billTitle, defaultBill, defaultRunHash, setStaticLatest } from "./defaultRun";
 
 const H = "a".repeat(64);
 afterEach(() => {
@@ -26,5 +26,17 @@ describe("default run and bill", () => {
     setStaticLatest(H, "a-bill");
     expect(defaultBill()).toBe(bill.bill);
     expect(defaultRunHash()).toBe(bill.latest_run_of_bill);
+  });
+});
+
+// Session V23 (lead decision 3, 2026-11-22): pages name a bill by its bills.json title, never by the route alias when a title is known.
+describe("billTitle (V23)", () => {
+  it("is the published title of the alias, else the alias itself", () => {
+    setStaticLatest(H, "p", new Map([["p", "SB 1730 (2025), Live Local Act amendments"]]));
+    expect(billTitle("p")).toBe("SB 1730 (2025), Live Local Act amendments");
+    expect(billTitle("other-bill")).toBe("other-bill");
+    expect(billTitle(undefined)).toBeUndefined();
+    setStaticLatest(null, null);
+    expect(billTitle("p")).toBe("p");
   });
 });

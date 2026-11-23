@@ -779,6 +779,32 @@ def _county_list(text: str) -> list[int]:
     return numbers
 
 
+def _other_county_run(folder: Path, command: str) -> int | None:
+    """Refuse (exit 2) a run folder whose manifest counties are not Alachua alone,
+    unless the statewide server (A3, V20-alachua): reproduce, run sweep, run variant
+    and sensitivity run the run's own counties, which --counties never checked. A
+    folder or manifest that cannot be read is left to the command's own error."""
+    if _statewide():
+        return None
+    path = Path(folder)
+    path = path if path.name == "manifest.json" else path / "manifest.json"
+    try:
+        counties = json.loads(path.read_text(encoding="utf-8")).get("counties")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(counties, list) or sorted(set(counties)) == [ALACHUA]:
+        return None
+    print(f"b2p {command}: {LOCAL_ONLY} (the run's counties: {counties})",
+          file=sys.stderr)  # fmt: skip
+    return 2
+
+
+LARGE = (
+    "lists a single download over 100 MB; ask the team lead first (CLAUDE.md), then "
+    "fetch it on purpose with --allow-large"
+)
+
+
 def _fetched(s: "LayerState") -> str:
     snap = s.manifest.snapshot if s.manifest else None
     detail = f", {snap.rows:,} rows, snapshot {snap.date}" if snap else ""
@@ -819,12 +845,24 @@ def _data_fetch(args: argparse.Namespace) -> int:
         print("b2p data fetch: give one layer id or --all", file=sys.stderr)
         return 1
     from b2p.download import ManualStepsNeeded
-    from b2p.registry import MANUAL, SAMPLE_MAX_BYTES, SKIPPED, fetch_all, fetch_layer
+    from b2p.registry import (
+        MANUAL,
+        SAMPLE_MAX_BYTES,
+        SKIPPED,
+        fetch_all,
+        fetch_layer,
+        listed_over,
+    )  # fmt: skip
 
     if args.counties is None and not _statewide():
         args.counties = [ALACHUA]
         print(f"b2p data fetch: {LOCAL_ONLY}; fetching county 11", file=sys.stderr)
     if not args.all:
+        big = None if args.allow_large else listed_over(args.id)
+        if big is not None:
+            print(f"b2p data fetch {args.id}: {big:,} bytes; it {LARGE}",
+                  file=sys.stderr)  # fmt: skip
+            return 1
         try:
             print(_fetched(fetch_layer(args.id, args.counties)))
         except ManualStepsNeeded as exc:
@@ -835,7 +873,9 @@ def _data_fetch(args: argparse.Namespace) -> int:
             return 1
         return _build_store()
     code, fetched = 0, False
-    cap = SAMPLE_MAX_BYTES if args.sample else None
+    # V20-alachua: --all skips every layer listing a download over 100 MB (as
+    # --sample always did) unless --allow-large; a skipped layer is named, with size.
+    cap = None if args.allow_large else SAMPLE_MAX_BYTES
     for s in fetch_all(args.counties, max_bytes=cap):
         if s.problem is None:
             print(_fetched(s))
@@ -1458,6 +1498,14 @@ def _run(args: argparse.Namespace) -> int:
     """Run b2p run deterministic; print the run folder, funnels and timings."""
     if args.action == "simulate":
         return _simulate(args)
+    if args.action == "sweep" and (
+        got := _other_county_run(args.run_folder, "run sweep")
+    ):
+        return got
+    if args.action == "variant" and (
+        got := _other_county_run(args.parent, "run variant")
+    ):
+        return got
     if args.action == "sweep":
         return _sweep(args)
     if args.action == "variant":
@@ -1547,8 +1595,14 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument(
         "--sample",
         action="store_true",
-        help="with --all: skip a layer listing a download over 100 MB (fetch-sample)",
+        help="with --all: skip a layer listing a download over 100 MB (fetch-sample; "
+        "the default since V20-alachua, kept for make fetch-sample)",
     )
+    fetch.add_argument(
+        "--allow-large", action="store_true",
+        help="fetch a layer listing a single download over 100 MB (ask the team lead "
+        "first, CLAUDE.md)",
+    )  # fmt: skip
     accuracy = data_sub.add_parser(
         "proxy-accuracy", help="proxy versus verified zoning"
     )
@@ -1692,7 +1746,20 @@ def build_parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     wf.add_argument("--out", type=Path, default=None,
                     help="folder (default validation/fitted)")  # fmt: skip
+    wf.add_argument(
+        "--years", type=_fit_years, default=None,
+        help="fit years first-last (default 2016-2019; a rolling-origin refit for "
+        "origin t uses 2016-(t-1), V20-rolling)",
+    )  # fmt: skip
     return parser
+
+
+def _fit_years(text: str) -> tuple[int, ...]:
+    """Parse --years lazily: b2p.fit_write costs about 2.5 s to import, so the parser
+    never imports it unless the option is given (V20-rolling, speed only)."""
+    from b2p import fit_write
+
+    return fit_write.parse_years(text)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1700,7 +1767,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "sensitivity":
-        return _sensitivity(args)
+        return _other_county_run(args.folder, "sensitivity") or _sensitivity(args)
     if args.command == "fit":
         from b2p import fit_write
 
@@ -1730,7 +1797,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "publish":
         return _publish(args)
     if args.command == "reproduce":
-        return _reproduce(args.folder, args.from_atoms)
+        return _other_county_run(args.folder, "reproduce") or _reproduce(
+            args.folder, args.from_atoms
+        )
     if args.command == "calibrate":
         return _calibrate(args.folder, args.data)
     if args.command == "release":

@@ -41,6 +41,8 @@ from b2p.datalock import lock_sha_of
 from b2p.download import REPO, data_dir
 from b2p.eligibility import (
     OPTIONS,
+    PREMIUM_COLUMN,
+    RENT_COLUMNS,
     STATUSES,
     Eligibility,
     EligibilitySettings,
@@ -63,6 +65,7 @@ from b2p.envelope import (
     fit,
 )
 from b2p.fees import FeeContext, fee_context, read_fee_rows
+from b2p.fields import NOT_READ
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
 from b2p.hardcost import hard_cost_report, per_parcel, read_hard_cost
 from b2p.insurance import InsuranceTerms
@@ -1480,7 +1483,10 @@ def _rules_simulated(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
     recorded = [
         {"id": r.id, "field": r.field, "clause": r.citation.clause}
         for r in approved
-        if r.id in lookups or r.field in unknown or r.field not in resolved.bill
+        if r.id in lookups
+        or r.field in unknown
+        or r.field not in resolved.bill
+        or r.field in NOT_READ  # V25: registered, read by no number
     ]
     out: dict[str, Any] = {
         "approved": [r.id for r in approved],
@@ -1490,6 +1496,56 @@ def _rules_simulated(rf: RulesFile, resolved: Resolved) -> dict[str, Any]:
     # approval; the key is left out otherwise, so other runs keep their run.json bytes.
     if any(r.field == "approval_by_right" and r.value is True for r in approved):
         out["by_right"] = True
+    # V25 (lead decision 2026-11-22): the affordability term, which no number reads;
+    # the Figures say it is not valued. Left out when no rule sets it.
+    terms = [
+        float(r.value) for r in approved
+        if r.field == "affordability_term_years"
+        and isinstance(r.value, int | float) and not isinstance(r.value, bool)
+    ]  # fmt: skip
+    if terms:
+        out["term_years"] = max(terms)
+    return out
+
+
+def _set_aside_rent(
+    set_aside: SetAside,
+    share: Array,
+    parcels: pa.Table,
+    county_fips: Array,
+    rooms: int,
+) -> dict[str, dict[str, int]]:
+    """V25 (lead decision 2026-11-22, D-3.10): per county, the parcels with a
+    set-aside share, those of them with a finite cap rent and market rent (measured;
+    a NaN either side is NOT FOUND, never counted as not below), and those measured
+    whose cap rent (rooms bedrooms, over 1 + the new-build premium, as the pro forma
+    compares it) is below market rent; elsewhere among the measured min(market, cap)
+    is market and the set-aside lowers no rent."""
+    s = np.asarray(share, dtype=np.float64)
+    on = np.isfinite(s) & (s > 0)
+    market = np.asarray(
+        pc.cast(parcels.column(RENT_COLUMNS[rooms]), pa.float64()).to_numpy(
+            zero_copy_only=False
+        ), dtype=np.float64,
+    )  # fmt: skip
+    premium = np.asarray(
+        pc.cast(parcels.column(PREMIUM_COLUMN), pa.float64()).to_numpy(
+            zero_copy_only=False
+        ), dtype=np.float64,
+    )  # fmt: skip
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cap = set_aside.for_bedrooms(rooms) / (1.0 + premium)
+        measured = on & np.isfinite(cap) & np.isfinite(market)
+        below = measured & (cap < market)
+    fips = np.asarray(county_fips, dtype=object)
+    out: dict[str, dict[str, int]] = {}
+    for f in sorted({str(x) for x in fips[on]}):
+        here = on & (fips == f)
+        out[f] = {
+            "parcels": int(here.sum()),
+            "measured": int((measured & here).sum()),
+            "cap_below_market": int((below & here).sum()),
+        }
     return out
 
 
@@ -2176,7 +2232,13 @@ def run_deterministic_with_parcels(
             fp.update({f"{rf.id}/{name}": v for name, v in printed.items()})
         own.tick(f"{p}write")
         own.tick(f"{p}fingerprint")
-        return _scenario_info(rf, resolved), hashes, fp, own
+        info = _scenario_info(rf, resolved)
+        if set_aside is not None:  # V25: does the cap rent lower rent, per county
+            info["set_aside_rent"] = _set_aside_rent(
+                set_aside, resolved.bill["affordability_share"], parcels, county_fips,
+                int(params["bedrooms_multi"]),
+            )  # fmt: skip
+        return info, hashes, fp, own
 
     try:
         # Today depends only on the baseline (no rule, no exemption), so it runs once.

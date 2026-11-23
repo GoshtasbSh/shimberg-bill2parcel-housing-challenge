@@ -55,6 +55,8 @@ import { FRAME_COUNTY, FRAME_RANGE, frameTierClass, type FrameInput } from "./fi
 import { laterNodes } from "../../fixtures/laterField";
 import { FIGMA, frameOf, pick, type Frame, type Val } from "./parts";
 import { figuresCsv, saveCsv } from "./csv";
+import { billTitle } from "../../data/defaultRun";
+import { scopeName } from "../../content/scope";
 import "./county-page.css";
 
 export type CountyUnits = readonly [ShellUnit, RunUnit, CountyUnit];
@@ -364,7 +366,7 @@ export function CountyDesk({ result, fips, params }: CountyProps): React.JSX.Ele
           const marker = f.at(`${DF}/Frame[0]/Source marker[0]`);
           return (
             <>
-              <Breadcrumb f={f} params={params} run={run} last={crumb} />
+              <Breadcrumb f={f} params={params} run={run} last={crumb} scope={scopeName(shell.places)} />
               <div className="cy-body" {...key(f.k("Body[0]"))}>
                 <main id="main" className="cy-main" {...key(f.k(M))}>
                   {!fips || !name || !diff ? (
@@ -395,7 +397,7 @@ export function CountyDesk({ result, fips, params }: CountyProps): React.JSX.Ele
                           figmaKey={f.k(DF)}
                           headingId={`${id}-df`}
                           figure={diff}
-                          overline={pick(f, DF, RESULTS_COUNTY.changesHere(params.bill ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(params.bill ?? "") }}
+                          overline={pick(f, DF, RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? "") }}
                           stamp={diff.stamp ? { kind: STAMP_KIND[diff.stamp], label: vocabLabel("stamp", diff.stamp) } : null}
                           sentence={sentence}
                           chance={FIGMA ? null : chanceLine(diff, "county")}
@@ -513,9 +515,9 @@ export function CountyPhone({ result, fips, params: route }: CountyProps): React
             return (
               <main id="main" className="cy-ph-main">
                 {back ? (
-                  <a className="cy-back" href={back} aria-label={RESULTS_COUNTY.backLabel} {...key(f.k(`${S}/Frame[0]`))}>
+                  <a className="cy-back" href={back} aria-label={scopeName(shell.places) ? `Back to the ${scopeName(shell.places)} results` : RESULTS_COUNTY.backLabel} {...key(f.k(`${S}/Frame[0]`))}>
                     <IconChevronRight size={16} {...key(f.k(`${S}/Frame[0]/Icon/chevron-right[0]`))} />
-                    <span {...key(f.k(`${S}/Frame[0]/${RESULTS_COUNTY.backToFlorida}[0]`))}>{RESULTS_COUNTY.backToFlorida}</span>
+                    <span {...key(f.k(`${S}/Frame[0]/${RESULTS_COUNTY.backToFlorida}[0]`))}>{scopeName(shell.places) ?? RESULTS_COUNTY.backToFlorida}</span>
                   </a>
                 ) : null}
                 <h1 className="t-heading-h1 cy-ph-h1" tabIndex={-1} {...key(h1?.key)}>{h1?.value}</h1>
@@ -527,7 +529,7 @@ export function CountyPhone({ result, fips, params: route }: CountyProps): React
                   layout="phone"
                   figmaKey={f.k(DF)}
                   figure={diff}
-                  overline={pick(f, DF, RESULTS_COUNTY.changesHere(params.bill ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(params.bill ?? "") }}
+                  overline={pick(f, DF, RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? "") }}
                   stamp={diff.stamp ? { kind: STAMP_KIND[diff.stamp], label: diff.stamp === "builder_response_not_backtested" ? vocabLabel("terms", "not_backtested") : vocabLabel("stamp", diff.stamp) } : null}
                   sentence={pick(f, DF, has(diff) ? RESULTS_COUNTY.answerPhone(change(diff.median), about(diff.p10), about(diff.p90)) : null, "range")}
                   chance={FIGMA ? null : chanceLine(diff, "county")}

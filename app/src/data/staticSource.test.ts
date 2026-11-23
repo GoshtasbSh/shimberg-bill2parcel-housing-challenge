@@ -266,6 +266,20 @@ describe("static adapter checks", () => {
   });
 });
 
+describe("bill titles from bills.json (V23)", () => {
+  const withBills = (bills: unknown[]) => ({ ...site(), "bills.json": enc({ bills }) });
+  it("titles(): each listed bill's title by its project_id; a missing, non-text or overlong title is left out", async () => {
+    const ok = staticLoader(fetcher(withBills([{ project_id: "p", title: "A bill (synthetic)", run_id: H }])));
+    await ok.ready();
+    expect([...ok.titles()]).toEqual([["p", "A bill (synthetic)"]]);
+    for (const title of [undefined, 7, "", "x".repeat(201)]) {
+      const bad = staticLoader(fetcher(withBills([{ project_id: "p", title, run_id: H }])));
+      await bad.ready();
+      expect(bad.titles().size, String(title)).toBe(0);
+    }
+  });
+});
+
 // Session V23 (deploy, lead decision on the synthetic marker): a run that publish.json does not state as real data is labelled on every
 // page; a site of real runs only, or an empty site, carries no label.
 describe("data kind label (V23)", () => {

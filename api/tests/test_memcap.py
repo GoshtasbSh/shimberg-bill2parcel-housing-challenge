@@ -198,8 +198,9 @@ def test_caps_come_from_settings_and_env(tmp_path: Path) -> None:
     )
     assert (s.run_mem_mb, s.ingest_mem_mb, s.seed_mem_mb) == (3000, 700, 900)
     assert s.job_records_max == 20
-    # D-2.5: the run cap is the engine's run share plus a stated margin (HIGH-1).
-    assert RUN_MEM_MB == 7466
+    # D-2.5: the run cap is the engine's run share plus a stated margin (HIGH-1);
+    # V25 WP2: the share leaves room for the live worker's cap too.
+    assert RUN_MEM_MB == 6186
 
 
 def test_the_ingest_child_over_its_cap_is_refused_memory_cap(
@@ -221,7 +222,8 @@ def test_the_ingest_child_over_its_cap_is_refused_memory_cap(
 
 # V08 review round 1 (HIGH-1): one source of truth for the run child's cap. The
 # engine sizes its default chunk so the run child reaches at most MEMORY_CAP_BYTES
-# minus API_BYTES (b2p.store, V06 WP3 model); the run cap must never be below that.
+# minus API_BYTES minus LIVE_BYTES (b2p.store, V06 WP3 model; V25 WP2 added the live
+# worker, D-2.5 sums all three); the run cap must never be below that.
 def test_the_largest_default_chunk_the_engine_plans_fits_under_the_run_cap() -> None:
     from b2p import store
     from b2p.public import (
@@ -229,18 +231,24 @@ def test_the_largest_default_chunk_the_engine_plans_fits_under_the_run_cap() -> 
         BYTES_PER_PARCEL,
         CHUNK_BLOCK,
         DEFAULT_PARCELS_PER_CHUNK,
+        LIVE_BYTES,
         MEMORY_CAP_BYTES,
         RUN_FIXED_BYTES,
+        RUN_SHARE_BYTES,
     )
+    from b2p_api import live
     from b2p_api.app import RUN_MEM_MARGIN_MB
 
-    assert DEFAULT_PARCELS_PER_CHUNK == store.DEFAULT_PARCELS_PER_CHUNK == 434_521
-    assert store.chunk_parcels({}) == 434_176  # chunk sizes (and outputs) unchanged
+    assert DEFAULT_PARCELS_PER_CHUNK == store.DEFAULT_PARCELS_PER_CHUNK == 352_426
+    assert store.chunk_parcels({}) == 352_256  # whole blocks of 4096
+    assert live.LIVE_MEM_MB * MB == LIVE_BYTES, "the live cap has one source"
     for parcels in (DEFAULT_PARCELS_PER_CHUNK, store.chunk_parcels({})):
         peak = RUN_FIXED_BYTES + parcels * BYTES_PER_PARCEL
-        assert peak <= MEMORY_CAP_BYTES - API_BYTES <= RUN_MEM_MB * MB
+        assert peak + API_BYTES + LIVE_BYTES <= MEMORY_CAP_BYTES  # D-2.5 sum
+        assert peak <= RUN_SHARE_BYTES <= RUN_MEM_MB * MB
+    assert RUN_SHARE_BYTES == MEMORY_CAP_BYTES - API_BYTES - LIVE_BYTES
     assert CHUNK_BLOCK == 4096
-    share = -(-(MEMORY_CAP_BYTES - API_BYTES) // MB)  # the run share, MiB, rounded up
+    share = -(-RUN_SHARE_BYTES // MB)  # the run share, MiB, rounded up
     assert share + RUN_MEM_MARGIN_MB == RUN_MEM_MB
     # The env override still wins.
     assert load_settings({"B2P_CHILD_MEM_MB": "6000"}).run_mem_mb == 6000

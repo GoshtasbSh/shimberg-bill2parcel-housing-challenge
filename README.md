@@ -32,7 +32,7 @@ Run from a clean checkout. Each command is a Makefile target.
 | Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. It never pulls a single file over 100 MB: a layer whose manifest lists a larger download is skipped and named with its size and the command to fetch it on purpose. Today that is `nal-prior-dor`, the statewide DOR 2023F roll zip (listed 872,655,425 bytes; Alachua rows are kept and the zip is deleted), which the real 2.x run reads: `uv run b2p data fetch nal-prior-dor --counties 11`. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
 | Run (headline, 2.x) | `make run2` | A real Alachua 2.x run: `uv run b2p run simulate --counties 11 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha>`, where `<sha>` is the name of the county's fitted file `validation/fitted/12001-<sha>.json` (`ls validation/fitted/`) |
 | Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs`. 1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9% (a 1.x comparison; for 2.x this window is in-sample, since its fit years are 2016-2019) (docs/method.md section 18), so 1.x numbers are not headlines |
-| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing. 42.35 s wall on a fresh clone on the team's Mac (8 cores, load average about 30), 2026-11-22 |
+| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads no data (uv may still sync packages). 42.35 s wall on a fresh clone on the team's Mac (8 cores, load average about 30), 2026-11-22 |
 | Reproduce | `make reproduce` or `make reproduce RUN=<run id or folder>` | Re-runs the newest run in `workspace/runs` (or the named one) and compares its hashes; on a match it prints the data.lock sha it verified, the simulated futures and seed, and that the outputs match the run_hash in the run's manifest. A real run needs its run folder and the Alachua data it read (Data step); a layer served by a live web service can change upstream, and then it refuses and names each changed input. On a fresh clone with no data, `make reproduce-sample` runs the same check on a synthetic store |
 | Tool (local) | `make api` in one terminal, then `pnpm -C app dev` in another | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173; the app proxies `/api` to port 8000 (or `B2P_E2E_API_PORT`) |
 | Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
@@ -57,7 +57,7 @@ The FGIO statewide parcels come as a File Geodatabase downloaded by hand (docs/d
 
 1. Download the statewide parcels as a File Geodatabase from https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about.
 2. Unzip it into the gitignored `data/` folder as `data/Parcels.gdb` (or set `B2P_FGIO_GDB` to another `.gdb` folder; set `B2P_FGIO_LAYER` when the layer is not `CADASTRAL_DOR`).
-3. Run `uv run b2p data fetch parcels-fgio` (or `make fetch-sample`). Without the geodatabase the fetch prints these steps and the layer stays without data.
+3. Run `make fetch-sample`, or `B2P_FGIO_GDB="$PWD/data/Parcels.gdb" uv run b2p data fetch parcels-fgio` (the layer reads the folder from `B2P_FGIO_GDB` and refuses when it is unset; the make targets set it to `data/Parcels.gdb`). Without the geodatabase the fetch prints these steps and the layer stays without data.
 
 Sizes of the downloads the real Alachua 2.x run needs beyond `make fetch-sample` (from the layer files and this Mac, 2026-11-22):
 
@@ -89,13 +89,13 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make lint` | ruff, ruff format, mypy, import and call lints, the uv.lock digest, NOTICE, generated types and figure files, generated docs, app typecheck and the hex-colour lint |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
 | `make guard-tests` | The shell guard tests in `tests/guard-*.sh` (run first by `make test`) |
-| `make fetch-sample` | `b2p data fetch --all --counties 11`: every layer for Alachua into `data/`, plus the small statewide tables |
-| `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3) |
+| `make fetch-sample` | `b2p data fetch --all --counties 11 --sample`: every layer for Alachua into `data/`, plus the small statewide tables; `--sample` skips a layer that lists a single download over 100 MB and prints its command |
+| `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3); like `make fetch-sample` it skips, and names, a layer that lists a single download over 100 MB unless `--allow-large` is given (ask the team lead first) |
 | `make geo-context` | The Georgia and Alabama context band of the results maps (one Census file), then `b2p data notice` |
 | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` (not backtested as a fit: 1.8 a year against 1,672.2 observed, docs/method.md section 18) |
 | `make run2` | A 2.x run (the headline model) for Alachua: `assumptions/fl-2026q3-v2.yaml` and the fitted file `validation/fitted/12001-<sha>.json`; `FITTED=<sha>` picks another |
 | `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
-| `make reproduce-sample` | On a clearly synthetic store in a temporary folder: run, calibrate and reproduce; downloads nothing (CI runs it) |
+| `make reproduce-sample` | On a clearly synthetic store in a temporary folder: run, calibrate and reproduce; downloads no data (CI runs it) |
 | `make calibrate` | Writes `calibration.json` (priors, backtest, proxy accuracy, limitations) next to the newest run |
 | `make fingerprint-sample` | The synthetic sample run CI compares across machines with `b2p fingerprint compare` (`FP_OUT` keeps it) |
 | `make compiler-eval` | Compiles every compiler gold fixture offline from the committed recordings and writes `evidence/compiler-accuracy.json` |
@@ -149,7 +149,7 @@ The judged site is static and read-only (06-DESIGN D-4.12). It shows each projec
 
 ## API
 
-The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 only, with one job worker that runs compiles and simulation runs one at a time.
+The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 by default (`B2P_API_HOST`; a non-loopback bind is refused unless login, TLS and a public origin are set, docs/DEPLOY.md), with one job worker that runs compiles and simulation runs one at a time.
 
 - Start: `make api`. With no `B2P_WORKSPACE` it serves the synthetic sample in `workspace/sample` (its own data, layers, projects and jobs folders), seeded on first start with one project, "Benchmarks (synthetic sample, illustrative)", one committed rules version and one run of the five benchmarks. Everything it serves is labeled "synthetic sample (illustrative)"; none of it is real data. `make api-sample` rebuilds the seed only when it is missing, and `uv run python -m b2p_api.app seed-sample --force` rebuilds it from scratch.
 - Real workspace: set `B2P_WORKSPACE` to a folder under the repo, for example `<repo>/workspace/alachua`, and the server serves it as is, with data from `B2P_DATA_DIR` or `<repo>/data`, labeled "Alachua sample". A workspace outside the repo and the data folder works for the API, but `b2p reproduce` cannot re-check its runs. One server per workspace: a second one is refused with "Another API server is already using this workspace.", and a second `make api` stops with "port 8000 is in use".

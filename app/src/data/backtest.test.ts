@@ -2,7 +2,7 @@
 // reads "backtest not run yet", never a not-passed stamp. Session V30 made them; V29 shares the helper.
 import { describe, expect, it } from "vitest";
 import { backtestStampKind, backtestState, backtestText, figuresBacktestState, runBacktestState } from "./backtest";
-import { vocabLabel } from "../api/vocab";
+import { vocabGloss, vocabLabel } from "../api/vocab";
 
 describe("backtest state", () => {
   it("one value: true passed, false not passed, null or missing not run", () => {
@@ -40,5 +40,13 @@ describe("backtest state", () => {
     expect(figuresBacktestState([fig("backtest_not_passed")])).toBe("not_passed");
     expect(figuresBacktestState([fig(null)], [false])).toBe("not_passed");
     expect(figuresBacktestState([{ stamp: null, pooled_gate_passed: true }])).toBe("passed");
+  });
+});
+
+// Session V23 (lead decision 4, 2026-11-22): the not-run stamp says why: the 2.x backtest is held for the sealed statewide read.
+describe("the not-run baseline says why (V23)", () => {
+  it("names the sealed statewide read and the team lead's hold", () => {
+    expect(backtestText("not_run")).toBe("Baseline: backtest held for the sealed statewide read");
+    expect(vocabGloss("terms", "backtest_not_run")).toMatch(/held for the sealed statewide read \(team lead 2026-11-22\)/);
   });
 });

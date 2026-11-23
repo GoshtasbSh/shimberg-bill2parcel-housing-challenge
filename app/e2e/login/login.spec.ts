@@ -1,7 +1,8 @@
 // The workbench login end to end (Session V23, lead GO on item 4): against the real API with a test-only credential file in a temp
 // folder (playwright.login.config.ts), a refused page links to /workbench?login, a wrong password shows one generic message and an
 // empty field, a right one returns to the asked page with an HttpOnly session cookie, an outside ?next= is never followed, nothing
-// lands in web storage, log out ends the session, and axe finds no violation at 1440 and 390 px.
+// lands in web storage, log out ends the session, and axe finds no violation at 1440 and 390 px. Session V31-login added the signed-out
+// (no Log out) and aria-invalid checks.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { AXE_TAGS } from "../a11y-checks";
@@ -64,3 +65,27 @@ test("axe finds no violation on the login page and its wrong-login state", async
   await expect(page.getByRole("alert")).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()).violations).toEqual([]);
 });
+
+// Session V31-login: signed out, the login page has no Log out button; a wrong login marks both fields aria-invalid and describes them
+// by the alert, focus stays on the emptied password, and an edit clears the marks; axe stays clean in light and dark.
+for (const scheme of ["light", "dark"] as const) {
+  test(`signed out: no Log out; a wrong login marks the fields invalid until edited; axe clean (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/workbench?login");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("button", { name: "Log out" })).toHaveCount(0);
+    await logIn(page, "not-the-password");
+    const alert = page.getByRole("alert");
+    await expect(alert).toHaveText("The user name or password is wrong.");
+    const id = await alert.getAttribute("id");
+    for (const label of ["User name", "Password"]) {
+      await expect(page.getByLabel(label)).toHaveAttribute("aria-invalid", "true");
+      await expect(page.getByLabel(label)).toHaveAttribute("aria-describedby", id ?? "missing");
+    }
+    await expect(page.getByLabel("Password")).toBeFocused();
+    expect((await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()).violations).toEqual([]);
+    await page.keyboard.type("a");
+    for (const label of ["User name", "Password"]) await expect(page.getByLabel(label)).not.toHaveAttribute("aria-invalid");
+  });
+}

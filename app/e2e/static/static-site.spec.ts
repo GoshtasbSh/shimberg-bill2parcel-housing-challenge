@@ -92,6 +92,17 @@ test("home links carry the published bill's alias and every one opens a real pag
   }
 });
 
+// Session V23 (lead decision 3): the breadcrumb names the bill by its bills.json title, never by the route alias.
+test("results names the bill by its published title, not the route alias", async ({ page }, info) => {
+  test.skip(!desktop(info.project.name), "the breadcrumb is on the desktop layout");
+  const b = bills.bills[0] as { project_id: string; title?: string };
+  await page.goto(`/fl/${b.project_id}/${RUN.slice(0, 8)}?run_hash=${RUN}`);
+  await settle(page);
+  const crumb = page.getByRole("navigation", { name: /breadcrumb/i });
+  if (b.title) await expect(crumb.getByText(b.title, { exact: true })).toBeVisible();
+  await expect(crumb.getByText(b.project_id, { exact: true })).toHaveCount(0);
+});
+
 test("results: the statewide Figure, its uncapped supply line and builder-response label, from the published run", async ({ page }) => {
   await page.goto(RESULTS);
   await settle(page);
@@ -221,6 +232,19 @@ test("a published beta_sweep.json or ledger.json whose bytes differ from its sha
   await settle(page);
   await expect(page.getByText("Clause ledger: the published file failed its check, so no rows are shown")).toBeVisible();
   await expect(page.getByText(/Clause ledger: not computed/)).toHaveCount(0);
+});
+
+// Session V23 (real-site page walk, 2026-11-22): no published page scrolls sideways at 1440 or 390. A real run showed the home seal's
+// 64-hex run id and a long rule field name in the note's limits list running past the viewport.
+test("no published page scrolls sideways", async ({ page }) => {
+  const base = `/fl/published/${RUN.slice(0, 8)}`;
+  const paths = [...KIND_PAGES(base), `${base}/note?run_hash=${RUN}`, `${base}/reproduce?run_hash=${RUN}`, `${RESULTS}&view=map`];
+  for (const path of paths) {
+    await page.goto(path);
+    await settle(page);
+    const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    expect(sw, `${path} is ${sw} px wide in a ${w} px window`).toBeLessThanOrEqual(w);
+  }
 });
 
 test("no write route: the static build has no workbench page and makes no request outside data/", async ({ page }) => {
