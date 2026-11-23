@@ -31,6 +31,7 @@ from pydantic import (
 )
 from pydantic.json_schema import models_json_schema
 
+from b2p import rqmc
 from b2p.manifests import (
     CountyFips,
     CountyResult,
@@ -551,19 +552,22 @@ def difference_stats(
 
     Per draw T = share x today; a county or district also takes at least min_homes,
     the state does not (D-3.16, FI-16). threshold is the median per-draw T, the number
-    a caption shows. The effect must be strictly more than T."""
+    a caption shows. The effect must be strictly more than T, and above 0 or T means
+    past rqmc.sign_tol(today) (lead bug fix 2026-11-23: rounding noise is not a
+    chance; the one rule of rqmc.summary and aggregate._snap, so se.json agrees)."""
     d = np.asarray(diff, dtype=np.float64)
+    tol = rqmc.sign_tol(np.asarray(today, dtype=np.float64))
     p_meaningful: float | None = None
     threshold: float | None = None
     if effect is not None:
         t = effect.share * np.asarray(today, dtype=np.float64)
         if county:
             t = np.maximum(t, effect.min_homes)
-        p_meaningful = float(np.mean(d > t))
+        p_meaningful = float(np.mean(d - t > tol))
         threshold = float(np.median(t))
     return DiffStats(
         mean=float(np.mean(d)),
-        p_gt0=float(np.mean(d > 0)),
+        p_gt0=float(np.mean(d > tol)),
         p_meaningful=p_meaningful,
         threshold=threshold,
     )

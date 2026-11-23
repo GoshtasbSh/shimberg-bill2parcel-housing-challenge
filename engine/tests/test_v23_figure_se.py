@@ -8,15 +8,18 @@ import json
 from pathlib import Path
 from typing import Any
 
-from b2p import levers
+import numpy as np
+from b2p import clauses, levers, rqmc
 from b2p.figure import (
     PROTOCOL,
     SE_GT0_MISMATCH,
     SE_MISMATCH,
     SE_NO_MEANINGFUL,
     SE_NO_REPLICATES,
+    MeaningfulEffect,
     answers,
     answers_from_run,
+    difference_stats,
     meaningful_effect,
 )
 from b2p.manifests import (
@@ -222,3 +225,31 @@ def test_a_replicate_row_that_does_not_match_the_figure_is_not_copied(
 def test_saved_lever_points_of_the_older_schema_are_made_again() -> None:
     # The point bodies carry the chance SEs: a point of an older schema is stale.
     assert levers.POINT_SCHEMA == "b2p.lever_point/4"
+
+
+def test_rounding_noise_is_not_above_zero_and_a_real_positive_diff_still_counts() -> (
+    None
+):
+    # Lead 2026-11-23 (bug fix): P(> 0) and P(effect > T) use rqmc.sign_tol(today), the
+    # one rule of rqmc.summary and aggregate._snap: a Figure's chance equals se.json's.
+    today = np.full(4, 100.0)
+    st = difference_stats(np.array([1e-12, 5.0, -1e-12, 0.0]), today, None, False)
+    assert st.p_gt0 == 0.25
+    real = difference_stats(np.array([1e-6, 1e-6, 0.0, 0.0]), today, None, False)
+    assert real.p_gt0 == 0.5  # 1e-6 is past the 1e-7 tolerance at today 100
+    effect = MeaningfulEffect(share=0.01, min_homes=10.0)
+    near = difference_stats(
+        np.array([1.0 + 1e-12, 2.0, 0.5, 1.0]), today, effect, False
+    )
+    assert near.p_meaningful == 0.25  # T = 1 per draw; 1 + 1e-12 is T, not above it
+    v = np.array([1e-12, 5.0, -1e-12, 0.0, 3.0, 1e-13, 2.0, 0.0] * 128)
+    t = np.full(v.size, 100.0)
+    s = rqmc.summary(v, np.repeat(np.arange(16), v.size // 16), today=t)
+    assert difference_stats(v, t, None, False).p_gt0 == s.p_gt0
+
+
+def test_the_clause_band_counts_above_zero_by_the_same_rule() -> None:
+    band = clauses._band(
+        np.array([1e-12, 2.0, -1e-12, 0.0]), np.full(4, 100.0), sign=True
+    )
+    assert band.p_gt0 == 0.25
