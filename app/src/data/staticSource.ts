@@ -219,7 +219,7 @@ export function siteSource(): DataSource {
 export async function boot(setLatest: (run_hash: string | null, bill_alias: string | null, titles?: ReadonlyMap<string, string>) => void): Promise<void> {
   try {
     const run = await theSite().ready();
-    setLatest(run, theSite().bill(), theSite().titles());
+    setLatest(run, theSite().bill() ?? null, theSite().titles());
     showDataKind(document, await theSite().synthetic());
   } catch {
     setLatest(null, null);

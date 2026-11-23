@@ -85,12 +85,21 @@ def test_a_cost_point_changes_the_bill_and_records_the_run(
     assert "synthetic" not in point
 
 
-def test_a_level_that_is_not_registered_is_refused(
+def test_a_level_outside_the_range_or_off_the_beta_sweep_is_refused(
     run: Path,  # noqa: F811
     data: Path,  # noqa: F811
 ) -> None:
-    with pytest.raises(ValueError, match="not a registered level"):
-        levers.evaluate_point(run, "cost_scale", 1.17, data=data)
+    """V25 walk (2026-11-23): a continuous lever takes any level inside its range;
+    beta_quantile only its registered sweep positions."""
+    with pytest.raises(ValueError, match="not a level of cost_scale: from 0.8 to 1.2"):
+        levers.evaluate_point(run, "cost_scale", 1.3, data=data)
+    with pytest.raises(ValueError, match="not a level of beta_quantile: one of"):
+        levers.evaluate_point(run, "beta_quantile", 0.1, data=data)
+    table = levers.load_levers()
+    assert levers.level_ok(table["cost_scale"], 1.17)
+    assert levers.level_ok(table["r_dev"], 0.6)
+    assert not levers.level_ok(table["beta_quantile"], 0.1)
+    assert not levers.level_ok(table["fee_multiplier"], float("nan"))
     with pytest.raises(ValueError, match="unknown lever"):
         levers.evaluate_point(run, "height", 1.0, data=data)
 
@@ -339,3 +348,26 @@ def test_every_point_figure_says_it_has_no_price_or_demand_feedback(
         assert saved is not None, level
         figs = json.loads(saved)["answers"]["figures"]
         assert figs and all(f["cannot_say"].count(NO_FEEDBACK) == 1 for f in figs)
+
+
+def test_a_saved_point_of_an_older_point_schema_is_made_again(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Lead (2026-11-22): the no-feedback line changed what a point holds, so a point
+    saved under the older schema (b2p.lever_point/2, same run, data.lock and levers
+    file) is stale: it is never served and the bake makes it again."""
+    mine = _copy(run, tmp_path)
+    levers.bake(mine, data=data, lever_ids=("cost_scale",))
+    path = levers.point_file(mine, "cost_scale", 1.2)
+    old = json.loads(path.read_text(encoding="utf-8"))
+    old["schema"] = "b2p.lever_point/2"
+    path.write_text(json.dumps(old), encoding="utf-8")
+    assert levers.saved_point(mine, "cost_scale", 1.2) is None
+    report = levers.bake(mine, data=data, lever_ids=("cost_scale",))
+    assert report["made"] == 1
+    assert (
+        json.loads(levers.saved_point(mine, "cost_scale", 1.2) or b"{}")["schema"]
+        == levers.POINT_SCHEMA
+    )

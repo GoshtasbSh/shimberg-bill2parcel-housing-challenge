@@ -5,6 +5,8 @@ import type { Transport, WbRequest, WbResponse } from "../api/workbench";
 
 export type WbFixture = {
   frame: string;
+  /** V28b (W7): the map's decorative parcel rectangles [x, y, w, h, class, key], design only. */
+  rects?: Array<[number, number, number, number, number, string]>;
   workbench?: { route: string; state_id: string; viewport: { width: number; height: number }; clock: string; time_zone: string; responses: Record<string, unknown> };
 };
 export type Where = { pathname: string; state: string | null; width: number };
@@ -14,7 +16,8 @@ const PHONE_MAX = 480;
 const REFLOW = 320;
 
 function routeRe(route: string): RegExp {
-  const parts = route.split("/").map((p) => (p.startsWith(":") ? "[^/]+" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  // V28b (W4): a deep-linked frame route carries its query (?tab=layers); the match is on the path only.
+  const parts = route.split("?")[0].split("/").map((p) => (p.startsWith(":") ? "[^/]+" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   return new RegExp(`^${parts.join("/")}/?$`);
 }
 
@@ -84,6 +87,11 @@ export function fixtureTransport(list: WbFixture[], where: () => Where): Transpo
 
 const files: Record<string, WbFixture> =
   import.meta.env.MODE === "figma" ? import.meta.glob<WbFixture>("../fixtures/design-v2/workbench/*.json", { eager: true, import: "default" }) : {};
+
+/** V28b (W7): a frame's decorative rectangles from its design fixture (figma mode only; [] elsewhere). */
+export function designRects(frame: string): Array<[number, number, number, number, number, string]> {
+  return Object.values(files).find((f) => f.frame === frame)?.rects ?? [];
+}
 
 /** The figma-mode transport over the loaded design fixture (an empty list outside the figma mode, so every request throws). */
 export function designTransport(): Transport {

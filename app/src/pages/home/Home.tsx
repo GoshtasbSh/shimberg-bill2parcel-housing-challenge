@@ -7,7 +7,7 @@
 import { lazy, Suspense, useState } from "react";
 import { SHELL } from "../../content/shell";
 import { useDataSource, useRouteRunHash } from "../../data/context";
-import { defaultBill, defaultRunHash } from "../../data/defaultRun";
+import { defaultRunHash } from "../../data/defaultRun";
 import { resultsLabel, scopeName } from "../../content/scope";
 import { combine, PageState, useFocusH1, useUnit, type PageResult } from "../../data/PageState";
 import type { RunUnit, ShellUnit } from "../../data/source";
@@ -41,21 +41,21 @@ function Body({ phone, ...p }: BodyProps & { phone: boolean }): React.JSX.Elemen
   return <Suspense fallback={<BodyLoading />}>{phone ? <M1Body {...p} /> : <D1Body {...p} />}</Suspense>;
 }
 
-function useHome(): { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string } {
+function useHome(): { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string; bill: string | undefined } {
   const src = useDataSource();
   const routeRun = useRouteRunHash();
   const run_hash = routeRun || defaultRunHash();
   const result = combine<readonly [ShellUnit, RunUnit]>(useUnit(() => src.shell(run_hash), [src, run_hash]), useUnit(() => src.run(run_hash), [src, run_hash]));
-  return { result, run_hash };
+  return { result, run_hash, bill: src.bill?.() };
 }
 
 const THEME = { label: SHELL.themeLabel, onToggle: toggleTheme };
 
 /** The live links' route aliases (V30 fresh e2e F1): the bill index's :bill and the loaded run's run_id as :run; a link whose alias is
  * not known yet is left out (links.ts linkTo), so nothing points at a guessed run. */
-const liveParams = (r: PageResult<readonly [ShellUnit, RunUnit]>, run_hash: string) => ({
+const liveParams = (r: PageResult<readonly [ShellUnit, RunUnit]>, run_hash: string, bill: string | undefined) => ({
   run_hash,
-  bill: defaultBill(),
+  bill,
   run: "figure" in r ? encodeURIComponent(r.figure[1].run_id) : undefined,
 });
 
@@ -89,10 +89,10 @@ function PlaceList({ id, open, shell }: { id: string; open: boolean; shell: Shel
 // ---------------------------------------------------------------------------------------------------------------------------------
 // D1 desktop
 
-function D1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string }): React.JSX.Element {
+function D1({ result, run_hash, alias }: { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string; alias?: string }): React.JSX.Element {
   const nodes: Later[] = FIGMA ? laterNodes("d1") : [];
   const k = (p: string) => (FIGMA ? `d1/${p}` : undefined);
-  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : liveParams(result, run_hash);
+  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : liveParams(result, run_hash, alias);
   const to = (d: Dest) => linkTo(d, params);
   const bill = laterAt(nodes, "d1/Top bar[0]/Frame[3]", "number");
   const runL = laterAt(nodes, "d1/Top bar[0]/Frame[3]", "run_id");
@@ -120,10 +120,10 @@ function D1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunU
 // ---------------------------------------------------------------------------------------------------------------------------------
 // M1 phone
 
-function M1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string }): React.JSX.Element {
+function M1({ result, run_hash, alias }: { result: PageResult<readonly [ShellUnit, RunUnit]>; run_hash: string; alias?: string }): React.JSX.Element {
   const nodes: Later[] = FIGMA ? laterNodes("m1") : [];
   const k = (p: string) => (FIGMA ? `m1/${p}` : undefined);
-  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : liveParams(result, run_hash);
+  const params = FIGMA ? figmaParams([...laterNodes("d1"), ...laterNodes("m1")], run_hash) : liveParams(result, run_hash, alias);
   const to = (d: Dest) => linkTo(d, params);
   const bill = laterAt(nodes, "m1/Phone top bar[0]/Frame[1]", "number");
   const [open, toggle] = useSearchOpen();
@@ -151,8 +151,8 @@ function M1({ result, run_hash }: { result: PageResult<readonly [ShellUnit, RunU
 
 /** The "/" route: D1 above 480 px, M1 at 480 px or less. */
 export default function HomeRoute(): React.JSX.Element {
-  const { result, run_hash } = useHome();
+  const { result, run_hash, bill } = useHome();
   useFocusH1(undefined, result.status); // ARCH-18 for every state; the ok body also focuses its lazy h1 when it mounts
-  return <PublicShell desktop={() => <D1 result={result} run_hash={run_hash} />} phone={() => <M1 result={result} run_hash={run_hash} />} />;
+  return <PublicShell desktop={() => <D1 result={result} run_hash={run_hash} alias={bill} />} phone={() => <M1 result={result} run_hash={run_hash} alias={bill} />} />;
 }
 

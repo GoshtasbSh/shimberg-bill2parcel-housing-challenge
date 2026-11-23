@@ -1688,6 +1688,21 @@ FOOT_M = 0.3048  # international foot, exact (b2p.transit_classes.FOOT_M)
 # Parcel columns a V19 rule reads that no layer builds yet (data NOT FOUND); a test
 # pins them against b2p.parcels, so the set shrinks when a session builds one.
 UNBUILT_COLUMNS = frozenset({AVAILABLE_PARKING_COLUMN, TOD_AREA_COLUMN})
+# Why each unbuilt column stays NOT FOUND (lead decision B, 2026-11-23, worklist row 1,
+# D-1.27); the run names every rule it blocks (Resolved.missing_columns) and the
+# Figures print the reason (b2p.figure.missing_column_lines).
+MISSING_COLUMN_REASONS: dict[str, str] = {
+    TOD_AREA_COLUMN: (
+        "no official map of the transit-oriented areas a city or county recognizes "
+        "(s. 166.04151(7)(h), s. 125.01055(7)(h)) is in the data"
+    ),
+    AVAILABLE_PARKING_COLUMN: (
+        "no official layer of available parking within 600 feet: the Property "
+        "Appraiser parking-lot use code also holds mobile home parks, no on-street "
+        "parking layer exists, and OpenStreetMap is share-alike, which the licence "
+        "gate blocks (D-2.4)"
+    ),
+}
 _RULES_DIR = Path(__file__).resolve().parents[2] / "rules"
 
 
@@ -2044,8 +2059,9 @@ def _parking(
     ]
     if elim and mixed:
         area = _number_or_nan(parcels, TOD_AREA_COLUMN)
-        if area is None:
-            out.missing_columns[elim[0].id] = TOD_AREA_COLUMN
+        if area is None:  # every rule the column blocks is named (D-1.27, row 1)
+            for r in (*elim, *mixed):
+                out.missing_columns[r.id] = TOD_AREA_COLUMN
         else:
             e_land = np.zeros(n, dtype=bool)
             for r in elim:

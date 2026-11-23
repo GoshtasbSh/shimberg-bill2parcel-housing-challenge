@@ -57,6 +57,7 @@ from b2p.public import (
     paired_band,
     read_outcome_draws,
     read_record,
+    resolve_fitted,
     rules_hash,
     runnable_problems,
     sweep_of,
@@ -159,6 +160,7 @@ try:
         data=Path(args["data"]),
         assumptions=Path(args["assumptions"]),
         nonce=args["nonce"],
+        fitted=args.get("fitted"),
     )
 except (OSError, ValueError) as exc:
     send({{"error": str(exc)}})
@@ -268,6 +270,10 @@ SettingsDep = Annotated[Settings, Depends(settings_of)]
 Status = Literal["unpublished", "published", "archived"]
 
 
+FipsKey = Annotated[str, Field(pattern=r"^12\d{3}$")]
+FittedSha = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
 class RunRequest(BaseModel):
     """The body of POST /runs; None fields take the settings or assumption defaults."""
 
@@ -279,6 +285,9 @@ class RunRequest(BaseModel):
     draws: int | None = Field(default=None, ge=1)
     seed: int | None = Field(default=None, ge=0, le=MAX_SEED)
     metric: Metric = "permits_authorized"
+    # V28b (lead F7-7): a 2.x run takes each county's registered fitted-parameter
+    # file (validation/fitted) by default; fitted names one of that registered set.
+    fitted: dict[FipsKey, FittedSha] | None = Field(default=None, max_length=67)
 
     @field_validator("benchmarks")
     @classmethod
@@ -410,6 +419,7 @@ class AssumptionFacts:
     hash: str | None
     draws_max: int | None
     problem: str | None
+    major: int | None = None  # V28b: the set's major version (2: the fitted hazard)
 
 
 def _read_facts(path: Path) -> AssumptionFacts:
@@ -421,7 +431,8 @@ def _read_facts(path: Path) -> AssumptionFacts:
         most: int | None = draws_max(aset)
     except ValueError:
         most = None  # the engine refuses the run and names the missing key
-    return AssumptionFacts(assumptions_hash(aset), most, None)
+    major = int(str(aset.version).split(".")[0])
+    return AssumptionFacts(assumptions_hash(aset), most, None, major)
 
 
 def assumption_facts(s: Settings) -> AssumptionFacts:
@@ -516,6 +527,12 @@ def _results[T](folder: Path, name: str, adapter: TypeAdapter[T]) -> T:
         raise Refusal(
             409, "run_unreadable", f"The run's {name} is missing or damaged."
         ) from None
+
+
+def read_state(folder: Path) -> list[StateResult]:
+    """The run's state.json rows (cached); 409 run_unreadable when missing or damaged.
+    V20-implint: the public reader the parcel card uses (it imported _results)."""
+    return _results(folder, "state.json", _STATE)
 
 
 def scenario_of(m: RunManifest, value: str) -> str:
@@ -778,6 +795,12 @@ send({"result": folder.name})
 _SWEEP = TypeAdapter(list[BetaSweepRow])
 
 
+def is_2x(folder: Path) -> bool:
+    """True when the run folder's manifest names a 2.x assumption set (V28b: the
+    parcel card reads it)."""
+    return _is_2x(folder)
+
+
 def _is_2x(folder: Path) -> bool:
     """True when the run folder's manifest names a 2.x assumption set (the fitted
     hazard, which has a beta sweep)."""
@@ -786,10 +809,6 @@ def _is_2x(folder: Path) -> bool:
         return int(str(m["assumptions"]["version"]).split(".")[0]) >= 2
     except (OSError, ValueError, KeyError, TypeError):
         return False
-
-
-# Session V27 (F6): the public name of the 2.x test, for b2p_api.evaluate.list_levers.
-is_2x = _is_2x
 
 
 def beta_sweep_of(
@@ -1098,6 +1117,8 @@ def _run_work(
             # V04: the scratch folder is .tmp-<run_hash>-<job id>, so an identical
             # job (or a killed one's leftover) never collides with this one.
             "nonce": ctx.job_id,
+            # V28b (lead F7-7): {fips: sha}, resolved at submit; None for a 1.x run.
+            "fitted": req.fitted,
         },
     )
     if _is_2x(out / run_id):  # V21 3b (lead decision (c)): the sweep follows
@@ -1183,6 +1204,7 @@ def _queue_run(
         update={
             "counties": counties,
             "rules_version": record.version if record else body.rules_version,
+            "fitted": run_fitted(s, counties, body.fitted),
         }
     )
     reasons = blocking_reasons(s, project, fixed)
@@ -1193,6 +1215,27 @@ def _queue_run(
     )
     prepare_standby(s)  # V25 BN-2: it imports the engine while the job waits
     return runner.submit("run", project_id, work, pins=submit_pins(s))
+
+
+FITTED_REFUSED = "A 1.x assumption set takes no fitted-parameter file."
+
+
+def run_fitted(
+    s: Settings, counties: list[int], given: dict[str, str] | None
+) -> dict[str, str] | None:
+    """The fitted files a run of these counties takes (V28b, lead F7-7): None for a
+    1.x assumption set (an override is refused), else resolve_fitted's registered
+    default or the checked override; a refusal is a 409 fitted_refused. Planted
+    (test) files are never accepted here. b2p.fitted.registered memoises each
+    file's check on its stats, so a repeat submit does not reload the files."""
+    if assumption_facts(s).major != 2:
+        if given:
+            raise Refusal(409, "fitted_refused", FITTED_REFUSED)
+        return None
+    try:
+        return resolve_fitted(counties, given)
+    except ValueError as exc:
+        raise Refusal(409, "fitted_refused", sentence(str(exc))) from None
 
 
 def submit_pins(s: Settings) -> list[str]:

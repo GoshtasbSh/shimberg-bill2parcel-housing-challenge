@@ -37,7 +37,9 @@ export type MaskEntry = {
 export function maskRects(m: MaskEntry): Rect[] {
   return [...(m.rect ? [m.rect] : []), ...(m.rects ?? [])];
 }
-export type FigmaNode = { key: string; type: string; visible: boolean; box: number[]; hasVisibleFill: boolean; hasVisibleStroke: boolean; isIconRoot: boolean; textLines?: number | null };
+export type FigmaNode = { key: string; type: string; visible: boolean; box: number[]; hasVisibleFill: boolean; hasVisibleStroke: boolean; isIconRoot: boolean; textLines?: number | null;
+  /** V28b W4-5: a TEXT node's characters from strings/ (an empty TEXT is checked for its box only). */
+  characters?: string };
 
 /** Proposed v3-e mask cap (`estimate`): masks may cover at most this share of a frame unless every mask there is large_area. */
 export const MASK_CAP_PCT = 5;
@@ -361,7 +363,7 @@ export function geometryCheck(nodes: FigmaNode[], dom: DomBox[], area: Rect, exe
       skip.add(0); skip.add(2);
     }
     if (!withinBox(n.box, got, PASS.geometryPx, skip)) r.misses.push(`${key}: want ${n.box.map((v) => v.toFixed(1)).join(",")} got ${got.map((v) => v.toFixed(1)).join(",")}`);
-    if (n.type === "TEXT" && n.textLines && el.lines !== n.textLines) r.misses.push(`${key}: ${el.lines} lines, Figma ${n.textLines}`);
+    if (n.type === "TEXT" && n.textLines && n.characters !== "" && el.lines !== n.textLines) r.misses.push(`${key}: ${el.lines} lines, Figma ${n.textLines}`);
   }
   return r;
 }
@@ -813,9 +815,9 @@ export function textRunMisses(entry: TextWidthEntry, dom: TextRun[], yFree: Set<
   for (const r of missing) out.push(`text "${r.text.slice(0, 40)}" line ${r.line}: recorded in ${entry.id} but missing from the build`);
   for (const [r, d] of pairs) {
     const at = `text "${r.text.slice(0, 40)}" line ${r.line}`;
-    // F6: Chromium serialises a computed font size to about six significant digits (10.5085 for 10.508474349975586), so equal within
-    // 0.001 px; any real size difference (0.01 px and up) still fails.
-    if (Math.abs(d.size - r.size) > 0.001) out.push(`${at}: size ${d.size} != Figma ${r.size}`);
+    // V28b W4-5: Figma sizes are float32; F6: Chromium serialises a computed size to about six significant digits (10.5085 for
+    // 10.508474349975586). Equal at float32 precision or within 0.001 px passes; any real difference (0.005 px and up) still fails.
+    if (Math.fround(d.size) !== Math.fround(r.size) && Math.abs(d.size - r.size) > 0.001) out.push(`${at}: size ${d.size} != Figma ${r.size}`);
     if (d.weight !== r.weight) out.push(`${at}: weight ${d.weight} != Figma ${r.weight}`);
     const fw = r.figma[2];
     const w = d.box[2];

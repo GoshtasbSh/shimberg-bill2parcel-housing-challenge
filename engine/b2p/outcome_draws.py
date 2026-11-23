@@ -2,10 +2,13 @@
 
 Each run folder gets outcome_draws.parquet: per scenario, for the state (county "")
 and each county, the bill minus today outcome per draw and today's level per draw,
-plus today's shared baseline. The Figure builder reads it for P(effect > T), and the
-API's run diff pairs two runs draw by draw (06-DESIGN D-3.1: the band of the per-draw
-difference, never a difference of percentiles), but only when both runs used the same
-simulated futures (the frame hash). Session V30 (WP1) made it.
+plus today's shared baseline, and on a 2.x run (lead 2026-11-23, audit of run
+c120eab3) the uncapped five-year units of each side per draw (kinds uncapped_bill and
+uncapped_today), so the uncapped headline is recomputed from the file. The Figure
+builder reads it for P(effect > T), and the API's run diff pairs two runs draw by draw
+(06-DESIGN D-3.1: the band of the per-draw difference, never a difference of
+percentiles), but only when both runs used the same simulated futures (the frame hash).
+Session V30 (WP1) made it; session V26-sobol added the uncapped kinds.
 """
 
 import hashlib
@@ -26,17 +29,32 @@ Key = tuple[str, str]
 OUTCOME_DRAWS_FILE = "outcome_draws.parquet"
 STATE = ""  # the county_fips of a state row
 _PERCENTILES = (10.0, 50.0, 90.0)
+# The row kinds in write order; a 1.x run has no uncapped rows, so its bytes are the
+# ones written before the uncapped kinds existed.
+KINDS = ("diff", "today", "uncapped_bill", "uncapped_today")
 
 
 @dataclass(frozen=True)
 class OutcomeDraws:
     """A run's per-draw outcomes: diff[(scenario, county)] is bill minus today per draw,
     today[(scenario, county)] today's level per draw (scenario "today" is the shared
-    baseline); county "" is the state, the per-draw sum over the estimated counties."""
+    baseline); county "" is the state, the per-draw sum over the estimated counties.
+    uncapped_bill and uncapped_today[(scenario, county)] are each side's five-year
+    units before the demand ceiling (new plats included) per draw, on a 2.x run only
+    (b2p.aggregate.demand_fields bands them; empty on a 1.x run)."""
 
     frame_hash: str
     diff: dict[Key, Array] = field(default_factory=dict)
     today: dict[Key, Array] = field(default_factory=dict)
+    uncapped_bill: dict[Key, Array] = field(default_factory=dict)
+    uncapped_today: dict[Key, Array] = field(default_factory=dict)
+
+    def kind(self, name: str) -> dict[Key, Array]:
+        """The groups of one row kind (KINDS); any other name is refused."""
+        if name not in KINDS:
+            raise ValueError(f"unknown outcome_draws kind {name!r}; known: {KINDS}")
+        out: dict[Key, Array] = getattr(self, name)
+        return out
 
 
 def frame_hash(seed: int, draws: int, keys: Sequence[str]) -> str:
@@ -62,8 +80,8 @@ def outcome_table(d: OutcomeDraws) -> pa.Table:
     bytes on a rewrite, which breaks b2p reproduce. Adding 0.0 turns -0.0 into 0.0,
     which the canonical JSON of the fingerprint keeps (as b2p.aggregate does)."""
     groups: list[tuple[str, str, str, Array]] = [
-        ("diff", s, c, v) for (s, c), v in sorted(d.diff.items())
-    ] + [("today", s, c, v) for (s, c), v in sorted(d.today.items())]
+        (k, s, c, v) for k in KINDS for (s, c), v in sorted(d.kind(k).items())
+    ]
     sizes = np.array([len(g[3]) for g in groups], dtype=np.int64)
     index = pa.array(np.repeat(np.arange(len(groups), dtype=np.int32), sizes))
 
@@ -132,7 +150,7 @@ def outcome_draws_of(table: pa.Table) -> OutcomeDraws:
     keys = table.select(["kind", "scenario", "county_fips"]).take(starts).to_pydict()
     ends = [*starts[1:].tolist(), len(draw)]
     for n, (i, j) in enumerate(zip(starts.tolist(), ends, strict=True)):
-        target = out.diff if keys["kind"][n] == "diff" else out.today
+        target = out.kind(keys["kind"][n])
         key = (keys["scenario"][n], keys["county_fips"][n])
         target[key] = np.array(value[i:j], dtype=np.float64)
     return out

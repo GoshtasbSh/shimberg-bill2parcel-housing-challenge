@@ -337,6 +337,8 @@ V09_KEYS = {
     # which _golden_check asserts on its own.
     "partial",
     "partial_label",
+    # V26-sobol (worklist row 2, D-3.18): the shares the tier is computed from.
+    "coverage_shares",
 }
 
 

@@ -40,10 +40,14 @@ LEVER_IDS = ("cost_scale", "fee_multiplier", "rent_scale", "r_dev", "beta_quanti
 GRID_DIR = "levers"
 # the saved points a slider reads back (the pre-bake job and the evaluate route)
 POINTS_DIR = Path(GRID_DIR) / "points"
-POINT_SCHEMA = "b2p.lever_point/2"  # /2 (checker A1): the levers file sha
+# /2 (checker A1): the levers file sha; /3 (lead, D-3.2): every Figure's no-feedback
+# line, so a point saved under an older schema is stale (saved_point)
+POINT_SCHEMA = "b2p.lever_point/3"
 # the levers a run lacks, recorded by bake with the key of the points (checker A3)
 REFUSED_FILE = "refused.json"
 GRID_SCHEMA = "b2p.lever_grid/1"
+# the levers whose only exact points are their registered levels (level_ok)
+GRID_ONLY = frozenset({"beta_quantile"})
 
 
 @dataclass(frozen=True)
@@ -115,15 +119,32 @@ def point_of(
     raise ValueError(f"unknown lever {lever_id!r}")
 
 
+def level_ok(lever: Lever, level: float) -> bool:
+    """True when level is an exact point of lever. A lever that moves one continuous
+    input (cost, fee, rent scale; the r_dev quantile of each class's range) takes any
+    finite level inside its registered range, so a workbench number field gets an
+    exact point (D-3.2; D-4.12: "other values need the workbench"); beta_quantile is a
+    position on the discrete fitted beta sweep (each beta with its own fitted alpha),
+    so only its registered levels are points (V25 walk, 2026-11-23)."""
+    x = float(level)
+    if not math.isfinite(x):
+        return False
+    if lever.id in GRID_ONLY:
+        return x in lever.levels
+    return lever.levels[0] <= x <= lever.levels[-1]
+
+
 def _checked_level(table: Mapping[str, Lever], lever_id: str, level: float) -> Lever:
     lever = table.get(lever_id)
     if lever is None:
         raise ValueError(f"unknown lever {lever_id!r}: one of {', '.join(LEVER_IDS)}")
-    if float(level) not in lever.levels:
-        raise ValueError(
-            f"{level} is not a registered level of {lever_id} "
-            f"({', '.join(str(x) for x in lever.levels)})"
+    if not level_ok(lever, level):
+        what = (
+            f"one of its registered levels ({', '.join(str(x) for x in lever.levels)})"
+            if lever_id in GRID_ONLY
+            else f"from {lever.levels[0]} to {lever.levels[-1]}"
         )
+        raise ValueError(f"{level} is not a level of {lever_id}: {what}")
     return lever
 
 
@@ -192,14 +213,16 @@ def evaluate_point(
     tables: Mapping[str, pa.Table] | None = None,
     synthetic: bool = False,
     levers_file: Path = LEVERS_FILE,
+    roots: Sequence[Path] = (),
 ) -> bytes:
-    """Return the canonical JSON bytes of run's Figures at one registered lever level
+    """Return the canonical JSON bytes of run's Figures at one lever level (level_ok)
     (D-4.5: a slider and a job give these bytes). tables are the live store's mapped
     tables (None: the release tables are read and checked). Raise ValueError for an
-    unknown lever, an unregistered level or a lever the run lacks, and
-    runs.ReproduceError for a run that cannot be read back from its atoms."""
+    unknown lever, a level that is not a point of it (level_ok) or a lever the run
+    lacks, and runs.ReproduceError for a run that cannot be read back from its atoms.
+    roots are extra input roots the caller vouches for (runs.load_atoms_run)."""
     _checked_level(load_levers(levers_file), lever_id, level)
-    a = runs.load_atoms_run(run, data, tables)
+    a = runs.load_atoms_run(run, data, tables, roots)
     return _dumps(_point_body(a, lever_id, level, synthetic, levers_file))
 
 
@@ -306,9 +329,25 @@ def saved_point(
     want = key if key is not None else _key(run, levers_file, synthetic)
     try:
         body = point_file(run, lever_id, level).read_bytes()
-        return body if _fresh(json.loads(body), want) else None
+        have = json.loads(body)
+        fresh = _fresh(have, want) and have.get("schema") == POINT_SCHEMA
+        return body if fresh else None
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def saved_refusal(
+    run: Path,
+    lever_id: str,
+    *,
+    synthetic: bool = False,
+    levers_file: Path = LEVERS_FILE,
+) -> str | None:
+    """The reason the bake recorded for refusing lever_id on this run (a lever the
+    run lacks, e.g. r_dev with no developer parking terms), when the record was made
+    from this run, its data.lock, this levers file and this synthetic stamp; None
+    otherwise. A slider then answers the refusal without a live evaluate."""
+    return _refused_of(run, _key(run, levers_file, synthetic)).get(lever_id)
 
 
 def _refused_of(run: Path, key: Mapping[str, Any]) -> dict[str, str]:
@@ -331,6 +370,7 @@ def bake(
     synthetic: bool = False,
     lever_ids: Sequence[str] = LEVER_IDS,
     levers_file: Path = LEVERS_FILE,
+    roots: Sequence[Path] = (),
 ) -> dict[str, Any]:
     """Save every registered point of lever_ids under <run>/levers/points/ (each the
     bytes evaluate_point gives, written atomically) and return what was done: made
@@ -338,7 +378,8 @@ def bake(
     lacks, e.g. r_dev without developer parking terms) and the wall seconds. A point
     saved from this run, data.lock, levers file and stamp is kept, any other is made
     again (checker A1); a refused lever is recorded with that key and not retried
-    (checker A3); the atoms are loaded once, only when a point is missing."""
+    (checker A3); the atoms are loaded once, only when a point is missing. roots are
+    extra input roots the caller vouches for (runs.load_atoms_run)."""
     table = load_levers(levers_file)
     for lever_id in lever_ids:
         if lever_id not in table:
@@ -360,7 +401,7 @@ def bake(
                 kept += 1
                 continue
             if a is None:
-                a = runs.load_atoms_run(run, data, tables)
+                a = runs.load_atoms_run(run, data, tables, roots)
             try:
                 body = _dumps(_point_body(a, lever_id, level, synthetic, levers_file))
             except ValueError as exc:

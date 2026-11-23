@@ -2,7 +2,8 @@
 // and the inner scrolling pane) and the create-project form the entry and the switcher share. Session F5 made it (WP1).
 // Figma keys follow keys/<frame>.json; in any mode but figma the keyer returns undefined, so no data-figma-key ships.
 // WP3 linked Check and run (/check) and Results (the latest run's /runs/:run, only when a run exists).
-import { useEffect, useId, useRef, useState } from "react";
+// Session V28b (WP1) linked Settings (/workbench/settings) and made the AI pill live from the in-memory key holder (keyStore.ts).
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Job, Project, ProjectSummary } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -11,7 +12,8 @@ import { GlyphText } from "../kit/GlyphText";
 import { Brand } from "../kit/Marks";
 import { Button } from "../kit/Controls";
 import { FIGMA, keyer, useApi } from "./client";
-import { COPY, NAV, NEW_COPY } from "./copy";
+import { COPY, NAV, NEW_COPY, PILL } from "./copy";
+import { keyState, subscribe } from "./keyStore";
 import { ErrorBox } from "./states";
 
 type IconName = keyof typeof FIGMA_ICONS;
@@ -23,11 +25,11 @@ const SECTIONS: Array<{ id: NavId; icon: IconName; to: string | null }> = [
   { id: "bill", icon: "file-text", to: "" },
   { id: "draft", icon: "sparkles", to: "/draft" },
   { id: "review", icon: "check-circle", to: "/review" },
-  { id: "data", icon: "layers", to: null },
+  { id: "data", icon: "layers", to: "/data" }, // V28b WP2a (W4)
   { id: "check", icon: "play", to: "/check" },
   { id: "results", icon: "chart", to: null },
-  { id: "parcel", icon: "pin", to: null },
-  { id: "settings", icon: "sliders", to: null },
+  { id: "parcel", icon: "pin", to: "/parcels" }, // V28b WP3
+  { id: "settings", icon: "sliders", to: "/workbench/settings" }, // V28b: global, not under the project
 ];
 
 /** decided (WP2): the W3c sidebar badge "<n> decided" once no rule is left. */
@@ -145,7 +147,8 @@ function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k
   const current = s.id === active ? "page" : undefined;
   // WP3: Results opens the latest run; with no run there is nothing to open, so live it is not rendered (never a dead link).
   const to = s.id === "results" && side.latestRun ? `/runs/${encodeURIComponent(side.latestRun)}` : s.to;
-  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={`${base}${to}`} aria-current={current} {...fk(k(nk))}>{inner}</Link></li>;
+  const href = to !== null && to.startsWith("/workbench") ? to : `${base}${to}`;
+  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={href} aria-current={current} {...fk(k(nk))}>{inner}</Link></li>;
   if (!FIGMA) return null; // pending-V28b / WP2-WP3 route: drawn in figma mode only, never a dead link
   return <li><span className={`wb-navi${s.id === "tasks" ? " home" : ""}`} aria-current={current} {...fk(k(nk))}>{inner}</span></li>;
 }
@@ -166,6 +169,24 @@ export function SideMenu({ k, project, active, side }: { k: (p?: string) => stri
         </ul>
       </nav>
     </>
+  );
+}
+
+/** The live AI pill: which provider drafting uses in this tab and whether a key of the user's is held (never the key). */
+function LivePill(): React.JSX.Element {
+  const st = useSyncExternalStore(subscribe, keyState);
+  const Key = FIGMA_ICONS.key;
+  const c = st.choice;
+  const name = c === null ? PILL.serverDefault : c.id === "none" ? PILL.off : PILL.name("label" in c ? c.label : "");
+  const sub = c !== null && c.id === "none" ? PILL.offSub : st.hasKey ? COPY.aiKey : PILL.noKey;
+  return (
+    <Link className="wb-ai" to="/workbench/settings">
+      <Key size={16} />
+      <span className="wb-ai-text">
+        <span className="wb-ai-name">{name}</span>
+        <span className="wb-ai-sub">{sub}</span>
+      </span>
+    </Link>
   );
 }
 
@@ -213,7 +234,8 @@ export function Shell({ frame, active, project, side, title, tray, children, con
         </div>
         <SideMenu k={k} project={project} active={active} side={side} />
         <div className="wb-fill" aria-hidden="true" />
-        {/* B1 (WP2): the provider is not known to the client (W8 settings is V28b), so the pill is drawn in figma mode only. */}
+        {/* V28b: live, the pill names the provider held in this tab (keyStore) and links to Settings; figma mode draws the frame's. */}
+        {!FIGMA ? <LivePill /> : null}
         {FIGMA ? <div className="wb-ai" {...fk(k("Workbench sidebar[0]/AI pill[0]"))}>
           <Key size={16} {...fk(k("Workbench sidebar[0]/AI pill[0]/Icon/key[0]"))} />
           <span className="wb-ai-text" {...fk(k("Workbench sidebar[0]/AI pill[0]/Frame[0]"))}>

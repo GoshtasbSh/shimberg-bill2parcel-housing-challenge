@@ -60,7 +60,8 @@ describe("route registries", () => {
   });
   // Session F7 (F7-9, lead decision 2026-11-22): an unknown path and each workbench path V28b has not built yet (W4, W4b, W7, W8)
   // render the catch-all page (vocab terms.page_not_found) with its h1 and gloss, never a blank body.
-  for (const path of ["/no-such-page", "/workbench/projects/p1/data", "/workbench/projects/p1/parcels", "/workbench/settings"]) {
+  // V28b built /workbench/settings (W8), /parcels (W7) and /data (W4), so they leave this list (their own tests cover them).
+  for (const path of ["/no-such-page", "/workbench/projects/p1/no-such-section"]) {
     it(`${path}: the catch-all page, not a blank body (F7-9)`, async () => {
       render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
       expect(await screen.findByRole("heading", { level: 1, name: VOCAB.terms.page_not_found.label }, { timeout: 5000 })).toBeInTheDocument();

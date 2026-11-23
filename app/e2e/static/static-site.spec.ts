@@ -11,8 +11,8 @@ const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")
 const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string; project_id: string }> };
 const RUN = bills.bills[0]?.run_id ?? "";
 const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
-  places: Array<{ fips: string; name: string }>;
-  figures: Array<{ level: string; badges?: string[]; labels?: string[] }>;
+  places: Array<{ fips: string; name: string; kind?: string }>;
+  figures: Array<{ level: string; badges?: string[]; labels?: string[]; side?: string | null; source_status?: string | null; cannot_say?: string[] }>;
 };
 const COUNTY = run.places[0];
 const RESULTS = `/fl/published/${RUN.slice(0, 8)}?run_hash=${RUN}`;
@@ -167,7 +167,38 @@ test("compare: the ranking across builder response from the published beta_sweep
     const text = readFileSync((await (await download).path()) ?? "", "latin1");
     expect(text.startsWith(head)).toBe(true);
     expect(text).toContain(RUN);
+    if (label.endsWith("(PDF)")) {
+      // V23: the header names the run's place scope (content/scope.ts), "statewide" only for all 67 counties.
+      const counties = run.places.filter((p) => p.kind === "county");
+      const scope = counties.length >= 67 ? "statewide" : counties.length === 1 ? counties[0].name : `${counties.length} counties`;
+      expect(text).toContain(`over five years, ${scope}`);
+    }
   }
+});
+
+// V23 (lead GO 2026-11-23, D-3.8): the Note page's tagged PDF and its CSV, from the published state Figure, on the synthetic and the real site.
+test("note: the tagged Housing Impact Note PDF and the Note CSV carry the Figure's cannot-say lines and the run_hash (V23)", async ({ page }, info) => {
+  test.skip(!desktop(info.project.name), "the download checks run once, on desktop");
+  const state = run.figures.find((f) => f.level === "state" && f.side === null && f.source_status !== "benchmark");
+  expect(state?.cannot_say?.length).toBeGreaterThan(0);
+  await page.goto(`/fl/published/${RUN.slice(0, 8)}/note?run_hash=${RUN}`);
+  await settle(page);
+  await expect(page.getByRole("heading", { level: 1, name: /Housing Impact Note/ })).toBeVisible();
+  const get = async (label: string): Promise<string> => {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: label }).click();
+    return readFileSync((await (await download).path()) ?? "", "latin1");
+  };
+  const pdf = await get("Download the note (PDF)");
+  expect(pdf.startsWith("%PDF-1.4")).toBe(true);
+  for (const s of ["/StructTreeRoot", "/MarkInfo << /Marked true >>", "/Lang (en-US)", "/S /H1", "/S /H2", "/S /LBody", "(4. What this analysis cannot tell you) Tj", RUN]) expect(pdf).toContain(s);
+  const csv = await get("Download the note (CSV)");
+  expect(csv.startsWith(`# run_hash,${RUN}`)).toBe(true);
+  expect(csv).toContain("coverage_tier,pooled_gate_passed");
+  const rows = csv.split("\r\n");
+  const at = rows.indexOf("what_this_cannot_tell_you");
+  expect(at).toBeGreaterThan(0);
+  expect(rows.slice(at + 1).filter(Boolean)).toHaveLength(state?.cannot_say?.length ?? -1);
 });
 
 test("rules and why: the bill's rules and the clause ledger from the published rules.json and ledger.json (V27 item c)", async ({ page }) => {

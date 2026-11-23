@@ -6,6 +6,10 @@ import { bill, latest_run_of_bill } from "../fixtures/synthetic/public/bill.json
 /** The F1 pixel-harness run_hash (no real run; it passes the ARCH-4 pattern). */
 export const FIGMA_RUN_HASH = "2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c4db852089e5d9e6";
 
+/** The fixture bill index's route alias (D-3.3 :bill), or undefined when it names none (V30 fresh e2e F1). Only the FixtureSource
+ *  reads it (V28b): pages take the alias from the active DataSource's bill(). */
+export const fixtureBill = (): string | undefined => bill || undefined;
+
 // Session V27 (static adapter): in the judged static build the default run and bill alias are the first published bill's, read from the
 // site's index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published, never the fixture's.
 let staticLatest = "";
@@ -20,8 +24,9 @@ export function setStaticLatest(run_hash: string | null, bill_alias: string | nu
 /** V23 (lead decision 3): a bill's published title (bills.json) by its route alias, else the alias; undefined without one. */
 export const billTitle = (alias: string | null | undefined): string | undefined => (alias ? (titles.get(alias) ?? alias) : undefined);
 
-/** The bill's readable route alias (D-3.3 :bill) of the bill index, or undefined when the index names none (V30 fresh e2e F1). */
-export const defaultBill = (): string | undefined => (import.meta.env.MODE === "static" ? staticBill : bill) || undefined;
+/** The active build's bill alias: the static build's first published bill (set by boot), else the fixture's. The app-wide lazy
+ *  source's bill() (context.tsx) is this, so pages read it through DataSource.bill() (V28b x V27). */
+export const defaultBill = (): string | undefined => (import.meta.env.MODE === "static" ? staticBill || undefined : fixtureBill());
 
 export function defaultRunHash(): string {
   if (import.meta.env.MODE === "figma") return FIGMA_RUN_HASH;

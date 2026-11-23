@@ -14,9 +14,12 @@ transit_within_1mi keep the pre-V22 straight-line rule (V22 fix round).
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from b2p import store
+
+if TYPE_CHECKING:
+    import duckdb
 
 JOINS = "store/parcel_joins"  # where parcels.py writes the spatial joins
 
@@ -28,6 +31,11 @@ ATTRIBUTES = (
     "(PARTITION BY co_no, parcel_id ORDER BY asmnt_yr DESC, dor_uc, jv, lnd_val, "
     "tot_lvg_area, act_yr_blt, homestead, phy_zipcd, tax_auth_cd) = 1"
 )
+# D-2.1 (V20-complete): DOR use codes outside the parcel universe, excluded from the
+# parcels view and counted in each run's parcel_universe.json (2026 NAL/SDF/NAP Users
+# Guide, Florida DOR, Field 8 use codes, page 7: 093 Subsurface rights, 098 Centrally
+# assessed; the same rows layers/zoning-proxy/lookup.yaml cites).
+EXCLUDED_USE_CODES = ("093", "098")
 # Typed empty stand-ins for absent views, so every column exists with NULLs. V13: the
 # view no longer reads impact_fees (b2p.fees resolves fees per option and parcel).
 _EMPTY = {
@@ -211,6 +219,7 @@ def parcels_sql(views: set[str], counties: Sequence[int] | None = None) -> str:
         sqft=repr(store.SQFT_PER_M2),
         fips=", ".join(f"({n}, '{code}')" for n, code in store.COUNTY_FIPS.items()),
         attributes=ATTRIBUTES.format(source=attributes),
+        excluded_codes=", ".join(f"'{c}'" for c in EXCLUDED_USE_CODES),
         **cut,
         **source,
     )
@@ -226,6 +235,76 @@ def county_parcels_sql(views: set[str], counties: Sequence[int], columns: str) -
     keep = ", ".join(str(int(n)) for n in counties)
     # columns are PARCEL_COLUMNS constants and keep holds validated integers.
     return f"SELECT {columns} FROM ({query}) WHERE co_no IN ({keep}) ORDER BY ALL"  # noqa: S608
+
+
+def universe_log(
+    data: Path | None,
+    counties: Sequence[int],
+    con: "duckdb.DuckDBPyConnection | None" = None,
+) -> dict[str, Any]:
+    """The D-2.1 parcel universe log of the counties (V20-complete): per county the
+    polygons, the NAL parcels (one attribute row per id, the view's own pick), the
+    joined parcels the view keeps, the two-way anti-join (polygons with no NAL row;
+    NAL parcels with no polygon, by DOR_UC) and the excluded use codes, counted.
+    A store without the attributes view counts every polygon as without NAL. con,
+    when given, is an open store connection (a run's own: no second open)."""
+    own = con is None
+    if con is None:
+        con = store.connect(data)
+    sql_views = "SELECT view_name FROM duckdb_views() WHERE NOT internal"
+    views = {str(r[0]) for r in con.sql(sql_views).fetchall()}
+    keep = ", ".join(str(int(n)) for n in counties)
+    codes = ", ".join(f"'{c}'" for c in EXCLUDED_USE_CODES)
+    key = "USING (co_no, parcel_id)"
+    # Every name below is a fixed view or column, keep holds validated ints and codes
+    # the fixed EXCLUDED_USE_CODES, so no text comes from a user.
+    poly = f"(SELECT * FROM parcel_polygons WHERE co_no IN ({keep}))"  # noqa: S608
+    if "parcel_attributes" in views:
+        only = f"(SELECT * FROM parcel_attributes WHERE co_no IN ({keep}))"  # noqa: S608
+        attr = f"({ATTRIBUTES.format(source=only)})"
+    else:
+        attr = "(SELECT 0::SMALLINT AS co_no, '' AS parcel_id, '' AS dor_uc LIMIT 0)"
+    kept = f"(SELECT * FROM {attr} WHERE dor_uc NOT IN ({codes}))"  # noqa: S608
+    per_county = {
+        "polygons": f"{poly}",
+        "nal_parcels": f"{attr}",
+        "joined": f"{poly} SEMI JOIN {kept} {key}",
+        "polygons_without_nal": f"{poly} ANTI JOIN {attr} {key}",
+    }
+    by_code = {
+        "nal_without_polygon": f"{kept} ANTI JOIN {poly} {key}",
+        "excluded": f"{attr} WHERE dor_uc IN ({codes})",
+    }
+    counts: dict[int, dict[str, Any]] = {
+        int(n): {
+            "co_no": int(n), "polygons": 0, "nal_parcels": 0, "joined": 0,
+            "polygons_without_nal": 0,
+            "nal_without_polygon": {"total": 0, "by_dor_uc": {}},
+            "excluded": {c: 0 for c in EXCLUDED_USE_CODES},
+        }
+        for n in sorted(set(counties))
+    }  # fmt: skip
+    try:
+        for name, frm in per_county.items():
+            sql = f"SELECT co_no, count(*) FROM {frm} GROUP BY 1"  # noqa: S608
+            for co, n in con.sql(sql).fetchall():
+                counts[int(co)][name] = int(n)
+        for name, frm in by_code.items():
+            sql = f"SELECT co_no, dor_uc, count(*) FROM {frm} GROUP BY ALL ORDER BY ALL"  # noqa: S608
+            for co, code, n in con.sql(sql).fetchall():
+                if name == "excluded":
+                    counts[int(co)]["excluded"][str(code)] = int(n)
+                else:
+                    side = counts[int(co)][name]
+                    side["by_dor_uc"][str(code)] = int(n)
+                    side["total"] += int(n)
+    finally:
+        if own:
+            con.close()
+    return {
+        "excluded_use_codes": list(EXCLUDED_USE_CODES),
+        "counties": [counts[n] for n in sorted(counts)],
+    }
 
 
 def _share(pairs: list[tuple[str, str]]) -> dict[str, Any]:

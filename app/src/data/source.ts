@@ -86,6 +86,9 @@ export interface DataSource {
   /** A frame value whose field figure.v1.json lacks (the F1 later-field file), in the Vite mode figma only; undefined elsewhere, and the
    *  component then hides that element. Typed apart from the Figure on purpose. */
   laterField(key: string, frame?: string): string | undefined;
+  /** The bill's D-3.3 route alias (:bill) from this source's own bill index, or undefined when it names none: the home links take it
+   *  from the active source, so a static or API source never links the fixture's alias (V28b, lead 2026-11-22). */
+  bill?(): string | undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -114,6 +117,9 @@ export interface UnitLoader {
   laterField(key: string, frame?: string): string | undefined;
   /** The newest run of the bill when known without a load (used for a malformed run_hash, which must make no load). */
   latestKnown?(): string | null;
+  /** The bill's D-3.3 route alias (:bill) from this source's bill index, or null/undefined when it names none (V28b; the static
+   *  loader answers null until its index is read, V27). */
+  bill?(): string | null | undefined;
 }
 
 /** ARCH-4: a run_hash is 64 lowercase hex (the same pattern as app/src/api/validate.ts HEX64). */
@@ -306,5 +312,6 @@ export function createSource(loader: UnitLoader): DataSource {
         }),
       ),
     laterField: (key, frame) => loader.laterField(key, frame),
+    bill: () => loader.bill?.() || undefined,
   };
 }

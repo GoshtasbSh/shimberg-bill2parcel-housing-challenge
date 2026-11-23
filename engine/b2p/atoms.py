@@ -193,13 +193,16 @@ def fold_patterns(found: AtomSet, cap: int = PATTERN_CAP) -> AtomSet:
     remap = np.empty(len(rows), dtype=np.int64)
     for i, k in enumerate(rows):
         if k.pattern and k.pattern not in keep[k.scenario]:
-            k = RowKey(k.scenario, k.side, k.county_fips, k.cell, PATTERN_OTHER,
-                       k.fee_area)  # fmt: skip
+            # replace keeps every other key part (V20-complete: transit, V23, too)
+            k = dataclasses.replace(k, pattern=PATTERN_OTHER)
         remap[i] = new_of.setdefault(k, len(new_of))
     row = remap[np.asarray(a.row, dtype=np.int64)]
     order = np.argsort(row, kind="stable")
     d = a.adu
-    moved = Atoms(
+    # V20-complete: every per-atom field moves with its atom, the developer parking
+    # terms (rdev, V21 WP2) too, so no option slot loses a cost term in the fold.
+    moved = dataclasses.replace(
+        a,
         row=row[order],
         n_rows=len(new_of),
         county=np.asarray(a.county)[order],
@@ -213,12 +216,47 @@ def fold_patterns(found: AtomSet, cap: int = PATTERN_CAP) -> AtomSet:
         group=np.asarray(a.group)[order],
         for_sale=np.asarray(a.for_sale)[order],
         valid=np.asarray(a.valid)[order],
-        tau=a.tau,
         adu=None
         if d is None
         else Adu(*(np.asarray(x)[order] for x in (d.fin, d.carry, d.cap, d.valid))),
+        rdev=None if a.rdev is None else a.rdev.take(order),
     )
-    return AtomSet(group_atoms(moved), list(new_of), found.lots, found.missing)
+    split, adu_split = found.split, found.adu_split
+    if split is None or adu_split is None:  # no split terms: nothing else to keep
+        return AtomSet(group_atoms(moved), list(new_of), found.lots, found.missing)
+    # V20-complete: the split cost terms (V23, B9) are extra grouping keys, as in
+    # keyed_atoms_split, so atoms whose terms differ never merge and each merged
+    # atom keeps its terms exactly.
+    s0 = np.asarray(split, np.float64)[order]
+    s1 = np.asarray(adu_split, np.float64)[order]
+    wide = np.concatenate([s0.reshape(len(s0), -1), s1], axis=1)
+    grouped, first = group_atoms_keep(moved, wide)
+    return AtomSet(
+        grouped, list(new_of), found.lots, found.missing,
+        split=s0[first], adu_split=s1[first],
+    )  # fmt: skip
+
+
+def fold_once(found: AtomSet, cap: int | None = None) -> AtomSet:
+    """Fold found to at most cap (PATTERN_CAP, read at call time) rule patterns per
+    scenario, once: atoms that already hold PATTERN_OTHER rows (a run's own atom
+    tables, read again by a reproduce or a sweep) are returned as they are when
+    every scenario names at most cap patterns, and refused otherwise (a rule really
+    named PATTERN_OTHER, or tables folded with another cap). V20-complete, D-1.32."""
+    cap = PATTERN_CAP if cap is None else cap
+    if not any(k.pattern == PATTERN_OTHER for k in found.rows):
+        return fold_patterns(found, cap)
+    named: dict[str, set[str]] = {}
+    for k in found.rows:
+        if k.pattern and k.pattern != PATTERN_OTHER:
+            named.setdefault(k.scenario, set()).add(k.pattern)
+    over = sorted(sc for sc, p in named.items() if len(p) > cap)
+    if over:
+        raise ValueError(
+            f"refused: atoms with an {PATTERN_OTHER!r} row name more than {cap} rule "
+            f"patterns in {', '.join(over)}"
+        )
+    return found
 
 
 def atom_order(row: Array) -> Array:
@@ -437,21 +475,33 @@ def _col(table: pa.Table, name: str, dtype: Any, k: int, n: int) -> Array:
     return np.asarray(column.to_numpy(zero_copy_only=False), dtype=dtype).reshape(k, n)
 
 
+def side_columns(side: str, schema: Sequence[str]) -> list[str]:
+    """The columns _side_lots reads from a side file with these column names."""
+    want = ["co_no", "parcel_id", "option", *_SIDE[side].values(), "effective_millage"]
+    want += list(_SPLIT[side])
+    if side == "bill":
+        want.append("causing_rules")
+    return [c for c in want if c in schema]
+
+
 def _side_lots(
-    path: Path, side: str, n: int, finance: FinanceTerms | None, ids: pa.Array
+    path: Path,
+    side: str,
+    n: int,
+    finance: FinanceTerms | None,
+    ids: pa.Array,
+    table: pa.Table | None = None,
 ) -> tuple[Array, Array, Array, Array, Array, Adu, Array, int, Any]:
     """Return one file side's lots: slot fin, units, for-sale and valid flags (each
     per lot and redevelopment slot), the ADU option, the effective millage, the rule
     pattern text code per lot, the count of missing_inputs slots and (V23) the
     split cost terms per lot and slot (n, slots, 3) with the ADU's (n, 3), or None
-    when the file lacks the columns."""
+    when the file lacks the columns. table (V28b, b2p.lot): the file's rows of the n
+    lots already read (one lot's k rows, option after option); None reads path."""
     names = _SIDE[side]
     schema = pq.read_schema(path).names
-    want = ["co_no", "parcel_id", "option", *names.values(), "effective_millage"]
-    want += list(_SPLIT[side])
-    if side == "bill":
-        want.append("causing_rules")
-    table = pq.read_table(path, columns=[c for c in want if c in schema])
+    if table is None:
+        table = pq.read_table(path, columns=side_columns(side, schema))
     k = len(RUN_OPTIONS)
     if table.num_rows != k * n:
         raise ValueError(f"{path}: {table.num_rows} rows, need {k} options x {n} lots")
@@ -532,13 +582,20 @@ def _side_lots(
 
 
 def _side_rdev(
-    folder: Path, path: Path, side: str, n: int, valid: Array, adu: Adu
+    folder: Path,
+    path: Path,
+    side: str,
+    n: int,
+    valid: Array,
+    adu: Adu,
+    rows: Array | None = None,
 ) -> RDevTerms | None:
     """Return one side's r_dev terms (V21 WP2, D-1.43) when its scenario folder has
     rdev.json (benchmark 4), else None. A slot depends on r_dev when it is valid and
     its local spaces per unit (rdev.parquet) are below its class's high, the test of
     b2p.histograms; fees and review are the options file's cost_fees and
-    cost_review (the _today twins on a today side)."""
+    cost_review (the _today twins on a today side). rows (V28b, b2p.lot): the file
+    rows of the n lots (one lot's k rows); None reads every row."""
     meta_path = folder / "rdev.json"
     if side == "today" and folder.name == TODAY:
         return None
@@ -552,12 +609,14 @@ def _side_rdev(
     base = pq.read_table(
         folder / "rdev.parquet", columns=[f"parking_min_per_unit{sfx}"]
     )
-    base_k = _col(base, f"parking_min_per_unit{sfx}", np.float64, k, n)
     cost = pq.read_table(path, columns=[f"cost_fees{sfx}", f"cost_review{sfx}"])
+    unit_t = pq.read_table(path, columns=[_SIDE[side]["units"]])
+    if rows is not None:
+        base, cost, unit_t = base.take(rows), cost.take(rows), unit_t.take(rows)
+    base_k = _col(base, f"parking_min_per_unit{sfx}", np.float64, k, n)
     fees = _col(cost, f"cost_fees{sfx}", np.float64, k, n)
     review = _col(cost, f"cost_review{sfx}", np.float64, k, n)
-    units = _col(pq.read_table(path, columns=[_SIDE[side]["units"]]),
-                 _SIDE[side]["units"], np.float64, k, n)  # fmt: skip
+    units = _col(unit_t, _SIDE[side]["units"], np.float64, k, n)
     rcls = np.array(
         [R_DEV_CLASSES.index(spec(o).r_dev_class) for o in RUN_OPTIONS], np.int64
     )
@@ -643,13 +702,7 @@ def run_atoms(
     )
     block = run.get("financing")
     finance = None if block is None else FinanceTerms.from_report(block)
-    sides = [(TODAY, "today", run_folder / "today.parquet")]
-    for item in run["scenarios"]:
-        name = str(item["id"])
-        sides.append((name, "bill", run_folder / name / "options.parquet"))
-        own = run_folder / name / "today.parquet"
-        if own.is_file():
-            sides.append((name, "today", own))
+    sides = run_sides(run_folder, run)
     parts: list[tuple[Any, ...]] = []
     patterns: dict[str, int] = {"": 0}
     lots: dict[tuple[str, str], int] = {}
@@ -703,6 +756,113 @@ def run_atoms(
         split=None if per_atom is None else per_atom[0],
         adu_split=None if per_atom is None else per_atom[1],
     )  # fmt: skip
+
+
+def run_sides(run_folder: Path, run: Mapping[str, Any]) -> list[tuple[str, str, Path]]:
+    """The (scenario, side, file) of a deterministic run folder in run_atoms' order:
+    today once, then each scenario's bill side and its own today when it has one."""
+    sides = [(TODAY, "today", run_folder / "today.parquet")]
+    for item in run["scenarios"]:
+        name = str(item["id"])
+        sides.append((name, "bill", run_folder / name / "options.parquet"))
+        own = run_folder / name / "today.parquet"
+        if own.is_file():
+            sides.append((name, "today", own))
+    return sides
+
+
+def lot_rows(run_folder: Path, co_no: int, parcel_id: str) -> Array | None:
+    """Return the lot's k row positions in every side file of a deterministic run
+    folder (option after option: o x n + its place), or None when the lot is not in
+    the run (b2p.lot, V28b)."""
+    index = _lot_index(run_folder)
+    if index is None:
+        return None
+    places, n = index
+    place = places.get((int(co_no), str(parcel_id)))
+    if place is None:
+        return None
+    out: Array = np.arange(len(RUN_OPTIONS), dtype=np.int64) * n + place
+    return out
+
+
+# lot_rows: one (county, parcel id) -> place map per deterministic folder and its
+# today.parquet state, built once (Alachua: 108,938 lots); at most 4 folders kept.
+_LOT_INDEX: dict[tuple[str, int, int], tuple[dict[tuple[int, str], int], int]] = {}
+
+
+def _lot_index(run_folder: Path) -> tuple[dict[tuple[int, str], int], int] | None:
+    path = run_folder / "today.parquet"
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    hit = _LOT_INDEX.get(key)
+    if hit is not None:
+        return hit
+    ids = pq.read_table(path, columns=["co_no", "parcel_id"])
+    n = ids.num_rows // len(RUN_OPTIONS)
+    first = ids.slice(0, n)
+    co = first.column("co_no").to_pylist()
+    pid = pc.cast(first.column("parcel_id"), pa.string()).to_pylist()
+    places = {(int(c), str(p)): i for i, (c, p) in enumerate(zip(co, pid, strict=True))}
+    if len(_LOT_INDEX) >= 4:
+        _LOT_INDEX.clear()
+    _LOT_INDEX[key] = (places, n)
+    return places, n
+
+
+def lot_atoms(
+    run_folder: Path,
+    co_no: int,
+    parcel_id: str,
+    taken: Mapping[Path, pa.Table] | None = None,
+) -> tuple[Atoms, list[tuple[str, str]]] | None:
+    """Return one lot's atoms of a deterministic run folder, one atom and output row
+    per side in run_sides order (county index 0: the caller slices the draws to the
+    lot's county), and those sides; None when the lot is not in the run. Only the
+    lot's k rows of each file are used (b2p.lot, the A1-7 parcel card, V28b WP3):
+    the same numbers run_atoms gives that lot with group False. taken: each side
+    file's k rows of the lot already read (every column), else read here."""
+    run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
+    rows = lot_rows(run_folder, co_no, parcel_id)
+    if rows is None:
+        return None
+    block = run.get("financing")
+    finance = None if block is None else FinanceTerms.from_report(block)
+    one = pa.array([str(parcel_id)], pa.string())
+    parts: list[tuple[Any, ...]] = []
+    rdevs: list[RDevTerms | None] = []
+    splits: list[Any] = []
+    sides = run_sides(run_folder, run)
+    for s_i, (scenario, side, path) in enumerate(sides):
+        got = None if taken is None else taken.get(path)
+        if got is None:
+            cols = side_columns(side, pq.read_schema(path).names)
+            got = pq.read_table(path, columns=cols).take(rows)
+        fin, units, sale, valid, eff, adu, _, _, split = _side_lots(
+            path, side, 1, finance, one, table=got
+        )
+        rdevs.append(
+            _side_rdev(run_folder / scenario, path, side, 1, valid, adu, rows=rows)
+        )
+        splits.append(split)
+        key = np.array([[s_i, 0, 0, 0, 0, 0]], dtype=np.int64)
+        parts.append((key, eff, np.zeros(1, np.int64), fin, units, sale, valid, adu))
+    cat = [np.concatenate([p[i] for p in parts]) for i in range(7)]
+    adu_all = Adu(*(np.concatenate([p[7][i] for p in parts]) for i in range(4)))
+    split_all = None
+    if all(x is not None for x in splits):
+        split_all = (
+            np.concatenate([x[0] for x in splits]),
+            np.concatenate([x[1] for x in splits]),
+        )
+    atoms, keys, _ = keyed_atoms_split(
+        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu_all, finance,
+        False, _cat_rdev(rdevs, [p[6] for p in parts]), split_all,
+    )  # fmt: skip
+    return atoms, [(sides[int(r[0])][0], sides[int(r[0])][1]) for r in keys]
 
 
 def _transit_of(table: pa.Table, store: Path, counties: Sequence[int]) -> Array:

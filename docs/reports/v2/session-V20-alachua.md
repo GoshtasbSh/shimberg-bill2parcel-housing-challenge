@@ -54,9 +54,27 @@ This report covers the lead's request of 2026-11-22. It lists every CLI command,
 - Ruff finds one E501 in api/tests/test_statewide_exposed.py:4, a file this branch does not touch, so it is already on main.
 - Speed: the guards add one manifest.json read per run-folder command and one index and manifest read per fetch, microseconds against seconds of work. No engine stage changed.
 
+## Checker lows (Sonnet PASS on 61796b32, 3 of 4 mutants killed; lead 2026-11-22), branch v3/V20-alachua2 from 32e71832
+
+| low | fix | test (written first) |
+|---|---|---|
+| 1 a manifest with no counties key, or counties not a list, was let through | `cli._other_county_run` refuses unless counties is a non-empty list of ints that is exactly {11}; only an unreadable manifest is left to the command's own error | test_a_manifest_without_a_county_list_is_refused_not_allowed: 9 bodies ({}, None, "11", 11, [], an empty list, [[11]], ["11"], [true]) on all five run-folder commands, red then green |
+| 2 the surviving mutant: listed_over without the size check | none needed (the code was right) | test_listed_over_tells_a_small_layer_from_an_over_cap_one: nal-prior-dor 872,655,425; counties-census None at 100 MB and 83,989,800 at 50 MB; a layer with no entry None; an unknown layer None. With the mutant applied (`_over` dropped) it fails; restored, it passes |
+| 3 a layer with no download entry | the (3') form from my message to the lead. The literal form would refuse 27 of 30 layers, which have no listed size and none I could source. A structural test resolves every `download()` and `dor_portal.download()` byte cap in every layer's fetch.py, a cap passed as a parameter included, through the module's own constants. Each must be at most 100,000,000 bytes, unless the manifest lists a size over 100 MB (then the fetch refuses without --allow-large). Layers with no download() call must be a known capped reader (b2p.arcgis or arcgis_pbf, 100 MB per page; b2p.acs_summary Range reads) or a local committed-table layer with no network word in its source. A new unclassified layer fails | test_every_layer_download_is_capped_at_100_mb_or_listed |
+
+Two real findings, fixed:
+
+- layers/nal-dor/fetch.py `MAX_ZIP_BYTES` was 200,000,000, so a single county NAL zip of up to 200 MB downloaded with no ask. It is now 100,000,000. Alachua's zip is about 8.6 MB; on the statewide server a larger county zip is now refused (TooLarge) until asked.
+- layers/counties-census/fetch.py `MAX_ZIP_BYTES` was 200,000,000; the listed national zip is 83,989,800 bytes. It is now 100,000,000.
+
+The other caps above 100 MB (counties-census, places-census and roads-tiger MAX_UNZIPPED_BYTES; nal-dor and sdf-dor MAX_CSV_BYTES) limit an unzipped size, not a download.
+
+Tests: test_v20_alachua_rule 17 passed. With the layer nal, counties, registry, sample_and_docs and alachua suites: 110 passed. Ruff is clean. The cap test fails on the old nal-dor cap.
+
 ## FOR THE TEAM LEAD
 
 - The statewide server: `make fetch` there now also skips any layer listing a single download over 100 MB. A planned Phase S fetch of such a layer needs `--allow-large` with the team lead's word, so the ask is explicit on the server too.
+- Statewide note (lows): nal-dor now refuses any single county zip over 100 MB, on the server too.
 - The pre-existing ruff E501 at api/tests/test_statewide_exposed.py:4 will fail `make lint` on main.
 - graphify: 1 query ("B2P_STATEWIDE statewide unlock Alachua only refuse county fetch run download 100 MB"). It returned no code nodes worth using; the guards were found by git grep (B2P_STATEWIDE, counties, max_bytes and the 100 MB constants) and by reading the CLI and API handlers.
 

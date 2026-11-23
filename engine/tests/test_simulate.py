@@ -515,19 +515,76 @@ def alachua_sized() -> Histograms:
     )
 
 
-def test_one_thousand_draws_on_the_sample_take_under_two_seconds() -> None:
+# Lead (2026-11-22, V30 and V27 saw 2.085 s and 2.290 s against a 2.0 s cap at load 41
+# to 42, 0.6 s quiet): a fixed wall-clock cap failed when other programs loaded the
+# Mac, yet sat 3 x above the quiet time, so a real 2 x slowdown (1.3 s) passed it. The
+# gate is now the run's wall time over a fixed numpy reference timed in the same rounds
+# (both slow down together under load). simulate runs in one thread; the ratio is wall
+# time, so a slowdown from waiting (I/O, sleep, locks) still counts.
+# estimate (measured 2026-11-22, best of 6 interleaved rounds): ratio 1.87 quiet, 1.91
+# to 2.10 under 8 CPU hogs; a 2 x slowdown gives about 3.8. 2.8 sits between.
+SIM_REF_RATIO = 2.8
+SIM_CEILING_S = 4.0  # loose: only a gross slowdown passes 4 s even under load
+
+
+def _reference() -> None:
+    """A fixed numpy workload (draws, sort, cumsum, search) about half the run."""
+    rng = np.random.default_rng(0)
+    a = rng.random(3_000_000)
+    c = np.cumsum(np.sort(a))
+    np.searchsorted(c, a[:500_000])
+
+
+def _sim_vs_reference(run, rounds: int = 3, more: int = 5) -> tuple[float, float]:  # type: ignore[no-untyped-def]
+    """Best wall time of run and of the reference over interleaved rounds; a failing
+    ratio earns up to `more` extra rounds (load only ever adds time)."""
+    _reference()
+    best_run = best_ref = np.inf
+    for i in range(rounds + more):
+        start = time.perf_counter()
+        run()
+        best_run = min(best_run, time.perf_counter() - start)
+        start = time.perf_counter()
+        _reference()
+        best_ref = min(best_ref, time.perf_counter() - start)
+        if i + 1 >= rounds and best_run / best_ref < SIM_REF_RATIO:
+            break
+    return best_run, best_ref
+
+
+def test_one_thousand_draws_on_the_sample_keep_their_speed() -> None:
     h = alachua_sized()
     s = default_set()
-    best = np.inf
-    for _ in range(3):
-        start = time.perf_counter()
+    out = {}
+
+    def run() -> None:
         frame = draw_frame(s, 1000, 42)
-        sim = simulate(h, frame, s, {ALACHUA: NO_CEILING}, HORIZON)
-        best = min(best, time.perf_counter() - start)
+        out["sim"] = simulate(h, frame, s, {ALACHUA: NO_CEILING}, HORIZON)
+
+    best, ref = _sim_vs_reference(run)
+    sim = out["sim"]
     assert sim.permits.shape == (len(SCENARIOS) + 1, 1000, HORIZON)
     assert sim.feasible_parcels.any()
-    assert best < 2.0, f"1,000 draws took {best:.3f} s"
-    print(f"1,000 draws on {ALACHUA_PARCELS} parcels x 6 sides: {best:.3f} s")
+    assert best / ref < SIM_REF_RATIO, (
+        f"1,000 draws {best:.3f} s, reference {ref:.3f} s"
+    )
+    assert best < SIM_CEILING_S, f"1,000 draws took {best:.3f} s"
+    print(f"1,000 draws on {ALACHUA_PARCELS} parcels x 6 sides: {best:.3f} s "
+          f"({best / ref:.2f} x the reference)")  # fmt: skip
+
+
+def test_the_speed_gate_fails_on_a_two_times_slower_run() -> None:
+    """Lead (2026-11-22): the load-robust gate must still catch a real 2 x slowdown;
+    the slow path here runs the 1,000 draws twice per round."""
+    h = alachua_sized()
+    s = default_set()
+
+    def slow() -> None:
+        for _ in range(2):
+            simulate(h, draw_frame(s, 1000, 42), s, {ALACHUA: NO_CEILING}, HORIZON)
+
+    best, ref = _sim_vs_reference(slow)
+    assert best / ref >= SIM_REF_RATIO, (best, ref)
 
 
 def broken(**changes: object) -> Histograms:

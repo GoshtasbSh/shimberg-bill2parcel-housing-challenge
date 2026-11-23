@@ -14,6 +14,7 @@ import { DeskBar, FIGMA, PhoneBar, PhoneNav, frameKeys, useLinkParams } from "..
 import { DESK_RANK, rankFixture, TORNADO_SPECIMEN } from "./figmaCompare";
 import { CompareBreadcrumb, CompareExportSpecimen, CompareModes, CompareProvenance } from "./CompareChrome";
 import { comparisonCsv, comparisonPdf, saveFile } from "./exports";
+import { scopeName } from "../../content/scope";
 import "./compare-page.css";
 
 function SealIcon({ size }: { size?: number }): React.JSX.Element {
@@ -22,7 +23,7 @@ function SealIcon({ size }: { size?: number }): React.JSX.Element {
 
 /** The runtime ranking (Session V27, lead items a and b): the run's beta sweep unit feeds the ranking across builder response (D-3.16 e;
  *  a run without one says not computed), and the comparison PDF and CSV hold the same validated rows and ranks, with the run_hash. */
-function RuntimeRank({ rows, run }: { rows: readonly RankRow[]; run: string }): React.JSX.Element {
+function RuntimeRank({ rows, run, scope = null }: { rows: readonly RankRow[]; run: string; scope?: string | null }): React.JSX.Element {
   const source = useDataSource();
   const unit = useUnit(() => source.sweep(run), [source, run]);
   // The ranking keeps one position and type while the sweep loads (busy marker as a sibling), so its rows are not remounted when it arrives.
@@ -33,7 +34,7 @@ function RuntimeRank({ rows, run }: { rows: readonly RankRow[]; run: string }): 
     <>
       <RankAcrossBeta rows={rows} sweep={sweep ?? undefined} sweepFailed={unit.status === "refused" && !unit.absent} />
       <div className="compare-exports">
-        <button type="button" className="btn primary" onClick={() => saveFile(`${name}.pdf`, comparisonPdf(rows, sweep, run), "application/pdf")}>
+        <button type="button" className="btn primary" onClick={() => saveFile(`${name}.pdf`, comparisonPdf(rows, sweep, run, scope), "application/pdf")}>
           Download the comparison (PDF)
         </button>
         <button type="button" className="btn secondary" onClick={() => saveFile(`${name}.csv`, comparisonCsv(rows, sweep, run), "text/csv;charset=utf-8")}>
@@ -116,7 +117,7 @@ export default function Compare(): React.JSX.Element {
                 </div>
                 {phone && legend ? <p className="compare-legend" data-figma-key={legend.key}>{legend.value}</p> : null}
               </>
-            ) : rows.length > 0 ? <RuntimeRank rows={rows} run={run} /> : <Card>{vocabLabel("source_status", "not_computed")}</Card>}
+            ) : rows.length > 0 ? <RuntimeRank rows={rows} run={run} scope={scopeName(shell.places)} /> : <Card>{vocabLabel("source_status", "not_computed")}</Card>}
             {phone ? <CompareProvenance frame={frameKeys("")} params={params} /> : null}
           </main>
         );

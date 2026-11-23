@@ -22,7 +22,10 @@ base AS (SELECT p.parcel_id, p.co_no, f.county_fips, {place} AS place_geoid,
   LEFT JOIN ({attributes}) AS a ON a.co_no = p.co_no AND a.parcel_id = p.parcel_id
   LEFT JOIN {parcel_place} AS pp ON pp.co_no = p.co_no AND pp.parcel_id = p.parcel_id
   LEFT JOIN {parcel_districts} AS pd
-    ON pd.co_no = p.co_no AND pd.parcel_id = p.parcel_id),
+    ON pd.co_no = p.co_no AND pd.parcel_id = p.parcel_id
+  -- V20-complete (D-2.1): DOR_UC 093 (subsurface rights) and 098 (centrally
+  -- assessed) are not parcels to build on; excluded here, counted by universe_log.
+  WHERE a.dor_uc IS NULL OR a.dor_uc NOT IN ({excluded_codes})),
 limits AS (SELECT * FROM income_limits WHERE NOT hera_special
   QUALIFY row_number() OVER (PARTITION BY county_fips, category_pct
   ORDER BY income_p4) = 1)

@@ -261,7 +261,7 @@ RECOVERED
 
 ## WP1 BUILT: live evaluate route (D-4.2, D-4.5, D-4.6)
 - `api/b2p_api/evaluate.py` (new). `POST /api/projects/{id}/runs/{run}/evaluate` with `{lever, level}`. The order:
-  1. Refuse an unknown lever or unregistered level 400 (`unknown_lever`, `not_a_level`, the registered levels listed), a non-finite level 422, an unknown run 404, a run without a readable manifest 409 `run_not_finished`. All before any child is asked.
+  1. Refuse an unknown lever or unregistered level 400 (`unknown_lever`, `not_a_level`, the registered levels listed; since the 2026-11-23 walk: a level outside the lever's range, or an off-sweep beta_quantile), a non-finite level 422, an unknown run 404, a run without a readable manifest 409 `run_not_finished`. All before any child is asked.
   2. A point saved under the run (`levers/points/<lever>/<level>.json`) is returned as it is.
   3. Else the live worker child (BN-1 `LiveWorker`, its own process, not behind the job runner) runs `b2p.levers.evaluate_point` over the live store's mapped tables within `LIVE_TIME_S` (1.0 s, `estimate`); the answer is saved and returned.
   4. A `LiveFallback` (time limit, busy, crash, memory cap, bad reply, start failure) becomes a job (202, the Job). The job runs the same handler code in a one-shot supervised worker on the release tables, with a 600 s limit (`estimate`), and saves the point. A worker refusal (`LiveError`) is 409 `evaluate_refused`.
@@ -655,5 +655,79 @@ Full suite (make test lint, lock 23:24 to 23:50 EST) on 304ae92b: 8720 passed, 2
 - test_yaml_guarded_sites (bench/live_scope yaml.safe_load): fixed in c9ae63de, and the test passes.
 - api test_a_dead_standby_is_replaced_by_a_fresh_child: _gone(pgid) timed out at 10 s under suite load. It passed 3 of 3 alone, with the other 14 standby tests. Read as a load flake, not a code failure.
 - make lint after the fix: rc 0.
+
+## Lever walk through the API on the sample store (lead task 2026-11-23, branch v3/V25-walk from main 9da51e38)
+
+Test first: `api/tests/test_v25_lever_walk.py` (3 tests). It makes one real 2.x run through `POST /runs` on the synthetic sample store (1024 draws, seed 42, the registered fitted file), waits for its levers job, then calls the API with the real evaluate handler (no planted worker). Every point is checked for: schema `b2p.lever_point/3`, run_hash = the run's manifest run_hash = run id, lock_sha = the manifest's, levers_sha = the levers file sha, `synthetic: true`, lever and level, a non-empty Figure list, and the no-feedback cannot_say line exactly once per Figure. The default level of each lever is the run itself (its Figures plus the line).
+
+| Step | Result before the fixes | Result now |
+|---|---|---|
+| Levers bake job of an API 2.x run | FAILED `levers_failed`: "input paths lie outside the repo root and the data root" (the project's rules and the assumption set) | done; 21 points saved, r_dev refused |
+| cost_scale, fee_multiplier, rent_scale, beta_quantile at every registered level (20 points) | not reached | 200, saved point, all checks pass; GET .../points/... gives the same bytes |
+| r_dev at every level | not reached | default 0.5: 200 (the run itself); other 4 levels: 409 `evaluate_refused` (the sample run has no developer parking terms) |
+| Off-grid 1.15 / 0.75 / 1.025 (cost, fee, rent), live forced to fall back | 400 `not_a_level` (the report said an off-grid point becomes a job: it did not) | 202 job, done; next ask 200 from the saved point; bytes equal the engine point (D-4.5); each Figure median lies between its two neighbour levels' medians |
+| Off-grid r_dev 0.6 | 400 | 409 `evaluate_refused` (refused lever) |
+| Off-grid beta_quantile 0.1 | 400 | 400 `not_a_level`, on purpose (below) |
+| Cancel of a running point job | the cancel waited 30 s and the job ran on to done (its worker was not the job's child) | 200 `cancelled` within 10 s, the worker process is gone, no point is saved |
+| Stale point (run_hash changed on disk) | not reached | GET 404; POST makes it again; the new bytes equal the good point |
+| Bad asks: unknown lever, 5.0 and 0.79 cost, -0.1 r_dev, NaN, unknown run | not reached | 400 `unknown_lever`, 400 `not_a_level` x4, 422, 404 |
+
+Fixes (each with its failing test first):
+1. Input roots. `runs.load_atoms_run`, `levers.evaluate_point` and `levers.bake` take `roots` (extra input folders the caller vouches for, as `run_variant` already does since V25b). The API passes the project folder and the assumption set folder (`evaluate._roots`, the same two folders the variant job passes) to the live handler and the bake. Before, every point and bake of an API run whose workspace or assumption set lies outside the repo was refused. A real deployment sets `B2P_WORKSPACE` to any folder, so this was a real bug, not only a test artefact.
+2. Off-grid levels. New `levers.level_ok` (exported through `b2p.public` with `GRID_ONLY`): cost_scale, fee_multiplier, rent_scale and r_dev take any finite level inside their registered range (D-3.2 number field; D-4.12 "other values need the workbench"). beta_quantile is a position on the discrete fitted beta sweep, where each beta has its own fitted alpha, so only its registered levels are points. Out of range stays 400 with the registered levels listed. The pre-bake and grids still hold the registered levels only.
+3. Beta sweep guard. `runs._point_draws` refused nothing when a beta quantile fell between sweep positions: it rounded to the nearest beta. It now raises ValueError, so a changed sweep_points can never label a snapped beta with another level.
+4. Point job cancel. `LiveWorker.child()` starts the worker and returns its child; `_point_job` attaches it to the job (`JobContext.attach`), so a cancel kills its process group, and the job ends cancelled with nothing saved.
+- Tests changed with the rule: `api/tests/test_evaluate.py` (1.17 was "off grid", now 1.3 out of range; beta 0.1 added) and `engine/tests/test_levers.py` (renamed: out of range or off the beta sweep is refused; `level_ok` cases).
+- `make types` regenerated `openapi.json` and `types.ts` (the EvaluateRequest description).
+
+Checks: walk 3 passed; test_evaluate, test_levers, test_live and the walk: 60 passed (load 13 to 20); test_v23_reproduce_atoms, test_v25b_methods, api test_runs, test_v28b_run_fitted, test_amend: 161 passed, 1 skipped; mypy clean on the 4 changed modules; `make lint` fails only on 2 lines already on main (`api/b2p_api/parcels.py:89` private imports, `api/b2p_api/supervisor.py:235`), none in this change.
+
+Numbers here are synthetic (sample store, illustrative assumption set), never real.
+
+NOT DONE:
+- `bench/baseline.json` re-baseline: skipped on the lead's word (team lead: no speed work); the file is as on main.
+- The levers job itself cannot be cancelled (kind "levers" is not in CANCELLABLE). Not asked; same attach fix would work.
+- lock_sha on the sample store is null (the synthetic store has no data.lock); the walk checks point = manifest, so a real lock_sha is checked only on real Alachua (V25 proof run 77aa893d).
+- No app slider calls the evaluate route yet (app has no caller); the off-grid number field is API-only until an app session wires it.
+- Full suite not run (lock); the broader subset above only.
+
+graphify: 1 query (evaluate API routes), returned oracle and app nodes only, so exact grep was used instead.
+## Completeness worklist rows 8, 9, 10, 18, 20, 33 (lead 2026-11-23, branch v3/V25-rows from main cc81af38)
+
+One commit per row, each test first. No headline moves: rows 8, 9 and 10 add cannot_say text only, row 33 adds a run.log line and row 18 changes where the parcel table comes from.
+
+| Row | Item | Commit | What now holds | Test |
+|---|---|---|---|---|
+| 33 | D-2.6 atoms per county | 0bcbea66 | A 2.x run's run.log lists `atoms by county: <fips>=<n>` next to the stage timers. The published run folder has no run.json; its stage timers live in run.log, and the deterministic chunk's run.json is the parcel stage. | `engine/tests/test_v21_run_v2.py::test_the_run_log_lists_the_atom_count_of_every_county` (each count = rows of atoms/<fips>.parquet) |
+| 9 | D-3.10 engine part | d7a33f57 | Every Figure of a bill with a set-aside term carries "the Live Local property-tax exemption (s.196.1978(3)) is not modelled, so the bill's effect is understated" and "up to 120% of area median income; this is not low-income housing". s.196.1978(3) opened 2026-11-23 (2026 Florida Statutes, leg.state.fl.us): the exemption for set-aside units of households up to 120 percent of median income. | `engine/tests/test_setaside_lines.py::test_both_who_benefits_lines_are_on_every_live_local_figure` |
+| 8 | A1-6 engine part | d3294e7e | A county or city bill records its scope in rules_simulated (left out for a statewide bill, so its bytes are unchanged). Every Figure of it carries "This bill applies only to county 12001 (the whole county). Parcels outside it are unchanged by construction." and the A1-6 neighbours line. The jurisdiction is named by code (county FIPS, place GEOID) because the engine holds no name table; the app maps codes to names. | `engine/tests/test_scope_lines.py` (3 tests: county run, place wording, statewide run carries neither) |
+| 10 | D-1.40 counts | 0bc7aaf8 | The deterministic run counts per county the eligible lots (base_use_codes_adu, DOR 001) and, for today's ADU status "not allowed" and "unknown" (assumptions/baseline-zoning.yaml), their lots and jurisdictions. The run sums them into manifest `adu_baseline`, and every adu-benchmark Figure prints the D-1.40 statement with n, x, m, y. Rule (the status is per jurisdiction and zoning class): a jurisdiction counts when any of its eligible lots has that status. NOT FOUND without eligible lots or on a run before the count. | `engine/tests/test_adu_statement.py` (3 tests; eligible lots checked against an independent use-code count) |
+| 18 | A1-4 REST consumer part | e3f8ceb6 | Without B2P_FGIO_GDB the parcels-fgio fetch reads the parcels-fgio-rest layer (fetching it first for a county it lacks) and merges its rows into one row per parcel id with the same `_parcels` merge, so no step is manual. `make fetch` passes data/Parcels.gdb only when it exists. | `engine/tests/test_layer_parcels_from_rest.py` (3 tests: planted REST server, areas against shapely sums, no second fetch, a named missing GDB still asks); `test_layer_parcels.py` no-GDB test now pins the REST path on a refused loopback port |
+| 20 | D-1.4 label + three results | none | NOT DONE: it conflicts with the lead decision of 2026-11-19 (case c, headline beta point 0, sweep, no study prior), so it waits for the lead's mapping (question sent 2026-11-23). | none |
+
+Real Alachua checks (read-only on bill2parcel/data, outputs under /private/tmp):
+- Row 10: 65,541 eligible lots. ADUs not allowed in 2 jurisdictions (Alachua County unincorporated, City of Alachua) covering 887 lots, 1.4%. Unknown in 9 jurisdictions covering 15,991 lots, 24.4%. Hand check: 887 / 65,541 = 1.35%, 15,991 / 65,541 = 24.40%. The count takes 0.005 s on 108,938 parcels (5-run median), after a first version took 0.144 s and was rewritten before commit.
+- Row 18: REST build (snapshot 2026-11-16, 118,526 polygon rows) against the GDB build: the same 108,929 parcel ids; lot area relative difference median 1.8e-11, p99 2.7e-10; the same lon and lat on every shared id; the same polygon row counts. 9 ids are only in the GDB build (another vintage). The REST build took 8.7 s.
+
+Checks:
+- Figure, golden, ADU, reproduce and levers tests: 279 passed, 2 skipped.
+- api test_runs and test_v28b_parcel_card: 87 passed.
+- Parcel, layer, licence and registry tests: 803 passed, 1 failed. The failure was the old manual-steps test, now rewritten: 21 passed.
+- Generated files: `make types` regenerated openapi.json, types.ts and run-manifest.schema.json; `tools/data_provenance.py` regenerated 1 line.
+- mypy clean on the changed engine modules.
+- `make lint` fails only on the 3 lines already on main (`api/b2p_api/parcels.py:89` twice, `api/b2p_api/supervisor.py:235`).
+
+Incident: before the old no-GDB test was rewritten, one run of it found no GDB and fetched the real Alachua REST layer from FGIO over the network (the public, keyless FGIO FeatureServer; Alachua only). Nothing was written to bill2parcel/data (its newest generation is still 2026-11-22). The rewritten test points the REST URL at a refused loopback port, so no test reaches the network.
+
+NOT DONE:
+- Row 20 (D-1.4): waits for the lead's decision on the label and the p10/p90, zero and sign-reversed results under case (c).
+- Row 8 app part (hatched "not in scope" render) and seriousness metrics: not in this engine part. The scope line names codes, not names.
+- Row 9 app part (the statute quote on the results page): not in this engine part.
+- Row 10 Overview text (F7): not done here; the Figure statement only.
+- Row 18 screen part (Data screen add, remove, variant and delta): V30, not here. The 9 GDB-only ids are not traced.
+- Worklist test file names differ: row 33's test is in test_v21_run_v2.py (it has the 2.x run fixture), row 10's in test_adu_statement.py.
+- Full suite not run (lock).
+
+graphify: 2 queries (D-1.4 beta and fee Figure fields: schema nodes only; REST parcel fetch: found ManualStepsNeeded and the parcels tests), the rest exact grep.
 
 READY: unblocks V27, V25b

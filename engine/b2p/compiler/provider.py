@@ -195,6 +195,14 @@ def load_config(
         raise ProviderError("B2P_LLM_API_KEY holds characters a header cannot carry")
     if len(secret.get_secret_value()) < MIN_KEY_CHARS:
         raise ProviderError(f"B2P_LLM_API_KEY is too short: {KEY_TOO_SHORT}")
+    # V20-keycheck (A1-2): a name holding the key would carry it into job records,
+    # compile logs and run manifests; refused here for every caller (CLI, compile
+    # route, parcel summaries), without repeating the key.
+    if any(
+        secret.get_secret_value() in merged[name]
+        for name in ("B2P_LLM_MODEL", "B2P_LLM_BASE_URL")
+    ):
+        raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
     check_base_url(merged["B2P_LLM_BASE_URL"])
     return ProviderConfig(
         base_url=merged["B2P_LLM_BASE_URL"],

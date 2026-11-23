@@ -16,12 +16,12 @@ Main sources:
 
 **Question.** If Florida passes a housing bill, how many more homes will be permitted over five years than under today's rules, where, and how sure can we be?
 
-**Process.** Bill2Parcel reads the bill and turns its land-use and fee changes into a structured rules file (a language model only extracts the rules; the engine computes every number). It then applies today's rules and the bill's rules to every parcel and reports the difference. That difference is the bill's effect.
+**Process.** Bill2Parcel reads the bill and turns its land-use and fee changes into a structured rules file (a language model only extracts the rules; the engine computes every number). It then applies today's rules and the bill's rules to every parcel and reports the difference. That difference is the bill's effect. Rules that tighten building (permit caps, moratoria, down-zoning) are not supported yet.
 
 **Outputs.**
 - Five-year permits authorized, bill minus today, with a median and an 80% simulation interval (the 10th to 90th percentile of the simulated outcomes).
 - Results per county, rolled up to the state.
-- A per-parcel map, the ADU count, a new-subdivision line and a sensitivity sweep.
+- A per-parcel map (in the local workbench only), the ADU count, a new-subdivision line and a sensitivity sweep.
 - A "what the tool cannot say" list on every output.
 
 **Scenarios.** The five handbook benchmark scenarios (rules/*-benchmark.yaml, each quoting the competition handbook) are:
@@ -34,7 +34,7 @@ Main sources:
 | parking-benchmark | Handbook benchmark 4: parking minimums removed |
 | fees-benchmark | Handbook benchmark 5: per-unit fees halved |
 
-Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path.
+Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path; on real Alachua data rules r008, r095, r009, r011, r023 and r026 are listed as missing columns (`docs/reports/v2/session-V27a.md`), because the parcel columns `available_parking_dist_m` and `in_tod_area` are not built yet.
 
 **Scope.**
 - Geography: Florida. The engine runs any county set and aggregates to the state. The real data on this machine is Alachua only, and the statewide run waits for TL-6.
@@ -140,7 +140,7 @@ Cleaning steps (docs/data.md has each in full):
 2. **Eligibility.** For each parcel and option, decide whether the option is allowed, by right or by review (method §3).
 3. **Envelope.** Find the units that fit: lot area x density / 43,560, the lot-per-unit, coverage, height and the transit bonus, floored (method §4).
 4. **Pro forma.**
-   - Value (rental options): V = (u x r x 12 x (1 + rent premium) x (1 - vacancy) x (1 - opex) - insurance) / (cap rate + millage / 1000 x just / market), where a set-aside caps the rent of its share of units; the just / market factor is 1 where it is not known (A1-5a row 5). A for-sale option (townhouse, single_family_detached) with SDF recent-build sales is valued as unit sq ft x price per sq ft, with no cap rate or millage (V14a, D-1.44).
+   - Value (rental options): V = (u x r x 12 x (1 + rent premium) x (1 - vacancy) x (1 - opex) - insurance) / (cap rate + millage / 1000 x just / market), where a set-aside caps the rent of its share of units (no utility allowance is deducted: none was found for Alachua, so it is held at 0, NOT FOUND); the just / market factor is 1 where it is not known (A1-5a row 5). A for-sale option (townhouse, single_family_detached) with SDF recent-build sales is valued as unit sq ft x price per sq ft, with no cap rate or millage (V14a, D-1.44).
    - Cost: hard cost, soft cost, fees, parking and review (the cost total C), then financing: the carry and loan closing taxes of a loan of min(loan_to_cost x C, the loan-to-value cap x V).
    - Residual: RLV = V - (1 + builder margin) x C - carry - loan taxes.
    - Margin: g = RLV / acquisition - 1, with acquisition = just value plus the deed stamp tax plus demolition (method §5).
@@ -179,7 +179,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 - **Thin small-multiplex history.** The 2-4 unit classes are pooled (A4). The 3-4 unit class alone cannot be fitted.
 - **ADU rate is a PROXY.** It comes from Gainesville counts applied countywide and is not backtested (D-1.41). The reference run's ADU benchmark permits headline is 0.0 at every beta, because ADUs are their own line (2.7 ADUs, 1.9 to 3.4). The missing-middle and transit ADU lines are below 0, -8.5 (-19.8 to -3.1) and -2.9 (-6.2 to -1.1), fewer ADUs than today: redevelopment those bills make likelier takes lots that would have added an ADU (D-1.41 competing risk; run 5ee27c64); the 1.x run gives the adu benchmark 4.8 homes (2.2 to 7.5, run 01406e66). 1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9% (a 1.x comparison; for 2.x this window is in-sample, since its fit years are 2016-2019) (method §18), so 1.x numbers are not headlines.
 - **Proxy zoning.** It is right for 56 in 100 of the parcels it calls single-family (A8). It never predicts two_family: the DOR use codes have no duplex code, so 1,005 verified duplex parcels never match.
-- **NOT FOUND values** are flagged, never filled: the demolition cost, the sale-to-just-value ratio (acquisition uses just value), and some fee parts.
+- **NOT FOUND values** are labelled, never given an invented value: the demolition cost and the Live Local utility allowance are held at 0 and flagged, acquisition uses just value because the sale-to-just-value ratio is NOT FOUND, and missing fee parts are listed as missing.
 - **Demand-limited headlines.** Where the BEBR ceiling binds, the headline measures household demand, not the bill's supply effect (A6).
 - **Edge cases the engine refuses or labels.**
   - A NaN or +inf option value is refused.
@@ -190,7 +190,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 
 ## 6. Sensitivity notes (what changes when input changes)
 
-- **Uncapped supply (Alachua, run 08d346a2).** Without the demand ceiling, the five-year units are a median 19,138.2 (80% interval 8,957.1 to 36,152.9) under the missing-middle bill and 12,745.9 (6,658.2 to 21,775.2) under transit, against 6,700.0 (4,164.2 to 10,839.2) today, new plats included (DIAGNOSTIC; state.json fields `uncapped_bill` and `uncapped_today`, method §23). The ceiling (11,648 over five years) is what holds the headlines at 4,345.7 and 3,432.4 in the median.
+- **Uncapped supply (Alachua, run 08d346a2).** Without the demand ceiling, the five-year units are a median 19,138.2 (80% interval 8,957.1 to 36,152.9; every interval in this item shows parameter uncertainty only, as the count-predictive band is not computed yet) under the missing-middle bill and 12,745.9 (6,658.2 to 21,775.2) under transit, against 6,700.0 (4,164.2 to 10,839.2) today, new plats included (DIAGNOSTIC; state.json fields `uncapped_bill` and `uncapped_today`, method §23). The ceiling (11,648 over five years) is what holds the headlines at 4,345.7 and 3,432.4 in the median.
 - **Where the rise comes from.** The whole missing-middle rise comes from parcels that gain a valid option: 20,619 parcels go from no option to at least one. Valid options per parcel rise on average from 0.10 today to 0.68 under missing-middle and 0.14 under transit. The smooth rule (A3) adds about 11-12% of the rise (V21 decomposition on run 8f5fccc3, the same fit and data date, before the D-1.14 floor; the uncapped values are unchanged by the floor; its numbers are means over 1,024 draws on 8f5fccc3; docs/reports/v2/session-V21.md).
 - **beta sweep** (`b2p run sweep`, 110 s at a load of 22 to 130, not judged; beta-sweep output of run 08d346a2, DIAGNOSTIC). Five-year permits, bill minus today, median (p90), at each registered beta:
 
@@ -215,8 +215,8 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 - Advocates and builders who want to see which parcels a bill reaches.
 
 **Appropriate uses.**
-- Ranking bills against today's rules, and each other, by their five-year permit effect, with the 80% interval.
-- Finding where a bill acts (parcel map, county and city rollups) and which assumption drives the result.
+- Ranking bills that relax rules against today's rules, and each other, by their five-year permit effect, with the 80% interval; bills that tighten or mix rules are not modelled yet.
+- Finding where a bill acts (county and city rollups; the parcel map in the local workbench only) and which drawn assumption group explains most of the spread (Sobol bars).
 - Reading the "what the tool cannot say" list before quoting a number.
 
 **Not appropriate.**

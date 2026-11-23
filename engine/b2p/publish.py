@@ -360,8 +360,8 @@ def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, by
     against sweep.json's sha, and the place unit when the manifest's outputs list it,
     read once and checked against that sha. A 2.x run without its whole beta sweep or
     without a listed place unit
-    (runs.require_sweep), a damaged run folder or a payload over RUN_BYTES_MAX is
-    refused."""
+    (runs.require_sweep), a damaged run folder, a payload over RUN_BYTES_MAX or a real
+    run made on a dirty tree (D-1.34) is refused."""
     del k  # the Figures carry no cell counts; the lever grids that do use it later
     from b2p.figure import answers_from_run  # lazy: keeps the CLI start light
     from b2p.manifests import load_run_manifest
@@ -382,6 +382,13 @@ def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, by
             f"refused: run {folder.name!r} of project {project_id!r} is unreadable: "
             f"{type(err).__name__}"
         ) from None
+    if data_kind_of(manifest.lock_sha) == "real" and manifest.git_dirty is True:
+        # D-1.34 (V20-complete): no published number from uncommitted code. Unknown
+        # (None: no git, or a run made before V21 WP2) is not proof of a dirty tree.
+        raise ExportRefused(
+            f"refused: run {folder.name!r} of project {project_id!r} was made on a "
+            "dirty tree (uncommitted changes); commit them and run it again"
+        )
     try:  # after the read, so a damaged manifest is refused as unreadable above
         require_sweep(folder)
     except ValueError as err:
@@ -760,7 +767,8 @@ def publish_site(
     folder swapped in at the end, so a refusal or a crash never leaves half a site or
     touches the previous one. A synthetic run (data_kind_of; a run file set whose
     source.json states no known kind counts as synthetic) is refused unless
-    allow_synthetic is set (V23)."""
+    allow_synthetic is set (V23). A real run made on a dirty tree is refused
+    in run_payload (D-1.34)."""
     cfg = load_config(config)
     k = None if cfg.k is None else cfg.required_k()
     files_of = run_payload if run_files is None else run_files

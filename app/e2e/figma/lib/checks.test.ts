@@ -167,6 +167,21 @@ describe("geometry check 3 covers every data-figma-key element (B5)", () => {
     expect(r.matched).toBe(2);
     expect(r.misses).toEqual(["f/Button ghost[0]: want 10.0,10.0,80.0,36.0 got 12.0,10.0,80.0,36.0"]);
   });
+  // V28b W4-5 (lead 2026-11-22): an empty Figma TEXT (characters "", e.g. a header cell over a switch column) has a box but no glyph;
+  // it is checked for its box only. A TEXT with characters still needs its line count.
+  const inPlace = dom.map((d) => (d.key === "f/Button ghost[0]" ? { ...d, box: [10, 10, 80, 36] as Rect } : d));
+  it("an empty Figma TEXT is checked for its box only, not its line count", () => {
+    const empty = [...nodes, node("f/Text[0]", [100, 60, 36, 16], { type: "TEXT", textLines: 1, characters: "" })];
+    const built = [...inPlace, { key: "f/Text[0]", box: [100, 60, 36, 16] as Rect, textBox: null, lines: 0 }];
+    expect(geometryCheck(empty, built, [0, 0, 200, 100], new Map()).misses).toEqual([]);
+    const moved = built.map((d) => (d.key === "f/Text[0]" ? { ...d, box: [103, 60, 36, 16] as Rect } : d));
+    expect(geometryCheck(empty, moved, [0, 0, 200, 100], new Map()).misses.join()).toMatch(/f\/Text\[0\]: want/);
+  });
+  it("a TEXT with characters still needs its line count", () => {
+    const full = [...nodes, node("f/Note[0]", [100, 60, 36, 16], { type: "TEXT", textLines: 1, characters: "Note" })];
+    const built = [...inPlace, { key: "f/Note[0]", box: [100, 60, 36, 16] as Rect, textBox: [100, 60, 36, 16] as Rect, lines: 0 }];
+    expect(geometryCheck(full, built, [0, 0, 200, 100], new Map()).misses).toEqual(["f/Note[0]: 0 lines, Figma 1"]);
+  });
   it("the same element in place passes", () => {
     const fixed = dom.map((d) => (d.key === "f/Button ghost[0]" ? { ...d, box: [10, 10, 80, 36] as Rect } : d));
     expect(geometryCheck(nodes, fixed, [0, 0, 200, 100], new Map()).misses).toEqual([]);
@@ -369,6 +384,13 @@ describe("text-width tolerance (ruling 2, team lead 2026-11-06)", () => {
     const sized = (size: number) => dom(44).map((r) => ({ ...r, size }));
     expect(textRunMisses(fr, sized(10.5085)).join()).not.toMatch(/size/);
     expect(textRunMisses(fr, sized(10.52)).join()).toMatch(/size 10.52/);
+  });
+  // V28b W4-5: a Figma size is a float32 (9.295 is stored as 9.295000076293945); the build's computed 9.295 is the same size.
+  it("a size equal to Figma's at float32 precision passes, a different size still fails", () => {
+    const scaled: TextWidthEntry = { ...entry, runs: entry.runs.map((r) => ({ ...r, size: 9.295000076293945 })) };
+    const at = (size: number) => dom(44).map((d) => ({ ...d, size }));
+    expect(textRunMisses(scaled, at(9.295)).join()).not.toMatch(/size/);
+    expect(textRunMisses(scaled, at(9.3)).join()).toMatch(/size 9.3 != Figma 9.295000076293945/);
   });
   it("an unrecorded run or a missing run fails", () => {
     expect(textRunMisses(entry, [...dom(44), { text: "Other", line: 0, box: [0, 0, 10, 10], size: 14, weight: 500 }]).join()).toMatch(/not recorded/);

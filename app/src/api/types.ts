@@ -228,6 +228,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/llm/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Providers
+         * @description The allowlisted hosts (llm_hosts.yaml) with the base url a compile sends, local
+         *     mode, the default model and the measured compiler score (V05d compiler_score).
+         *     The env file's key is read by load_config into a SecretStr and dropped here.
+         */
+        get: operations["list_providers_api_llm_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -862,6 +884,9 @@ export interface paths {
         /**
          * Inspect Parcel
          * @description One parcel of the run: per option results, a sketch and a checked summary.
+         *     V28b (Q2): with base_url and model the summary is written by that provider with
+         *     the key of this request's X-B2P-LLM-Key header, redacted from every log line
+         *     while the request runs and never stored.
          */
         get: operations["inspect_parcel_api_projects__project_id__runs__run_id__parcels__co_no___parcel_id__get"];
         put?: never;
@@ -1005,6 +1030,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AduBaseline
+         * @description One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of
+         *     base_use_codes_adu) and those whose ADU status today is "not allowed" or
+         *     "unknown" in assumptions/baseline-zoning.yaml.
+         */
+        AduBaseline: {
+            /** Eligible Lots */
+            eligible_lots: number;
+            not_allowed: components["schemas"]["AduStatusCount"];
+            unknown: components["schemas"]["AduStatusCount"];
+            /** Use Codes */
+            use_codes: string[];
+        };
+        /**
+         * AduStatusCount
+         * @description One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many
+         *     eligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)
+         *     any of them lie in.
+         */
+        AduStatusCount: {
+            /** Jurisdictions */
+            jurisdictions: string[];
+            /** Lots */
+            lots: number;
+        };
         /**
          * AmendRequest
          * @description One amendment: a clause lever's rule id and one of its levels.
@@ -1348,6 +1399,26 @@ export interface components {
             /** Option Rule */
             option_rule: string;
         };
+        /**
+         * ChangeOut
+         * @description One field the bill changes on the lot (A2-8).
+         */
+        ChangeOut: {
+            /** Bill */
+            bill: string;
+            /** Direction */
+            direction: string | null;
+            /** Field */
+            field: string;
+            /** Rules */
+            rules: components["schemas"]["RuleCiteOut"][];
+            /** Today */
+            today: string;
+            /** Today Kind */
+            today_kind: string | null;
+            /** Today Source */
+            today_source: string | null;
+        };
         /** ChangelogEntry */
         ChangelogEntry: {
             /**
@@ -1591,6 +1662,7 @@ export interface components {
             bill?: components["schemas"]["Level"] | null;
             /** County Fips */
             county_fips: string;
+            coverage_shares?: components["schemas"]["CoverageShares"] | null;
             /**
              * Coverage Tier
              * @enum {string}
@@ -1615,6 +1687,39 @@ export interface components {
             /** Scenario */
             scenario: string;
             today?: components["schemas"]["Level"] | null;
+        };
+        /**
+         * CoverageShares
+         * @description V26-sobol (worklist row 2, D-3.18): the shares of a county's residential parcels
+         *     whose zoning dimensions (z), impact fees (f) and parking minimum (p) come from the
+         *     jurisdiction's own code; the tier is computed from them with the protocol cuts.
+         */
+        CoverageShares: {
+            /** F */
+            f: number;
+            /** P */
+            p: number;
+            /** Z */
+            z: number;
+        };
+        /**
+         * DefaultModel
+         * @description The model a compile uses with no provider choice: the env file's (kind
+         *     navigator, whatever allowlisted host it names) or the recorded replay of the
+         *     fixture bills. server_key says only whether the env file holds a key.
+         */
+        DefaultModel: {
+            /** Host */
+            host: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "navigator" | "replay";
+            /** Model */
+            model: string | null;
+            /** Server Key */
+            server_key: boolean;
         };
         /**
          * DeltaRow
@@ -1748,7 +1853,7 @@ export interface components {
         };
         /**
          * EvaluateRequest
-         * @description One slider point: a lever id and one of its registered levels.
+         * @description One slider point: a lever id and a level (b2p level_ok).
          */
         EvaluateRequest: {
             /** Level */
@@ -1781,6 +1886,15 @@ export interface components {
          * @description One Figure, state or county by its level key.
          */
         Figure: components["schemas"]["StateFigure"] | components["schemas"]["CountyFigure"];
+        /** FitLimitOut */
+        FitLimitOut: {
+            /** Bill */
+            bill: string | null;
+            /** Option */
+            option: string;
+            /** Today */
+            today: string | null;
+        };
         /**
          * FlipInput
          * @description The one input whose change flips a ranking (D-3.5, sensitivity job B14).
@@ -1980,11 +2094,15 @@ export interface components {
             id: string;
             /** Known Limits */
             known_limits: string[];
+            /** License */
+            license?: string | null;
             /** Name */
             name: string;
             /** Problem */
             problem: string | null;
             snapshot: components["schemas"]["Snapshot"] | null;
+            /** Source Url */
+            source_url?: string | null;
             /** Status */
             status: string;
             /** Steps */
@@ -2078,6 +2196,124 @@ export interface components {
             text: string;
         };
         /**
+         * LlmHostOut
+         * @description One allowlisted model host as the Settings screen lists it (V28b).
+         */
+        LlmHostOut: {
+            /** Adapter */
+            adapter: string;
+            /** Base Url */
+            base_url: string;
+            /** Host */
+            host: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * LotCard
+         * @description The A1-7 card of a 2.x run (V28b WP3): the A1-7 line, the uncapped label,
+         *     every side's chance, the priced options and What changed here and why.
+         */
+        LotCard: {
+            /** Changes */
+            changes: components["schemas"]["LotChangesOut"][];
+            /** Facts */
+            facts: components["schemas"]["OptionFactsOut"][];
+            /** Label */
+            label: string;
+            /** Line */
+            line: string;
+            place: components["schemas"]["LotPlaceOut"] | null;
+            /** Sides */
+            sides: components["schemas"]["LotSideOut"][];
+        };
+        /** LotChangesOut */
+        LotChangesOut: {
+            /** Changes */
+            changes: components["schemas"]["ChangeOut"][];
+            /** Fit Limits */
+            fit_limits: components["schemas"]["FitLimitOut"][];
+            /** In Scope */
+            in_scope: boolean;
+            /** Scenario */
+            scenario: string;
+        };
+        /**
+         * LotOptionOut
+         * @description One option slot on one side: units, whether valid, share of draws g >= 0.
+         */
+        LotOptionOut: {
+            /** G Positive Share */
+            g_positive_share: number;
+            /** Option */
+            option: string;
+            /** Units */
+            units: number;
+            /** Valid */
+            valid: boolean;
+        };
+        /**
+         * LotPlaceOut
+         * @description The lot's store facts: zoning class and source, zoning code, acres, DOR use
+         *     code; never an owner field.
+         */
+        LotPlaceOut: {
+            /** Acres */
+            acres: number | null;
+            /** County Fips */
+            county_fips: string;
+            /** Use Code */
+            use_code: string | null;
+            /** Zoning Class */
+            zoning_class: string | null;
+            /** Zoning Code */
+            zoning_code: string | null;
+            /** Zoning Source */
+            zoning_source: string | null;
+        };
+        /**
+         * LotSideOut
+         * @description One side of the lot: yearly chance, five-year homes and ADU homes, each
+         *     before the county demand ceiling, the best option and every option slot.
+         */
+        LotSideOut: {
+            adu_5y: components["schemas"]["Level"];
+            /** Best */
+            best: string | null;
+            /** Demand Limited Label */
+            demand_limited_label?: string | null;
+            homes_5y: components["schemas"]["Level"];
+            /** Options */
+            options: components["schemas"]["LotOptionOut"][];
+            /** Scenario */
+            scenario: string;
+            /** Side */
+            side: string;
+            yearly_chance: components["schemas"]["Level"];
+        };
+        /**
+         * MeasuredScore
+         * @description The committed compiler evaluation totals of the one measured host and model.
+         */
+        MeasuredScore: {
+            /** Gold */
+            gold: number;
+            /** Host */
+            host: string;
+            /** Inputs */
+            inputs: number;
+            /** Matched */
+            matched: number;
+            /** Model */
+            model: string;
+            /** Precision */
+            precision: number;
+            /** Recall */
+            recall: number;
+        };
+        /**
          * MethodVariant
          * @description A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent
          *     it was made from (None for a run started with a methods map directly), the slots
@@ -2112,6 +2348,40 @@ export interface components {
             reason: string;
         };
         /**
+         * OptionFactsOut
+         * @description One priced option of the lot on one side (USD; None: no number).
+         */
+        OptionFactsOut: {
+            /** Allowed */
+            allowed: boolean | null;
+            /** Cost Fees */
+            cost_fees: number | null;
+            /** Cost Hard Soft */
+            cost_hard_soft: number | null;
+            /** Cost Parking */
+            cost_parking: number | null;
+            /** Cost Review */
+            cost_review: number | null;
+            /** Cost Total */
+            cost_total: number | null;
+            /** Missing */
+            missing: string | null;
+            /** Option */
+            option: string;
+            /** Proxy */
+            proxy: boolean;
+            /** Residual */
+            residual: number | null;
+            /** Scenario */
+            scenario: string;
+            /** Side */
+            side: string;
+            /** Units */
+            units: number | null;
+            /** Value */
+            value: number | null;
+        };
+        /**
          * ParcelHit
          * @description One parcel found by a search.
          */
@@ -2136,6 +2406,9 @@ export interface components {
         ParcelPayload: {
             /** Address */
             address: string | null;
+            card?: components["schemas"]["LotCard"] | null;
+            /** Card Note */
+            card_note?: string | null;
             /** Co No */
             co_no: number;
             /** County Fips */
@@ -2336,6 +2609,19 @@ export interface components {
             model: string;
         };
         /**
+         * Providers
+         * @description GET /llm/providers: everything the provider picker needs, never a key.
+         */
+        Providers: {
+            default: components["schemas"]["DefaultModel"];
+            /** Hosts */
+            hosts: components["schemas"]["LlmHostOut"][];
+            /** Local Mode */
+            local_mode: boolean;
+            /** Scores */
+            scores: components["schemas"]["MeasuredScore"][];
+        };
+        /**
          * RecordedRule
          * @description An approved rule the engine records but does not simulate (A2-2): its field is
          *     outside the field registry or not read by the engine, or it has no value (a lookup
@@ -2443,6 +2729,15 @@ export interface components {
             unit: string;
             /** Value */
             value: boolean | number | string | null;
+        };
+        /** RuleCiteOut */
+        RuleCiteOut: {
+            /** Clause */
+            clause: string;
+            /** Quote */
+            quote: string | null;
+            /** Rule Id */
+            rule_id: string;
         };
         /**
          * RulePatch
@@ -2572,6 +2867,10 @@ export interface components {
         };
         /** RunManifest */
         RunManifest: {
+            /** Adu Baseline */
+            adu_baseline?: {
+                [key: string]: components["schemas"]["AduBaseline"];
+            } | null;
             /** Adu Pooled */
             adu_pooled?: {
                 [key: string]: "region" | "state";
@@ -2713,6 +3012,10 @@ export interface components {
             counties?: number[] | null;
             /** Draws */
             draws?: number | null;
+            /** Fitted */
+            fitted?: {
+                [key: string]: string;
+            } | null;
             /**
              * Metric
              * @default permits_authorized
@@ -2783,6 +3086,23 @@ export interface components {
             scenario: string;
         };
         ScenarioRules: unknown;
+        /**
+         * ScenarioScope
+         * @description A1-6 (V25 row 8): the scope of a bill for one county or city, as its rules file
+         *     names it (county FIPS or place GEOID codes) and, for a county, the land it covers
+         *     (rules.effective_county_area). A statewide bill records none.
+         */
+        ScenarioScope: {
+            /**
+             * Applies To
+             * @enum {string}
+             */
+            applies_to: "county" | "municipality";
+            /** County Area */
+            county_area?: ("unincorporated" | "whole_county") | null;
+            /** Jurisdictions */
+            jurisdictions: string[];
+        };
         /** Scope */
         Scope: {
             /**
@@ -3126,6 +3446,10 @@ export interface components {
             counties?: number[] | null;
             /** Draws */
             draws?: number | null;
+            /** Fitted */
+            fitted?: {
+                [key: string]: string;
+            } | null;
             /**
              * Metric
              * @default permits_authorized
@@ -3233,6 +3557,8 @@ export interface components {
             status: "ok" | "off" | "not_available" | "dropped";
             /** Text */
             text: string | null;
+            /** Written By */
+            written_by?: string | null;
         };
         /**
          * ThresholdRule
@@ -3940,6 +4266,71 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    list_providers_api_llm_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Providers"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6095,6 +6486,8 @@ export interface operations {
             query: {
                 scenario: string;
                 summary?: boolean;
+                base_url?: string | null;
+                model?: string | null;
             };
             header?: never;
             path: {

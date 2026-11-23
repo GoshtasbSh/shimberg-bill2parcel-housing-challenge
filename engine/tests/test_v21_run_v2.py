@@ -156,6 +156,24 @@ def test_the_run_log_prints_the_planted_labels(run: Path) -> None:
     assert "sensitivity bars come from the group Sobol job (V26)" in log
 
 
+def test_the_run_log_lists_the_atom_count_of_every_county(run: Path) -> None:
+    """D-2.6 (V25 row 33, 2026-11-23): the atoms are counted per county and the
+    count is published with the stage timers; each count is the rows of that
+    county's atom table."""
+    import pyarrow.parquet as pq
+
+    log = (run / "run.log").read_text(encoding="utf-8")
+    line = next(x for x in log.splitlines() if x.startswith("atoms by county: "))
+    listed = dict(
+        (k, int(v)) for k, v in
+        (x.split("=") for x in line.removeprefix("atoms by county: ").split(", "))
+    )  # fmt: skip
+    tables = sorted((run / "atoms").glob("*.parquet"))
+    assert tables, "a 2.x run publishes its atom tables"
+    want = {p.stem: pq.read_metadata(p).num_rows for p in tables}
+    assert listed == want
+
+
 def test_the_same_inputs_give_the_same_bytes(
     run: Path, data: Path, assumptions: Path, sha: str, tmp_path: Path
 ) -> None:
@@ -765,8 +783,9 @@ def test_the_state_figure_carries_the_demand_label_and_the_uncapped_band(
     assert f.ceiling_binding is state["demand_limited"]
     assert (state["demand_limited_label"] in f.labels) is state["demand_limited"]
     line = figure.uncapped_line(
-        state["uncapped_delta"], state["uncapped_bill"], state["uncapped_today"]
-    )
+        state["uncapped_delta"], state["uncapped_bill"], state["uncapped_today"],
+        figure.metric_unit("permits_authorized", 5),  # V28b: the run's metric unit
+    )  # fmt: skip
     assert line in f.cannot_say
     assert line.startswith("uncapped supply potential (before the demand ceiling): ")
 
