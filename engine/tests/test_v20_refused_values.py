@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 from b2p import fit_write
-from b2p.figure import uncapped_line
+from b2p.figure import metric_unit, uncapped_line
 from b2p.manifests import Level
 from pydantic import ValidationError
 
@@ -61,7 +61,8 @@ def test_level_refuses_a_missing_median_so_uncapped_line_cannot_get_one(
     with pytest.raises(ValidationError):
         Level(median=median, p10=0.0, p90=1.0)  # type: ignore[arg-type]
     ok = Level(median=1.0, p10=0.0, p90=2.0)
-    assert "1 (80% interval 0 to 2)" in uncapped_line(ok, ok, ok)
+    line = uncapped_line(ok, ok, ok, metric_unit("permits_authorized", 5))
+    assert "1 (80% interval 0 to 2) homes permitted in five years" in line
 
 
 # --- #4: at_most keeps NOT FOUND (lead, V20-overlap) -------------------------
