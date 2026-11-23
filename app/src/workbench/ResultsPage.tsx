@@ -97,12 +97,15 @@ function Counties({ rows }: { rows: CountyResult[] }): React.JSX.Element {
   );
 }
 
+// The engine's last funnel stage is a key (engine/b2p/aggregate.py LAST_STAGE); the page says what it is (lead walk 2026-11-23).
+const STAGE_LABEL: Record<string, string> = { permits_authorized_median: "homes permitted under the bill, 5 years (median)" };
+
 function Funnel({ stages }: { stages: FunnelStage[] }): React.JSX.Element {
   const head = useId();
   return (
     <section className="wb-card wb-funnel" aria-labelledby={head}>
       <h2 id={head}>{NEW_COPY.funnel}</h2>
-      <ul>{stages.map((f) => <li key={f.name}><span>{f.name}</span><strong>{num(f.count)}</strong></li>)}</ul>
+      <ul>{stages.map((f) => <li key={f.name}><span>{STAGE_LABEL[f.name] ?? f.name}</span><strong>{num(f.count)}</strong></li>)}</ul>
     </section>
   );
 }
@@ -126,7 +129,7 @@ export function SweepBlock({ run, scenario }: { run: RunDetail; scenario: string
         <tbody>
           {rows.map((r) => (
             <tr key={r.beta}>
-              <td>{String(r.beta)}</td>
+              <td>{String(Number(r.beta.toPrecision(3)))}</td>
               <td>{r.median === null ? (r.no_estimate_reason ?? "") : num(r.median)}</td>
               <td>{r.p10 === null || r.p90 === null ? "" : `${num(r.p10)} to ${num(r.p90)}`}</td>
             </tr>
