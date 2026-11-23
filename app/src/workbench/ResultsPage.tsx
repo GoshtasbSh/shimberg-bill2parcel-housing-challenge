@@ -103,9 +103,10 @@ const STAGE_LABEL: Record<string, string> = { permits_authorized_median: "homes 
 /** Lead walk 2026-11-23: one county's ADU line (adu.json, D-1.41) in words; ADUs are never part of the permits change above it. */
 function aduLine(r: NonNullable<RunDetail["adu"]>[number]): string {
   if (r.median === null || r.p10 === null || r.p90 === null) return `${r.units_basis}: no estimate (${r.no_estimate_reason ?? ""}). ${r.label}.`;
-  const m = Math.round(r.median);
+  const whole = (x: number): number => Math.round(x) || 0; // || 0: a small negative rounds to -0, never printed
+  const m = whole(r.median);
   const dir = m < 0 ? `about ${num(-m)} fewer` : `about ${num(m)} more`;
-  return `${r.units_basis}: ${dir}; in 8 of 10 futures between ${num(Math.round(r.p10))} and ${num(Math.round(r.p90))}. ${r.label}.`;
+  return `${r.units_basis}: ${dir}; in 8 of 10 futures between ${num(whole(r.p10))} and ${num(whole(r.p90))}. ${r.label}.`;
 }
 
 function Funnel({ stages }: { stages: FunnelStage[] }): React.JSX.Element {

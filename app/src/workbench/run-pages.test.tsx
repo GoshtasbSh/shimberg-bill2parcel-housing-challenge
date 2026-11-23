@@ -294,6 +294,12 @@ describe("W6 static results", () => {
     expect(screen.queryByText(/about 99 more/)).toBeNull();
   });
 
+  it("lead walk: an ADU change that rounds to zero never prints -0", async () => {
+    const adu = { scenario: "syn-bill", county_fips: "12001", median: -0.32, p10: -0.4, p90: -0.2, bill: { median: 152.9, p10: 111, p90: 195.9 }, today: { median: 153.4, p10: 111.3, p90: 196.2 }, units_basis: "ADUs built (most are not counted in Census permits)", label: "ADU response: estimate, not backtested", badge: "adu_response_estimate", no_estimate_reason: null };
+    mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "not_applicable", beta_sweep: null, adu: [adu] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("ADUs built (most are not counted in Census permits): about 0 more; in 8 of 10 futures between 0 and 0. ADU response: estimate, not backtested.")).toBeInTheDocument();
+  });
+
   it("V21 3b: a 1.x run has no sensitivity block", async () => {
     mount(fake(w6({ [`GET ${R}`]: ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 40, 10, 70)], beta_sweep_status: "not_applicable", beta_sweep: null }) })), `/workbench/projects/p1/runs/${RUN}`);
     await screen.findByRole("img", { name: /8 in 10 futures/ });
