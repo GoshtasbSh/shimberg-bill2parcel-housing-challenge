@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from b2p.grid_export import ExportRefused, dumps
@@ -234,3 +235,35 @@ def test_no_store_skips_the_exact_check(
     out = tmp_path / "site"
     publish_site(_ws(tmp_path), out, _config(tmp_path), run_files=files)
     assert (out / "publish.json").is_file()
+
+
+def test_the_store_is_read_once_while_its_files_are_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # performance: a warm publish (make bench, a repeat publish) never re-reads the
+    # store; a changed store file is read again, so the check never goes stale
+    import duckdb
+    from b2p import publish
+
+    data = tmp_path / "data"
+    _store(data, ["99887766554"], ["77 QUIET HOLLOW"])
+    calls = 0
+    real = duckdb.connect
+
+    def counted(*a: Any, **k: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(duckdb, "connect", counted)
+    first = publish._store_values(data)
+    assert publish._store_values(data) == first and calls == 1
+    part = data / "current" / "nal-dor" / "co_no=11" / "part.parquet"
+    part.unlink()
+    _store(tmp_path / "other", ["11122233344"], ["5 OAK HOLLOW"])
+    (tmp_path / "other" / "current" / "nal-dor" / "co_no=11" / "part.parquet").rename(
+        part
+    )
+    calls = 0  # the planted store above opened a connection of its own
+    second = publish._store_values(data)
+    assert calls == 1 and second is not None and "11122233344" in second[0]

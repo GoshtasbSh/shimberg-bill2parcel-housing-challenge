@@ -14,6 +14,7 @@ no API loader. `make publish` calls the b2p publish CLI."""
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import re
@@ -572,42 +573,50 @@ _ID_TOKEN = re.compile(r"[0-9][0-9A-Za-z-]{5,}")
 _ADDR_START = re.compile(r"(?<![0-9A-Z])\d{1,6} ")
 
 
+_StoreKey = tuple[tuple[str, str, int, int], ...]
+
+
 def _store_values(data: Path) -> tuple[frozenset[str], frozenset[str]] | None:
     """The parcel ids and phy_addr1 values of the store under data, or None when no
-    store table is present. Read once per publish."""
-    files = {
-        t: sorted((data / "current" / t).glob("co_no=*/part.parquet"))
-        for t in _ID_TABLES
-    }
-    if not any(files.values()):
-        return None
+    store table is present. Read once per process while its files keep their size and
+    mtime (a warm or repeat publish costs nothing; a changed file is read again)."""
+    key: list[tuple[str, str, int, int]] = []
+    for t in _ID_TABLES:
+        for path in sorted((data / "current" / t).glob("co_no=*/part.parquet")):
+            st = path.stat()
+            key.append((t, str(path), st.st_size, st.st_mtime_ns))
+    return _read_store(tuple(key)) if key else None
+
+
+@functools.lru_cache(maxsize=2)
+def _read_store(key: _StoreKey) -> tuple[frozenset[str], frozenset[str]]:
     import duckdb
 
     con = duckdb.connect()
     ids: set[str] = set()
     addrs: set[str] = set()
-    for table, paths in files.items():
-        for path in paths:
-            cols = {r[0] for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?)",
-                                              [str(path)]).fetchall()}  # fmt: skip
-            if "parcel_id" in cols:
-                ids.update(
-                    r[0]
-                    for r in con.execute(
-                        "SELECT DISTINCT CAST(parcel_id AS VARCHAR) FROM "
-                        "read_parquet(?) WHERE parcel_id IS NOT NULL",
-                        [str(path)],
-                    ).fetchall()
-                )
-            if table == "nal-dor" and "phy_addr1" in cols:
-                addrs.update(
-                    " ".join(str(r[0]).upper().split())
-                    for r in con.execute(
-                        "SELECT DISTINCT phy_addr1 FROM read_parquet(?) WHERE "
-                        "phy_addr1 IS NOT NULL",
-                        [str(path)],
-                    ).fetchall()
-                )
+    for table, name, _, _ in key:
+        path = Path(name)
+        cols = {r[0] for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?)",
+                                          [str(path)]).fetchall()}  # fmt: skip
+        if "parcel_id" in cols:
+            ids.update(
+                r[0]
+                for r in con.execute(
+                    "SELECT DISTINCT CAST(parcel_id AS VARCHAR) FROM "
+                    "read_parquet(?) WHERE parcel_id IS NOT NULL",
+                    [str(path)],
+                ).fetchall()
+            )
+        if table == "nal-dor" and "phy_addr1" in cols:
+            addrs.update(
+                " ".join(str(r[0]).upper().split())
+                for r in con.execute(
+                    "SELECT DISTINCT phy_addr1 FROM read_parquet(?) WHERE "
+                    "phy_addr1 IS NOT NULL",
+                    [str(path)],
+                ).fetchall()
+            )
     con.close()
     # an address needs a house number and a name (a bare "0" or "UNKNOWN" is no one's)
     keep = {a for a in addrs if _ADDR_START.match(a + " ") and len(a) >= 6}
