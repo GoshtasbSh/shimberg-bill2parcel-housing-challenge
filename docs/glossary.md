@@ -117,7 +117,7 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | simulated futures | the model's many runs with different plausible inputs; user copy never calls them draws | `simulated_futures` |
 | backtest | checked against past permits | `backtest` |
 | not backtested | how much builders respond comes from published studies; our check against past permits does not test it | `not_backtested` |
-| Baseline: backtest held for the sealed statewide read | the six-origin 2.x check against past permits is held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed | `backtest_not_run` |
+| Baseline: backtest held for the sealed statewide read | held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed | `backtest_not_run` |
 | confidence | the model's own rating, not measured accuracy; it only orders the review queue | `confidence` |
 | method | one way of computing a step of the model, named with its version; unlike data sensitivity, it changes how the model computes, not its inputs | `method` |
 | method sensitivity, not a policy effect | the change from swapping one method for another; it is not an effect of the bill, and unlike data sensitivity it moves no input | `method_sensitivity` |
@@ -138,7 +138,7 @@ Words of the ARCH-20 county map, its legend and the county table (Session V29); 
 | Label | Meaning | id |
 |---|---|---|
 | about | a table count rounded to two significant figures from 100 up, signed when it is a change | `about` |
-| about zero | the measured change rounds to zero homes, or its 8-in-10 range runs from a loss to a gain (it crosses zero); either way it is a real result, not a missing value | `about_zero` |
+| about zero | rounds to zero homes, or the 8-in-10 range crosses zero; a real result, not a missing value | `about_zero` |
 | over | the count is above the largest number the app prints, 999,999,999 | `over_cap` |
 | under | the count is below the smallest number the app prints, -999,999,999 | `under_cap` |
 | % of today | the change as a share of today's median homes permitted, in the table and the county page only, never on the map | `pct_of_today` |

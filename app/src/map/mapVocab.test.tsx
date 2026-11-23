@@ -60,6 +60,6 @@ describe("about_zero gloss covers both cases (V23)", () => {
   it("says rounds to zero and a range that crosses zero", () => {
     const g = VOCAB.map.about_zero.gloss;
     expect(g).toMatch(/rounds to zero homes/);
-    expect(g).toMatch(/8-in-10 range runs from a loss to a gain/);
+    expect(g).toMatch(/8-in-10 range crosses zero/);
   });
 });
