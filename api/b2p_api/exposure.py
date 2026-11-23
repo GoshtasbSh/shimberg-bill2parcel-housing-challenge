@@ -51,7 +51,9 @@ CURRENT_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "b2p_user", default=None
 )
 # ARCH-24 (f): on a non-loopback bind these routes answer 403. Compile reads statutes
-# and runs the language model; V25's statewide-job routes join this list (WP2b).
+# and runs the language model. A statewide job is refused by the job routes themselves
+# (b2p_api.app.refuse_statewide, WP2b), since it depends on the counties asked for;
+# V25's statewide amendment route joins on its merge.
 EXPOSED_403 = (re.compile(r"^/api/projects/[^/]+/compile(/|$)"),)
 EVALUATE = re.compile(r"/evaluate$")
 # R1 (lead checker 2026-11-16): the weakest argon2id cost a stored hash may have, the

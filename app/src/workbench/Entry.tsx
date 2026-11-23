@@ -3,8 +3,8 @@
 // results; New bill opens the create form and lands on the draft page (W2). Session F5 made the entry (WP1); Session V28 (BN-4)
 // replaced its jump to the last-opened project with this list, where that project (a per-viewer localStorage convenience) is
 // highlighted instead. No Figma frame: built from F1 components and tokens, gated by keyboard and 390 px checks.
-import { useState } from "react";
-import { Link } from "react-router";
+import { lazy, Suspense, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import type { LayerOut, ProjectSummary, RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { dayMonth, FIGMA, useApi, useLoad } from "./client";
@@ -100,7 +100,22 @@ function BillRow({ row, layers, last, tz }: { row: Row; layers: readonly LayerOu
   );
 }
 
+// V23: /workbench?login is the password login page (LoginPage.tsx), its own lazy chunk inside this lazy route, so the first route's
+// route registry is unchanged.
+const LoginPage = lazy(() => import("./LoginPage"));
+
 export default function Entry(): React.JSX.Element {
+  const [params] = useSearchParams();
+  return params.has("login") ? (
+    <Suspense fallback={<main aria-busy="true" style={{ padding: 24 }} />}>
+      <LoginPage />
+    </Suspense>
+  ) : (
+    <Dashboard />
+  );
+}
+
+function Dashboard(): React.JSX.Element {
   const api = useApi();
   const [creating, setCreating] = useState(false);
   const list = useLoad(async () => {

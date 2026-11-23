@@ -1,0 +1,19 @@
+clause_id,citation,rule_ids,rules_proposed,pending,rejected_by_verifier,approved,edited,rejected_by_reviewer,status
+166.04151(7)(a),"s. 166.04151(7)(a), text lines 93-93",d001 d003 d005,3,0,0,3,0,0,"modelled by d005; modelled by d003, data NOT FOUND: utility allowance (0 used, the upper bound of the cap rent)"
+166.04151(7)(b),"s. 166.04151(7)(b), text lines 94-94",d007,1,0,0,1,0,0,"modelled by d007, data NOT FOUND: table livelocal-max-density 2023-07-01 vintage (current value used)"
+166.04151(7)(c),"s. 166.04151(7)(c), text lines 95-95",d009 d011,2,0,0,2,0,0,"modelled by d009; modelled by d011, data NOT FOUND: table livelocal-max-height"
+166.04151(7)(d),"s. 166.04151(7)(d), text lines 96-96",d013,1,0,0,1,0,0,modelled by d013
+166.04151(7)(e),"s. 166.04151(7)(e), text lines 97-97",d015,1,0,0,1,0,0,not modelled: field not consumed by the engine: parking_reduction_considered_major_transit_stop_mi (d015)
+166.04151(7)(f),"s. 166.04151(7)(f), text lines 98-98",d017,1,0,0,1,0,0,not modelled: field not consumed by the engine: mixed_use_only_below_commercial_industrial_land_share (d017)
+166.04151(7)(g),"s. 166.04151(7)(g), text lines 99-99",,0,0,0,0,0,0,no rule proposed: human check
+166.04151(7)(h),"s. 166.04151(7)(h), text lines 100-100",d019,1,0,0,1,0,0,not modelled: field not consumed by the engine: exempt_working_waterfront_industrial (d019)
+166.04151(7)(i),"s. 166.04151(7)(i), text lines 101-101",d021,1,0,0,1,0,0,modelled by d021
+125.01055(7)(a),"s. 125.01055(7)(a), text lines 93-93",d002 d004 d006,3,0,0,3,0,0,"modelled by d006; modelled by d004, data NOT FOUND: utility allowance (0 used, the upper bound of the cap rent)"
+125.01055(7)(b),"s. 125.01055(7)(b), text lines 94-94",d008,1,0,0,1,0,0,"modelled by d008, data NOT FOUND: table livelocal-max-density 2023-07-01 vintage (current value used)"
+125.01055(7)(c),"s. 125.01055(7)(c), text lines 95-95",d010 d012,2,0,0,2,0,0,"modelled by d010; modelled by d012, data NOT FOUND: table livelocal-max-height"
+125.01055(7)(d),"s. 125.01055(7)(d), text lines 96-96",d014,1,0,0,1,0,0,modelled by d014
+125.01055(7)(e),"s. 125.01055(7)(e), text lines 97-97",d016,1,0,0,1,0,0,not modelled: field not consumed by the engine: parking_reduction_considered_major_transit_stop_mi (d016)
+125.01055(7)(f),"s. 125.01055(7)(f), text lines 98-98",d018,1,0,0,1,0,0,not modelled: field not consumed by the engine: mixed_use_only_below_commercial_industrial_land_share (d018)
+125.01055(7)(g),"s. 125.01055(7)(g), text lines 99-99",,0,0,0,0,0,0,no rule proposed: human check
+125.01055(7)(h),"s. 125.01055(7)(h), text lines 100-100",d020,1,0,0,1,0,0,not modelled: field not consumed by the engine: exempt_working_waterfront_industrial (d020)
+125.01055(7)(i),"s. 125.01055(7)(i), text lines 101-101",d022,1,0,0,1,0,0,modelled by d022

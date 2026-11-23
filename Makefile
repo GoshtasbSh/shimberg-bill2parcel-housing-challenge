@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local run2 setup-tool quick-check
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local run2 setup-tool quick-check judge-walk
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -49,6 +49,8 @@ test: guard-tests
 	pnpm -C app e2e
 	# Session V27: the judged static site over a real make publish output (playwright.static.config.ts, port 4397).
 	pnpm -C app e2e:static
+	# Session V23: the workbench login against an API with a test-only credential file in a temp folder (playwright.login.config.ts).
+	pnpm -C app e2e:login
 
 # Prints the node version that make recipes run with (tests/guard-node.sh checks it).
 node-version:
@@ -131,7 +133,7 @@ sbom:
 # NODE_MODULES (default app/node_modules) is read only; nothing is fetched.
 NODE_MODULES ?= app/node_modules
 sbom-local:
-	uv run --offline python -I tools/sbom_local.py --node-modules "$(NODE_MODULES)"
+	uv run --offline python -I tools/sbom_local.py --node-modules "$(NODE_MODULES)" --out "$(SBOM_DIR)"
 
 public-gates:
 	@vis=$$(gh repo view --json visibility -q .visibility) || exit 1; \
@@ -226,7 +228,7 @@ fingerprint-sample:
 PUBLISH_WORKSPACE ?= workspace
 PUBLISH_OUT ?= publish
 publish:
-	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",)
+	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",) $(if $(PUBLISH_ALLOW_SYNTHETIC),--allow-synthetic,)
 # Session 07 recheck: compile every compiler gold fixture offline (fake provider replaying
 # the committed recordings), score it and write evidence/compiler-accuracy.json, which
 # calibrate reads after checking its gold, recordings and sources hashes. Rerun and
@@ -236,9 +238,19 @@ compiler-eval:
 # Session V34 WP1 (D-4.9): the release folder (data.lock, NOTICE, release.json,
 # SHA256SUMS, one tar per shippable source and county) in OUT, which must not exist.
 # Nothing is uploaded; counsel-held, fetch-only and public-record rows never ship.
+# Gate 1.7 (R7d7): it first builds the offline SBOM (make sbom-local) and ships it in
+# OUT/sbom/, listed in release.json and SHA256SUMS.
 OUT ?= workspace/release
-release:
-	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)"
+SBOM_DIR ?= sbom/local
+release: sbom-local
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)" --sbom "$(SBOM_DIR)"
+# Session F7 (lead, 2026-11-22): the fresh-clone judge walk of REF (default main) in a new
+# folder under worktrees/: setup, reproduce-sample, both app builds, a synthetic published
+# site on a free port, every public route curled and its h1 checked; times per step.
+# No real data, no lock; see tools/judge_walk.sh.
+REF ?= main
+judge-walk:
+	bash tools/judge_walk.sh "$(REF)"
 # Session 08: the API on 127.0.0.1:8000. Without B2P_WORKSPACE, make api first seeds the
 # synthetic sample workspace (workspace/sample, labeled "synthetic sample (illustrative)")
 # when workspace/sample/projects is absent; with B2P_WORKSPACE set it serves that

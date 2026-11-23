@@ -144,7 +144,7 @@ groups:
         gloss: how many owners add an ADU is our estimate, not a measured rate
       - id: proxy_zoning
         label: Proxy zoning
-        # precision and recall from evidence/proxy-accuracy-alachua.yaml (docs/method.md section 24, run 7b5b4f43)
+        # precision and recall from evidence/proxy-accuracy-alachua.yaml (docs/method.md section 25; measured on run 7b5b4f43 data, the same counts on main 594ccd5, 2026-11-22)
         gloss: zoning estimated from the state land use map; of parcels the model calls single-family, 56 in 100 are; it finds 91 in 100 of them (Alachua only, checked 2026-11-22)
   empty_value:
     note: The label of a missing number (D-3.12 DM4 vote); the reason follows the colon.
@@ -200,6 +200,9 @@ groups:
       - id: page_not_found
         label: This page does not exist
         gloss: the address names no page of Bill2Parcel; use the links above
+      - id: skip_to_main
+        label: Skip to main content
+        gloss: moves keyboard focus to the main content
       - id: adu_fewer_than_today
         label: fewer ADUs than today
         gloss: "the bill minus today is below 0: redevelopment the bill makes likelier takes lots that would have added an ADU (D-1.41 competing risk), or the bill lowers ADU margins"

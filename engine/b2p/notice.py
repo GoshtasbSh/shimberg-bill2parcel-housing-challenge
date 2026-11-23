@@ -2,8 +2,10 @@
 
 NOTICE lists every source's current rows (latest per source and county), grouped per
 source, with its licence class and its licence text quoted verbatim from the lock row;
-nothing is hard-coded. Only permissive and attribution sources are redistributed; the
-rest are marked not redistributed. Session V03 made it, with b2p data notice.
+nothing is hard-coded. A source is labelled redistributed only when make release ships
+it as an asset (b2p.release.withheld returns None); every other source is labelled not
+redistributed with the release's reason. Session V03 made it, with b2p data notice;
+V34 tied the label to the release decision (gate 2.4, 2026-11-22).
 """
 
 from __future__ import annotations
@@ -14,7 +16,6 @@ from b2p.datalock import DataLock, LockRow, current_rows
 
 NOTICE = "NOTICE"
 EMPTY_LINE = "No data sources are locked yet."
-REDISTRIBUTED: frozenset[str] = frozenset({"permissive", "attribution"})
 HEADER = """\
 NOTICE
 
@@ -22,9 +23,11 @@ Bill2Parcel data sources.
 
 This file is generated from data.lock by `b2p data notice`; do not edit it by hand.
 Each source below lists its current data.lock rows (the latest per source and county).
-Its licence text is quoted verbatim from the row. Only sources of licence class
-permissive or attribution are redistributed (06-DESIGN D-4.9); every other source is
-marked "not redistributed" and is fetched by each user from its own URL.
+Its licence text is quoted verbatim from the row. A source is redistributed only when
+the release ships it as an asset: licence class permissive or attribution, a layer in
+the reviewed release allowlist, and not held for counsel (06-DESIGN D-4.9). Every other
+source is marked "not redistributed" with the reason and is fetched by each user from
+its own URL.
 """
 
 
@@ -49,6 +52,26 @@ def _group_key(row: LockRow) -> tuple[str, str, str, str, str]:
 
 def _county(row: LockRow) -> str:
     return row.county_fips or "statewide"
+
+
+# The release's withheld reasons (b2p.release.withheld short words) as NOTICE prints
+# them; a licence class that does not ship needs no reason beyond the class itself.
+WHY: dict[str, str] = {
+    "counsel": "held until counsel answers",
+    "lock-only": "lock-only row, no layer",
+    "not-allowlisted": "not in the reviewed release allowlist",
+}
+
+
+def shipped_label(row: LockRow) -> str:
+    """Return the words after the licence class (redistributed: release assets only)."""
+    from b2p.release import withheld  # release imports this module
+
+    held = withheld(row)
+    if held is None:
+        return "redistributed: a release asset"
+    why = WHY.get(held.short)
+    return f"not redistributed: {why}" if why else "not redistributed"
 
 
 def source_files(layers: Path | None = None) -> dict[str, list[str]]:
@@ -79,13 +102,16 @@ def render_notice(lock: DataLock, layers: Path | None = None) -> bytes:
     if not rows:
         return ("\n".join([*lines, "", EMPTY_LINE]) + "\n").encode("utf-8")
     by_source: dict[str, dict[tuple[str, str, str, str, str], list[str]]] = {}
+    by_row: dict[tuple[str, tuple[str, str, str, str, str]], LockRow] = {}
     for row in rows:
         groups = by_source.setdefault(row.source, {})
-        groups.setdefault(_group_key(row), []).append(_county(row))
+        key = _group_key(row)
+        groups.setdefault(key, []).append(_county(row))
+        by_row.setdefault((row.source, key), row)  # withheld reads source and class
     for source in sorted(by_source):
         for key in sorted(by_source[source]):
             cls, text, url, edited, fetched = key
-            shipped = "redistributed" if cls in REDISTRIBUTED else "not redistributed"
+            shipped = shipped_label(by_row[source, key])
             lines += [
                 "",
                 f"Source: {source}",

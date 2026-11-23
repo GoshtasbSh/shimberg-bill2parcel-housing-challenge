@@ -9,7 +9,9 @@ byte for byte what the job computed, with the run's fit notes (V21: classes that
 lead condition 2) and a 2.x run's sweep goes out as beta_sweep.json, the run's bytes,
 sha checked (lead decision 2026-11-22), and a run whose manifest lists its place
 unit (V30 A2-10) ships it as places_unit.json the same way, since the public page has
-no API loader. `make publish` calls the b2p publish CLI."""
+no API loader. `make publish` calls the b2p publish CLI. Session V23 (deploy) stamps
+each run's data kind (data_kind_of) and refuses a synthetic run unless
+allow_synthetic is set, so a synthetic run never goes out looking real."""
 
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ from b2p.grid_export import (
     run_bundle,
 )
 from b2p.io import atomic_write, move_dir_new, swap_dir
+from b2p.personal import StoreSets, personal_data, store_hit, store_values
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
 BILLS_FILE = "bills.json"
@@ -44,6 +47,20 @@ RUN_FILE = "run.json"
 PLACES_UNIT_FILE = "places_unit.json"
 SITE_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_LOCK_SHA = re.compile(r"[0-9a-f]{64}")
+DATA_KINDS = ("real", "synthetic")
+
+
+def data_kind_of(lock_sha: object) -> str:
+    """Return "real" only for a run whose store was built from a data.lock (its
+    manifest names the lock sha), else "synthetic": the synthetic sample store, a test
+    store and a legacy store have no lock, so none can be shown as real."""
+    return (
+        "real"
+        if isinstance(lock_sha, str) and _LOCK_SHA.fullmatch(lock_sha)
+        else "synthetic"
+    )
+
 
 # Files one published run adds under runs/<run_id>/, as {relative name: bytes}; the
 # default is run_payload (WP1c). Lever grids join it when they exist (V25 WP3).
@@ -206,15 +223,18 @@ def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, by
     # version, the county place list and the run's identity, all from the run itself.
     bundle["schema_version"] = answers.schema_version
     bundle["places"] = _county_places(figures, folder.name)
+    kind = data_kind_of(manifest.lock_sha)
     bundle["run"] = {
         "run_hash": answers.run_hash,
         "run_id": manifest.run_id,
         "lock_sha": manifest.lock_sha,
+        "data_kind": kind,
         "seed": manifest.seed,
         "engine_version": manifest.engine_version,
+        "analyses": list(manifest.analyses),  # V26-analyses: the Reproduce page list
     }
     files = {
-        SOURCE_FILE: dumps({"project_id": project_id}),
+        SOURCE_FILE: dumps({"project_id": project_id, "data_kind": kind}),
         RUN_FILE: dumps(bundle),
     }
     if sweep is not None:
@@ -431,8 +451,27 @@ def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, st
 GRID_NOT_PUBLISHED = "not published: small-cell limit not set"
 
 
+def _no_personal_data(
+    name: str,
+    data: bytes,
+    where: str,
+    store: StoreSets | None = None,
+) -> None:
+    found = personal_data(data)
+    if found is None and store is not None:
+        found = store_hit(data, store)
+    if found is not None:
+        raise ExportRefused(
+            f"refused: {name} of {where} holds personal data ({found}); the site "
+            "carries no names, addresses, parcel ids or contact details (D-2.3)"
+        )
+
+
 def _site(
-    chosen: list[Published], k: int | None, shas: Mapping[str, Mapping[str, str]]
+    chosen: list[Published],
+    k: int | None,
+    shas: Mapping[str, Mapping[str, str]],
+    kinds: Mapping[str, str],
 ) -> tuple[bytes, bytes]:
     bills = {
         "bills": [
@@ -454,12 +493,22 @@ def _site(
             {
                 "project_id": p.project_id,
                 "run_id": p.run_id,
+                "data_kind": kinds[p.run_id],
                 "files": dict(shas[p.run_id]),
             }
             for p in chosen
         ],
     }
     return dumps(bills), dumps(manifest)
+
+
+def _kind(files: Mapping[str, bytes]) -> str:
+    """The data kind a run's source.json states; "synthetic" when it states none."""
+    try:
+        kind = json.loads(files[SOURCE_FILE]).get("data_kind")
+    except (KeyError, ValueError, AttributeError):
+        return "synthetic"
+    return kind if kind in DATA_KINDS else "synthetic"
 
 
 def _no_nesting(workspace: Path, out: Path) -> None:
@@ -486,6 +535,8 @@ def publish_site(
     out: Path,
     config: Path = CONFIG_PATH,
     run_files: RunFiles | None = None,
+    *,
+    allow_synthetic: bool = False,
 ) -> PublishResult:
     """Write the site to out and return what was written. The order is the refusal
     contract: k first (below 2 refuses before the workspace is read; null publishes
@@ -493,7 +544,9 @@ def publish_site(
     ARCH-19's small-cell rule governs grid cells only, and any grid export still
     calls required_k), then the selection, then a full build in a sibling temp
     folder swapped in at the end, so a refusal or a crash never leaves half a site or
-    touches the previous one."""
+    touches the previous one. A synthetic run (data_kind_of; a run file set whose
+    source.json states no known kind counts as synthetic) is refused unless
+    allow_synthetic is set (V23)."""
     cfg = load_config(config)
     k = None if cfg.k is None else cfg.required_k()
     files_of = run_payload if run_files is None else run_files
@@ -509,23 +562,39 @@ def publish_site(
         if key in seen:
             raise ExportRefused(f"refused: run id {p.run_id!r} is published twice")
         seen.add(key)
+    from b2p.download import data_dir
+
+    store = store_values(data_dir())
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:
         tmp.mkdir()
         shas: dict[str, dict[str, str]] = {}
+        kinds: dict[str, str] = {}
         for p in chosen:
             run_dir = tmp / RUNS_DIR / p.run_id
             run_dir.mkdir(parents=True)
             shas[p.run_id] = {}
-            for name, data in sorted(files_of(p.project_id, p.folder, k).items()):
+            files = files_of(p.project_id, p.folder, k)
+            kinds[p.run_id] = _kind(files)
+            if kinds[p.run_id] != "real" and not allow_synthetic:
+                raise ExportRefused(
+                    f"refused: run {p.run_id!r} of project {p.project_id!r} is "
+                    "synthetic (its store has no data.lock); publish it only with "
+                    "--allow-synthetic (make publish PUBLISH_ALLOW_SYNTHETIC=1), and "
+                    "never on the judged site"
+                )
+            for name, data in sorted(files.items()):
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
+                _no_personal_data(name, data, f"run {p.run_id!r}", store)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
-        bills, manifest = _site(chosen, k, shas)
+        bills, manifest = _site(chosen, k, shas, kinds)
+        _no_personal_data(BILLS_FILE, bills, "the site", store)
+        _no_personal_data(MANIFEST_FILE, manifest, "the site", store)
         (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back

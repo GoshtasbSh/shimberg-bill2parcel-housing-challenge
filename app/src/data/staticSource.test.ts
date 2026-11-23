@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import answers from "../gate/fixtures/answers.valid.synthetic.json";
-import { staticLoader, staticSource, type Fetcher } from "./staticSource";
+import { showDataKind, staticLoader, staticSource, type Fetcher } from "./staticSource";
 
 const H = answers.run_hash;
 const band = (median: number, p10: number, p90: number) => ({ median, p10, p90 });
@@ -263,5 +263,72 @@ describe("static adapter checks", () => {
     expect(await l.ready()).toBe(H);
     expect(l.latestKnown?.()).toBe(H);
     expect(await staticLoader(fetcher({})).ready()).toBeNull();
+  });
+});
+
+// Session V23 (deploy, lead decision on the synthetic marker): a run that publish.json does not state as real data is labelled on every
+// page; a site of real runs only, or an empty site, carries no label.
+describe("data kind label (V23)", () => {
+  const H2 = "b".repeat(64);
+  const recode = (f: Record<string, Uint8Array<ArrayBuffer> | null>, path: string, edit: (v: any) => void): void => {
+    const v = JSON.parse(new TextDecoder().decode(f[path] as Uint8Array));
+    edit(v);
+    f[path] = enc(v);
+  };
+  const DROP = Symbol("drop");
+  /** The site with publish.json's data_kind for the run and run.json's run.data_kind (undefined or DROP drops the key); run.json is re-listed. */
+  const withKind = (kind: unknown, runKind: unknown = kind) => {
+    const f = site();
+    recode(f, `runs/${H}/run.json`, (r) => {
+      if (runKind === undefined || runKind === DROP) delete r.run.data_kind;
+      else r.run.data_kind = runKind;
+    });
+    recode(f, "publish.json", (idx) => {
+      if (kind === undefined) delete idx.runs[0].data_kind;
+      else idx.runs[0].data_kind = kind;
+      idx.runs[0].files["run.json"] = sha(f[`runs/${H}/run.json`] as Uint8Array);
+    });
+    return f;
+  };
+  it("synthetic(): true unless every listed run states data_kind real", async () => {
+    expect(await staticLoader(fetcher(withKind("synthetic"))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind(undefined))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind("REAL"))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind("real"))).synthetic()).toBe(false);
+    expect(await staticLoader(fetcher({})).synthetic()).toBe(false);
+  });
+  it("synthetic(): a site mixing one real and one synthetic run is labelled", async () => {
+    const f = withKind("real");
+    recode(f, "publish.json", (idx) => idx.runs.push({ ...idx.runs[0], project_id: "q", run_id: H2, data_kind: "synthetic" }));
+    expect(await staticLoader(fetcher(f)).synthetic()).toBe(true);
+  });
+  it("synthetic(): reads publish.json only, so boot fetches nothing under runs/ (the unknown-run page fetches no run file)", async () => {
+    for (const f of [withKind("real"), withKind("real", "synthetic"), withKind("synthetic", "real")]) {
+      const get = fetcher(f);
+      await staticLoader(get).synthetic();
+      expect(get.mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("runs/"))).toEqual([]);
+    }
+    expect(await staticLoader(fetcher(withKind("synthetic", "real"))).synthetic()).toBe(true);
+  });
+  it("load(): the weaker claim wins: a page reading a run.json not stated real calls onSynthetic even when publish.json says real", async () => {
+    for (const [runKind, unitName, calls] of [["real", "run", 0], ["synthetic", "shell", 1], [DROP, "county", 1], ["REAL", "methods", 1]] as const) {
+      const seen = vi.fn();
+      await staticLoader(fetcher(withKind("real", runKind)), seen).load(H, unitName === "county" ? { unit: "county", fips: "12001" } : { unit: unitName });
+      expect(seen, String(runKind)).toHaveBeenCalledTimes(calls);
+    }
+  });
+  it("showDataKind puts one visible label first in the body, outside the React root, only for a synthetic site", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    showDataKind(document, false);
+    expect(document.querySelector("[data-b2p-data-kind]")).toBeNull();
+    showDataKind(document, true);
+    showDataKind(document, true);
+    const all = document.querySelectorAll("[data-b2p-data-kind]");
+    expect(all).toHaveLength(1);
+    const label = all[0] as HTMLElement;
+    expect(document.body.firstElementChild).toBe(label);
+    expect(label.getAttribute("role")).toBe("note");
+    expect(label.textContent).toMatch(/^Synthetic data, not real\./);
+    expect(document.getElementById("root")?.contains(label)).toBe(false);
   });
 });

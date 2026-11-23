@@ -936,6 +936,17 @@ class DownloadSize(BaseModel):
     listed: str = Field(min_length=1)  # where and when the size was listed
 
 
+class Fallback(BaseModel):
+    """What a layer-variant run does without this layer (AMENDMENT-A1 A1-4, session
+    V25b). kind fallback: text is the stamp every variant Figure carries; kind none:
+    the layer cannot be turned off and text is the refusal reason."""
+
+    model_config = _STRICT
+
+    kind: Literal["fallback", "none"]
+    text: str = Field(min_length=1)
+
+
 class LayerManifest(BaseModel):
     model_config = _STRICT
 
@@ -952,6 +963,8 @@ class LayerManifest(BaseModel):
     coverage: str
     snapshot: Snapshot | None
     known_limits: list[str]
+    # V25b (A1-4): None means the manifest declares no fallback, so a variant refuses it
+    fallback: Fallback | None = None
     # V20-vac: every file the fetch reads when it is more than source_url (NOTICE
     # lists them); left out of the YAML when empty
     source_files: list[HttpsUrl] = Field(default_factory=list)
@@ -1006,6 +1019,25 @@ class LayerForm(BaseModel):
     fields: list[str]
     consumer_steps: list[ConsumerStep] = Field(min_length=1)
     refresh_cadence: str
+
+
+class UserLayerForm(LayerForm):
+    """The form b2p data add --user reads (AMENDMENT-A1 A1-4, session V25b): a user
+    layer must name its source URL, the date it was accessed and the assumption key
+    it feeds, besides the LayerForm fields and the licence gate."""
+
+    source_url: HttpsUrl  # required here, never None
+    access_date: dt.date
+    feeds_key: str = Field(min_length=1)
+
+    @pydantic.field_validator("access_date")
+    @classmethod
+    def _not_future(cls, value: dt.date) -> dt.date:
+        # V25b (checker low): a source cannot be accessed after today (UTC + 1 day
+        # of slack for any time zone)
+        if value > dt.datetime.now(dt.UTC).date() + dt.timedelta(days=1):
+            raise ValueError(f"access_date {value} is in the future")
+        return value
 
 
 def license_problem(license: str, free_path: str | None) -> str | None:
@@ -1152,6 +1184,31 @@ class ScenarioRules(BaseModel):
         return self
 
 
+class LayerVariant(BaseModel):
+    """A layer-variant run's record (AMENDMENT-A1 A1-4, session V25b): the parent it was
+    made from (None for a run started with a layer set directly), the layers off and
+    the stamps every Figure of the run carries."""
+
+    model_config = _STRICT
+
+    parent: str | None
+    layers_off: list[str] = Field(min_length=1)
+    labels: list[str] = Field(min_length=1)
+
+
+class MethodVariant(BaseModel):
+    """A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent
+    it was made from (None for a run started with a methods map directly), the slots
+    off the pre-registered defaults with their "id@version", and the stamps every
+    Figure of the run carries."""
+
+    model_config = _STRICT
+
+    parent: str | None
+    methods: dict[str, str] = Field(min_length=1)
+    labels: list[str] = Field(min_length=1)
+
+
 class RunManifest(BaseModel):
     model_config = _STRICT
 
@@ -1227,6 +1284,10 @@ class RunManifest(BaseModel):
     # V21 (team lead decision 2026-11-22): per scenario, whether the 2.x state
     # headline is demand-limited; None (left out of the file) on a 1.x run.
     demand_limited: dict[str, "DemandLimitedSummary"] | None = None
+    # V25b (A1-4): set only on a layer-variant run, so other manifests keep their bytes
+    layer_variant: LayerVariant | None = None
+    # Session V25b WP2 (A2-M5): set on a method-variant run only.
+    method_variant: MethodVariant | None = None
     # V30 (lead F1, 2026-11-22, D-1.39 (d)): the builder-response floor of a 2.x run
     # whose option rule's registered e0 is above the fitted e range; every state and
     # county difference Figure then carries its badge and label. None otherwise.

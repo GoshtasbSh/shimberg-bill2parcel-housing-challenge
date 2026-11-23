@@ -141,12 +141,12 @@ def measure(draws: int = DRAWS, warm: int = WARM) -> dict[str, Any]:
         cfg = root / "publish.yaml"
         cfg.write_text(f"k: {FIXTURE_K}\n", encoding="utf-8")
         out = root / "site"
-        publish_site(ws, out, cfg)  # cold run, not timed
+        publish_site(ws, out, cfg, allow_synthetic=True)  # cold run, not timed
         walls: list[float] = []
         loads: list[float] = []
         for _ in range(warm):
             start = time.perf_counter()
-            publish_site(ws, out, cfg)
+            publish_site(ws, out, cfg, allow_synthetic=True)
             walls.append(time.perf_counter() - start)
             loads.append(first_load(out))
         row = summarize(walls, loads, site_sizes(out), load=os.getloadavg()[0])

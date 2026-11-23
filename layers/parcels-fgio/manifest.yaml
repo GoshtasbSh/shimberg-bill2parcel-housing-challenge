@@ -42,3 +42,6 @@ known_limits:
 - Each part.parquet carries GeoParquet 1.1 metadata naming the native CRS as PROJJSON; the files are zstd compressed.
 - The snapshot date is the modification date of the .gdb folder (2025-12-30 for the copy read on 2026-10-03), not a publication date stated by FGIO.
 - Reading the 2025 File Geodatabase, GDAL warns that Measured shapes are read as MultiPolygon Z and that a polygon with more than 100 parts is slow to organize; neither changes the output.
+fallback:
+  kind: none
+  text: the parcels define the run's rows; no run exists without them

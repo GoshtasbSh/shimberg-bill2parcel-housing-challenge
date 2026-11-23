@@ -23,7 +23,7 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
     - draws as a 2.x run does (hazard_run.params_of, e_prior_of, beta_of, draws_for);
     - calls `forecast_from`. That function refuses a fitted file whose labels name a fit year at or after t (D-1.8). An origin without its refit returns the reason "refit for fit years 2016-(t-1) not run yet (the lead schedules the refits in a quiet window)".
 - tools/v20_rolling.py (new): runs the diagnostic on the store in B2P_DATA_DIR, with `--fitted origin=sha` pairs, and prints JSON. It reads the ceilings from runs.origin_ceiling_bases.
-- docs/method.md section 28: the method, labels and run line. It names the ceiling section as 27, the number after v3/V20-numbers2 merges.
+- docs/method.md section 29 (28 before the main merge): the method, labels and run line.
 
 ## Tests (written first)
 
@@ -87,6 +87,14 @@ This report covers the lead's decision of 2026-11-22 on the PREP note (docs/repo
   - (2) method.md backtest section: it returned app pages only, so git grep was used instead.
   - (3) the repro graph was linked first. This worktree's own graph is built by the post-commit hook.
   - The fit and smooth seams (fit_write, smooth, hazard_run.draws_for, runs._hazard_setup) were found by reading those modules.
+
+## Main merge (lead, END QUIET 2026-11-22)
+
+- Main 2595fe2 was merged in. Two conflicts were resolved by keeping both sides:
+  - fit_write: main's wp3_checked together with this branch's fit_years signature of _wp3_inputs;
+  - docs/method.md: main's 2.x and 1.x result bullets (with the 1.x caveat), then this branch's rolling section.
+- Main has two "## 26." headings (V25b's "Variant runs" and the generated "Model equations"), so test_v20_method_headings fails on 2595fe2. Fixed here: 26 Variant runs, 27 Model equations (tools/make_docs.py heading and its two "section 27" lines), 28 The demand ceiling, 29 the rolling diagnostic.
+- Every reference was repointed: equations 26 to 27 (4), ceiling 27 to 28 (MODEL 2, data.md 4, bebr manifest and the regenerated DATA_PROVENANCE, method 5).
 
 ## NEXT
 
