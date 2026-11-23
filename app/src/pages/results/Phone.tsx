@@ -38,6 +38,7 @@ import { framePassedClass, frameTierClass } from "./figmaResults";
 import { FRAME_TEXT } from "./figmaResults";
 import { Actions, citation, copyText, CountyTable, FIGMA, frameOf, pick, useAnnounce, type Frame, type TableCopy } from "./parts";
 import { stateWhySummary, WhyPhone } from "./County";
+import { billTitle } from "../../data/defaultRun";
 import "./results-phone.css";
 
 
@@ -136,7 +137,7 @@ function useAnswer(f: Frame, S: string, shell: ShellUnit) {
 }
 
 function cite({ info, params }: Ctx): () => string {
-  return () => citation(params.bill ?? "", info.run_id, info.run_hash, info.engine_version, info.lock_sha?.slice(0, 7) ?? null);
+  return () => citation(billTitle(params.bill) ?? "", info.run_id, info.run_hash, info.engine_version, info.lock_sha?.slice(0, 7) ?? null);
 }
 
 /** M2 / M10 peek body: stamps, the sentence and Share, Copy sentence, Why. */

@@ -55,6 +55,7 @@ import { FRAME_COUNTY, FRAME_RANGE, frameTierClass, type FrameInput } from "./fi
 import { laterNodes } from "../../fixtures/laterField";
 import { FIGMA, frameOf, pick, type Frame, type Val } from "./parts";
 import { figuresCsv, saveCsv } from "./csv";
+import { billTitle } from "../../data/defaultRun";
 import "./county-page.css";
 
 export type CountyUnits = readonly [ShellUnit, RunUnit, CountyUnit];
@@ -395,7 +396,7 @@ export function CountyDesk({ result, fips, params }: CountyProps): React.JSX.Ele
                           figmaKey={f.k(DF)}
                           headingId={`${id}-df`}
                           figure={diff}
-                          overline={pick(f, DF, RESULTS_COUNTY.changesHere(params.bill ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(params.bill ?? "") }}
+                          overline={pick(f, DF, RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? "") }}
                           stamp={diff.stamp ? { kind: STAMP_KIND[diff.stamp], label: vocabLabel("stamp", diff.stamp) } : null}
                           sentence={sentence}
                           chance={FIGMA ? null : chanceLine(diff, "county")}
@@ -527,7 +528,7 @@ export function CountyPhone({ result, fips, params: route }: CountyProps): React
                   layout="phone"
                   figmaKey={f.k(DF)}
                   figure={diff}
-                  overline={pick(f, DF, RESULTS_COUNTY.changesHere(params.bill ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(params.bill ?? "") }}
+                  overline={pick(f, DF, RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? ""), "number") ?? { value: RESULTS_COUNTY.changesHere(billTitle(params.bill) ?? "") }}
                   stamp={diff.stamp ? { kind: STAMP_KIND[diff.stamp], label: diff.stamp === "builder_response_not_backtested" ? vocabLabel("terms", "not_backtested") : vocabLabel("stamp", diff.stamp) } : null}
                   sentence={pick(f, DF, has(diff) ? RESULTS_COUNTY.answerPhone(change(diff.median), about(diff.p10), about(diff.p90)) : null, "range")}
                   chance={FIGMA ? null : chanceLine(diff, "county")}

@@ -24,6 +24,7 @@ import { Brand, Seal, SourceMarker, TierChip, type Tier } from "../../kit/Marks"
 import { toggleTheme } from "../../kit/PublicBars";
 import { Stamp, stampFor } from "../../kit/Stamp";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { billTitle } from "../../data/defaultRun";
 import { DemandNote } from "../../data/demand";
 import { FRAME_COLUMNS } from "../home/figmaHome";
 import { linkTo, type RouteParams } from "../home/links";
@@ -62,7 +63,7 @@ const figmaTableCopy = (): TableCopy => ({ ...tableCopy, noValue: () => FRAME_TE
 /** The results breadcrumb: Florida, bill, run, then the question (D2 family) or the place (D3, last: add-only for WP2). */
 export function Breadcrumb({ f, params, run, last }: { f: Frame; params: RouteParams; run: RunUnit | null; last?: { key?: string; value: string } | null }): React.JSX.Element {
   const B = "Breadcrumb[0]";
-  const bill = pick(f, B, params.bill ?? null, "number");
+  const bill = pick(f, B, billTitle(params.bill) ?? null, "number"); // V23: the bills.json title, not the route alias
   const runV = pick(f, B, run ? `Run ${run.run_id}` : null, "run_id");
   const status = f.at(B, "date");
   const items: Array<{ v: { key?: string; value: string }; current?: boolean }> = [
@@ -133,7 +134,7 @@ function AnswerPanel({ f, AP, shell, info, methods, params, announce }: { f: Fra
   const methodsText = FIGMA ? FRAME_TEXT.methods : RESULTS_TEMPLATES.methods(Object.entries(methods.methods).map(([k, v]) => `${k} ${v}`).join(", "));
   const note = linkTo("d8", params);
   const compare = linkTo("d4", params);
-  const bill = params.bill ?? "";
+  const bill = billTitle(params.bill) ?? "";
   const stamp = stampFor(head?.stamp);
   return (
     <section className="rs-answer" aria-labelledby="rs-h1" {...key(f.k(AP))}>

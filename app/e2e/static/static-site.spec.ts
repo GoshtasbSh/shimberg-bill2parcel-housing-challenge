@@ -92,6 +92,17 @@ test("home links carry the published bill's alias and every one opens a real pag
   }
 });
 
+// Session V23 (lead decision 3): the breadcrumb names the bill by its bills.json title, never by the route alias.
+test("results names the bill by its published title, not the route alias", async ({ page }, info) => {
+  test.skip(!desktop(info.project.name), "the breadcrumb is on the desktop layout");
+  const b = bills.bills[0] as { project_id: string; title?: string };
+  await page.goto(`/fl/${b.project_id}/${RUN.slice(0, 8)}?run_hash=${RUN}`);
+  await settle(page);
+  const crumb = page.getByRole("navigation", { name: /breadcrumb/i });
+  if (b.title) await expect(crumb.getByText(b.title, { exact: true })).toBeVisible();
+  await expect(crumb.getByText(b.project_id, { exact: true })).toHaveCount(0);
+});
+
 test("results: the statewide Figure, its uncapped supply line and builder-response label, from the published run", async ({ page }) => {
   await page.goto(RESULTS);
   await settle(page);
