@@ -44,6 +44,29 @@ def test_registered_lists_only_files_that_load(reg: dict[str, Path]) -> None:
     assert listed(reg, "12003", allow_planted=True) == []
 
 
+def test_a_registered_file_edited_in_place_drops_out(reg: dict[str, Path]) -> None:
+    """registered() memoises one load per file state (lead checker 2026-11-22): a
+    listed file edited in place, under its own name, is loaded again and left out;
+    so is every file once the protocol it was written under is edited."""
+    import os
+
+    sha = write(reg)
+    path = reg["dir"] / f"12001-{sha}.json"
+    assert listed(reg, allow_planted=True) == [sha]
+    assert listed(reg, allow_planted=True) == [sha]  # from the memo
+    body = json.loads(path.read_text(encoding="utf-8"))
+    body["shock_sd"] = 0.3
+    path.write_text(json.dumps(body), "utf-8")
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    assert listed(reg, allow_planted=True) == []
+    other = write(reg)
+    assert listed(reg, allow_planted=True) == [other]
+    proto = reg["protocol"]
+    proto.write_bytes(proto.read_bytes() + b"\n")
+    assert listed(reg, allow_planted=True) == []
+
+
 def test_the_one_registered_file_is_the_default(reg: dict[str, Path]) -> None:
     sha = write(reg)
     assert runs.resolve_fitted([11], None, allow_planted=True) == {"12001": sha}
