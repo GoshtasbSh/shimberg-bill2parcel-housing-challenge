@@ -200,6 +200,9 @@ groups:
       - id: page_not_found
         label: This page does not exist
         gloss: the address names no page of Bill2Parcel; use the links above
+      - id: skip_to_main
+        label: Skip to main content
+        gloss: moves keyboard focus to the main content
   map:
     note: Words of the ARCH-20 county map, its legend and the county table (Session V29); every map wording is edited here only.
     entries:

@@ -71,6 +71,8 @@ h1[tabindex="-1"]:focus,h1[tabindex="-1"]:focus-visible{outline:none;box-shadow:
 .muted{color:var(--text-secondary)}.faint{color:var(--text-tertiary)}
 .num{font-variant-numeric:tabular-nums;text-align:right}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* V31-skip: the skip link (class "sr skip") is hidden like .sr until focused, then shown at the top left above every layer. */
+.skip:focus{position:fixed;left:8px;top:8px;z-index:999;width:auto;height:auto;clip:auto;padding:10px 14px;background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--line)}
 .ic{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important}}
 

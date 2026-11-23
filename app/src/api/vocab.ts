@@ -76,6 +76,7 @@ export const VOCAB = {
     margin: { label: "margin", gloss: "how far a project's value is above or below what it needs to go ahead" },
     hazard: { label: "hazard", gloss: "the chance each year that a feasible parcel is built on, given it was not built on before" },
     page_not_found: { label: "This page does not exist", gloss: "the address names no page of Bill2Parcel; use the links above" },
+    skip_to_main: { label: "Skip to main content", gloss: "moves keyboard focus to the main content" },
   },
   map: {
     about: { label: "about", gloss: "a table count rounded to two significant figures from 100 up, signed when it is a change" },
