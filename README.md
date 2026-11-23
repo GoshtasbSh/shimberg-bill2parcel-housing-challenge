@@ -26,14 +26,14 @@ Run from a clean checkout. Each command is a Makefile target.
 
 | Step | Command | Notes |
 | --- | --- | --- |
-| Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path |
+| Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path. 5.65 s wall on a fresh clone on the team's Mac with warm caches (the uv cache, the pnpm store and Playwright Chromium already present), 2026-11-22. A first setup on a new machine downloads the Python packages, the app packages and Playwright Chromium: NOT MEASURED |
 | Setup (tool only) | `make setup-tool` (add `OFFLINE=1` to install from local caches) | Python and app dependencies without the Playwright browser download; enough to run the tool |
 | First look | `make quick-check` | Manifests valid, then a synthetic run, calibrate and reproduce; no data download; 17.6 s, 18.2 s and 29.1 s wall in three runs on the team's Mac (8 cores, load average 70 to 84, dependencies installed), 2026-11-22 |
-| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
+| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. It never pulls a single file over 100 MB: a layer whose manifest lists a larger download is skipped and named with its size and the command to fetch it on purpose. Today that is `nal-prior-dor`, the statewide DOR 2023F roll zip (listed 872,655,425 bytes; Alachua rows are kept and the zip is deleted), which the real 2.x run reads: `uv run b2p data fetch nal-prior-dor --counties 11`. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
 | Run (headline, 2.x) | `make run2` | A real Alachua 2.x run: `uv run b2p run simulate --counties 11 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha>`, where `<sha>` is the name of the county's fitted file `validation/fitted/12001-<sha>.json` (`ls validation/fitted/`) |
 | Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` |
-| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing |
-| Reproduce | `make reproduce` | Re-runs the newest run in `workspace/runs` and compares its hashes |
+| Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads nothing. 42.35 s wall on a fresh clone on the team's Mac (8 cores, load average about 30), 2026-11-22 |
+| Reproduce | `make reproduce` or `make reproduce RUN=<run id or folder>` | Re-runs the newest run in `workspace/runs` (or the named one) and compares its hashes; on a match it prints the data.lock sha it verified, the simulated futures and seed, and that the outputs match the run_hash in the run's manifest. A real run needs its run folder and the Alachua data it read (Data step); a layer served by a live web service can change upstream, and then it refuses and names each changed input. On a fresh clone with no data, `make reproduce-sample` runs the same check on a synthetic store |
 | Tool (local) | `make api` in one terminal, then `pnpm -C app dev` in another | The API on 127.0.0.1:8000 (synthetic sample unless `B2P_WORKSPACE` is set) and the app on http://localhost:5173; the app proxies `/api` to port 8000 (or `B2P_E2E_API_PORT`) |
 | Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
 | Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); refused while `k` is null in `assumptions/publish.yaml` |
@@ -58,6 +58,14 @@ The FGIO statewide parcels come as a File Geodatabase downloaded by hand (docs/d
 1. Download the statewide parcels as a File Geodatabase from https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about.
 2. Unzip it into the gitignored `data/` folder as `data/Parcels.gdb` (or set `B2P_FGIO_GDB` to another `.gdb` folder; set `B2P_FGIO_LAYER` when the layer is not `CADASTRAL_DOR`).
 3. Run `uv run b2p data fetch parcels-fgio` (or `make fetch-sample`). Without the geodatabase the fetch prints these steps and the layer stays without data.
+
+Sizes of the downloads the real Alachua 2.x run needs beyond `make fetch-sample` (from the layer files and this Mac, 2026-11-22):
+
+| Download | Size | Source of the size |
+| --- | --- | --- |
+| FGIO statewide parcels File Geodatabase (`data/Parcels.gdb`, statewide; only Alachua rows are kept) | download size NOT FOUND; the unzipped folder is 11,252,477,952 bytes (about 10.5 GiB) on the team's Mac | `du -sk data/Parcels.gdb`, 2026-11-22. No official download size found (checked 2026-11-22, nothing downloaded): the FGIO item behind the source page (ArcGIS item efa909d6b1c841d298b0a649e7f71cf2, owner FloridaGIO, https://www.arcgis.com/sharing/rest/content/items/efa909d6b1c841d298b0a649e7f71cf2?f=json) lists `size` 29,324,288,000, the hosted feature service's storage, not a file; its download API (https://geodata.floridagio.gov/api/download/v1/items/efa909d6b1c841d298b0a649e7f71cf2/filegdb) answers "Supported file formats are shapefile", so no File Geodatabase file with a Content-Length is offered there today; the layer files record none |
+| DOR 2023F NAL roll zip (`nal-prior-dor`, statewide) | 872,655,425 bytes | `layers/nal-prior-dor/manifest.yaml` (download, known_limits) |
+| Total of the two | at least 872,655,425 bytes plus the geodatabase download, which is NOT FOUND (its unzipped folder alone is 11,252,477,952 bytes) | the rows above |
 
 ### No UF account?
 

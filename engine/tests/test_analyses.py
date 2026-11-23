@@ -114,3 +114,25 @@ def test_cache_key_and_store(tmp_path: Path) -> None:
         analyses.cache_key("../x", "mase_vs_naive")
     with pytest.raises(KeyError):
         analyses.cache_key("ab" * 32, "binomial_coverage")
+
+
+def test_ref_names_a_registered_analysis_at_its_version() -> None:
+    # Session F7 (Q2): the run manifest's analyses list holds analyses.ref ids.
+    assert analyses.ref("sobol_saltelli_jansen") == "sobol_saltelli_jansen@1.0.0"
+    with pytest.raises(KeyError):
+        analyses.ref("not_registered")
+
+
+def test_a_manifest_without_analyses_reads_as_none_computed() -> None:
+    # Session F7 (Q2): a manifest written before the field reads as [] (none
+    # computed), and a value that is not id@semver is refused.
+    from b2p.manifests import AnalysisRef, RunManifest
+    from pydantic import TypeAdapter, ValidationError
+
+    field = RunManifest.model_fields["analyses"]
+    assert field.get_default(call_default_factory=True) == []
+    check = TypeAdapter(AnalysisRef)
+    assert check.validate_python("tornado_oat@1.0.0") == "tornado_oat@1.0.0"
+    for bad in ("tornado_oat", "Tornado@1.0.0", "tornado_oat@1.0"):
+        with pytest.raises(ValidationError):
+            check.validate_python(bad)

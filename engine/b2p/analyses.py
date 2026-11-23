@@ -168,6 +168,13 @@ def mase(actual: Array, forecast: Array, train: Array) -> float:
     return float(err.mean()) / scale
 
 
+def ref(analysis_id: str) -> str:
+    """Return "id@version" of a registered analysis, as a run manifest's analyses list
+    holds it (Session F7, Q2); KeyError for an unregistered one."""
+    a = REGISTRY[analysis_id]
+    return f"{a.id}@{a.version}"
+
+
 def cache_key(run_hash: str, analysis_id: str) -> tuple[str, str]:
     """Return (run_hash, id@version); KeyError for an unregistered analysis."""
     if _HASH.fullmatch(run_hash) is None:

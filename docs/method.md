@@ -754,7 +754,9 @@ state results; it reads no parcel table except the per-county flags below.
 `engine/b2p/runs.py` writes one simulation run folder and reproduces it.
 `b2p run simulate --counties 11` (`make run`, data from `B2P_DATA_DIR`, default
 `data/` in the repo) and `b2p reproduce <run folder>` (`make reproduce`, the newest run
-under `workspace/runs`) are the two commands; `make reproduce-sample` does both on the
+under `workspace/runs`, or `make reproduce RUN=<run id or folder>`) are the two commands;
+on a match `b2p reproduce` prints the data.lock sha it verified (when the run recorded
+one), the simulated futures and seed, and the published run_hash the outputs match; `make reproduce-sample` does both on the
 clearly synthetic store sample with an illustrative assumption copy (hard cost 100 USD
 per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
 

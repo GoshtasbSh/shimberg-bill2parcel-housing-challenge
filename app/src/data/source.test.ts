@@ -119,6 +119,12 @@ describe("result variants", () => {
     const run = { run_hash: H, run_id: "synthetic-run", lock_sha: "5e".repeat(32), seed: 0, engine_version: "0.0.0-synthetic" };
     expect((await createSource(loader(() => found(run))).run(H)).status).toBe("ok");
     expect((await createSource(loader(() => found({ ...run, seed: "x" }))).run(H)).status).toBe("refused");
+    // Session F7 (Q2): the run's own analyses list (run manifest "analyses", id@semver); absent in an older run.json reads as none.
+    const withA = await createSource(loader(() => found({ ...run, analyses: ["tornado_oat@1.0.0"] }))).run(H);
+    expect(withA.status === "ok" && withA.figure.analyses).toEqual(["tornado_oat@1.0.0"]);
+    const none = await createSource(loader(() => found(run))).run(H);
+    expect(none.status === "ok" && none.figure.analyses).toEqual([]);
+    for (const bad of [["tornado_oat"], [1], "tornado_oat@1.0.0"]) expect((await createSource(loader(() => found({ ...run, analyses: bad }))).run(H)).status).toBe("refused");
     const methods = { run_hash: H, methods_ref: answers.methods_ref, methods: answers.methods };
     expect((await createSource(loader(() => found(methods))).methods(H)).status).toBe("ok");
     expect((await createSource(loader(() => found({ ...methods, methods: { a: 1 } }))).methods(H)).status).toBe("refused");

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { frameUrl, loadFrameRows, loadRoutes, PACK, packPresent, REPO, type RouteSpec } from "./lib/pack.ts";
+import { runActions } from "./lib/render.ts";
 
 type Link = { source_frame: string; source_key: string; navigation: string; destination_frame: { slug: string } | null };
 
@@ -39,6 +40,9 @@ for (const frame of ["d1", "m1"] as const) {
       if (OWN.has(dest) || merged(builder)) {
         const d = await ctx.newPage();
         await d.goto(want);
+        // Session F7 (F7-4, RUNBOOK-v3 F7 link walker): a destination is its route + state_id + actions, so a state frame such as m3
+        // (the sheet opened from m2) is reached by running its routes.json actions before its ready key is checked.
+        await runActions(d, routes.get(dest) as RouteSpec);
         await expect(d.locator(`[data-figma-key="${(routes.get(dest) as RouteSpec).ready_key}"]`).first()).toBeAttached();
         await d.close();
       } else pending.push(`${l.source_key} -> ${dest} (${want}): pending-${builder}`);

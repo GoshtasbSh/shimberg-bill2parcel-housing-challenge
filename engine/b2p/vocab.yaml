@@ -197,6 +197,9 @@ groups:
       - id: hazard
         label: hazard
         gloss: the chance each year that a feasible parcel is built on, given it was not built on before
+      - id: page_not_found
+        label: This page does not exist
+        gloss: the address names no page of Bill2Parcel; use the links above
   map:
     note: Words of the ARCH-20 county map, its legend and the county table (Session V29); every map wording is edited here only.
     entries:

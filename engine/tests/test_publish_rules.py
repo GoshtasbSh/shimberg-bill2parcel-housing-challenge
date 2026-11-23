@@ -22,7 +22,6 @@ from b2p.compiler.ledger import COLUMNS
 from b2p.download import REPO
 from b2p.grid_export import ExportRefused
 from b2p.publish import RUNS_DIR, publish_site
-
 from b2p.rules import load_rules
 from synth_store import build_sample, write_illustrative_assumptions
 from test_publish_run import FIXTURE_K, _config, _workspace, job  # noqa: F401

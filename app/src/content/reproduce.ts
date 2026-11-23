@@ -6,6 +6,7 @@
 import { vocabLabel } from "../api/vocab";
 
 const FUTURES = vocabLabel("terms", "simulated_futures");
+const SYNTHETIC = vocabLabel("source_status", "synthetic");
 
 /** The public repository (team lead decision v3-F0b copy) and the folder git clone makes. */
 const REPO_URL = "https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge";
@@ -21,6 +22,7 @@ export const REPRO = {
     clone: __B2P_FEATURE__.repro_clone ? `git clone ${REPO_URL}` : null,
     cd: __B2P_FEATURE__.repro_clone ? `cd ${REPO_DIR}` : null,
     setup: __B2P_FEATURE__.repro_setup ? "make setup" : null,
+    sample: __B2P_FEATURE__.repro_sample ? "make reproduce-sample" : null,
     run: __B2P_FEATURE__.repro_run ? (run: string) => `make reproduce RUN=${run}` : null,
   },
   /** What make reproduce prints for this run (shown only once that command takes RUN). */
@@ -28,8 +30,20 @@ export const REPRO = {
     ? {
         lock: (sha: string) => `data.lock ${sha} verified`,
         futures: (n: string, seed: string) => `${n} ${FUTURES}, seed ${seed}`,
-        match: (hash: string) => `answers.json matches published run_hash ${hash}`,
+        match: (hash: string) => `outputs match published run_hash ${hash}`,
+        done: (run: string) => `reproduce: run ${run} matches`,
       }
+    : null,
+  /** Session F7 (F7-12 (C), lead decision 2026-11-22, copy approved): what each reproduce command needs, shown under the terminal. */
+  sampleNote: __B2P_FEATURE__.repro_sample
+    ? `make reproduce-sample works on a fresh clone and downloads nothing: it builds a ${SYNTHETIC} store in a temporary folder, runs it and reproduces it. Its numbers are ${SYNTHETIC}, not this run's.`
+    : null,
+  /** Checker (2026-11-22): how the terminal's output lines differ from the CLI's. */
+  shortNote: __B2P_FEATURE__.repro_run
+    ? "Hashes are shortened on this page, and the last line leaves out the count of output hashes compared that the command prints."
+    : null,
+  realNote: __B2P_FEATURE__.repro_run
+    ? "make reproduce RUN=<id> re-runs this run and needs its run folder and the Alachua data it read, fetched first (README, Data step). A layer served by a live web service can change upstream; the command then refuses and names each changed input."
     : null,
   steps: [
     __B2P_FEATURE__.repro_inputs ? { title: "Same inputs", body: "Every source is pinned by hash in data.lock, with its licence." } : null,

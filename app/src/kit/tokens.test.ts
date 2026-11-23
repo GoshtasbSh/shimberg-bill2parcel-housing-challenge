@@ -189,6 +189,14 @@ describe("hand-written tokens.css", () => {
     expect(after).toContain("border-radius:calc(var(--ctl-r) + 3px)");
     expect(after).toMatch(/box-shadow:0 0 0 2px \x23FFFFFF,inset 0 0 0 3px var\(--focus-gap,var\(--bg-canvas\)\)/);
   });
+  // Session F7 (WP1 finding F7-2): useFocusH1 moves focus to the route h1 (tabindex -1, not in the Tab order), and Chromium then matched
+  // :focus-visible and drew the FA4 ring with its white halo round the D1, D6, D7, D10, M1, M12 and M15 headings (pixel gate red, dark).
+  // Results and county pages already suppress it per page; one rule here covers every route.
+  it("the route focus target (h1 with tabindex -1) draws no ring; Tab-reachable controls keep it", () => {
+    const flat = block(4).replace(/\s+/g, " ");
+    expect(flat).toMatch(/h1\[tabindex="-1"\]:focus,h1\[tabindex="-1"\]:focus-visible\{outline:none;box-shadow:none\}/);
+    expect(flat).not.toMatch(/(^|[},])\s*h1:focus-visible\{outline:none/);
+  });
 });
 
 describe("alias block (old names -> Figma names)", () => {

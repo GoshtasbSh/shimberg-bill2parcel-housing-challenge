@@ -59,9 +59,9 @@ function Terminal({ slug, shell, info, phone }: { slug: Slug; shell: ShellUnit; 
   const head = headline(shell);
   const c = REPRO.commands;
   const o = REPRO.output;
-  const commands = [c.clone, c.cd, c.setup, c.run?.(info.run_id) ?? null].filter((x): x is string => x !== null);
+  const commands = [c.clone, c.cd, c.setup, c.sample, c.run?.(info.run_id) ?? null].filter((x): x is string => x !== null);
   const output = o
-    ? [info.lock_sha ? o.lock(info.lock_sha.slice(0, 7)) : null, head ? o.futures(count(head.n_draws), String(info.seed)) : null, o.match(short(info.run_hash, 4, 4))].filter((x): x is string => x !== null)
+    ? [info.lock_sha ? o.lock(info.lock_sha.slice(0, 7)) : null, head ? o.futures(count(head.n_draws), String(info.seed)) : null, o.match(short(info.run_hash, 4, 4)), o.done(info.run_id)].filter((x): x is string => x !== null)
     : [];
   const lines: Array<{ text: string; out: boolean; key?: string }> = FIGMA
     ? vals(P.term).map((v) => ({ text: v.value, out: !v.value.startsWith("$ "), key: v.key }))
@@ -125,11 +125,12 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
         return { title: REPRO.slots[slot] ?? slot, chip: null, method: ver ? `${id} v${ver}` : id };
       });
   const license = vals(`${P.right}/Frame[0]`)[0];
-  // Variant and analysis rows have no source outside the Vite mode figma yet (V25b, V26): a built check with no rows stays under NOT DONE.
+  // Variant rows have no source outside the Vite mode figma yet (V25b); analysis rows come from the run's manifest (F7 Q2), and a
+  // run that computed none keeps repro_analyses under NOT DONE.
   const variants = __B2P_FEATURE__.repro_variants ? (FRAME_REPRO?.variants ?? null) : null;
   const missing = [
     __B2P_FEATURE__.repro_variants && !variants ? "repro_variants" : null,
-    REPRO.analyses && !FRAME_REPRO ? "repro_analyses" : null,
+    REPRO.analyses && !FIGMA && info.analyses.length === 0 ? "repro_analyses" : null,
   ].filter((x): x is FeatureId => x !== null);
   return (
     <main className={`pg-main pg-repro${phone ? " phone" : ""}`} id="main" {...key(k(P.body))}>
@@ -143,6 +144,14 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
           </Card>
         ) : null}
         <Terminal slug={slug} shell={shell} info={info} phone={phone} />
+        {/* F7-12 (C): what each command needs; production copy only (the frame has no such lines). */}
+        {!FIGMA && (REPRO.sampleNote || REPRO.realNote || REPRO.shortNote) ? (
+          <div className="pg-repro-notes">
+            {REPRO.shortNote ? <p className="t-body-small pg-note">{REPRO.shortNote}</p> : null}
+            {REPRO.sampleNote ? <p className="t-body-small pg-note">{REPRO.sampleNote}</p> : null}
+            {REPRO.realNote ? <p className="t-body-small pg-note">{REPRO.realNote}</p> : null}
+          </div>
+        ) : null}
         <ol className="pg-steps" {...key(L("Frame[0]"))}>
           {REPRO.steps.map((s, i) =>
             s ? (
@@ -231,7 +240,17 @@ function Body({ slug, shell, info, methods, readOnly, phone }: { slug: Slug; she
             <T cls="t-label-caption pg-tert" k={R(`Variants run[0]/${variants.note}[0]`)}>{variants.note}</T>
           </Card>
         ) : null}
-        {REPRO.analyses && FRAME_REPRO ? (
+        {/* Session F7 (Q2): outside figma mode the list is the run's own (run manifest analyses), never the frame's rows. */}
+        {REPRO.analyses && !FIGMA && info.analyses.length > 0 ? (
+          <Card as="section" className="pg-panel pg-pad19">
+            <h2 className="t-heading-h3">{REPRO.analyses}</h2>
+            {info.analyses.map((a) => {
+              const [id, ver] = a.split("@");
+              return <p key={a} className="t-label-default pg-note">{`${id} v${ver}`}</p>;
+            })}
+          </Card>
+        ) : null}
+        {REPRO.analyses && FIGMA && FRAME_REPRO ? (
           <Card as="section" className="pg-panel pg-pad19" figmaKey={R("Analyses computed[0]")}>
             <T as="h2" cls="t-heading-h3" k={R(`Analyses computed[0]/${REPRO.analyses}[0]`)}>{REPRO.analyses}</T>
             {FRAME_REPRO.analyses.map((t) => <T key={t} cls="t-label-default pg-note" k={R(`Analyses computed[0]/${t}[0]`)}>{t}</T>)}

@@ -79,6 +79,7 @@ from b2p.aggregate import (
     state_results,
     tornado,
 )
+from b2p.analyses import ref as analysis_ref
 from b2p.assumptions import (
     AssumptionSet,
     assumptions_hash,
@@ -228,6 +229,13 @@ class ReproduceReport:
     rerun_id: str
     compared: list[str]
     mismatched: list[str]
+    # Session F7 (Q1, lead decision 2026-11-22): the facts the CLI prints on a match.
+    # lock_sha is set only when the re-run's store lock was compared ("lock_sha" in
+    # compared), run_hash only when the re-run's run_hash was ("run_hash" in compared).
+    draws: int = 0
+    seed: int = 0
+    lock_sha: str | None = None
+    run_hash: str | None = None
 
     @property
     def matches(self) -> bool:
@@ -648,6 +656,8 @@ class _Hazard:
     regrouped: tuple[Any, list[Any]]
     beta: float | None
     labels: list[str]
+    prior: Any = None  # the e prior (V26-sobol: the sensitivity job builds draws)
+    r_ranges: tuple[list[float], list[float]] | None = None
 
 
 def _hazard_setup(
@@ -687,7 +697,7 @@ def _hazard_setup(
     found = hazard_run.merge(parts, fips)
     return _Hazard(
         params, hd, found, hazard_run.regroup(found), beta,
-        prior_labels + beta_labels,
+        prior_labels + beta_labels, prior, r_ranges,
     )  # fmt: skip
 
 
@@ -1438,6 +1448,8 @@ def _run_simulation(
             git_dirty=dirty.result(),
             warnings=fit_warnings,
             fit_notes=notes,
+            # F7 (Q2): a 1.x run computes the one-at-a-time tornado; a 2.x run none.
+            analyses=[] if v2 else [analysis_ref("tornado_oat")],
             rules=[
                 InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
             ],
@@ -1784,8 +1796,13 @@ def reproduce_from_atoms(
             b2p_io.atomic_write(out / name, body)
         b2p_io.atomic_write(out / "manifest.json", path.read_bytes())
     return ReproduceReport(
-        run_id=m.run_id, rerun_id=m.run_id, compared=keys, mismatched=mismatched
-    )
+        run_id=m.run_id,
+        rerun_id=m.run_id,
+        compared=keys,
+        mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+    )  # no store is opened and no run_hash remade, so neither is reported verified
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -1887,16 +1904,31 @@ def require_sweep(run: Path) -> None:
         raise ValueError(SWEEP_MISSING.format(run_id=run.name, run=run))
 
 
-def run_sweep(run: Path, data: Path | None = None) -> Path:
-    """Run the beta sensitivity sweep of a published 2.x run and return its folder
-    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+@dataclass(frozen=True)
+class HazardRun:
+    """A published 2.x run's hazard inputs read again (V21 3b loader, shared by the
+    beta sweep job and V26-sobol's sensitivity job): the manifest, assumption set,
+    counties, fitted files, the store's ceilings (checked against the run's), the
+    county flags, the counties with no estimate and the hazard setup (draws, atoms,
+    beta) of b2p.runs, with the run's methods resolved and the new plats."""
 
-    The run's own inputs are read again (assumptions, fitted files, counties,
-    draws, seed, methods; the store must still be the run's generation and give the
-    run's ceilings), the atoms from the run's deterministic chunk folders. The
-    headline is simulated again (settled, the run's bytes), every other sweep beta
-    in one dense pass with g priced once (within 1e-12 of settled). An existing
-    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    manifest: RunManifest
+    s: AssumptionSet
+    fips: list[str]
+    loaded: dict[str, Any]
+    ceilings: dict[str, float]
+    flags: dict[tuple[str, str], CountyFlags]
+    excluded: dict[str, str]
+    hz: _Hazard
+    methods: Any
+    plat: dict[str, Any]
+
+
+def load_hazard_run(run: Path, data: Path | None = None) -> HazardRun:
+    """Read a 2.x run's inputs again (assumptions, fitted files, counties, draws,
+    seed, methods; the store must still be the run's generation and give the run's
+    ceilings), the atoms from the run's deterministic chunk folders, and set up its
+    hazard draws. A 1.x run is refused (ValueError)."""
     m = load_run_manifest(run / "manifest.json")
     root = (data or data_dir()).resolve()
     by_role: dict[str, list[InputHash]] = {}
@@ -1906,13 +1938,9 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
     s = load_assumptions(resolve_input(a_in.path, root))
     if major(s) < 2:
         raise ValueError(
-            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
-            "fitted hazard)"
+            "refused: a 1.x run has no fitted hazard to read again (the beta rule "
+            "belongs to the 2.x fitted hazard)"
         )
-    have = sweep_of(run)
-    if have is not None:
-        return have
-    started = time.perf_counter()
     numbers = list(m.counties)
     fips = [COUNTY_FIPS[n] for n in numbers]
     shas = {str(i.key): i.sha256 for i in by_role.get("fitted", [])}
@@ -1956,8 +1984,35 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         if f.no_estimate_reason is not None:
             excluded.setdefault(c, f.no_estimate_reason)
     hz = _hazard_setup(s, fips, loaded, parts, m.draws, m.seed, r_ranges)
-    run_methods = registry.resolve(m.methods)
-    plat = {c: hz.params[c].new_plat for c in fips}
+    return HazardRun(
+        m, s, fips, loaded, dict(ceilings), flags, excluded, hz,
+        registry.resolve(m.methods), {c: hz.params[c].new_plat for c in fips},
+    )  # fmt: skip
+
+
+def run_sweep(run: Path, data: Path | None = None) -> Path:
+    """Run the beta sensitivity sweep of a published 2.x run and return its folder
+    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+
+    The run's own inputs are read again (assumptions, fitted files, counties,
+    draws, seed, methods; the store must still be the run's generation and give the
+    run's ceilings), the atoms from the run's deterministic chunk folders. The
+    headline is simulated again (settled, the run's bytes), every other sweep beta
+    in one dense pass with g priced once (within 1e-12 of settled). An existing
+    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    m = load_run_manifest(run / "manifest.json")
+    if not is_2x_run(run):
+        raise ValueError(
+            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
+            "fitted hazard)"
+        )
+    have = sweep_of(run)
+    if have is not None:
+        return have
+    started = time.perf_counter()
+    h = load_hazard_run(run, data)
+    s, fips, loaded, hz = h.s, h.fips, h.loaded, h.hz
+    ceilings, run_methods, plat, excluded = h.ceilings, h.methods, h.plat, h.excluded
     head = hazard_run.simulate(
         hz.found, hz.hd.u, ceilings, run_methods, regrouped=hz.regrouped,
         new_plat=plat,
@@ -2072,6 +2127,10 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(set(m.outputs) | set(new.outputs))
     mismatched = [k for k in keys if m.outputs.get(k) != new.outputs.get(k)]
+    if m.lock_sha is not None:  # F7 Q1: the store the re-run read has the run's lock
+        keys.append("lock_sha")
+        if new.lock_sha != m.lock_sha:
+            mismatched.append("lock_sha")
     if m.run_hash is not None:  # V04: the re-run must name itself the same
         keys.append("run_hash")
         if new.run_hash != m.run_hash:
@@ -2081,4 +2140,8 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         rerun_id=new.run_id,
         compared=keys,
         mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+        lock_sha=m.lock_sha,
+        run_hash=m.run_hash,
     )
