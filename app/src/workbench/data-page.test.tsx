@@ -2,7 +2,7 @@
 // is its source_url host, its version the snapshot date or "not fetched", its status the registry word with its problem and known
 // limits, the switch shows state only, live mode has no Create variant run or Add a layer button, and the Methods tab says variant runs
 // come from the CLI or the API. Session V28b made them (WP2a, lead W4-1 to W4-4); every value is synthetic, never real.
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import type { Transport, WbRequest } from "../api/workbench";
@@ -94,6 +94,20 @@ describe("W4 Data and methods, Layers tab", () => {
     expect(screen.getByRole("tabpanel").textContent).toContain(DATA.methodsLater);
     fireEvent.click(screen.getByRole("tab", { name: DATA.layers }));
     expect(await screen.findByRole("table", { name: DATA.caption })).toBeTruthy();
+  });
+
+  it("Known limits render their list only while open (no hidden boxes for 1.4.12, V31 a)", async () => {
+    mount(fake());
+    const table = await screen.findByRole("table", { name: DATA.caption });
+    const b = within(table).getByRole("row", { name: /Synthetic B/ });
+    const details = b.querySelector("details.wdl-limits") as HTMLDetailsElement;
+    expect(details.querySelector("li")).toBeNull();
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    expect(await within(b).findByText("a synthetic limit")).toBeTruthy();
+    details.open = false;
+    fireEvent(details, new Event("toggle"));
+    await waitFor(() => expect(details.querySelector("li")).toBeNull());
   });
 
   it("deep-links ?tab=methods and says so when no layer is registered", async () => {
