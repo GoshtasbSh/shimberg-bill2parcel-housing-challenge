@@ -530,13 +530,8 @@ def provider_for(s: Settings, bill_sha256: str) -> tuple[Ask, str, str, str | No
             reason = f"The model settings (B2P_LLM_*) cannot be used: {exc}."
             raise Refusal(409, "model_config", reason) from None
     else:
+        # load_config refused a model or base url holding the key (V20-keycheck).
         register_secret(config.api_key.get_secret_value())
-        key = config.api_key.get_secret_value()
-        if key and (key in config.model or key in config.base_url):  # as cli._ask
-            reason = "The model settings (B2P_LLM_*) cannot be used: " + (
-                "B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key."
-            )
-            raise Refusal(409, "model_config", reason)
         ask = navigator_provider(config, handlers=PROVIDER_HANDLERS)
         return ask, "navigator", config.model, None
     fake = fixture_provider(s, bill_sha256)
