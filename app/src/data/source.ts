@@ -41,8 +41,9 @@ export type ShellUnit = { run_hash: string; schema_version: string; methods_ref:
 export type CountyUnit = { run_hash: string; schema_version: string; methods_ref: string; county_fips: string; figures: CountyFigure[] };
 /** One slider grid of one county, loaded lazily when a slider panel opens (ARCH-18). V28 may refine the cell shape. */
 export type GridUnit = { run_hash: string; schema_version: string; methods_ref: string; county_fips: string; grid_index: number; figures: Figure[] };
-/** The run.json fields D7 shows (run-manifest.schema.json names): run_hash, run_id, data.lock sha, seed and engine version. */
-export type RunUnit = { run_hash: string; run_id: string; lock_sha: string | null; seed: number; engine_version: string };
+/** The run.json fields D7 shows (run-manifest.schema.json names): run_hash, run_id, data.lock sha, seed and engine version, and
+ *  (Session F7, Q2) the registered analyses the run computed ("id@semver", run manifest "analyses"; [] when none or absent). */
+export type RunUnit = { run_hash: string; run_id: string; lock_sha: string | null; seed: number; engine_version: string; analyses: string[] };
 /** The run's methods map (answers.json carries it once, A2-M2). */
 export type MethodsUnit = Pick<AnswersFile, "run_hash" | "methods_ref" | "methods">;
 /** A JSON object entry whose schema a later session owns (rules: V28, ledger: V30); pages read named string fields only. */
@@ -182,10 +183,15 @@ const parseGrid = (fips: string, grid_index: number): Parse<GridUnit> => (v, d, 
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, grid_index, figures: figures(v, h.figures, h, anyFigure) };
 };
 
+/** A run manifest analyses entry (engine/b2p/manifests.py AnalysisRef). */
+const ANALYSIS_REF = /^[a-z][a-z0-9_]*@\d+\.\d+\.\d+$/;
+
 const parseRun: Parse<RunUnit> = (_v, d, run_hash) => {
   if (!isObj(d) || d.run_hash !== run_hash || !isStr(d.run_id) || !isStr(d.engine_version) || !Number.isInteger(d.seed)) throw new Refusal();
   if (d.lock_sha !== null && !isRunHash(d.lock_sha)) throw new Refusal();
-  return { run_hash, run_id: d.run_id, lock_sha: d.lock_sha, seed: d.seed as number, engine_version: d.engine_version };
+  const analyses = d.analyses === undefined ? [] : d.analyses;
+  if (!Array.isArray(analyses) || !analyses.every((a) => typeof a === "string" && ANALYSIS_REF.test(a))) throw new Refusal();
+  return { run_hash, run_id: d.run_id, lock_sha: d.lock_sha, seed: d.seed as number, engine_version: d.engine_version, analyses: [...analyses] };
 };
 
 const parseMethods: Parse<MethodsUnit> = (_v, d, run_hash) => {

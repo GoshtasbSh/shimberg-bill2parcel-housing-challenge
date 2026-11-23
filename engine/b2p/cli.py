@@ -780,7 +780,7 @@ def _data_fetch(args: argparse.Namespace) -> int:
         print("b2p data fetch: give one layer id or --all", file=sys.stderr)
         return 1
     from b2p.download import ManualStepsNeeded
-    from b2p.registry import MANUAL, fetch_all, fetch_layer
+    from b2p.registry import MANUAL, SAMPLE_MAX_BYTES, SKIPPED, fetch_all, fetch_layer
 
     if args.counties is None and not _statewide():
         args.counties = [ALACHUA]
@@ -796,10 +796,14 @@ def _data_fetch(args: argparse.Namespace) -> int:
             return 1
         return _build_store()
     code, fetched = 0, False
-    for s in fetch_all(args.counties):
+    cap = SAMPLE_MAX_BYTES if args.sample else None
+    for s in fetch_all(args.counties, max_bytes=cap):
         if s.problem is None:
             print(_fetched(s))
             fetched = True
+            continue
+        if s.problem.startswith(SKIPPED):  # F7 for V34 (G1): named, not a failure
+            print(f"{s.id}: {s.problem}", file=sys.stderr)
             continue
         print(f"{s.id}: {s.problem}", file=sys.stderr)
         code = 2 if s.problem.startswith(MANUAL) and code != 1 else 1
@@ -1231,6 +1235,15 @@ def _reproduce(folder: Path, from_atoms: bool = False) -> int:
         for name in report.mismatched:
             print(f"  {name}", file=sys.stderr)
         return 1
+    # Session F7 (Q1, lead decision 2026-11-22): the facts it verified, the same three
+    # lines the Reproduce page (D7, M12) shows; a fact not checked is not printed.
+    from b2p.vocab import label
+
+    if report.lock_sha is not None:
+        print(f"data.lock {report.lock_sha} verified")
+    print(f"{report.draws:,} {label('terms', 'simulated_futures')}, seed {report.seed}")
+    if report.run_hash is not None:
+        print(f"outputs match published run_hash {report.run_hash}")
     print(
         f"reproduce: run {report.run_id} matches "
         f"({len(report.compared)} output hashes compared"
@@ -1366,6 +1379,11 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("id", nargs="?")
     fetch.add_argument("--all", action="store_true", help="every layer with a fetch")
     fetch.add_argument("--counties", type=_county_list, help="DOR numbers, e.g. 11,12")
+    fetch.add_argument(
+        "--sample",
+        action="store_true",
+        help="with --all: skip a layer listing a download over 100 MB (fetch-sample)",
+    )
     accuracy = data_sub.add_parser(
         "proxy-accuracy", help="proxy versus verified zoning"
     )

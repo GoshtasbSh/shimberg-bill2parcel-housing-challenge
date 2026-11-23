@@ -152,8 +152,10 @@ public-gates:
 fetch fetch-sample: export B2P_FGIO_GDB ?= $(CURDIR)/data/Parcels.gdb
 fetch:
 	uv run b2p data fetch --all
+# Session F7 for V34 (G1): --sample skips a layer that lists a single download over
+# 100 MB (nal-prior-dor, the statewide 2023F zip) and prints the command to fetch it.
 fetch-sample:
-	uv run b2p data fetch --all --counties 11
+	uv run b2p data fetch --all --counties 11 --sample
 # Session F3 (run 9): the Georgia/Alabama context band of the results maps. One Census
 # file (cb_2025_us_state_500k.zip, 3,245,373 bytes, team lead STATUS row "F3 GA/AL
 # context"); writes app/src/map/flContextData.ts and one lock-only data.lock row (the
@@ -174,8 +176,17 @@ geo-context:
 B2P_DATA ?= $${B2P_DATA_DIR:-$(CURDIR)/data}
 run:
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p run simulate --counties 11
+# Session F7 (Q1, lead decision 2026-11-22): make reproduce RUN=<id> reproduces the
+# named run, a run id under workspace/runs or a run folder; without RUN, the newest run.
+# b2p reproduce prints the data.lock sha, futures and seed, and run_hash it verified.
+RUN ?=
 reproduce:
-	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
+	@run="$(RUN)"; \
+	if [ -n "$$run" ]; then \
+		if [ -f "$$run/manifest.json" ]; then latest="$$run/manifest.json"; \
+		elif [ -f "workspace/runs/$$run/manifest.json" ]; then latest="workspace/runs/$$run/manifest.json"; \
+		else echo "reproduce: no run $$run in workspace/runs (RUN takes a run id or a run folder)" >&2; exit 1; fi; \
+	else latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); fi; \
 	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p reproduce "$$latest"
 # Session V34 (fresh-e2e F3): a real Alachua 2.x run, the headline model: the 2.x assumption

@@ -79,6 +79,7 @@ from b2p.aggregate import (
     state_results,
     tornado,
 )
+from b2p.analyses import ref as analysis_ref
 from b2p.assumptions import (
     AssumptionSet,
     assumptions_hash,
@@ -228,6 +229,13 @@ class ReproduceReport:
     rerun_id: str
     compared: list[str]
     mismatched: list[str]
+    # Session F7 (Q1, lead decision 2026-11-22): the facts the CLI prints on a match.
+    # lock_sha is set only when the re-run's store lock was compared ("lock_sha" in
+    # compared), run_hash only when the re-run's run_hash was ("run_hash" in compared).
+    draws: int = 0
+    seed: int = 0
+    lock_sha: str | None = None
+    run_hash: str | None = None
 
     @property
     def matches(self) -> bool:
@@ -1438,6 +1446,8 @@ def _run_simulation(
             git_dirty=dirty.result(),
             warnings=fit_warnings,
             fit_notes=notes,
+            # F7 (Q2): a 1.x run computes the one-at-a-time tornado; a 2.x run none.
+            analyses=[] if v2 else [analysis_ref("tornado_oat")],
             rules=[
                 InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
             ],
@@ -1784,8 +1794,13 @@ def reproduce_from_atoms(
             b2p_io.atomic_write(out / name, body)
         b2p_io.atomic_write(out / "manifest.json", path.read_bytes())
     return ReproduceReport(
-        run_id=m.run_id, rerun_id=m.run_id, compared=keys, mismatched=mismatched
-    )
+        run_id=m.run_id,
+        rerun_id=m.run_id,
+        compared=keys,
+        mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+    )  # no store is opened and no run_hash remade, so neither is reported verified
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -2072,6 +2087,10 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(set(m.outputs) | set(new.outputs))
     mismatched = [k for k in keys if m.outputs.get(k) != new.outputs.get(k)]
+    if m.lock_sha is not None:  # F7 Q1: the store the re-run read has the run's lock
+        keys.append("lock_sha")
+        if new.lock_sha != m.lock_sha:
+            mismatched.append("lock_sha")
     if m.run_hash is not None:  # V04: the re-run must name itself the same
         keys.append("run_hash")
         if new.run_hash != m.run_hash:
@@ -2081,4 +2100,8 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         rerun_id=new.run_id,
         compared=keys,
         mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+        lock_sha=m.lock_sha,
+        run_hash=m.run_hash,
     )

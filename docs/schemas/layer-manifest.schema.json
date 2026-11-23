@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "DownloadSize": {
+      "additionalProperties": false,
+      "description": "The largest single file a layer's fetch downloads, as its publisher lists it\n(Session F7 for V34, G1, lead decision 2026-11-22): a sample fetch skips a layer\nlisted over b2p.registry.SAMPLE_MAX_BYTES and names it with this size.",
+      "properties": {
+        "extent": {
+          "enum": [
+            "county",
+            "statewide",
+            "national"
+          ],
+          "title": "Extent",
+          "type": "string"
+        },
+        "listed": {
+          "minLength": 1,
+          "title": "Listed",
+          "type": "string"
+        },
+        "listed_bytes": {
+          "exclusiveMinimum": 0,
+          "title": "Listed Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "listed_bytes",
+        "extent",
+        "listed"
+      ],
+      "title": "DownloadSize",
+      "type": "object"
+    },
     "Snapshot": {
       "additionalProperties": false,
       "properties": {
@@ -58,6 +90,17 @@
     "coverage": {
       "title": "Coverage",
       "type": "string"
+    },
+    "download": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DownloadSize"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "fetch_command": {
       "anyOf": [
