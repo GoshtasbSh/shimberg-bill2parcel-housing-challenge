@@ -1,0 +1,41 @@
+# The five named statewide lever grids of the judged site and the workbench sliders
+# (06-DESIGN D-4.12 line 164, B10b). Session V25 WP3 made it; b2p.levers.load_levers
+# reads it. Each lever has 3 to 5 levels in rising order and its default among them.
+# A point moves one lever; every other lever stays at the run's own value. The default
+# level is the run itself (no change), for r_dev and beta the run's own draws.
+#
+# Every level here is an `estimate` (no official source sets a slider range); the team
+# lead reviews them (TEAM LEAD REVIEW table in docs/reports/v2/session-V25.md) and may
+# edit them here. A change of this file changes every cached grid (its sha is in the
+# cache key).
+levers:
+  cost_scale:
+    label: Hard-cost scale
+    unit: x the run's hard cost per unit
+    levels: [0.8, 0.9, 1.0, 1.1, 1.2]
+    default: 1.0
+    source: "estimate: plus or minus 20% around the run's hard cost (Census BPS value per unit with a scale estimate), in 10% steps"
+  fee_multiplier:
+    label: Fee multiplier
+    unit: x each jurisdiction's impact fees
+    levels: [0.0, 0.5, 1.0, 1.5, 2.0]
+    default: 1.0
+    source: "estimate: no fees to double today's fees, in steps of half today's fees"
+  rent_scale:
+    label: Rent premium
+    unit: x the run's rents (ACS B25111)
+    levels: [0.9, 0.95, 1.0, 1.05, 1.1]
+    default: 1.0
+    source: "estimate: plus or minus 10% around the run's rents, in 5% steps"
+  r_dev:
+    label: Developer parking
+    unit: quantile of each class's registered r_dev range (spaces per unit)
+    levels: [0.0, 0.25, 0.5, 0.75, 1.0]
+    default: 0.5
+    source: "estimate: quantiles of the registered r_dev range (TL13, D-1.43: 0.5 to 1.0 spaces per unit per class, ADU 0 to 1.0); every draw at that one r; the default 0.5 is the run's own drawn r"
+  beta_quantile:
+    label: Builder response (beta)
+    unit: quantile position in the fitted beta sweep
+    levels: [0.0, 0.25, 0.5, 0.75, 1.0]
+    default: 0.0
+    source: "estimate: positions in the fitted files' beta sweep (beta_rule.sweep_points betas on [0, beta_cap], each with its own fitted alpha); the default 0.0 is the run's own beta, the registered point beta 0 on a real run (team lead decision 2026-11-22, smooth_max@2.0.0)"

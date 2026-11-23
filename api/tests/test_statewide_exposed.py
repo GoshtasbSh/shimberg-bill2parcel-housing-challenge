@@ -1,9 +1,9 @@
 """Tests of the statewide-job refusal on an exposed bind (ARCH-24 (f), gate 5.8, V27
 WP2b): when the bind host is not loopback, a job that would cover any county beyond
 Alachua (CO_NO 11) answers 403 statewide_not_on_exposed_server before anything is
-queued, on every job route of main (run, layer refresh, sensitivity, calibrate, variant). A
-loopback statewide server and an exposed Alachua job are not blocked. Session V27
-made them before the code; passwords and hashes are fixture values."""
+queued, on every job route of main (run, layer refresh, sensitivity, calibrate,
+variant). A loopback statewide server and an exposed Alachua job are not blocked.
+Session V27 made them before the code; passwords and hashes are fixture values."""
 
 import json
 import os

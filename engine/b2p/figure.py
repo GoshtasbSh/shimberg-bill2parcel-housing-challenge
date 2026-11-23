@@ -11,7 +11,7 @@ ceiling_binding and its uncapped supply band in cannot_say (no schema change).
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -358,6 +358,125 @@ BY_RIGHT_LINE = (
     "Time saved by by-right approval is not modelled; only the discretionary review "
     "fee is."
 )
+
+
+# V25 (lead FAR decision 2026-11-22): the Live Local FAR floor (s.166.04151(7)(c) and
+# s.125.01055(7)(c), F.S. 2026) is not wired. Researched words per county; the V25
+# report's FAR research table holds the sources (Gainesville LDC Sec. 30-4.20 Table
+# V-8 and Sec. 30-4.13 Table V-2, 2017 adopted text; Alachua County ULDC Sec. 403.12
+# Table 403.12.1; smaller cities from the V11a hand table), accessed 2026-11-22.
+FAR_LINES: dict[str, str] = {
+    "12001": (
+        "The Live Local floor-area-ratio floor is not modelled. In the zoning text "
+        "that could be opened (Gainesville 2017, the unincorporated Alachua County "
+        "commercial table 2016) no district sets a floor-area ratio; intensity there "
+        "is by density and height, both modelled. The current Gainesville text and "
+        "the County's industrial and mixed-use tables are NOT FOUND, and the "
+        "floor-area ratios a few smaller cities set are not in the model."
+    ),
+}
+FAR_LINE = (
+    "The Live Local floor-area-ratio floor is not modelled. Local floor-area ratios "
+    "are not in the model, so the bill's effect may be understated where one binds."
+)
+FAR_FIELD = "floor_area_ratio"
+
+
+def far_line(counties: Sequence[str]) -> str:
+    """The FAR floor line of a Figure over counties: the researched words when the
+    Figure covers one researched county only, else the plain line."""
+    if len(counties) == 1 and counties[0] in FAR_LINES:
+        return FAR_LINES[counties[0]]
+    return FAR_LINE
+
+
+def _far_recorded(m: RunManifest, scenario: str) -> bool:
+    rules = (m.rules_simulated or {}).get(scenario)
+    return rules is not None and any(r.field == FAR_FIELD for r in rules.not_simulated)
+
+
+def term_line(years: float) -> str:
+    """V25 (lead decision 2026-11-22): the affordability term no number reads."""
+    return (
+        f"The {years:g}-year affordability term is not valued; the set-aside is "
+        "treated as permanent."
+    )
+
+
+NOT_MEASURED_RENT_LINE = (
+    "This run was recorded before the cap rent and market rent were checked per "
+    "parcel, so whether the 120% AMI cap rent lowers rent here is not measured."
+)
+NOT_MEASURED_STATE_RENT_LINE = (
+    "This run was recorded before the cap rent and market rent were checked per "
+    "parcel, so whether the 120% AMI cap rent lowers rent is not measured."
+)
+
+
+def set_aside_rent_line(parcels: int, below: int, measured: int | None) -> str:
+    """V25 (lead decision 2026-11-22, D-3.10; re-check 915b61d): whether the 120% AMI
+    cap rent lowers rent in this county, from the run's per-county count (never
+    asserted). Only parcels with both a cap rent and a market rent are measured; the
+    rest are NOT FOUND and never said to be at or above market. measured None (a run
+    recorded before the count) is not measured."""
+    if measured is None:
+        return NOT_MEASURED_RENT_LINE
+    if measured == 0:
+        return (
+            "The 120% AMI cap rent or market rent is NOT FOUND for this county, so "
+            "whether the set-aside lowers rent here is not measured."
+        )
+    rest = parcels - measured
+    if rest:
+        return (
+            f"The 120% AMI cap rent is below market rent on {below} of {measured} "
+            f"measured parcels with a set-aside share here; on the other {rest} the "
+            "cap rent or market rent is NOT FOUND, so whether the set-aside lowers "
+            "their rent is not measured."
+        )
+    if below == 0:
+        return (
+            "The 120% AMI cap rent is at or above this county's market rent on every "
+            "parcel with a set-aside share, so the set-aside does not lower rent here."
+        )
+    if below == parcels:
+        return (
+            "The 120% AMI cap rent is below market rent on every parcel with a "
+            "set-aside share here, so the set-aside lowers their rent."
+        )
+    return (
+        f"The 120% AMI cap rent is below market rent on {below} of {parcels} parcels "
+        "with a set-aside share here; on the rest it does not lower rent."
+    )
+
+
+def state_set_aside_rent_line(rows: Mapping[str, Any]) -> str:
+    """The state Figure's summary of set_aside_rent_line over the run's counties;
+    only counties with a measured parcel are counted, the rest named NOT FOUND; a run
+    recorded before the measured count says nothing is measured."""
+    if any(r.measured is None for r in rows.values()):
+        return NOT_MEASURED_STATE_RENT_LINE
+    measured = [r for r in rows.values() if r.measured]
+    if not measured:
+        return (
+            "The 120% AMI cap rent or market rent is NOT FOUND in every county with a "
+            "set-aside share, so whether the set-aside lowers rent is not measured."
+        )
+    none = sum(1 for r in measured if r.cap_below_market == 0)
+    line = (
+        "The 120% AMI cap rent is at or above market rent on every measured parcel "
+        f"in {none} of {len(measured)} measured counties with a set-aside share, so "
+        "the set-aside does not lower rent there."
+    )
+    k = len(rows) - len(measured)
+    if k:
+        line += (
+            f" In {k} more {'county' if k == 1 else 'counties'} the cap rent or "
+            "market rent is NOT FOUND, so it is not measured."
+        )
+    return line
+
+
 BASELINE_NOT_BACKTESTED_LINE = (
     "today's baseline is not yet checked against past permits; the six-origin "
     "backtest has not run, so no backtest stamp is shown"
@@ -454,6 +573,8 @@ def _common(m: RunManifest, scenario: str) -> tuple[dict[str, Any], list[str]]:
             lines.append(line)
         if rules.by_right:
             lines.append(BY_RIGHT_LINE)
+        if rules.term_years is not None:
+            lines.append(term_line(rules.term_years))
     lines.append(BAND_LINE)
     fields: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -538,6 +659,13 @@ def county_figure(
         )
     if row.backtest_pass is None:
         lines.append(NOT_BACKTESTED_LINE)
+    if _far_recorded(m, row.scenario):
+        lines.append(far_line([row.county_fips]))
+    rent = (m.set_aside_rent or {}).get(row.scenario, {}).get(row.county_fips)
+    if rent is not None:
+        lines.append(
+            set_aside_rent_line(rent.parcels, rent.cap_below_market, rent.measured)
+        )
     _no_backtest_yet(row.backtest_pass)
     return CountyFigure(
         **fields,
@@ -590,6 +718,11 @@ def state_figure(
     fields.update(_stats(draws, (row.scenario, STATE), effect, False, m, lines))
     if not row.pooled_gate_passed:
         lines.append(NO_POOLED_GATE_LINE)
+    if _far_recorded(m, row.scenario):
+        lines.append(far_line([c.county_fips for c in counties]))
+    rents = (m.set_aside_rent or {}).get(row.scenario)
+    if rents:
+        lines.append(state_set_aside_rent_line(rents))
     if row.excluded_counties:
         lines.append(
             f"{len(row.excluded_counties)} counties have no estimate and are left out "

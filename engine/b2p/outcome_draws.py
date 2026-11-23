@@ -116,7 +116,12 @@ def read_outcome_draws(folder: Path) -> OutcomeDraws | None:
     path = folder / OUTCOME_DRAWS_FILE
     if not path.is_file():
         return None
-    table = pq.read_table(path)
+    return outcome_draws_of(pq.read_table(path))
+
+
+def outcome_draws_of(table: pa.Table) -> OutcomeDraws:
+    """Return the per-draw outcomes held in an outcome_table (read_outcome_draws;
+    V25: a lever point reads its own in memory, the same values a file gives)."""
     meta: dict[bytes, bytes] = table.schema.metadata or {}
     out = OutcomeDraws(frame_hash=meta.get(b"frame_hash", b"").decode("utf-8"))
     draw = table.column("draw").to_numpy()

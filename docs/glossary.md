@@ -129,6 +129,7 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | hazard | the chance each year that a feasible parcel is built on, given it was not built on before | `hazard` |
 | This page does not exist | the address names no page of Bill2Parcel; use the links above | `page_not_found` |
 | Skip to main content | moves keyboard focus to the main content | `skip_to_main` |
+| holds rents, land prices and the permit trend fixed: no price or demand feedback | a slider point changes one input and runs the model again; rents, land prices and the permit trend do not respond to the change (D-3.2) | `no_feedback` |
 | fewer ADUs than today | the bill minus today is below 0: redevelopment the bill makes likelier takes lots that would have added an ADU (D-1.41 competing risk), or the bill lowers ADU margins | `adu_fewer_than_today` |
 
 ## map

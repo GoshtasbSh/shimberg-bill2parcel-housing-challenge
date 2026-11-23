@@ -265,6 +265,16 @@ _SPECS = [
 ]
 REGISTRY: dict[str, FieldSpec] = {spec.name: spec for spec in _SPECS}
 
+# Registered fields the run path never reads, with the reason (V25 sb1730 trace, lead
+# decision 2026-11-22): a rule on one is recorded but not simulated (A2-2) and is no
+# clause lever.
+NOT_READ: dict[str, str] = {
+    "affordability_term_years": (
+        "the set-aside is valued as a perpetual rent mix in a cap-rate residual "
+        "(D-1.21, b2p.setaside.blended_rent); the restriction term enters no number"
+    ),
+}
+
 
 def is_known_field(name: str) -> bool:
     """Return True when the name is an exact registry key."""

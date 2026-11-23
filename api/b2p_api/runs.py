@@ -30,6 +30,7 @@ import duckdb
 import numpy as np
 from b2p.public import (
     BETA_SWEEP_FILE,
+    COUNTY_FIPS,
     DEFAULT_SCENARIOS,
     OUTCOME_DRAWS_FILE,
     PLACE_UNIT_FILE,
@@ -81,7 +82,7 @@ from b2p_api.app import (
     refuse_statewide,
     settings_of,
 )
-from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, RunnerDep
+from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, JobRunner, RunnerDep
 from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
 from b2p_api.store import Project, RulesVersion
@@ -91,6 +92,12 @@ from b2p_api.store import Project, RulesVersion
 RUN_ID_RE = re.compile(r"[0-9a-f]{64}")
 BLOCKED = "This run cannot start yet."
 NOT_ALLOWED = "Only the sample counties can be run."
+# V25 WP3 (B10b, A3 2026-11-06): a statewide amendment job needs every county of the
+# state on this machine, which only the statewide server holds (B2P_STATEWIDE=1).
+STATEWIDE_HERE = (
+    "A statewide amendment job runs only on the statewide server, which holds every "
+    "county; this workbench lacks the counties listed."
+)
 MAX_SEED = 2**32 - 1
 CACHE_MAX = 512
 OVER_MEMORY = (
@@ -1091,6 +1098,20 @@ def _run_work(
     )
     if _is_2x(out / run_id):  # V21 3b (lead decision (c)): the sweep follows
         ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
+        # V25 (lead decision 2026-11-22): then every lever point is baked, then
+        # every clause level (D-3.1) is pre-run over its affected counties
+        from b2p_api import amend, evaluate  # both import this module
+
+        ctx.queue(
+            "levers",
+            functools.partial(evaluate.levers_work, s=s, folder=out / run_id),
+        )
+        ctx.queue(
+            "clauses",
+            functools.partial(
+                amend.clauses_work, s=s, project_id=project_id, folder=out / run_id
+            ),
+        )
     prepare_standby(s)  # V25 BN-2: the next run's child imports while none runs
     return {
         "run_id": run_id,
@@ -1104,6 +1125,43 @@ def create_run(
     project_id: str, body: RunRequest, s: SettingsDep, runner: RunnerDep
 ) -> Job:
     """Queue a run of a committed rules version and benchmarks; refuse with reasons."""
+    return _queue_run(project_id, body, s, runner)
+
+
+class StatewideRequest(RunRequest):
+    """The body of POST /amendments/statewide: a run request whose counties are every
+    county of the state, so it names none."""
+
+    @field_validator("counties")
+    @classmethod
+    def _no_counties(cls, value: list[int] | None) -> list[int] | None:
+        if value is not None:
+            raise ValueError("a statewide job runs every county; name none")
+        return value
+
+
+@router.post("/projects/{project_id}/amendments/statewide", status_code=202)
+def statewide_amendment(
+    project_id: str, body: StatewideRequest, s: SettingsDep, runner: RunnerDep
+) -> Job:
+    """Queue one supervised run of the project's committed rules over every county of
+    the state (B10b); refuse 409 with the missing counties on a machine without them.
+    An exposed server answers 403 before this (exposure.EXPOSED_403)."""
+    every = sorted(COUNTY_FIPS)
+    missing = sorted(set(every) - set(s.counties))
+    if missing:
+        raise Refusal(
+            409, "statewide_not_here", STATEWIDE_HERE, [str(c) for c in missing]
+        )
+    return _queue_run(
+        project_id, RunRequest(**{**body.model_dump(), "counties": every}), s, runner
+    )
+
+
+def _queue_run(
+    project_id: str, body: RunRequest, s: Settings, runner: JobRunner
+) -> Job:
+    """Check a run request and queue it on the run lane; refuse with reasons."""
     refuse_statewide(s, body.counties or s.counties)  # ARCH-24 (f), first
     project = store.read_project(s, project_id)
     counties = sorted(set(body.counties or s.counties))

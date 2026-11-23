@@ -426,3 +426,44 @@ def test_effective_county_area_defaults_by_source_kind() -> None:
         effective_county_area(rf.model_copy(update={"source": src, "scope": scope}))
         == "whole_county"
     )
+
+
+@pytest.mark.parametrize(
+    "bad", ["../x", "a/b", "a..b", "", ".hidden", "Rule 1", "x" * 65]
+)
+def test_a_rule_id_that_is_no_slug_is_refused_at_load(bad: str, tmp_path: Path) -> None:
+    """Checker B5 (2026-11-22): a rule id names a folder (amendments/<rule_id>/), so
+    only a slug of letters, digits, '.', '_' and '-' is loaded, at most 64
+    characters, never with '..' or a '/'."""
+    content = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    content["rules"][0]["id"] = bad
+    path = tmp_path / "rules.yaml"
+    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+    with pytest.raises((ValidationError, ValueError)):
+        load_rules(path)
+
+
+@pytest.mark.parametrize(
+    "good", ["d001", "r001", "ch2026-179.height_max", "b2020", "S-1", "Rule_2"]
+)
+def test_every_slug_rule_id_still_loads(good: str, tmp_path: Path) -> None:
+    content = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    content["rules"][0]["id"] = good
+    path = tmp_path / "rules.yaml"
+    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+    assert load_rules(path).rules[0].id == good
+
+
+def test_two_rule_ids_that_differ_only_by_case_are_refused(tmp_path: Path) -> None:
+    """V25 merge (2026-11-22): the workbench names rules S-1 to S-5, so upper case is a
+    slug letter too; but amendments/<rule_id>/ on a case-insensitive disk (the Mac)
+    would give S-1 and s-1 one folder, so a file may not hold both."""
+    import copy
+
+    content = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    content["rules"][0]["id"] = "S-1"
+    content["rules"].append({**copy.deepcopy(content["rules"][0]), "id": "s-1"})
+    path = tmp_path / "rules.yaml"
+    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+    with pytest.raises((ValidationError, ValueError), match="duplicate rule id"):
+        load_rules(path)

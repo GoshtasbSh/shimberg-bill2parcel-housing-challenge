@@ -16,14 +16,19 @@ CHUNK_BLOCK = 4096
 # parcels, getrusage maxrss, least squares): run child fixed memory 0.418 and 0.456 GB,
 # slope 15,821 and 16,349 bytes per parcel; Alachua API process about 0.44 GB. The
 # default takes the higher fixed memory and slope, so the cap holds at both ends.
-# The live worker (B10) is not measured yet; the real 250,000+ parcel test is Phase S.
+# The real 250,000+ parcel test is Phase S.
+# V25 WP2 (D-2.5, B10): the live worker is counted at its cap, not measured yet:
+# estimate (lead answer Q4, STATUS "A-wave prep answers"), the V23 live-store LRU of
+# 1,024 MiB of mapped bytes plus a 256 MiB worker margin, 1,280 MiB in all. The API's
+# live worker cap (b2p_api.live.LIVE_MEM_MB) is this number.
 MEMORY_CAP_BYTES = 8 * 10**9
 RUN_FIXED_BYTES = 456_000_000
 API_BYTES = 440_000_000
+LIVE_BYTES = 1280 * 2**20  # 1,342,177,280
 BYTES_PER_PARCEL = 16_349
 DEFAULT_PARCELS_PER_CHUNK = (
-    MEMORY_CAP_BYTES - RUN_FIXED_BYTES - API_BYTES
-    # 434,521 (434,176 in whole blocks); about 436,000 (team lead L-1)
+    MEMORY_CAP_BYTES - RUN_FIXED_BYTES - API_BYTES - LIVE_BYTES
+    # 352,426 (352,256 in whole blocks); 434,521 before V25 WP2 counted the live cap
 ) // BYTES_PER_PARCEL
 # The most a run child may reach under this model: its share of the cap.
-RUN_SHARE_BYTES = MEMORY_CAP_BYTES - API_BYTES
+RUN_SHARE_BYTES = MEMORY_CAP_BYTES - API_BYTES - LIVE_BYTES

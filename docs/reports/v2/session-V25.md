@@ -226,3 +226,434 @@ Checks after the rebuild (load 79 to 162, Proxima busy, not judged):
 - Unrecoverable: none. Every file change and commit came back from the transcript.
 
 RECOVERED
+
+## WP3 part 1: statewide amendment-job route (lead GO 2026-11-22, on main 4cad5d5)
+- `POST /api/projects/{id}/amendments/statewide` (api/b2p_api/runs.py `statewide_amendment`): queues one supervised run (kind `run`, so the V27 per-user quota counts it) of the project's committed rules over every county in `COUNTY_FIPS`. A machine without every county refuses 409 `statewide_not_here` with the missing county numbers and queues nothing (A3: this Mac holds Alachua only). The body is the run body without `counties` (422 if named). `create_run` and the new route share `_queue_run`.
+- ARCH-24 (f), AM4': `exposure.EXPOSED_403` now also holds `^/api/projects/[^/]+/amendments/statewide`, so an exposed server answers 403 `not_on_exposed_server`. This unblocks V27 WP2b (statewide-job 403).
+- Tests first, red then green: `api/tests/test_amend.py` (3), `test_exposure.py` (2). Mutant: drop the missing-county check, the refusal test fails.
+- Not yet: the affected-county amendment job (which counties a bill touches), lever grids and clause levels. They need override plumbing in the run pipeline (V21 `hazard_run.py`) and the V23 live store, both unmerged.
+- Checks: targeted pytest (test_amend, test_exposure, test_runs, test_openapi) 167 passed; make lint exit 0; mypy clean on 143 files. No bench (route only, no engine change).
+
+## WP3 part 2: lever points and grids (engine, on main 9d49a68 via merge eca1e87)
+- `engine/b2p/levers.py` (new, exported through `b2p.public`). One lever point is the run's own from-atoms simulation at one registered level. It returns canonical JSON bytes: run_hash, lock_sha, lever, level, the run's Figures at that point (`figure.answers`) and its ADU rows (D-1.41); `synthetic: true` only when the caller says the store is synthetic.
+- The live worker passes the live store's mapped tables; a job reads the release tables. The bytes are equal (test). The default level is the run itself, so the default point equals the run's own Figures and adu.json (test).
+- Levers (`assumptions/levers.yaml`, config, every level `estimate`, TEAM LEAD REVIEW below): cost_scale, fee_multiplier, rent_scale (the slider `Overrides`), r_dev (quantile of each class's registered range, every draw at that r), beta_quantile (position in the fitted beta sweep, every draw at that beta with its own fitted alpha, as `hazard_run.beta_sweep`). 5 levels each.
+- Grid: `<run>/levers/<lever>.json`, every level in order. Cache key: run_hash, run lock_sha, levers.yaml sha, synthetic stamp. An entry with another key is purged and rebuilt; a matching one is read.
+- Engine changes:
+  - `runs.reproduce_from_atoms` split into `load_atoms_run` (checks, optional mapped tables) and `remade` (simulate at an optional `LeverPoint`). Reproduce bytes are unchanged (its 20 tests pass).
+  - `_hazard_sim` takes `point`; `_point_draws` sets r_dev or beta and alpha before the ADU fit.
+  - `hazard_run.simulate` passes `overrides` to `hazard.evaluate` (None = as before).
+  - `outcome_draws.outcome_draws_of(table)` split out of `read_outcome_draws`.
+- Finding: the planted 2.x sample has no valid permit-class option, only ADUs, so in the tests a lever moves the ADU rows and the permit Figures stay 0. On real Alachua a lever changes permits through the option validity (registered beta point 0: g enters only through which options are valid) and through beta for the beta lever. Real numbers are not measured yet.
+- Tests first (`engine/tests/test_levers.py`, 9), red then green. Mutants: overrides not passed to evaluate (killed); cache key ignores lock_sha (killed).
+- BENCH (builder, not judged, load 31 to 53 during the lead's full suite): `reproduce_from_atoms` on the planted fixture, median of 7, after: 98.1 and 104.0 ms. The before tree did not load (PYTHONPATH not honoured by the editable install), so there is no before number here. The change only restructures the calls and adds one `None` argument; the lead's quiet-window bench is the judge.
+- Checks: engine neighbour tests (levers, v23 reproduce, v23 livestore, v21 run v2, public) 87 passed 2 skipped; ruff clean; mypy clean on 152 files.
+- Not yet: the evaluate route (WP1 API), clause-lever levels, affected-county amendment job.
+
+### TEAM LEAD REVIEW (levers.yaml, all `estimate`, editable there)
+| lever | levels | default | basis |
+|---|---|---|---|
+| cost_scale | 0.8, 0.9, 1.0, 1.1, 1.2 | 1.0 | plus or minus 20% of the run's hard cost |
+| fee_multiplier | 0, 0.5, 1, 1.5, 2 | 1.0 | no fees to double today's fees |
+| rent_scale | 0.9, 0.95, 1.0, 1.05, 1.1 | 1.0 | plus or minus 10% of the run's rents |
+| r_dev | quantiles 0, 0.25, 0.5, 0.75, 1 of the TL13 range | 0.5 (the run's own drawn r) | D-1.43 range 0.5 to 1.0 spaces per unit, ADU 0 to 1.0 |
+| beta_quantile | sweep positions 0, 0.25, 0.5, 0.75, 1 | 0.0 (the run's own beta) | the fitted beta sweep on [0, beta_cap] |
+
+## WP1 BUILT: live evaluate route (D-4.2, D-4.5, D-4.6)
+- `api/b2p_api/evaluate.py` (new). `POST /api/projects/{id}/runs/{run}/evaluate` with `{lever, level}`. The order:
+  1. Refuse an unknown lever or unregistered level 400 (`unknown_lever`, `not_a_level`, the registered levels listed), a non-finite level 422, an unknown run 404, a run without a readable manifest 409 `run_not_finished`. All before any child is asked.
+  2. A point saved under the run (`levers/points/<lever>/<level>.json`) is returned as it is.
+  3. Else the live worker child (BN-1 `LiveWorker`, its own process, not behind the job runner) runs `b2p.levers.evaluate_point` over the live store's mapped tables within `LIVE_TIME_S` (1.0 s, `estimate`); the answer is saved and returned.
+  4. A `LiveFallback` (time limit, busy, crash, memory cap, bad reply, start failure) becomes a job (202, the Job). The job runs the same handler code in a one-shot supervised worker on the release tables, with a 600 s limit (`estimate`), and saves the point. A worker refusal (`LiveError`) is 409 `evaluate_refused`.
+- `GET .../points/{lever}/{level}` reads a saved point (404 `no_point` before it is made).
+- The live worker pre-imports the engine before it says ready, so the first request does not pay the import. The API lifespan closes it (`evaluate.close_live`), after the standby run child.
+- D-4.5: the slider and the job run one handler. Job bytes = live bytes because the engine point is the same from mapped and release tables (engine test). A synthetic store (the sample label) stamps `synthetic: true` through the handler args.
+- Tests first (`api/tests/test_evaluate.py`, 9), red then green. They plant the handler, because a 1.x sample run has no atoms. They cover: answered by a child pid != API pid; a slow point becomes a job, is saved, the next request reads it (same bytes as GET); live answers while a run holds the runner; a SIGKILLed worker respawns; bad lever, level and NaN refused; unknown or unfinished run refused; the worker dies with the API. Mutant: saved-point read dropped, the slow test fails.
+- openapi.json and types.ts regenerated; the router declares ApiError for 400, 404, 409 and 422.
+- Checks: API pytest (evaluate, exposure, live, openapi, amend, orphans, job_quota) all pass after the ApiError fix (one openapi failure first, fixed); make lint exit 0; mypy clean on 153 files.
+- Not measured: live p95 on real Alachua (needs a real 2.x Alachua run and the lead's quiet window). V23's bench: from-atoms about 4.5 to 5.2 s for planted Alachua. So a full point is far over 150 ms, and on this evidence every Alachua point becomes a job unless it is pre-baked in a grid or saved (TL6: live scope only where measured p95 <= 150 ms). A faster live path (county band only, no full Figures) would need a design call: D-4.5 asks for the same Figure bytes as the job.
+- LOW: a job point's worker is not attached to the job for cancel; it is bounded by its 600 s limit and closed after.
+
+## Lever pre-bake job (lead decision 2026-11-22)
+
+- Wall target, declared before any measure: the pre-bake of one Alachua 2.x run (5 levers x 5 levels, 25 points) takes under 3 min (`estimate`, lead). Real Alachua lever effects and the real wall are measured at the gate, not here.
+- What it does: after each 2.x run the run job queues "sweep" and then "levers" from the worker thread (JobContext.queue), so neither holds a user quota slot. The levers job starts one supervised worker (the live handler code, op "bake") that calls `b2p.public.bake`: one atoms load, every registered point saved at `<run>/levers/points/<lever>/<level>.json`, each the bytes `evaluate_point` gives (D-4.5 unchanged). A saved point is kept. A lever the run lacks (r_dev with no developer parking terms) is named in the job result; its default level (the run itself) is still saved.
+- A slider on a baked point is a saved-point read: no child is asked (test pins that no live worker is made). An unbaked point keeps the live and 202-job path.
+- Job limit LEVERS_TIME_S 1800 s (`estimate`: 10x the declared target, for a loaded machine).
+- Tests: engine test_levers.py 11 (2 new: bake bytes equal evaluate_point, refusals, keep on re-bake, path naming), api test_evaluate.py 11 (2 new: levers job then saved read with no live worker; a 2.x run queues sweep and levers). Mutant killed: the run queues another kind instead of "levers".
+- Builder timing (shared Mac, not judged): planted 2-lever bake about 3 s in the test run.
+
+## WP2 remainder
+
+- D-3.1 `_minus`: gone from the API and engine (checked by grep 2026-11-22); the per-draw diff is the engine's. Only the unrelated `bill_minus_today` field remains.
+- D-2.5 memory sum: `b2p.budget.LIVE_BYTES` = 1,280 MiB (1,342,177,280 B; `estimate`, lead prep answer Q4: 1,024 MiB live-store LRU + 256 MiB margin) is now one source for the live worker cap (`b2p_api.live.LIVE_MEM_MB`). RUN_SHARE_BYTES = 8e9 - API_BYTES - LIVE_BYTES = 6,217,822,720. DEFAULT_PARCELS_PER_CHUNK 434,521 -> 352,426 (whole blocks 434,176 -> 352,256). RUN_MEM_MB 7,466 -> 6,186 MiB.
+- This changes the default chunk size, so the lead measures it in the next quiet window (more, smaller chunks on a 250,000+ parcel county; Alachua's real run size decides whether it is 1 or 2 chunks). Outputs do not depend on the chunk size (D-4.1 blocks by global index), per test_memcap.
+- Job-lane workers (a point job, the levers job) run in place of a run child, one job at a time, so they get the run cap; the live worker gets the live cap (test pins both).
+- Bench case `bench/live_p95.py` (written, not judged): `uv run python -m bench.live_p95 --run <2.x run> [--data <dir>] --bake` gives the bake wall against the declared 180 s, the live evaluate p50/p95 over mapped tables and the saved-point read p95 against 150 ms. Builder smoke on the planted fixture (load 18.6, not judged): bake 21 points 0.86 s, live evaluate p95 84 ms, saved read p95 0.035 ms.
+
+| TEAM LEAD REVIEW | value | source |
+|---|---|---|
+| LIVE_BYTES (live worker cap in the D-2.5 sum) | 1,280 MiB | estimate, lead prep answer Q4 |
+| LEVERS_TIME_S (levers job limit) | 1,800 s | estimate, 10x the declared 3 min target |
+| Pre-bake wall target, Alachua | under 180 s | estimate, lead 2026-11-22, declared before measure |
+
+## WP3 part 3: clause levers (engine)
+
+- `b2p.clauses` (D-3.1, B10b): a clause lever is an approved or edited `parameter` rule with a number value (not bool). Levels = value x multipliers in `assumptions/clause_levers.yaml` ([0.5, 0.75, 1.0, 1.25, 1.5], `estimate`). An int rule is rounded and repeats are dropped. A level the rule's own value check refuses is dropped. Fewer than 3 levels means no lever.
+- `edited_rules(rf, rule_id, level)` changes that one rule, tagged `edited` with reviewer `clause-lever`. It keeps the rule's review time, so the same level gives the same file hash.
+- `affected_counties(rf, run_counties, place_counties)`: state scope = all run counties; county scope = the named ones; municipality scope = counties holding a parcel in a named place.
+- The TEAM LEAD questions Q1 to Q5 (lever definition, affected counties, the amendment job shape, the pre-bake, the N7 wall target) were sent to the lead 2026-11-22. This part is built on default (a) of Q1 and Q2.
+- Tests: engine test_clauses.py 4, written before the code.
+
+| TEAM LEAD REVIEW | value | source |
+|---|---|---|
+| Clause-lever multipliers | 0.5, 0.75, 1.0, 1.25, 1.5 | estimate |
+
+## WP3 part 4: affected-county amendment job and clause pre-bake
+
+- `api/b2p_api/amend.py` (D-3.1, B10b).
+  - GET `/projects/{id}/runs/{run}/clauses` lists the run bill's clause levers, their levels and the affected run counties.
+  - POST `/projects/{id}/runs/{run}/amendments` takes a `rule_id` and a `level`. A saved amendment is read back (200). Otherwise it gives 202 and a run job (run lane, user quota, data pins).
+  - The run job writes the edited bill (one rule at the level, tagged `edited`) to `<run>/amendments/<rule>/<level>/rules.yaml`. It runs that file alone over the affected counties with the base run's seed, draws and metric (common random numbers), then saves `amendment.json` (base run id and hash, rule, level, rules hash, counties, amendment run id).
+  - GET `.../amendments` lists the saved ones.
+  - An unknown clause or level is refused 400 before any job is queued.
+- After each 2.x run the run job queues "sweep", then "levers", then "clauses" from the worker thread (no quota). The clauses job runs every non-default level of every clause lever, one at a time in the job lane, and keeps the saved ones.
+- Built on defaults Q3 (a) and Q4 (a) of the TEAM LEAD questions sent 2026-11-22. A lead override reshapes this part.
+- Open in this part:
+  - A municipality-scope bill is refused 409 `clause_scope_not_here`; the place-to-county map from the store is not built yet.
+  - The amended Figure (base bill column plus the per-county per-draw deltas of the affected counties) is not assembled yet. The amendment runs are the inputs it needs.
+  - The N7 amendment wall target waits for the lead's number (Q5) before any measure.
+- Tests: api test_amend.py 9 (6 new, written before the code; the sample ADU bill has 2 levers, 6 non-default levels). Mutants killed: an amendment that ignores the base seed; a pre-bake that ignores saved amendments.
+
+## WP3 part 5: lead decisions Q1 to Q5, clamp, municipality scope, coupling check
+
+Lead decisions (2026-11-22), recorded here:
+- Q1 (a), plus clamp to bounds.
+- Q2 (a), with a municipality scope through the run's place table.
+- Q3 (a) only with proof of no cross-county coupling, else apply it or fall back to (b).
+- Q4 (a), cancellable.
+- Q5 targets (`estimate`, declared before any measure): one Alachua clause level <= 1.25 x the base run wall; the full clause pre-bake <= 4 x n_levers x the base run wall. The lead measures.
+
+Done:
+- Merge of main bf48ae3 (e7104c0). Merge fix 9688d37: reproduce_from_atoms lost the data root that V30's place unit reads.
+- Clamp (615fca2). No statutory minimum or maximum for a clause value is recorded in the repo (b2p.fields.FieldSpec has none: NOT FOUND). The bounds in assumptions/clause_levers.yaml are by definition: every value >= 0, every `_share` field in [0, 1]. A statutory bound goes under `fields` with its citation. Clamped repeats are dropped; under 3 levels means no lever.
+- n_levers, with non-default levels in brackets:
+  - rules/livelocal.yaml: 29 (100)
+  - livelocal-sb1730-2025: 10 (36)
+  - livelocal-sb328-2024: 10 (36)
+  - livelocal-sb102-2023: 6 (20)
+  - livelocal-baseline-2020-2022: 2 (8)
+  - A full pre-bake of livelocal.yaml is 100 runs of the affected counties.
+  - Each municipality/county rule pair (d003/d004, ...) counts as two levers.
+- Municipality scope (fcfd5c4): `place_counties_of(run)` reads a 2.x run's places.parquet (place_geoid to the run counties holding it). A 1.x run has no place table and is refused 409 with that reason.
+
+Coupling check (Q3), read in the code 2026-11-22:
+- Shocks do not depend on the run's county set (hazard_draws._shocks). The state z is a fixed uniform column, the RPC z a fixed column per rpc_index, the county z SeedSequence([seed, fips]).
+- e, beta and the stochastic frame are per draw. The demand ceiling is per county (hazard_run, D-1.14).
+- Coupling found: the ADU alpha of a county with no eligible ADU lot today is pooled over its RPC's eligible lots in the run, else the state's (hazard_run ADU fit, D-1.3 zero-history rule). A subset run can change that pool. Only today's lots calibrate, so a full re-run leaves every pool as in the base run.
+- Planned fix:
+  - The amendment run covers the affected counties plus, when any affected county takes a pooled alpha in the base run, every run county.
+  - The proof test: affected-county assembly == full re-run, 1e-9, on a 2-county planted store, one county with no ADU history.
+
+## WP3 part 6: cancel, coupling widening, assembly proof, amended Figure (lead GO 2026-11-22)
+
+Done:
+- Cancel (a0664df). A running "clauses" pre-bake can be cancelled (POST /api/jobs/{id}/cancel). It stops before its next level. A level whose run is killed has no amendment.json, so a later clauses job makes it again; saved levels are kept. Other running kinds still answer 409 not_cancellable.
+- Coupling widening (dd820ce). `b2p.clauses.pooled_adu_counties(run)` reads the base run's run.log labels "<fips>: ADU alpha from region|state" (hazard_run.fit_alpha_adu). `amendment_counties` re-runs every run county when an affected county is in that set, or when the run has no run.log (pooling unknown). Otherwise it re-runs the affected counties only.
+- The clauses listing now gives `affected` (the scope's counties) and `counties` (the re-run ones). amendment.json carries both.
+- Assembly (dd820ce). `assemble_draws` takes the amendment's draws for the re-run counties and the base run's for the others. The state row is the base state plus each re-run county's change, draw by draw. It refuses a county set or draw count that does not match.
+- Amended Figure (dd820ce). `amended_figure` gives, for the state and each affected county: today, bill and amended (levels), bill change, amended change and amended minus bill (paired per draw, common random numbers), with p_gt0 on the changes. The record has status "edited", reviewer "clause-lever" and two labels: the edited clause (never approved by a reviewer, D-3.1) and the `estimate` note on levels. It refuses two runs with different frame hashes, or a re-run county whose today changed.
+- It is saved as figure.json before amendment.json, so a record always means a whole amendment. GET /api/projects/{pid}/runs/{run}/amendments/figure?rule_id=..&level=.. reads it (404 no_amendment when none).
+
+Proof (engine/tests/test_clause_assembly.py, synthetic 2-county store, planted fitted files):
+- In the store, Alachua 12001 has ADU lots. Baker 12003 has none today, so its alpha is pooled from the state (Baker's RPC has no other run county).
+- The bill is adu-benchmark scoped to one county, and its adu-min-size clause is moved to its top level.
+- 12001 affected: no widening, only 12001 is re-run. Assembled draws (each county and the state row) and ADU rows equal a full re-run of the amended bill at 1e-9.
+- 12003 affected: the base run.log shows 12003 pooled, so the amendment re-runs both counties. The assembled result equals the full re-run at 1e-9.
+- Baker re-run alone has no pool (run.log: "no ADU-eligible lot today; ADU alpha -inf"), so widening is needed.
+- Limit: on this store no permit pencils and the ADU numbers do not move under this clause. The end-to-end test therefore proves that the counties do not couple (Alachua re-run alone gives its rows of the 2-county run, draw by draw), not a moving delta. The arithmetic of a moving delta is a unit test with crafted draws. A store where a clause moves numbers in both counties would make it stronger.
+- Mutants killed: no state delta, and no widening on a pooled affected county.
+
+Performance: the run path is unchanged. The new work per amendment is one run.log read and one Figure built from two outcome-draw tables. When widening applies, an amendment costs one full run, which is within the Q5 per-level target (<= 1.25 x the base run wall). No bench is judged here; the lead measures.
+
+File contract for V27 WP1c (static export of clause levels, D-4.12). It is stable from dd820ce:
+- `<run>/amendments/<rule_id>/<repr(float(level))>/`
+  - `rules.yaml`: the edited bill (that one rule at the level, status edited, reviewer clause-lever).
+  - `<amended_run_id>/`: the amendment's own run folder (manifest.json, state.json, counties.json, outcome_draws.parquet, adu.json, run.log, ...).
+  - `figure.json`: schema "b2p.amended_figure/1" (b2p.clauses.AmendedFigure).
+  - `amendment.json`: schema "b2p.amendment/1". Fields: base_run_id, base_run_hash, rule_id, level, rules_hash, counties (re-run), affected, run_id. It is written last.
+- A level folder without amendment.json is unfinished and is skipped.
+
+Tests: test_clause_assembly 5, test_clauses 7, test_amend 12. The targeted set (engine clauses, assembly, public, import lint, levers; api amend, jobs, evaluate, openapi) passed 116. The full suite was not run; the lead holds the lock.
+
+### TEAM LEAD REVIEW (WP3 part 6)
+| Item | Value | Source |
+|---|---|---|
+| Widen trigger | an affected county is labelled pooled ADU alpha in the base run.log, or run.log is missing | lead decision 2026-11-22; D-1.3 |
+| Assembly tolerance | 1e-9 absolute | lead decision 2026-11-22 |
+| Amended label | "edited by the clause lever, never approved by a reviewer" | D-3.1 |
+| Level label | `estimate`: bill value times a registered multiplier | assumptions/clause_levers.yaml |
+
+## Merge of main e63a0f8 (lead CONTINUE 2026-11-22)
+- Merge ca02d4a: V30, V27, V30-perf r_dev speedup, V30-config keys. No conflicts.
+- After the merge: ruff, format and mypy (engine api tools bench, 158 files) are clean. make types gives no diff.
+- Targeted tests: 365 passed, 2 skipped. The set: engine clauses, clause assembly, public, import lint, cli imports, levers, v30 config keys, v30 perf guard, parcels chunks; api amend, jobs, evaluate, openapi, memcap; bench tests. The full suite was not run because the lead holds the lock.
+- Lead items 1 to 3 are in WP3 part 6 (a0664df, dd820ce). Item 4: the Q5 targets were written in WP3 part 5, before any measure.
+
+
+## Live worker memory bench (lead item 2026-11-22, while the checkers run on 8dda51c)
+- New files only: bench/live_rss.py and bench/tests/test_live_rss.py (7028cbb). No file checked at 8dda51c changed.
+- The bench starts the API's own live worker (LIVE_HANDLER, live cap). It reads the worker's idle memory after the ready line. Then it serves every registered lever point of a 2.x run while a thread samples supervisor.process_rss (the number the watchdog kills on) every 20 ms.
+- It prints the peak against LIVE_BYTES (1280 MiB, `estimate`) and the D-2.5 sum: run share + API + measured peak against 8e9 B. Numbers are labelled not judged, with the uptime load.
+- It refuses a run where the worker answered no point, so an all-refused run cannot pass as a reading.
+- Run it: `uv run python -m bench.live_rss --run <2.x run> [--data] [--repeats] [--every]`.
+- Tests: 5 (summary and sum, bad samples refused, the sampler sees a planted handler allocate 64 MB, a refused request is not counted). Bench tests: 193 passed.
+- Not measured: a real reading needs a real 2.x Alachua run in the lead's quiet window. On the planted fixtures the child cannot see the tests' fitted-file folder, so it would answer no point.
+
+Still not built (V25 scope):
+- Live p95 at RPC scope and on a synthetic statewide store. This needs a multi-county synthetic fixture; it can be built as new files.
+- amendment.json and figure.json carry no lock_sha and no `synthetic: true` stamp, which the RUNBOOK rule requires of every cache entry. The fix goes in amend.py after the checkers end.
+- The real statewide grid re-bake, statewide p95 and statewide amendment runs are server work (A3, OTHER-TEAM).
+
+## Checker B items, item 3 and item 2 (lead GO 2026-11-22; checker B PASS on 8dda51c, 10/12 mutants)
+- B1, B2 (e67fac5), tests only:
+  - A failing amended Figure leaves no amendment.json. This pins the write order; the mutant that swaps the two writes is killed.
+  - With login on, a user who already holds a job gets 429 job_quota on POST .../amendments, and nothing is queued. One API holds a workspace, so the test builds its own logged-in app.
+- B3, B4 (8b9cae6):
+  - Both amendment routes now check the lever and level with one helper, `_lever_of`. The Figure route does this before any amendment folder is read: 400 no_clause_lever or not_a_level, never 404.
+  - `level_of` (level + 0.0) makes -0.0 and 0.0 name one folder and one record. An int rule of value 1 has level 0.0, from round(0.5).
+- B5 (slug pattern on Rule.id) is an engine file. It is held for checker A.
+- Item 3 (e048025): amendment.json records lock_sha (the base run's data.lock) and synthetic (true on the sample store).
+  - An amendment whose run read another data.lock is refused 409 amendment_lock_differs and is not saved.
+  - A saved record from before this change no longer validates, so its level is made again.
+  - Tests: lock and stamp on the saved record, the lock refusal, and the synthetic stamp (it fails if missing).
+  - figure.json does not carry the stamp yet. Its model, b2p.clauses.AmendedFigure, is an engine file under checker A, so the stamp goes in after checker A. Until then amendment.json, which is written last, carries it for the whole folder.
+- Item 2 (a5ddc94): bench/live_scope.py with test_live_scope.py.
+  - Scopes: county (Alachua), rpc (Alachua's RPC in the state pack: 13 counties) and state (67). The synthetic store is the engine tests' sample, copied into replica counties by bench.scale_store (V02b), with planted fitted files.
+  - It makes one 2.x fees-benchmark run over the scope, then times its points with live_p95.measure.
+  - Output is stamped synthetic: true and not judged. The engine paths it patches are restored after the run.
+  - Builder readings (planted, load 11 to 13, not judged): live evaluate p50 / p95, 21 points each. They size the code path only.
+    - county: 73 / 94 ms.
+    - rpc: 165 / 241 ms.
+    - state: 639 / 1615 ms.
+  - Planted run walls: 0.27 s, 1.34 s, 5.96 s.
+  - Read against TL6: the RPC p95 is over 150 ms on planted counties, so RPC would be a job unless the quiet-window measure says otherwise. Statewide is a job in all cases (D-4.6).
+- Tests: test_amend 19 (corrected from 21); bench tests 195 passed; api amend, openapi and jobs 60 passed. ruff, format, mypy (api, bench) and call_lint are clean; make types was regenerated.
+
+## Checker A fix list (lead 2026-11-22; checker A PASS on 8dda51c)
+- Levers (7c641cb):
+  - A1: a saved point now carries levers_sha (point schema b2p.lever_point/2). `saved_point` returns its bytes only when run_hash, lock_sha, levers_sha and the synthetic stamp all match. bake keeps only such points and makes the others again. The API serves a point only through `saved_point`, in three places: the evaluate route, the point job and the points GET. A stale point is never served.
+  - A3, M15: a refused lever is recorded in levers/points/refused.json with the same key. A re-bake does not retry it and loads no atoms when nothing is missing. Tests count the load_atoms_run calls: 1, then 0.
+  - M16: an r_dev level q puts every draw at lo + q (hi - lo) of each class range. Pinned at q = 0, 0.25 and 1.
+  - Tests: an edited levers.yaml remakes every point and matches evaluate_point; a planted stale point gives 404, and the slider then makes it again. Mutant: serving the file without the key check is killed.
+- Clauses (32705ca):
+  - A2: the 1.0 level is the bill's exact value, so a value with more than 12 decimals stays a lever.
+  - M13: int levels round half to even (Python round). Pinned for values 1, 3 and 5.
+  - A5: a re-run county row that is missing is refused, never dropped.
+  - A6: an amendment that changes which counties are estimated is refused, in both directions.
+  - M9: the refusal when today changed is now tested.
+- A4, M3, figure stamp (09ffadd):
+  - A4: a 2.x manifest records adu_pooled ({fips: "region" or "state"}, {} when none). It is left out of 1.x manifests, so their bytes do not change; run_hash does not change either. `pooled_adu_counties` reads the field first. Only a run written before it falls back to run.log. An unreadable manifest or log gives None, which widens and never raises. The planted zero-history test now asserts manifest adu_pooled == {"12003": "state"}.
+  - M3 (the checker's setup): sb1730 with d007 and d008 as parameter rules at a planted 140 du per acre, planted alpha +2.0, 64 draws, seed 7, counties 12001 and 12003.
+    - Case 1: scoped to 12001 at level 70. Only Alachua is re-run.
+    - Case 2: state scope at level 105.
+    - In both cases, assembled == the full re-run at 1e-9 for every county row and the state row, and the state delta is not zero. In the probe, the Alachua 64-draw diff sum moved from 1644 to 914 at level 70.
+    - Mutant: dropping the state delta is killed.
+  - figure.json now carries lock_sha and synthetic, taken from the amendment record. The API test checks both.
+- B5 (39ff3bf): a rule id is a slug (lower-case letters, digits, '.', '_' and '-'; at most 64 characters; never '..'). It is refused at load. All 177 rule ids in the repo's rules and fixtures pass. Rule and compiler tests: 893 passed.
+- Broad engine set after A4 (manifests, publish, runs, every v21, v23 and v30 test, levers, clauses): 549 passed, 2 skipped.
+
+## Do shipped bill clauses move the real Alachua store? (lead item 2026-11-22)
+- Setup:
+  - Store: the real Alachua scratch store (worktrees/V25-scratch/data, CO_NO 11).
+  - Fitted file: the real one (validation/fitted 12001-f3349e13...). It holds 1,024 draws at seed 42, so a 64-draw run is refused ("alpha_draws fitted at seed 42"), and every run used 1,024 draws, seed 42.
+  - Assumptions: fl-2026q3-v2.yaml. Metric: permits_authorized.
+  - Runs: one base run per bill, then one amended run per clause lever at its lowest non-default level. A clause "moves" when the state per-draw permit difference changes by more than 1e-9.
+  - Load was 24 to 31, so the walls (6 to 14 s a run) are not judged.
+- Result: 3 of 18 clause levers move Alachua permits.
+
+| Bill | Base diff mean | Clause | Level (default) | Mean change | Max abs change |
+|---|---|---|---|---|---|
+| missing-middle-benchmark | 875.5 | mm-max-units | 3 (6) | -234.0 | 2294.6 |
+| transit-benchmark | 774.1 | transit-distance | 400 m (800) | -105.7 | 928.3 |
+| transit-benchmark | 774.1 | transit-max-units | 3 (6) | -774.1 (the whole bill effect) | 2657.0 |
+
+- No move (change 0, or under 2e-12):
+  - livelocal-sb1730-2025 (base diff mean 286.2): all 10 levers (d003, d004 affordability_share; d005, d006 affordability_term_years; d009, d010 height_max_stories; d015, d016 floor_area_ratio; d019, d020 parking_reduction_share).
+  - fees-benchmark (base about 0): fee-per-unit, fee-multiplier.
+  - adu-benchmark (base about 0): adu-min-size. Only permits were compared here. The ADU class is published apart (adu.json) and was not checked.
+  - missing-middle mm-max-stories.
+  - transit transit-max-stories.
+- Read: on real Alachua the clause lever moves permits for missing-middle and transit unit caps and the transit distance. For sb1730, the bill moves Alachua by 286 permits, yet none of its numeric clauses moves at half its value. Those clauses do not bind on Alachua's options here, or the engine does not consume those fields on this path. Finding out which is a follow-up, not done.
+
+## sb1730 clause trace on real Alachua (lead item 2026-11-22)
+- Setup:
+  - Store: the real Alachua scratch store. Fitted file: real 12001 (1,024 draws, seed 42). Assumptions: fl-2026q3-v2.yaml.
+  - Parcels changed: per parcel and option, the base run's deterministic options.parquet is compared with the run at the lever level (allowed_under_bill, status_bill, units_bill, residual, parking_spaces, feasible_under_bill, cost_parking, value).
+  - In the base run, 108,938 parcels are in scope. 107 parcels are newly allowed under the bill and 2 newly feasible (deterministic). The state permit diff mean is +286.2.
+- The two rules of each pair (municipal and county) carry the same field and value, so each pair is one row.
+
+| Field (rules) | Engine use, 2.x path | Level tried (default) | Parcels changed | Permit diff mean change | Why |
+|---|---|---|---|---|---|
+| affordability_share (d003, d004) | CONSUMED: pipeline.py:808 set_aside_of, proforma.py:577, setaside.py:150 blended_rent | 0.2 (0.4) | 0 | 0 | Non-binding. Cap rent (HUD FY26 120% AMI, rent_120: $2,082 0 br to $3,093 3 br) divided by (1 + new-build premium) is above Alachua's market rent (ACS B25031: $1,161 to $1,603) for every bedroom count. So min(market, cap) = market and no share changes rent. |
+| affordability_term_years (d005, d006) | NOT CONSUMED: only the registry (fields.py:144) | 15 (30) | 0 | 0 | The set-aside is valued as a perpetual rent mix in a cap-rate residual; no number reads the term. D-1.21 states "40% ... for 30 years", but no design item says how the term enters value. Design scope is for the lead. |
+| height_max_stories (d009, d010), op at_least | CONSUMED: scenario.py:61-86 (resolve, compat story fields) | 2 (3): 0 parcels, 0 change. 4 (3): 284 parcels, 1 newly feasible, 18 parking changes | see level | 0 at 2; +19.0 at 4 (max 75.8) | A floor "at least 3 stories" binds only where the local height is lower. Every in-scope parcel already allows 3 or more, so a floor of 2 or 3 is the same; 4 binds. |
+| floor_area_ratio (d015, d016), op scale_of_reference | NOT CONSUMED: rules.unconsumed_fields lists it (recorded, not simulated) | 0.75 (1.5) | 0 | 0 | D-1.26 models the 150% FAR floor through the reference op, but the reference table livelocal-max-far is NOT FOUND (the rule's own note). No zoning layer has a FAR column, and the envelope has no FAR term. A data gap, not a silent bug. |
+| parking_reduction_share (d019, d020) | CONSUMED: scenario.py:1948 (folded into parking_min_per_unit) | 0.075 (0.15) | 385 (residual and parking only; option set 0; feasible 0) | 0 | It binds but changes no decision. The moved options are far below their threshold (small_apartments median residual -$469k to -$488k against a +$337k threshold), and none crosses it. |
+
+- ADU class (adu.json, adu-benchmark adu-min-size). envelope.py:363 needs max(rule minimum, ADU size). The ADU size is unit_sqft_adu = 600 sq ft (assumptions/fl-2026q3-v2.yaml).
+  - Bill ADU median: 156.12 at the default 600; 156.12 at 300 (non-binding, below the ADU size); 155.22 at 900 (binds). Today's line is 153.45 in every case.
+- Fix (5ad79dc): a rule on a field the 2.x path never reads is no clause lever, so a slider never moves nothing. Such a field is a registry-unknown one (rules.unconsumed_fields) or one listed in clauses.NOT_READ, which today holds only affordability_term_years, with its reason.
+  - n_levers is now: livelocal.yaml 10 (28 non-default levels, was 29 and 100), sb1730 6 (20), sb328 6 (20), sb102 4 (12), baseline 0 (was 2).
+  - The earlier "0 of 10 sb1730 levers move" used the lowest level only. The height lever does move at its top level.
+
+### TEAM LEAD REVIEW (sb1730 trace)
+| Item | Value | Source |
+|---|---|---|
+| 120% AMI cap rent, Alachua | $2,082 to $3,093 by bedrooms | HUD FY26 MTSP (setaside rent_120), D-1.21 |
+| Alachua market rent | $1,161 to $1,603 by bedrooms | ACS B25031 (rents-acs layer) |
+| ADU size | 600 sq ft | unit_sqft_adu, `estimate` (assumptions/fl-2026q3-v2.yaml) |
+| Local max FAR table | NOT FOUND | rules/livelocal-sb1730-2025.yaml d015 note |
+
+## Lead decisions on the sb1730 trace, and the FAR research (2026-11-22)
+- Decision 1 (0828eec): the affordability term stays not modelled.
+  - It is now recorded but not simulated (A2-2), because fields.NOT_READ also feeds pipeline._rules_simulated.
+  - Every Figure of a bill with a term rule carries "The 30-year affordability term is not valued; the set-aside is treated as permanent." (figure.term_line, from the rule's value).
+- Decision 3 (0828eec): the pipeline records per county the set-aside parcels and those whose cap rent (bedrooms_multi, over 1 + new-build premium) is below market rent: run.json set_aside_rent, summed over the chunks into the manifest field set_aside_rent.
+  - Each county Figure says "The 120% AMI cap rent is at or above this county's market rent, so the set-aside does not lower rent here." (or the measured below-market count), and the state Figure says in how many counties that holds.
+  - Measured, never asserted. The tests are engine/tests/test_setaside_lines.py (3).
+  - Regression set (figure, set-aside, manifests, publish, runs, pipeline, v21, v23, v30, levers, clauses, rules, dated rules): 832 passed, 2 skipped.
+- Re-check fixes (a973075):
+  - -0.0 is the 0.0 lever level on POST /evaluate and GET /points, and in point files and bodies (D-4.5 bytes).
+  - A second POST /amendments of a level whose job is queued or running answers that job.
+  - New tests: a stale point on another data.lock; widening when there is no run.log and no adu_pooled field.
+- Re-check item 3 (loaders), with file:line. The four files that fail load_rules each have their own reader:
+  - livelocal-max-density.yaml: reftables.load_reftable (reftables.py:110)
+  - livelocal-rent-cap.yaml: setaside.load_rent_caps (setaside.py:110)
+  - livelocal-session-laws.yaml: dated_rules.segments (dated_rules.py:53)
+  - layers/zoning-rules/rules.yaml: parcels.compat_rules (parcels.py:1033) and baseline_build.py (RULES, line 49)
+  - The load_rules call sites read scenario files (pipeline.py:452) and the dated bill files (dated_rules.py:166). Every one of those loads, so this is not a bug.
+
+### FAR research (decision 2; table before any wiring)
+- Statute: s.166.04151(7)(c) and s.125.01055(7)(c), F.S. 2026 (flsenate.gov, opened 2026-11-22).
+  - The floor is 150% of the highest currently allowed FAR on any land in the jurisdiction where development is allowed, not only residential land.
+  - Bonus, variance and special-exception FAR is excluded.
+  - "floor area ratio" includes floor lot ratio and lot coverage.
+  - The fetch tool paraphrased the long sentence, so re-read paragraph (7)(c) verbatim before citing.
+- Access: Municode (library.municode.com) answered 403 (bot challenge), so the CURRENT text of every Municode-hosted code is NOT FOUND. The values below come from official PDFs on the jurisdictions' own sites, and from the repo's V11a hand table.
+- LL-eligible zoning polygons (zoning-verified, classes commercial, industrial and mixed) by jurisdiction: Gainesville 891, Alachua County 425, City of Alachua 134, High Springs 123, Newberry 103, Hawthorne 59, Waldo 49, Archer 40, LaCrosse 15, Micanopy 11.
+
+| Jurisdiction | Highest base FAR, any district | Districts / note | Source (section; URL; accessed) |
+|---|---|---|---|
+| Gainesville | no FAR limit in zoning (2017 adopted text) | MU-1, MU-2, OR, OF, CP, BUS, BA, BT, W, BI, I-1, I-2: no FAR row (density 20 to 30 du/ac, height 3 to 5 stories). Transects U3 to U9 and DT: no FAR row (DT 150 du/ac by right). Article IV mentions FAR only in the historic-district modification clause. Current Municode text NOT FOUND. | Sec. 30-4.20 Table V-8; Sec. 30-4.13 Table V-2; gainesvillefl.gov/files/assets/public/sustainable-development/documents/article-iv_20170720.pdf; 2026-11-22 |
+| Gainesville (comp plan FLU, not zoning) | 4.0 (Business Industrial FLU); Office and Commercial FLU use height "instead of a maximum floor area ratio" | | FLU Element Policy 4.1.1; gainesvillefl.gov/.../future-land-use-element_240919.pdf; 2026-11-22 |
+| Alachua County (unincorporated) | no FAR limit in the commercial table (2016 text). Industrial and mixed-use tables NOT FOUND. | AP, BP, BR, BH, BA, MB: height 35 to 65 ft, coverage 40% (AP, BP). FAR is defined in the ULDC but not used in that table. A 2024 draft Live Local section 402.195 reportedly says "no maximum floor area ratio"; it was not opened (403), so it is NOT FOUND. | Sec. 403.12 Table 403.12.1; growth-management.alachuacounty.us/formsdocs/Replacement_Pages_03_13_18.pdf; 2026-11-22 |
+| Alachua County (comp plan FLU, not zoning) | 1.0 (Springhills Activity Center; sub-areas 0.25 to 0.50) | | FLU Policy 2.2.1; growth-management.alachuacounty.us/compplan/futurelanduse; 2026-11-22 |
+| City of Alachua | 1.0 (1 acre or less); 0.75 and 0.5 on larger parcels | CBD, CC, CI, ILW, OR | V11a hand table: Sec. 5.1.3 Table 5.1-3 note [2], accessed 2026-11-05 (not re-opened this round) |
+| High Springs | 0.75 | C-1, C-2, C-3 | V11a hand table: Sec. 7.02.01 Table 7.02.01, 2026-11-05 |
+| Newberry | 1.0 (residential and agricultural notes); commercial and industrial NOT FOUND (the city PDF answered 404) | | V11a hand table: Sec. 4.x notes, 2026-11-05 |
+| Archer | 0.75 | C-1, C-2 | V11a hand table: Sec. 19.01, 2026-11-05 |
+| Micanopy | 0.75 | C-1, C-2 | V11a hand table: Sec. 2.02.04 E, 2026-11-05 |
+| Hawthorne, Waldo, LaCrosse | NOT FOUND | Waldo's Article 2 is a scan with no text layer; no official code located for Hawthorne or LaCrosse | waldo-fl.com/land-development-codes/; 2026-11-22 |
+
+- Read:
+  - Gainesville and unincorporated Alachua County cap intensity by density and height, not FAR, in the official zoning text that could be opened (2017 and 2016 versions). Together they hold 1,316 of the 1,850 LL-eligible zoning polygons. So the statutory FAR floor has no local FAR to scale there, and the density and height floors (D-1.26, which are modelled) carry the bill.
+  - The small cities cite FAR 0.75 to 1.0 for some districts, but those values come from the hand table and were not re-opened.
+  - The engine envelope has no FAR term at all, today or bill side, so wiring FAR would also cap today's units in those cities.
+  - That is a model change with a det bench, and it waits for the lead's word.
+
+## FAR decision (a), statute (7)(c) verbatim, and quiet-window bench prep (lead 2026-11-22)
+- FAR (2c26d7b): not wired.
+  - A Figure of a bill with a recorded (not simulated) floor_area_ratio rule carries the FAR line.
+  - A county Figure of 12001, and a state Figure over 12001 alone, get the researched words (figure.FAR_LINES; reworded after the lead re-check to say only what the sources show): "The Live Local floor-area-ratio floor is not modelled. In the zoning text that could be opened (Gainesville 2017, the unincorporated Alachua County commercial table 2016) no district sets a floor-area ratio; intensity there is by density and height, both modelled. The current Gainesville text and the County's industrial and mixed-use tables are NOT FOUND, and the floor-area ratios a few smaller cities set are not in the model."
+  - Every other Figure gets the plain line: "The Live Local floor-area-ratio floor is not modelled. Local floor-area ratios are not in the model, so the bill's effect may be understated where one binds."
+  - Tested in engine/tests/test_setaside_lines.py. The NOT FOUND rows of the research table stay as they are.
+- Statute (7)(c), verbatim from the official 2026 Florida Statutes text kept in the repo (engine/tests/fixtures/compiler/statutes/166.04151-2026.txt line 14 and 125.01055-2026.txt line 14, captured from https://www.flsenate.gov/Laws/Statutes/2026/166.04151 and /125.01055, committed 2026-10-03; the live pages were re-opened 2026-11-22 and match the opening words and the definition sentence):
+  - s.166.04151(7)(c): "A municipality may not restrict the floor area ratio of a proposed development authorized under this subsection below 150 percent of the highest currently allowed, or allowed on July 1, 2023, floor area ratio on any land in the municipality where development is allowed under the municipality's land development regulations. For purposes of this paragraph, the term "highest currently allowed floor area ratio" does not include the floor area ratio of any building that met the requirements of this subsection or the floor area ratio of any building that has received any bonus, variance, or other special exception for floor area ratio provided in the municipality's land development regulations as an incentive for development. For purposes of this subsection, the term "floor area ratio" includes floor lot ratio and lot coverage."
+  - s.125.01055(7)(c) is parallel, reading "A county", "on any unincorporated land in the county" and "the county's land development regulations".
+
+### Quiet-window bench prep (for the lead; none judged here)
+- Store: worktrees/V25-scratch/data (real Alachua). Fitted file: validation/fitted 12001-f3349e13... (real; 1,024 draws, seed 42). Run these only in a quiet window (load at or below 4; bench run refuses above that).
+- Context: Alachua has about 109,000 parcels, under both the old chunk (434,521 parcels; 434,176 in whole blocks) and the new one (352,426; 352,256 in whole blocks). So the chunk A/B on Alachua is expected neutral; the change bites only on counties above 352,256 parcels (statewide server).
+
+| Target | What it checks | Command |
+|---|---|---|
+| Chunk change a10c35f (352,426 parcels per chunk) | alachua_simulate_1024, alachua_reproduce and alachua_simulate_v2 at the tip against a10c35f^ (old chunk), each in its own detached copy | in worktrees/V25-ab-new at the tip and worktrees/V25-ab-old at a10c35f^: `B2P_DATA_DIR=<data> uv run python -m bench run --cases alachua_simulate_1024,alachua_reproduce,alachua_simulate_v2 --session V25 --results-dir <dir>`, then `uv run python -m bench compare <old results json> <new results json>` |
+| Live worker memory (D-2.5, FI-34) | peak decoded RSS while serving every point of a 2.x run, against LIVE_BYTES 1,280 MiB, and the 8e9 B sum | `B2P_DATA_DIR=<data> uv run python -m bench.live_rss --run <2.x run folder> --data <data>` |
+| Live p95 (D-4.6, 150 ms) and pre-bake wall (180 s, `estimate`) | live evaluate p50/p95 per point, saved-point read p95 and bake wall, on a real 2.x Alachua run | `B2P_DATA_DIR=<data> uv run python -m bench.live_p95 --run <2.x run folder> --data <data> --bake` |
+| Live p95 by scope (TL6) | county / RPC / state on the synthetic replica, stamped synthetic | `uv run python -m bench.live_scope --scope county --work <scratch>` (repeat with rpc and state) |
+| Amendment wall (Q5, `estimate`) | one level <= 1.25 x the warm base wall; full pre-bake <= 4 x n_levers x the base wall | `B2P_DATA_DIR=<data> uv run python -m bench.amend_wall --bill livelocal --work <scratch> --data <data>` (full pre-bake of livelocal: 10 levers, 28 levels); `--one` times only the first lever |
+
+- The 2.x run folder the live benches read: `B2P_DATA_DIR=<data> uv run b2p run simulate --counties 11 --scenarios livelocal --draws 1024 --seed 42 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha> --out <scratch>/runs`.
+- Builder smoke of amend_wall (load 74.5, not judged; transit-benchmark --one, cold base): base 11.4 s, level median 0.79 x, max 0.93 x. Since then the base is timed warm (f687eb1), so the ratios will rise. amend_wall's tests were written in the same step as the code, not run failing first (noted honestly).
+## NEXT
+- Lead: run the checker. Then, in a quiet window, judge the WP2 chunk A/B (alachua_simulate_1024, reproduce, live_p95) and the Q5 walls.
+- V27 WP1c: export the clause levels from the amendments file contract in WP3 part 6.
+- A test store where a clause moves numbers in both counties would make the assembly proof stronger.
+
+## Re-check of 915b61d (2026-11-22): cap rent NOT FOUND
+
+Bug: `_set_aside_rent` counted a NaN cap rent or NaN market rent as "not below". A county with no cap-rent row (66 of 67, rules/livelocal-rent-cap.yaml:32) would get the false line "cap rent is at or above market rent".
+
+Fix:
+- `SetAsideRent` gains `measured`: parcels with a set-aside share and a finite cap rent and market rent. A validator checks cap_below_market <= measured <= parcels. Schema, openapi.json and types.ts regenerated.
+- County line: measured 0 says "cap rent or market rent is NOT FOUND for this county ... not measured". Measured < parcels says "of M measured" and names the NOT FOUND rest.
+- State line counts only measured counties and names the unmeasured ones NOT FOUND.
+- Words say "parcels with a set-aside share" (what the count is), not "set-aside parcels".
+- Unit test of `_set_aside_rent` on hand-built arrays pins: premium > 0 flips a case, equal rents are not below (<, not <=), NaN cap, NaN market, NaN or 0 share, rooms 2 (0-bedroom cap and market set to flip).
+- Lows: `_checked` has its own -0.0 test; `edited_rules` and `amended_figure` fold -0.0 themselves, each tested.
+- The synthetic 12003 has no parcel with a set-aside share, so the NaN cap case is pinned on hand-built parcels, not on the run.
+
+Perf: one more boolean mask over the parcels in `_set_aside_rent`, inside the deterministic run (bench case alachua_simulate_1024 covers it; builder did not judge it).
+
+Old records (lead, after cdb2cbd): no committed run JSON, fixture (app/src/fixtures) or app dist file carries set_aside_rent (grep for cap_below_market: none; the field exists only on v3/V25 since 0828eec), and V25-scratch has none either. A run made locally between 0828eec and cdb2cbd would have failed the strict load, so `measured` is now optional: None loads, the county and state Figures say "This run was recorded before the cap rent and market rent were checked per parcel, so whether the 120% AMI cap rent lowers rent ... is not measured", never at or above market. A chunk without measured makes the county None. Test: test_a_run_recorded_before_the_measured_count_loads_and_says_not_measured.
+
+Lead re-check LOWs (after 2308974): the 12001 FAR line now says only what the sources show and names the NOT FOUND parts (test pins the words); amend_wall --one sets the pre-bake target from the levers run (levers_run, output prebake.n_levers and levers_of_bill), tested.
+
+## Quiet-window A/B, main merges, no-feedback line (2026-11-22)
+
+Quiet A/B (lead GO 21:50 to 21:59 EST): new = V25 tip e290e6b, old = a10c35f^ = 24506e6, real Alachua store (V25-scratch/data), fitted 12001 f3349e13, 1,024 draws, seed 42, 5 warm runs. The cap was raised to --max-load 6 for both sides (lead decision). Reason: Dropbox fileproviderd churn from the bench's own writes kept the 1-min load at 4.4 to 6.0 (default cap 4). Results and run outputs went under /private/tmp/b2p-v25-ab; the JSONs are copied to V25-scratch/ab/quiet-2026-11-22/. Rule: PASS = ratio within the gate and both spreads under 10%; NJ = a spread of 10% or more.
+
+| case / stage | old s | new s | new/old | verdict |
+|---|---|---|---|---|
+| reproduce process wall | 7.865 | 6.485 | 0.825 | PASS |
+| simulate_1024 total | 5.623 | 4.595 | 0.817 | NJ (spread 13.5% new) |
+| simulate_1024 aggregation and tornado | 1.495 | 0.899 | 0.601 | PASS |
+| simulate_v2 total | 12.252 | 12.333 | 1.007 | PASS |
+| simulate_v2 process wall | 14.098 | 14.074 | 0.998 | PASS |
+| simulate_v2 hazard draws and simulation | 3.968 | 3.985 | 1.004 | PASS |
+
+No judged regression. Both sides were also far from bench/baseline.json (simulate_1024 total 1.598 s there), which predates the 2026-11-21 store: a re-baseline follows as its own commit.
+
+Live benches (new tip, not judged by design):
+- live_rss: idle 125 MB, peak 372 MB (cap 1,280 MB); D-25 sum 7.05 GB (cap 8.0 GB).
+- live_p95 saved-point read: p95 0.17 ms.
+- live_p95 pre-bake: 16.0 s, 21 points.
+- live_scope (synthetic): county p95 81 ms, RPC p95 127 ms, state p95 332 ms (over 150 ms, as D-4.6 says: statewide sliders are jobs).
+- amend_wall: one level at most 1.06 x base (cap 1.25); pre-bake 79.6 s against a 117.3 s target.
+- Live evaluate on real Alachua: p95 1,165 ms, over the 150 ms target. A slider at a registered level reads its saved point; an off-grid point shows a wait state (the evaluate job). The proof that the app never live-evaluates at default slider points follows as its own commit.
+
+Main merges: 83579d7 (main 2595fe2, 8 conflicts), f59fce7 (259bdcd), 08ea0ba (dd68bae), 304ae92b (d8a750c8).
+- Manifest fields: both sides kept (adu_pooled, set_aside_rent, ledgers, layer_variant, method_variant).
+- Job kinds: sensitivity and variant from main, plus levers and clauses.
+- refuse_statewide is the first line of _queue_run, so it covers the run route and the statewide amendment route; EXPOSED_403 keeps the statewide amendment path.
+- remade() rebuilds a lever point with the run's own methods map and variant stamps.
+- Generated files regenerated.
+- f59fce7 also re-wraps main's test_statewide_exposed docstring (E501).
+
+Merge follow-ups:
+- 0198246a: a rule id may hold upper case (the workbench fixtures name rules S-1 to S-5 and failed the merged OpenAPI); two ids that differ only by case are refused, since a case-insensitive disk would give them one amendments folder.
+- c9ae63de: bench/live_scope reads YAML through read_yaml.
+
+Lead decision (D-3.2, G142), 17ea0daf and 758c599c:
+- Every lever point Figure's cannot_say carries the vocab term terms.no_feedback, "holds rents, land prices and the permit trend fixed: no price or demand feedback". It goes into points from evaluate, saved points, grids and the static export.
+- Tests first: an evaluated point and a baked saved point each carry it once.
+- The workbench W6 line reads it from vocab.ts.
+- The validator bundle is re-recorded 14490 -> 14574 B gz (the vocab chunk is lazy, so it is not on the first route).
+
+Full suite (make test lint, lock 23:24 to 23:50 EST) on 304ae92b: 8720 passed, 21 skipped, 2 failed.
+- test_yaml_guarded_sites (bench/live_scope yaml.safe_load): fixed in c9ae63de, and the test passes.
+- api test_a_dead_standby_is_replaced_by_a_fresh_child: _gone(pgid) timed out at 10 s under suite load. It passed 3 of 3 alone, with the other 14 standby tests. Read as a load flake, not a code failure.
+- make lint after the fix: rc 0.
+
+READY: unblocks V27, V25b
