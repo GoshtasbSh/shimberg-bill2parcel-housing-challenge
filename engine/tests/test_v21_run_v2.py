@@ -156,6 +156,24 @@ def test_the_run_log_prints_the_planted_labels(run: Path) -> None:
     assert "sensitivity bars come from the group Sobol job (V26)" in log
 
 
+def test_the_run_log_lists_the_atom_count_of_every_county(run: Path) -> None:
+    """D-2.6 (V25 row 33, 2026-11-23): the atoms are counted per county and the
+    count is published with the stage timers; each count is the rows of that
+    county's atom table."""
+    import pyarrow.parquet as pq
+
+    log = (run / "run.log").read_text(encoding="utf-8")
+    line = next(x for x in log.splitlines() if x.startswith("atoms by county: "))
+    listed = dict(
+        (k, int(v)) for k, v in
+        (x.split("=") for x in line.removeprefix("atoms by county: ").split(", "))
+    )  # fmt: skip
+    tables = sorted((run / "atoms").glob("*.parquet"))
+    assert tables, "a 2.x run publishes its atom tables"
+    want = {p.stem: pq.read_metadata(p).num_rows for p in tables}
+    assert listed == want
+
+
 def test_the_same_inputs_give_the_same_bytes(
     run: Path, data: Path, assumptions: Path, sha: str, tmp_path: Path
 ) -> None:

@@ -553,7 +553,7 @@ Quoted from each layer manifest's known_limits.
 
 ## `parcels-fgio`
 
-- Read only from a File Geodatabase downloaded by hand; set B2P_FGIO_GDB to its path and B2P_FGIO_LAYER to the layer name (default CADASTRAL_DOR).
+- Read from the parcels-fgio-rest layer (the same FGIO layer paged over REST, fetched first for a county it lacks) when B2P_FGIO_GDB is not set (A1-4, V25 row 18); with B2P_FGIO_GDB set, read from that File Geodatabase (B2P_FGIO_LAYER names the layer, default CADASTRAL_DOR). On real Alachua (REST snapshot 2026-11-16) the two paths gave the same 108,929 parcel ids with lot areas within 3e-10 relative and the same points; 9 ids were only in the geodatabase (another vintage).
 - The native projection is EPSG:6439 (NAD83(2011) / Florida GDL Albers, metres); lot_area_m2 is computed in that projection, in square metres.
 - The centroid lon and lat are reprojected to EPSG:4269 (NAD83 geographic degrees); the polygon geometry stays in the native projection.
 - The FGIO FeatureServer layer CADASTRAL_DOR held 10,950,718 features, 118,535 of them in Alachua (CO_NO 11), when opened on 2026-10-03.

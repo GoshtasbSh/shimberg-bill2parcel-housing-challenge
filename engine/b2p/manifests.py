@@ -1166,6 +1166,36 @@ class RecordedRule(BaseModel):
     clause: str = Field(min_length=1)
 
 
+class AduStatusCount(BaseModel):
+    """One today ADU status of a county's eligible lots (D-1.40, V25 row 10): how many
+    eligible lots have it and the jurisdictions (names of assumptions/baseline-zoning)
+    any of them lie in."""
+
+    model_config = _STRICT
+
+    lots: int = Field(ge=0)
+    jurisdictions: list[str]
+
+
+class AduBaseline(BaseModel):
+    """One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of
+    base_use_codes_adu) and those whose ADU status today is "not allowed" or
+    "unknown" in assumptions/baseline-zoning.yaml."""
+
+    model_config = _STRICT
+
+    use_codes: list[str] = Field(min_length=1)
+    eligible_lots: int = Field(ge=0)
+    not_allowed: AduStatusCount
+    unknown: AduStatusCount
+
+    @model_validator(mode="after")
+    def _within(self) -> "AduBaseline":
+        if self.not_allowed.lots + self.unknown.lots > self.eligible_lots:
+            raise ValueError("more lots by status than eligible lots")
+        return self
+
+
 class SetAsideRent(BaseModel):
     """One county of a set-aside: the parcels with a set-aside share, those of them
     with both a cap rent and a market rent (measured; NOT FOUND on the rest), and
@@ -1191,6 +1221,18 @@ class SetAsideRent(BaseModel):
         return self
 
 
+class ScenarioScope(BaseModel):
+    """A1-6 (V25 row 8): the scope of a bill for one county or city, as its rules file
+    names it (county FIPS or place GEOID codes) and, for a county, the land it covers
+    (rules.effective_county_area). A statewide bill records none."""
+
+    model_config = _STRICT
+
+    applies_to: Literal["county", "municipality"]
+    jurisdictions: list[str] = Field(min_length=1)
+    county_area: Literal["unincorporated", "whole_county"] | None = None
+
+
 class ScenarioRules(BaseModel):
     """The approved rule ids of one scenario and those recorded but not simulated."""
 
@@ -1205,12 +1247,18 @@ class ScenarioRules(BaseModel):
     # sets; no number reads it, so the Figures say it is not valued. Left out of the
     # file when None, so other runs keep their manifest bytes.
     term_years: float | None = None
+    # V25 row 8 (A1-6): the scope of a county or city bill; the Figures then say it
+    # applies only there and neighbours are not modelled. Left out when None (a
+    # statewide bill), so other runs keep their manifest bytes.
+    scope: ScenarioScope | None = None
 
     @model_serializer(mode="wrap")
     def _drop_no_term(self, handler: Any) -> Any:
         out = handler(self)
-        if isinstance(out, dict) and out.get("term_years") is None:
-            out.pop("term_years", None)
+        if isinstance(out, dict):
+            for key in ("term_years", "scope"):
+                if out.get(key) is None:
+                    out.pop(key, None)
         return out
 
     @model_validator(mode="after")
@@ -1338,6 +1386,9 @@ class RunManifest(BaseModel):
     # the parcels it reaches and those whose 120% AMI cap rent is below market rent;
     # None (left out of the file) on a run without a set-aside.
     set_aside_rent: dict[str, dict[str, "SetAsideRent"]] | None = None
+    # V25 row 10 (D-1.40): per county the eligible lots and those whose ADU status
+    # today is not allowed or unknown; None (left out of the file) on a run before it.
+    adu_baseline: dict[str, AduBaseline] | None = None
     # V27 (lead decision 2026-11-22, D-4.12): the sha256 of the clause ledger beside
     # each rules file of the run (<stem>-clause-ledger.csv), keyed by that rules
     # input's path. A recorded input, not in run_hash: the ledger changes no number,

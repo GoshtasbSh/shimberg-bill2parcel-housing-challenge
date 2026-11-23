@@ -149,9 +149,10 @@ public-gates:
 # Session 02: fetch every layer. A3 (team lead, 2026-11-06): b2p data fetch --all with no
 # county list fetches Alachua (11) only; all counties only with B2P_STATEWIDE=1 (server only).
 # Data goes to B2P_DATA_DIR (default data/); docs/data.md explains each layer.
-# Parcels come from the local File Geodatabase B2P_FGIO_GDB (default data/Parcels.gdb).
+# Parcels come from the local File Geodatabase B2P_FGIO_GDB (default data/Parcels.gdb when
+# it exists); without one they come from the FGIO REST layer (A1-4, V25 row 18).
 # Paths are quoted because the project folder name contains spaces.
-fetch fetch-sample: export B2P_FGIO_GDB ?= $(CURDIR)/data/Parcels.gdb
+fetch fetch-sample: export B2P_FGIO_GDB ?= $(wildcard $(CURDIR)/data/Parcels.gdb)
 fetch:
 	uv run b2p data fetch --all
 # Session F7 for V34 (G1): --sample skips a layer that lists a single download over

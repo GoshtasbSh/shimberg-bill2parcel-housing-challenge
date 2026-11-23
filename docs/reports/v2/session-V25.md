@@ -692,5 +692,42 @@ NOT DONE:
 - Full suite not run (lock); the broader subset above only.
 
 graphify: 1 query (evaluate API routes), returned oracle and app nodes only, so exact grep was used instead.
+## Completeness worklist rows 8, 9, 10, 18, 20, 33 (lead 2026-11-23, branch v3/V25-rows from main cc81af38)
+
+One commit per row, each test first. No headline moves: rows 8, 9 and 10 add cannot_say text only, row 33 adds a run.log line and row 18 changes where the parcel table comes from.
+
+| Row | Item | Commit | What now holds | Test |
+|---|---|---|---|---|
+| 33 | D-2.6 atoms per county | 0bcbea66 | A 2.x run's run.log lists `atoms by county: <fips>=<n>` next to the stage timers. The published run folder has no run.json; its stage timers live in run.log, and the deterministic chunk's run.json is the parcel stage. | `engine/tests/test_v21_run_v2.py::test_the_run_log_lists_the_atom_count_of_every_county` (each count = rows of atoms/<fips>.parquet) |
+| 9 | D-3.10 engine part | d7a33f57 | Every Figure of a bill with a set-aside term carries "the Live Local property-tax exemption (s.196.1978(3)) is not modelled, so the bill's effect is understated" and "up to 120% of area median income; this is not low-income housing". s.196.1978(3) opened 2026-11-23 (2026 Florida Statutes, leg.state.fl.us): the exemption for set-aside units of households up to 120 percent of median income. | `engine/tests/test_setaside_lines.py::test_both_who_benefits_lines_are_on_every_live_local_figure` |
+| 8 | A1-6 engine part | d3294e7e | A county or city bill records its scope in rules_simulated (left out for a statewide bill, so its bytes are unchanged). Every Figure of it carries "This bill applies only to county 12001 (the whole county). Parcels outside it are unchanged by construction." and the A1-6 neighbours line. The jurisdiction is named by code (county FIPS, place GEOID) because the engine holds no name table; the app maps codes to names. | `engine/tests/test_scope_lines.py` (3 tests: county run, place wording, statewide run carries neither) |
+| 10 | D-1.40 counts | 0bc7aaf8 | The deterministic run counts per county the eligible lots (base_use_codes_adu, DOR 001) and, for today's ADU status "not allowed" and "unknown" (assumptions/baseline-zoning.yaml), their lots and jurisdictions. The run sums them into manifest `adu_baseline`, and every adu-benchmark Figure prints the D-1.40 statement with n, x, m, y. Rule (the status is per jurisdiction and zoning class): a jurisdiction counts when any of its eligible lots has that status. NOT FOUND without eligible lots or on a run before the count. | `engine/tests/test_adu_statement.py` (3 tests; eligible lots checked against an independent use-code count) |
+| 18 | A1-4 REST consumer part | e3f8ceb6 | Without B2P_FGIO_GDB the parcels-fgio fetch reads the parcels-fgio-rest layer (fetching it first for a county it lacks) and merges its rows into one row per parcel id with the same `_parcels` merge, so no step is manual. `make fetch` passes data/Parcels.gdb only when it exists. | `engine/tests/test_layer_parcels_from_rest.py` (3 tests: planted REST server, areas against shapely sums, no second fetch, a named missing GDB still asks); `test_layer_parcels.py` no-GDB test now pins the REST path on a refused loopback port |
+| 20 | D-1.4 label + three results | none | NOT DONE: it conflicts with the lead decision of 2026-11-19 (case c, headline beta point 0, sweep, no study prior), so it waits for the lead's mapping (question sent 2026-11-23). | none |
+
+Real Alachua checks (read-only on bill2parcel/data, outputs under /private/tmp):
+- Row 10: 65,541 eligible lots. ADUs not allowed in 2 jurisdictions (Alachua County unincorporated, City of Alachua) covering 887 lots, 1.4%. Unknown in 9 jurisdictions covering 15,991 lots, 24.4%. Hand check: 887 / 65,541 = 1.35%, 15,991 / 65,541 = 24.40%. The count takes 0.005 s on 108,938 parcels (5-run median), after a first version took 0.144 s and was rewritten before commit.
+- Row 18: REST build (snapshot 2026-11-16, 118,526 polygon rows) against the GDB build: the same 108,929 parcel ids; lot area relative difference median 1.8e-11, p99 2.7e-10; the same lon and lat on every shared id; the same polygon row counts. 9 ids are only in the GDB build (another vintage). The REST build took 8.7 s.
+
+Checks:
+- Figure, golden, ADU, reproduce and levers tests: 279 passed, 2 skipped.
+- api test_runs and test_v28b_parcel_card: 87 passed.
+- Parcel, layer, licence and registry tests: 803 passed, 1 failed. The failure was the old manual-steps test, now rewritten: 21 passed.
+- Generated files: `make types` regenerated openapi.json, types.ts and run-manifest.schema.json; `tools/data_provenance.py` regenerated 1 line.
+- mypy clean on the changed engine modules.
+- `make lint` fails only on the 3 lines already on main (`api/b2p_api/parcels.py:89` twice, `api/b2p_api/supervisor.py:235`).
+
+Incident: before the old no-GDB test was rewritten, one run of it found no GDB and fetched the real Alachua REST layer from FGIO over the network (the public, keyless FGIO FeatureServer; Alachua only). Nothing was written to bill2parcel/data (its newest generation is still 2026-11-22). The rewritten test points the REST URL at a refused loopback port, so no test reaches the network.
+
+NOT DONE:
+- Row 20 (D-1.4): waits for the lead's decision on the label and the p10/p90, zero and sign-reversed results under case (c).
+- Row 8 app part (hatched "not in scope" render) and seriousness metrics: not in this engine part. The scope line names codes, not names.
+- Row 9 app part (the statute quote on the results page): not in this engine part.
+- Row 10 Overview text (F7): not done here; the Figure statement only.
+- Row 18 screen part (Data screen add, remove, variant and delta): V30, not here. The 9 GDB-only ids are not traced.
+- Worklist test file names differ: row 33's test is in test_v21_run_v2.py (it has the 2.x run fixture), row 10's in test_adu_statement.py.
+- Full suite not run (lock).
+
+graphify: 2 queries (D-1.4 beta and fee Figure fields: schema nodes only; REST parcel fetch: found ManualStepsNeeded and the parcels tests), the rest exact grep.
 
 READY: unblocks V27, V25b
