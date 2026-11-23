@@ -81,6 +81,29 @@ describe("Compare scenarios", () => {
     expect(await screen.findByText(/Ranking across builder response: not computed/, {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
+  // Flake fix (lead, main 594ccd5): the ranking kept its rows while the sweep loaded, but its element was remounted when the sweep
+  // arrived (a busy wrapper while pending, none after), so a median node found before then was detached. One node, both states.
+  it("keeps the ranking mounted when the beta sweep arrives", async () => {
+    const source = FixtureSource();
+    const loaded = await source.shell(hash);
+    if (loaded.status !== "ok") throw new Error(`Fixture shell: ${loaded.status}`);
+    const planted = { ...loaded.figure.state[0], median: 5100 };
+    type Sweep = Awaited<ReturnType<typeof source.sweep>>;
+    let arrive: (v: Sweep) => void = () => undefined;
+    const sweep = new Promise<Sweep>((r) => { arrive = r; });
+    render(
+      <DataSourceProvider source={{ ...source, shell: async () => ({ ...loaded, figure: { ...loaded.figure, state: [planted] } }), sweep: () => sweep }}>
+        <MemoryRouter initialEntries={[path]}><Route /></MemoryRouter>
+      </DataSourceProvider>,
+    );
+    const median = await screen.findByText(/\b5,100\b/, {}, { timeout: 5000 });
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    arrive({ status: "refused", refused: true, absent: true, schema_version: null, run_hash: hash } as Sweep);
+    expect(await screen.findByText(/Ranking across builder response: not computed/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(median.isConnected).toBe(true);
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
   it("moves the displayed median when the validated comparison fixture changes", async () => {
     const source = FixtureSource();
     const loaded = await source.shell(hash);
