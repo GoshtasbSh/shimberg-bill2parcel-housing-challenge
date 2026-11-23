@@ -1,16 +1,16 @@
 // The D-3.9 outcome-literal rules (worklist row 14): what counts as an outcome number typed into the app, which files are scanned, and
 // the narrow allowlist. app/src/outcome-literals.test.ts runs it on the tracked source and the production dist. Session V31 made it.
-// An outcome literal is a signed count ("+31,000", "−1,200"), a count of homes, units or lots ("5,900 homes"), a thousands range
-// ("14k–58k") or a percentage stated as a probability or chance ("68% probability"). Plain years, draw counts, statute numbers and
+// An outcome literal is a signed count ("+31,000", "-1,200"), a count of homes, units or lots ("5,900 homes"), a thousands range
+// ("14k-58k") or a percentage stated as a probability or chance ("68% probability"). Plain years, draw counts, statute numbers and
 // method wording ("8 of 10 simulated futures") are not outcomes. Run data JSON is never scanned: it holds the real numbers by design.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 
 const PATTERNS = [
-  { kind: "signed count", re: /(?<![\w.$])[+\-−]\d{1,3}(?:,\d{3})+(?![\d,])/g },
+  { kind: "signed count", re: /(?<![\w.$])[+\-\u2212]\d{1,3}(?:,\d{3})+(?![\d,])/g },
   { kind: "count of homes", re: /(?<![\w.$])\d{1,3}(?:,\d{3})+\s+(?:extra\s+|more\s+|new\s+)?(?:homes|units|lots|dwellings)\b/gi },
-  { kind: "thousands range", re: /(?<![\w.$])\d{1,4}k\s*[–—-]\s*\d{1,4}k\b/gi },
+  { kind: "thousands range", re: /(?<![\w.$])\d{1,4}k\s*[\u2013\u2014-]\s*\d{1,4}k\b/gi },
   { kind: "probability", re: /(?<![\w.$])\d{1,3}(?:\.\d+)?%\s+(?:probability|chance)\b/gi },
 ];
 
