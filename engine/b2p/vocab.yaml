@@ -144,7 +144,7 @@ groups:
         gloss: how many owners add an ADU is our estimate, not a measured rate
       - id: proxy_zoning
         label: Proxy zoning
-        # precision and recall from evidence/proxy-accuracy-alachua.yaml (docs/method.md section 24, run 7b5b4f43)
+        # precision and recall from evidence/proxy-accuracy-alachua.yaml (docs/method.md section 24; measured on run 7b5b4f43 data, the same counts on main 594ccd5, 2026-11-22)
         gloss: zoning estimated from the state land use map; of parcels the model calls single-family, 56 in 100 are; it finds 91 in 100 of them (Alachua only, checked 2026-11-22)
   empty_value:
     note: The label of a missing number (D-3.12 DM4 vote); the reason follows the colon.
