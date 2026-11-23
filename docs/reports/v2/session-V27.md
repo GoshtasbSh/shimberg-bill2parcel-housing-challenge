@@ -383,6 +383,28 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Tests first: 7 new, 6 failed before the code, and 4 mutants were killed (archive check, publish checks, overwrite guard, and the first run of the overwrite mutant before its test was added). The end-to-end test goes CLI run, `b2p publish-run`, `b2p publish` refused with k null, `b2p publish` with the test-only k (1 published run, bills.json, run.json). `app/e2e/static/make_site.py` now marks its run the same way, and the static e2e is still 15 passed, 1 skipped.
 - k stays counsel-gated: the repo file holds `k: null` and every publish path refuses on it.
 
+## WP1c lever grid and clause level export (lead queue 2026-11-22, branch v3/V27-wp1c)
+
+Branch v3/V27-wp1c = v3/V27-static plus a merge of v3/V25 26a1917 (c6543a9, no conflicts), V25's file contract (session-V25.md WP3 part 6). It is rebased or merged on main once V25 lands.
+
+- WP2b (statewide-job 403) is verified on 26a1917:
+  - `api/b2p_api/exposure.EXPOSED_403` holds `^/api/projects/[^/]+/amendments/statewide`, and `api/tests/test_exposure.py` has the exposed 403 and the loopback pass tests.
+  - A plain run request is held to the `B2P_API_COUNTIES` allowlist (`runs._queue_run`, default Alachua), so an exposed server cannot queue a statewide job unless its operator lists every county.
+- Code (7bec8bc), `engine/b2p/publish.run_payload`:
+  - Lever points: every baked point `<run>/levers/points/<lever>/<level>.json` (V25 `levers.bake`, the bytes `evaluate_point` gives) goes out unchanged as `runs/<run_id>/levers/<lever>/<level>.json`. `levers.json` lists, per lever, the registered levels that are baked (in levers.yaml order) and the default, with the note "exact pre-computed points; other values need the workbench" (D-4.12).
+  - A point folder that is not a registered lever, a file that is not a registered level, a point of another run, lever or level, a link or a non-JSON file is refused.
+  - Clause levels: every finished level `<run>/amendments/<rule>/<level>/` (amendment.json written last) ships its figure.json unchanged as `clauses/<rule>/<level>.json`. `clauses.json` lists, per clause, the field, the bill's own value, the finished levels and the affected counties. A level without amendment.json is unfinished and skipped.
+  - A record of another base run, a figure whose level or rule differs from its record or folder, or a file that is not a `b2p.amended_figure/1` is refused.
+  - Every file counts toward the 25 MB run cap and is listed with its sha256 in publish.json, so the static loader checks it like run.json.
+  - No k is needed: points and amended Figures are state and county bands; no cell counts go out.
+- Tests first (`engine/tests/test_publish_levers.py`, 12, on the V21 planted 2.x run with two levers baked; 11 failed or errored before the code):
+  - baked points byte for byte, with their index;
+  - the default point's Figures equal the published job Figures byte for byte (the checker gate "grid point == job Figure byte-equal");
+  - a run without points ships no lever files;
+  - 4 point refusals, finished clause levels with their index (an unfinished one skipped), and 4 clause refusals.
+- Mutants killed, 5 of 5: point run_hash check, unregistered level check, base run hash check, level folder name check (killed after the folder-name case was added), clause export dropped.
+- Counts: engine publish, levers, clauses and v21 128 passed, 1 skipped, plus 12 new; api publish, amend and evaluate 35 passed; bench 188; app src/data and static-build 245 passed, 2 skipped; make lint 0. No full suite.
+- Not yet: the static DataSource does not read levers.json or clauses.json. The sliders that snap to these points are F6.
 
 ## Judged-site gaps (lead order 2026-11-22, branch v3/V27-static, tests first)
 | Item | Commit | What |
@@ -401,6 +423,11 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - Not done here: the static levers.json and clauses.json units (they live on v3/V27-wp1c with WP1c's files), grids (WP1c after V25).
 
 
+## Static point units over the WP1c exports (lead order 2026-11-22, branch v3/V27-wp1c)
+- f6ea287 merges v3/V27-static into v3/V27-wp1c (publish keeps the lever, clause, rules and ledger exports; engine publish tests 69 passed).
+- 133c55e: `DataSource.points(run_hash, req)` with req levers, lever_point, clauses or clause_level. The static adapter fetches only listed files: levers.json, `levers/<lever>/<repr(level)>.json`, clauses.json, `clauses/<rule>/<repr(level)>.json`, sha checked. A lever point's answers go through the V09 validator; a point or level of another run, lever, rule, level or schema is refused. An id that is no slug, or a level whose Python repr name JS cannot match exactly (below 1e-4, from 1e16), fetches nothing. One method for the four keeps the lazy first-route delegate to one line: the four-method form cost +47 B and left 1 B under the cap.
+- gz first route on this branch: default 92,112 to 92,125 B, static 92,111 B (cap 92,160). Tests first: 30 new in src/data/points.test.ts; src/data, compare and static-build 310 passed. make lint rc 0.
+- No page reads them yet: the D2d slider card is F6 (Q3 (a)).
 ## Lead fixes after the 7c9c6ea merge (branch v3/V27-fix from main 7c9c6ea)
 | Fix | Commit | What |
 |---|---|---|
@@ -618,4 +645,34 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - (3) A w6 tile_baselines entry is added once the sliders are built (it is measured on the finished render).
 - Open: with the tier mask, W6's masks cover 12.46% of the frame (two strip masks 2.86%, large_area false, plus the tier fills). The gate lifts the 5% cap only when every mask of the frame is large_area, so W6 needs a lead ruling: a w6 cap ceiling (MASK_CAP_CEILINGS plus an allowances mask_caps row, as d2b 7.1%) or large_area true on the strip masks.
 
-CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
+## wp1c checker fix (8f51579 NEEDS WORK) on v3/V27-wp1c
+
+- a44be3e merges v3/V25 cdb2cbd (lever_point/2 with levers_sha, saved_point). 72d07b2 merges v3/V27-fix 464afe6.
+- d11fd05: the static reader reads lever_point/2. 89be3b5: the exporter (engine/b2p/publish.py _lever_files, _clause_files).
+- A point goes out only when levers.saved_point accepts it. The key is the run_hash, lock_sha, levers file sha and store stamp; the stamp is true only when the project label is the sample label. The key is built once per run; a test pins it equal to levers._key.
+- A stale point is left out and out of the index, and a lever with no point left leaves the index.
+- Bench (baked fixture, 10 points, 20 alternated calls, load 40 to 80): _lever_files 2.8 ms before, 3.9 ms after. Without the once-per-run key it was 5.9 ms.
+
+| Item | Test |
+|---|---|
+| saved_point only (levers.yaml edited after bake, other store stamp, other data.lock) | test_a_point_saved_point_refuses_is_not_exported[levers-yaml, synthetic, lock]; test_a_lever_with_no_point_left_is_not_in_the_index; test_the_exporters_point_key_is_saved_points_key |
+| P2 point level vs file name | test_a_point_that_is_not_the_runs_is_refused[level-vs-name] |
+| P3 lever vs folder | test_a_point_that_is_not_the_runs_is_refused[lever-vs-folder] |
+| P4 lever folder link or file | test_a_point_that_is_not_the_runs_is_refused[lever-dir-link, lever-dir-file] |
+| P6 record and Figure both another run | test_a_clause_level_that_is_not_the_runs_is_refused[both-other-run] |
+| P7 partial bake | test_a_partial_bake_lists_only_its_baked_levels |
+| P9 clause rule id (app slug rule) | test_a_clause_level_that_is_not_the_runs_is_refused[rule-id] |
+| P10 amendment schema | test_a_clause_level_that_is_not_the_runs_is_refused[record-schema] |
+| J10 answers.run_hash in the static reader | app src/data/points.test.ts "leverPoint refuses answers of another run (checker J10)" |
+| Low: .tmp- files, refused.json | test_temp_files_and_the_refusal_record_are_skipped |
+| Low: a directory named <level>.json | test_a_point_that_is_not_the_runs_is_refused[level-dir] |
+| Low: exporter answers.run_hash | test_a_point_that_is_not_the_runs_is_refused[answers-other-run] |
+| Low: clause levels the app cannot name; a clause level on another data.lock | test_a_clause_level_the_site_cannot_serve_is_left_out[unnamed-small, unnamed-big, stale-lock] |
+
+- Mutation sweep over the 14 guards in publish.py: all killed. The only survivor at first, an index keeping a lever with no level, was killed by the no-point-left test. The J10 mutant was killed after its case was made consistent in itself, so the V09 validator no longer caught it first.
+- Checks:
+  - engine: publish_run, publish_rules, publish_levers and levers 90 passed; ruff, mypy and import lint clean;
+  - vitest: src/data and perf 307 passed; static e2e 29 passed, 3 skipped;
+  - first-route gz: default 90,866 B, static 90,904 B.
+
+CARRYOVER: publish bench judged by the lead, sliders over the exported points (F6, D2d) -> V27 (resume)

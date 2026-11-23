@@ -57,6 +57,7 @@ export function lazyFixtureSource(load: () => Promise<{ FixtureSource: () => Dat
     methods: call("methods"),
     places: call("places"),
     sweep: call("sweep"),
+    points: call("points"),
     laterField: import.meta.env.MODE === "figma" ? (key, frame) => laterField(key, frame) : () => undefined, // laterField is figma-only
   };
 }

@@ -50,10 +50,20 @@ export type MethodsUnit = Pick<AnswersFile, "run_hash" | "methods_ref" | "method
 export type Entry = Readonly<Record<string, unknown>>;
 export type RulesUnit = { run_hash: string; rules: Entry[] };
 export type LedgerUnit = { run_hash: string; entries: Entry[] };
+/** The four point requests (V27) and the unit each returns. */
+export type PointRequest =
+  | { unit: "levers" }
+  | { unit: "lever_point"; lever: string; level: number }
+  | { unit: "clauses" }
+  | { unit: "clause_level"; rule_id: string; level: number };
+export type PointUnit<R extends PointRequest> = R["unit"] extends "levers" ? LeversUnit : R["unit"] extends "lever_point" ? LeverPointUnit
+  : R["unit"] extends "clauses" ? ClausesUnit : ClauseLevelUnit;
 /** V27 (D-3.16 e): the run's beta sweep (the engine's beta_sweep.json) as the ranking chart reads it: the state medians at each beta. */
 export type SweepUnit = { run_hash: string; sweep: BetaSweep };
 export type { PlacesUnit } from "./places";
 import type { PlacesUnit } from "./places";
+export type { ClauseLevelUnit, ClausesUnit, LeverPointUnit, LeversUnit } from "./points";
+import type { ClauseLevelUnit, ClausesUnit, LeverPointUnit, LeversUnit } from "./points";
 
 /** Design-only shell presentations. Real adapters read the same shell for every presentation. */
 export type ShellFrame = "d8" | "m13";
@@ -70,6 +80,9 @@ export interface DataSource {
   places(run_hash: string): Promise<Result<PlacesUnit>>;
   /** V27 (D-3.16 e): the beta sweep of a 2.x run, for the ranking across builder response; refused when the run has none. */
   sweep(run_hash: string): Promise<Result<SweepUnit>>;
+  /** V27 (D-4.12): the run's exact pre-computed points: the lever index, one lever point, the clause index or one finished clause
+   *  level; refused when the run publishes none. One method for the four, so the lazy first-route delegate stays one line. */
+  points<R extends PointRequest>(run_hash: string, req: R): Promise<Result<PointUnit<R>>>;
   /** A frame value whose field figure.v1.json lacks (the F1 later-field file), in the Vite mode figma only; undefined elsewhere, and the
    *  component then hides that element. Typed apart from the Figure on purpose. */
   laterField(key: string, frame?: string): string | undefined;
@@ -87,6 +100,7 @@ export type UnitRequest =
   | { unit: "ledger" }
   | { unit: "places" }
   | { unit: "sweep" }
+  | PointRequest
   | { unit: "methods" };
 
 /** found: the raw unit JSON; superseded_by names the newer run or is null. Not found: the run is not in this workspace. */
@@ -258,6 +272,11 @@ async function read<T>(loader: UnitLoader, run_hash: string, req: UnitRequest, p
   return { status: "ok", ok: true, figure, fixture: raw.fixture };
 }
 
+const points = () => import("./points");
+const refuse = (): never => {
+  throw new Refusal();
+};
+
 /** A DataSource over any UnitLoader. FixtureSource uses it now; the V28 static and API adapters pass their own loader. */
 export function createSource(loader: UnitLoader): DataSource {
   return {
@@ -277,6 +296,15 @@ export function createSource(loader: UnitLoader): DataSource {
         }),
       ),
     sweep: (h) => read(loader, h, { unit: "sweep" }, parseSweep),
+    points: <R extends PointRequest>(h: string, req: R) =>
+      points().then((m) =>
+        read(loader, h, req, (v, d, run) => {
+          const r: PointRequest = req;
+          const u = r.unit === "levers" ? m.parseLevers(d, run) : r.unit === "clauses" ? m.parseClauses(d, run)
+            : r.unit === "lever_point" ? m.parseLeverPoint(v, d, run, r.lever, r.level) : m.parseClauseLevel(d, run, r.rule_id, r.level);
+          return (u ?? refuse()) as PointUnit<R>;
+        }),
+      ),
     laterField: (key, frame) => loader.laterField(key, frame),
   };
 }
