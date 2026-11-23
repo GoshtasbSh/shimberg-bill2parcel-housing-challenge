@@ -8,6 +8,8 @@ export const TASKS = {
   T3: "Find the exact words in the bill behind this number.",
   T4: "What changes in your House district, and how many districts passed?",
   T5: "Review these three drafted rules. One quote does not support its rule. Then try to run.",
+  // V31 (AMENDMENT-A2.md A2-11 Y11): the W7 parcel lookup task, simulated only (scripted personas), n stated, no time claim.
+  T6: "For Gainesville, find one lot Live Local changes, name the clause and its status (PROXY or cited).",
 } as const;
 
 export type Task = keyof typeof TASKS;

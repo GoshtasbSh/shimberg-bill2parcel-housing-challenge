@@ -4,126 +4,148 @@
     {
       "type": "route",
       "route": "questions",
-      "at": 1794641927515
+      "at": 1795416282550
     },
     {
       "type": "start",
       "task": "T1",
-      "at": 1794641927991
+      "at": 1795416283023
     },
     {
       "type": "focus",
       "target": "link",
-      "at": 1794641928035
+      "at": 1795416283075
     },
     {
       "type": "click",
       "target": "link",
-      "at": 1794641928036
+      "at": 1795416283075
     },
     {
       "type": "route",
       "route": "state",
-      "at": 1794641928357
+      "at": 1795416283398
     },
     {
       "type": "focus",
       "target": "heading",
-      "at": 1794641928373
+      "at": 1795416283415
     },
     {
       "type": "answer",
       "task": "T1",
       "status": "synthetic",
-      "at": 1794641928378
+      "at": 1795416283417
     },
     {
       "type": "response",
       "task": "T1",
       "choice": "proxy",
-      "at": 1794641928930
+      "at": 1795416283985
     },
     {
       "type": "start",
       "task": "T2",
-      "at": 1794641928963
+      "at": 1795416284021
     },
     {
       "type": "answer",
       "task": "T2",
       "status": "backtest_not_passed",
-      "at": 1794641928978
+      "at": 1795416284034
     },
     {
       "type": "response",
       "task": "T2",
       "choice": "builder_response_not_backtested",
-      "at": 1794641929062
+      "at": 1795416284154
     },
     {
       "type": "start",
       "task": "T3",
-      "at": 1794641929096
+      "at": 1795416284187
     },
     {
       "type": "focus",
       "target": "button",
-      "at": 1794641929130
+      "at": 1795416284221
     },
     {
       "type": "click",
       "target": "button",
-      "at": 1794641929130
+      "at": 1795416284221
     },
     {
       "type": "response",
       "task": "T3",
       "choice": "unknown",
-      "at": 1794641933196
+      "at": 1795416288302
     },
     {
       "type": "start",
       "task": "T4",
-      "at": 1794641933231
+      "at": 1795416288335
     },
     {
       "type": "route",
       "route": "questions",
-      "at": 1794641933583
+      "at": 1795416288687
     },
     {
       "type": "answer",
       "task": "T4",
       "status": "not_computed",
-      "at": 1794641934129
+      "at": 1795416289219
     },
     {
       "type": "response",
       "task": "T4",
       "choice": "unknown",
-      "at": 1794641934506
+      "at": 1795416289395
     },
     {
       "type": "start",
       "task": "T5",
-      "at": 1794641934554
+      "at": 1795416289439
     },
     {
       "type": "route",
       "route": "workbench",
-      "at": 1794641934912
+      "at": 1795416289776
     },
     {
       "type": "answer",
       "task": "T5",
       "status": "not_computed",
-      "at": 1794641935021
+      "at": 1795416289841
     },
     {
       "type": "response",
       "task": "T5",
       "choice": "unknown",
-      "at": 1794641935192
+      "at": 1795416290063
+    },
+    {
+      "type": "start",
+      "task": "T6",
+      "at": 1795416290093
+    },
+    {
+      "type": "route",
+      "route": "workbench",
+      "at": 1795416290415
+    },
+    {
+      "type": "answer",
+      "task": "T6",
+      "status": "proxy",
+      "at": 1795416290475
+    },
+    {
+      "type": "response",
+      "task": "T6",
+      "choice": "proxy",
+      "at": 1795416290644
     }
   ]
 }
