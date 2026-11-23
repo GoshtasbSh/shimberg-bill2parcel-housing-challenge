@@ -843,6 +843,8 @@ def send(event):
     events.write(json.dumps(event) + "\\n")
     events.flush()
 args = json.loads(sys.stdin.buffer.read())
+# -I ignores PYTHONPATH: import the engine of the API's own tree (worktree-safe)
+sys.path.insert(0, args["engine"])
 from pathlib import Path
 from b2p.public import run_sensitivity
 try:
@@ -852,6 +854,16 @@ except (OSError, ValueError) as exc:
     sys.exit(3)
 send({"result": path.name})
 """
+
+
+def engine_root() -> Path:
+    """The folder that holds the API's own b2p package, so a child (python -I,
+    PYTHONPATH ignored) imports the same engine in a worktree or checker copy."""
+    import b2p.public
+
+    return Path(b2p.public.__file__).resolve().parents[1]
+
+
 NOT_2X = "The sensitivity job reads a 2.x run's fitted hazard; this run is 1.x."
 NO_SENSITIVITY = "The sensitivity job has not written a record for this run yet."
 
@@ -884,10 +896,13 @@ def sensitivity_child(ctx: JobContext, s: Settings, folder: Path) -> str:
     try:
         done = supervisor.communicate(
             child,
-            json.dumps({"run": str(folder), "data": str(s.data_dir)}).encode("utf-8"),
+            json.dumps(
+                {"run": str(folder), "data": str(s.data_dir),
+                 "engine": str(engine_root())}
+            ).encode("utf-8"),
             on_line=on_line,
             stderr_tail=RUN_STDERR_TAIL,
-        )
+        )  # fmt: skip
     except supervisor.ChildOverMemory as over:
         supervisor.stop_child(child)
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))

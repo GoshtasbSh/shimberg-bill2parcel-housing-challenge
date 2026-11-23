@@ -156,3 +156,34 @@ def _record(run_id: str, run_hash: str) -> dict[str, Any]:
         "labels": [sensitivity.BETA0_LABEL], "outputs": [], "code_id": "c" * 64,
         "wall_s": 0.0,
     }).model_dump(mode="json")  # fmt: skip
+
+
+def test_the_child_imports_the_engine_of_the_apis_own_tree(
+    client: TestClient, settings: Settings, run_project: str, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """The child runs python -I (PYTHONPATH ignored), so in a worktree or a checker
+    copy it could import another tree's b2p; the API passes its own engine folder.
+    A planted engine in that folder proves the child imports it."""
+    from b2p_api import runs as api_runs
+
+    fake = tmp_path / "engine" / "b2p"
+    fake.mkdir(parents=True)
+    (fake / "__init__.py").write_text("", encoding="utf-8")
+    (fake / "public.py").write_text(
+        "def run_sensitivity(run, data):\n"
+        "    raise ValueError('planted engine of the API tree')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(api_runs, "engine_root", lambda: tmp_path / "engine")
+    pid = run_project
+    a = run_done(client, pid, seed=24)
+    folder = _as_2x(settings, pid, a)
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    job = runner.submit(
+        "sensitivity", pid,
+        functools.partial(api_runs._sensitivity_work, s=settings, folder=folder),
+    )  # fmt: skip
+    done = _wait(client, job.id)
+    assert done["state"] == "failed", done
+    assert "planted engine of the api tree" in done["error"]["reason"].lower()
