@@ -57,7 +57,7 @@ The FGIO statewide parcels come as a File Geodatabase downloaded by hand (docs/d
 
 1. Download the statewide parcels as a File Geodatabase from https://geodata.floridagio.gov/datasets/FGIO::florida-statewide-parcels/about.
 2. Unzip it into the gitignored `data/` folder as `data/Parcels.gdb` (or set `B2P_FGIO_GDB` to another `.gdb` folder; set `B2P_FGIO_LAYER` when the layer is not `CADASTRAL_DOR`).
-3. Run `uv run b2p data fetch parcels-fgio` (or `make fetch-sample`). Without the geodatabase the fetch prints these steps and the layer stays without data.
+3. Run `make fetch-sample`, or `B2P_FGIO_GDB="$PWD/data/Parcels.gdb" uv run b2p data fetch parcels-fgio` (the layer reads the folder from `B2P_FGIO_GDB` and refuses when it is unset; the make targets set it to `data/Parcels.gdb`). Without the geodatabase the fetch prints these steps and the layer stays without data.
 
 Sizes of the downloads the real Alachua 2.x run needs beyond `make fetch-sample` (from the layer files and this Mac, 2026-11-22):
 
@@ -89,7 +89,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | `make lint` | ruff, ruff format, mypy, import and call lints, the uv.lock digest, NOTICE, generated types and figure files, generated docs, app typecheck and the hex-colour lint |
 | `make guard` | Fails if a forbidden path (private plans, secrets, data files) is tracked |
 | `make guard-tests` | The shell guard tests in `tests/guard-*.sh` (run first by `make test`) |
-| `make fetch-sample` | `b2p data fetch --all --counties 11`: every layer for Alachua into `data/`, plus the small statewide tables |
+| `make fetch-sample` | `b2p data fetch --all --counties 11 --sample`: every layer for Alachua into `data/`, plus the small statewide tables; `--sample` skips a layer that lists a single download over 100 MB and prints its command |
 | `make fetch` | `b2p data fetch --all`; on a local machine also Alachua only (team lead rule A3) |
 | `make geo-context` | The Georgia and Alabama context band of the results maps (one Census file), then `b2p data notice` |
 | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs` (not backtested as a fit: 1.8 a year against 1,672.2 observed, docs/method.md section 18) |
@@ -149,7 +149,7 @@ The judged site is static and read-only (06-DESIGN D-4.12). It shows each projec
 
 ## API
 
-The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 only, with one job worker that runs compiles and simulation runs one at a time.
+The API (Session 08) is a FastAPI server over the engine, bound to 127.0.0.1 by default (`B2P_API_HOST`; a non-loopback bind is refused unless login, TLS and a public origin are set, docs/DEPLOY.md), with one job worker that runs compiles and simulation runs one at a time.
 
 - Start: `make api`. With no `B2P_WORKSPACE` it serves the synthetic sample in `workspace/sample` (its own data, layers, projects and jobs folders), seeded on first start with one project, "Benchmarks (synthetic sample, illustrative)", one committed rules version and one run of the five benchmarks. Everything it serves is labeled "synthetic sample (illustrative)"; none of it is real data. `make api-sample` rebuilds the seed only when it is missing, and `uv run python -m b2p_api.app seed-sample --force` rebuilds it from scratch.
 - Real workspace: set `B2P_WORKSPACE` to a folder under the repo, for example `<repo>/workspace/alachua`, and the server serves it as is, with data from `B2P_DATA_DIR` or `<repo>/data`, labeled "Alachua sample". A workspace outside the repo and the data folder works for the API, but `b2p reproduce` cannot re-check its runs. One server per workspace: a second one is refused with "Another API server is already using this workspace.", and a second `make api` stops with "port 8000 is in use".
