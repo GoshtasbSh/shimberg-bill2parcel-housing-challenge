@@ -244,3 +244,36 @@ def test_b2p_data_fetch_sample_names_the_skipped_layer_and_exits_0(
     err = capsys.readouterr().err
     assert "syn-big: skipped by the sample fetch" in err
     assert "fetch it on purpose with: b2p data fetch syn-big --counties 11" in err
+
+
+def test_a_layer_listed_at_exactly_the_cap_is_fetched(
+    tmp_path: Path, signals: Path
+) -> None:
+    # Checker LOW (2026-11-22): the cap skips only a download OVER 100 MB; one listed
+    # at exactly 100,000,000 bytes is fetched (pins > against >=).
+    from b2p.registry import SAMPLE_MAX_BYTES
+
+    layers = tmp_path / "layers"
+    add(layers, signals, "syn-edge")
+    m = layers / "syn-edge" / "manifest.yaml"
+    m.write_text(
+        m.read_text(encoding="utf-8")
+        + "download:\n  listed_bytes: 100000000\n"
+        + "  extent: county\n  listed: synthetic\n",
+        encoding="utf-8",
+    )
+    (s,) = fetch_all(layers=layers, workers=1, max_bytes=SAMPLE_MAX_BYTES)
+    assert s.problem is None
+
+
+def test_counties_census_declares_its_national_zip_under_the_cap() -> None:
+    # Checker LOW: the national TIGER county zip is listed at 83,989,800 bytes
+    # (layers/counties-census/manifest.yaml known_limits), so the sample keeps it.
+    from b2p.registry import SAMPLE_MAX_BYTES, scan
+
+    root = Path(__file__).resolve().parents[2]
+    (cc,) = [s for s in scan(root / "layers") if s.id == "counties-census"]
+    assert cc.manifest is not None and cc.manifest.download is not None
+    d = cc.manifest.download
+    assert (d.listed_bytes, d.extent) == (83_989_800, "national")
+    assert d.listed_bytes <= SAMPLE_MAX_BYTES

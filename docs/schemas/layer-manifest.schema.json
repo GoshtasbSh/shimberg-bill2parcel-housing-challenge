@@ -7,7 +7,8 @@
         "extent": {
           "enum": [
             "county",
-            "statewide"
+            "statewide",
+            "national"
           ],
           "title": "Extent",
           "type": "string"

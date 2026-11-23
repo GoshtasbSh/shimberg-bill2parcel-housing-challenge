@@ -932,7 +932,7 @@ class DownloadSize(BaseModel):
     model_config = _STRICT
 
     listed_bytes: int = Field(gt=0)
-    extent: Literal["county", "statewide"]
+    extent: Literal["county", "statewide", "national"]
     listed: str = Field(min_length=1)  # where and when the size was listed
 
 
