@@ -11,6 +11,7 @@ from typing import Any
 from b2p import levers
 from b2p.figure import (
     PROTOCOL,
+    SE_GT0_MISMATCH,
     SE_MISMATCH,
     SE_NO_MEANINGFUL,
     SE_NO_REPLICATES,
@@ -176,6 +177,30 @@ def test_a_replicate_row_with_no_estimate_gives_its_reason(
             assert f.se_p_gt0 is not None and f.se_p_note is None
 
 
+def test_each_se_is_copied_on_its_own_when_only_its_chance_matches(
+    run: Path,  # noqa: F811
+) -> None:
+    m, state, counties = _parts(run)
+    plain = {_key(f): f for f in _difference(answers_from_run(run))}
+    rows = [
+        r.model_copy(
+            update={
+                "p_gt0": _moved(r.p_gt0),
+                "p_meaningful": plain[(r.scenario, r.county_fips)].p_meaningful,
+                "se_p_meaningful": 0.02,
+            }
+        )
+        for r in _rows(run).values()
+        if (r.scenario, r.county_fips) in plain
+    ]
+    effect = meaningful_effect(PROTOCOL)
+    for f in _difference(
+        answers(m, state, counties, read_outcome_draws(run), effect, se=rows)
+    ):
+        assert f.se_p_gt0 is None and f.se_p_meaningful == 0.02
+        assert f.se_p_note == SE_GT0_MISMATCH
+
+
 def _moved(p: float | None) -> float:
     """A planted chance that differs from p by at least 0.25."""
     q = p or 0.0
@@ -191,7 +216,7 @@ def test_a_replicate_row_that_does_not_match_the_figure_is_not_copied(
     ]
     for f in _difference(answers(m, state, counties, read_outcome_draws(run), se=rows)):
         assert f.se_p_gt0 is None and f.se_p_meaningful is None
-        assert f.se_p_note == SE_MISMATCH
+        assert f.se_p_note == SE_GT0_MISMATCH
 
 
 def test_saved_lever_points_of_the_older_schema_are_made_again() -> None:

@@ -620,8 +620,12 @@ SE_NO_REPLICATES = (
     "no standard error"
 )
 SE_MISMATCH = (
-    "SE pending: the run's replicate rows do not match this Figure's chances, so their "
-    "standard errors are not shown"
+    "SE pending: the run's replicate rows give another chance above T than this "
+    "Figure, so that standard error is not shown"
+)
+SE_GT0_MISMATCH = (
+    "SE pending: the run's replicate rows count another chance above zero than this "
+    "Figure (they leave out rounding noise), so that standard error is not shown"
 )
 SE_NO_MEANINGFUL = (
     "SE pending: the run's replicate rows have no chance above T, so that chance has "
@@ -639,24 +643,28 @@ def _same(a: float | None, b: float | None) -> bool:
 def _chance_se(
     row: SeResult | None, p_gt0: float, p_meaningful: float | None
 ) -> dict[str, Any]:
-    """The chance SEs of one difference Figure from its replicate row (D-4.7): each is
-    copied only when the row's chance is this Figure's, else None and se_p_note
-    says why."""
+    """The chance SEs of one difference Figure from its replicate row (D-4.7): each SE
+    is copied only when the row's chance equals this Figure's, else it is None and
+    se_p_note says why (the first reason when both are missing)."""
     if row is None:
         return {"se_p_note": SE_NO_REPLICATES}
     if row.no_estimate_reason is not None:
         return {"se_p_note": f"SE pending: {row.no_estimate_reason}"}
-    if not _same(row.p_gt0, p_gt0):
-        return {"se_p_note": SE_MISMATCH}
-    out: dict[str, Any] = {"se_p_gt0": row.se_p_gt0}
-    if p_meaningful is None:
-        return out
-    if row.p_meaningful is None:
-        out["se_p_note"] = SE_NO_MEANINGFUL
-    elif not _same(row.p_meaningful, p_meaningful):
-        out["se_p_note"] = SE_MISMATCH
+    out: dict[str, Any] = {}
+    notes: list[str] = []
+    if _same(row.p_gt0, p_gt0):
+        out["se_p_gt0"] = row.se_p_gt0
     else:
-        out["se_p_meaningful"] = row.se_p_meaningful
+        notes.append(SE_GT0_MISMATCH)
+    if p_meaningful is not None:
+        if row.p_meaningful is None:
+            notes.append(SE_NO_MEANINGFUL)
+        elif _same(row.p_meaningful, p_meaningful):
+            out["se_p_meaningful"] = row.se_p_meaningful
+        else:
+            notes.append(SE_MISMATCH)
+    if notes:
+        out["se_p_note"] = notes[0]
     return out
 
 
