@@ -110,9 +110,52 @@ Build (failing test first each):
 ## TEAM LEAD REVIEW
 | Item | Decision (project lead, 2026-11-22) | Status |
 | --- | --- | --- |
-| Q1 per-lot chance | OK: a new engine function on the run's own draws, using the run's own default option rule from its manifest (never a hard-coded smooth_max), uncapped by the county ceiling and labelled so, cached per run, with the sum test (summed lots equal the county total per draw on a planted unconstrained run) | WP3 |
-| Q2 parcel summaries with the chosen provider | OK, built last in WP3: the key only in the X-B2P-LLM-Key header; tests that the API access log, error responses and any cache key never hold the key, plus the V05c canary; a note file and a STATUS row | WP3 |
-| Q3 source kind of each changed field | OK: measure the one-lot resolve first, then choose (read time under 200 ms warm, else one compact column) | WP3 |
-| Q4 bench store | OK: a scratch Alachua 2.x store linked to bill2parcel/data, no parcel copies, removed at merge | WP3 |
+| Q1 per-lot chance | OK: a new engine function on the run's own draws, using the run's own default option rule from its manifest (never a hard-coded smooth_max), uncapped by the county ceiling and labelled so, cached per run, with the sum test (summed lots equal the county total per draw on a planted unconstrained run) | done d093e58 |
+| Q2 parcel summaries with the chosen provider | OK, built last in WP3: the key only in the X-B2P-LLM-Key header; tests that the API access log, error responses and any cache key never hold the key, plus the V05c canary; a note file and a STATUS row | done 4a1f996, 9ed5598; note written; STATUS row text in the note for the lead |
+| Q3 source kind of each changed field | OK: measure the one-lot resolve first, then choose (read time under 200 ms warm, else one compact column) | measured 0.5 ms a lot: read time, done 0537d7d |
+| Q4 bench store | OK: a scratch Alachua 2.x store linked to bill2parcel/data, no parcel copies, removed at merge | worktrees/V28b-scratch (runs only, 14 MB); remove at merge |
 | Order | WP0 and the defaultBill fix first, then WP1, then WP3. WP1 was already built when the order came; it was committed after WP0's tests went green | done |
-| Text-width records | TW-w8-light and TW-w8-dark and the frame:w8 tile baselines in allowances.json, measured with the approved method; for review | open |
+| Text-width records | TW-w8-*, TW-w7-* and the frame:w8 and frame:w7 tile baselines in allowances.json, measured with the approved method; for review | open |
+
+## WP3 BUILT: Parcel lookup and the A1-7 card (frame W7), with A2-8 and Q2
+
+### Engine (b2p.lot, exported in b2p.public)
+- lot_outlook (d093e58): one lot on its finished 2.x run's own draws. atoms.lot_atoms builds the lot's own atom per side from its k rows of each det file (it reads the needed columns of each file in full, then takes the k rows: see Perf); runs.run_hazard remakes the run's draws from its atom tables and replay file (each checked against the manifest's sha); the ADU alpha step is now runs._hazard_u, shared with _hazard_sim. Units from hazard.evaluate with no ceiling; the yearly chance from the run's own option rule (its manifest's methods map, never a default) as P = 1 - keep^(1/5); UNCAPPED_LABEL on every number (lead decision Q1).
+- lot_changes (0537d7d, Q3 measured first): the lot's one store row resolved at read time with the run's own rules files and baseline (checked against their input hashes), default settings, references and scope; per changed field today's value, source kind and text, the bill's value and the rules that changed it (clause, quote); fit limit today and under the bill per option; direction None until rules carry one (A1-1).
+- lot_facts (95623cf): priced options per side. lot_place (a2535b7): zoning class and source, zoning code, acres, DOR use code; never an owner field.
+- Perf (79498af): a per-run (county, parcel id) -> place index and one read per side file per lot with only the needed columns. Each read is of whole columns, then .take(rows): the det files are one row group each (real Alachua 762,566 rows), so a row filter cannot skip data; measured on the real scratch run 45.5 ms (today.parquet, 22 columns) and 49.1 ms (the bill's options.parquet, 25 columns) per side file, median of 5 warm, once per lot (the last 8 lots kept). A row-group read measured slower on an Alachua-size file (169 ms vs 133 ms, 30 random columns). Reading only the lot's rows needs smaller row groups in the det files, which changes the run files' bytes; not done. TEAM NOTE.
+
+
+### API
+- ParcelPayload.card (2e1cf41, a7c41c2, b7823d9): the A1-7 line, the uncapped label, place, each side's yearly chance, five-year homes and ADU homes (the engine's Level), best option and option slots, priced options, What changed here and why. A 1.x run has no card. The run's draws are cached per run folder (2 kept).
+- Q2 (4a1f996): the summary with the user's chosen provider: base_url and model in the query (both or neither, base_url checked), the key only in that request's X-B2P-LLM-Key header (refused without echo, redacted while the request runs, never stored); the summary cache key adds "host · model", never the key; the summary carries written_by. Note file panel/run-2026-10-29-v3/NOTE-S08-LEAD-V28b.md, with the STATUS row text for the Decisions table.
+
+### Page (05a0c29, 9ed5598)
+- /workbench/projects/:id/parcels: search the latest run by parcel ID or site address (no external geocoder), open a hit, read the card with the A1-7 line first; the lot's sketch shows as an image (no SVG markup runs in the page); Write a summary with AI uses the provider held on Settings. Figma mode draws the frame from the design fixture: the map's 132 parcel rectangles come from the pack's node boxes, each classed plain, grey (tier-3) or selected from the light PNG.
+- Pixel gate W7: light 0.07 %, dark 0.13 %, geometry 0, coverage 239/239, all 7 checks green; text-width records and tile baselines (frame:w7/light 3.8, frame:w7/dark 5.76) measured with the approved method. W8 stays green.
+- The map clips its grid with clip-path, not overflow, so the 1.4.12 and 1.4.4 checks see no clipped text. Glyphs (→, ▸) use GlyphText aligned text-top, so a line's Range has one top.
+
+### Tests
+- Engine: test_v28b_lot_outlook.py 9 (the sum test: summed lot units equal the county total per draw on a planted synthetic run; the A2-8 gate: every changed field has a clause or a PROXY / NOT FOUND label; the option rule is the manifest's).
+- API: test_v28b_parcel_card.py 3 (card shape, card refusals, no owner field in any search or card response), test_parcels.py +2 Q2 tests (the stub saw the key as the Bearer header; no response, log record, cache file or file name holds it; another model is another cache entry; refusals), test_parcels.py 39 pass with the additive written_by field.
+- App: parcel-page.test.tsx 5 (search, card order, 1.x, a refused card, no run, the summary request alone carries the key), parcel-lookup.spec.ts (axe clean at 1440 and 390 px, light and dark; no horizontal scroll).
+
+### Bench (real Alachua scratch run, worktrees/V28b-scratch linked to bill2parcel/data, no parcel copies; removed at merge)
+- Search (GET /parcels?q=, code unchanged): median 60 ms over 18 queries.
+- Card: once per run and county 0.4 to 1.7 s (draws, index, baseline 0.64 s, county parcels 0.82 s); then the full card (outlook, changes, facts, place) median 205 ms on 10 distinct lots, 167 ms on a repeat (481 ms before the read sharing).
+- The real run's outputs with this branch's engine are content-identical to the base (det tables equal; places_unit.json differs only by its run_hash); hazard stage 2.57 s base (cold) vs 1.98 s.
+- First-route JS 92,146 B gzip (cap 92,160; V30-fix tip 92,063): +83 B in all (two lazy routes, the bill() seam), after the route-table helper won 28 B back. TEAM NOTE: 14 B headroom.
+
+### Checker fixes on a7c41c2 (lead 2026-11-22, tests first, each mutant killed)
+- lot._resolver: the rules and baseline input hashes are checked on every call, not only on a cache miss. A hit compares each input's stat stamp (path, mtime_ns, size, inode); a moved stamp hashes the files again; a changed file refuses and leaves the cache. Test: a run copy whose rules input is a tmp file serves a card, the file is edited in place, the next card refuses (mutant "return the hit unchecked" fails it).
+- api lot_card: every engine refusal (OSError, ValueError, LookupError with pyarrow's ArrowKeyError, TypeError, ArrowException, duckdb.Error) is card_refused; the inspector keeps its option results, not computed list and sketch, sets card None and says why in the new ParcelPayload.card_note (a sentence; a KeyError-type error names only its type). W7 shows "The parcel card is not shown: <why>". Tests: KeyError, ArrowKeyError and OSError give 200 with the same results (mutant "no LookupError" fails it); parcel-page.test.tsx +1.
+- p = 1 - keep^(1/5): the option rule is wrapped to hand back a known keep per draw and slot; p, 1 - (1 - p)^5 = 1 - keep and the units pass-through are checked (mutant p = 1 - keep/5 fails it). The engine fixture's lots have no valid option (p = 0), so the units alone cannot pin it there.
+- Two runs on one app: two runs of one project (the registered fit pins seed 42 and 1024 draws, so they differ by benchmarks) get their own lot cache entry, draws and det folders; a repeat reuses the entry (mutant "key without the folder" fails it).
+- fitted.registered(): a listed file edited in place drops out, and every file drops out once the protocol is edited (mutant "no stat in the memo key" fails it).
+- Allowances TW-w8-light, TW-w8-dark and the w8 tile baselines (4.22, 2.69): lead 2026-11-22 reviewed.
+
+### Not done
+- WP2 (Data and methods variants, W4 and W4b) waits for V25b (the variant jobs); lead Q5 2026-11-22: wait for V25b; if V25b is not on main when WP3 is done, build the Layers-only Data page (no variant button, state shown).
+- Load flakes seen once each under parallel load and green alone twice: pages.test "remembers the opened project", run-pages "slow input check" (no code of this session).
+
+CARRYOVER: WP2 -> V28b (after V25b)
