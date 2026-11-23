@@ -850,7 +850,8 @@ meant to be changed in the UI settings; no value lives in code.
 - Current value and source: 2015 and 2025, eleven years. Estimate (lead decision D6
   and ruling R3, 2026-10-11); 2025 is the latest annual county file in the
   `permits-bps` layer.
-- Effect on results (measured on the Alachua sample, 2026-10-11): observed mean
+- Effect on results (historical: measured on the Alachua sample, 2026-10-11, before
+  V20-overlap; the current mean over 2015 to 2020 is in section 16.2): observed mean
   1,971 units a year (1-unit 779.7, 2-units 4.9, 3-4 units 1.6, 5+ units 1,184.7).
   The engine's today-side median is 0 a year (90th percentile 9.6), because no parcel
   is feasible at the default costs (section 4), so the error is -1,971 (-100 percent).
@@ -1014,7 +1015,9 @@ they lead to. Session 12 shows it on the Evidence screen.
 Run `20261011T170200205000Z-b2e31b7d` (assumptions fl-2026q3 1.6.0, seed 42, 1,000
 draws, five years), labeled Alachua sample:
 
-- Backtest 2015 to 2025: the Census counted 1,971 new units a year in Alachua; the
+- Backtest 2015 to 2025 (historical: run b2e31b7d of 2026-10-11, before V20-overlap;
+  the current figures are in the dated note below): the Census counted 1,971 new units
+  a year in Alachua; the
   engine predicts 0 a year with no bill (90th percentile 9.6), so the error is -1,971
   (-100 percent). This is a coverage gap, not a fit: at the default costs no parcel is
   feasible (section 4), and no value is tuned from the backtest.

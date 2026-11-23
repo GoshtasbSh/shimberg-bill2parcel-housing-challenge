@@ -1135,10 +1135,30 @@ def _side_columns(
             array = pc.dictionary_encode(pa.array(joined, pa.string()))
         elif joined.dtype == object:
             array = pa.array(joined, pa.string())
+        elif key == "insurance":
+            array = pa.array(joined, mask=_insurance_unfound(side))
         else:
             array = pa.array(joined)
         out[_SIDE_NAMES[key][int(bill)]] = array
     return out
+
+
+def _insurance_unfound(side: _SideResult) -> Array | None:
+    """Return the null mask of the annual insurance column (V20-overlap, lead
+    2026-11-22): True where the parcel's insurance is NOT FOUND, so the file holds
+    null there, never a partial sum. None (no nulls) when no option carries the found
+    flags (insurance not modeled, or terms made before V20-overlap) or every flag is
+    True (the common case: no mask pass, speed only)."""
+    found = [side.pf[o].insurance_found for o in RUN_OPTIONS]
+    if all(f.size == 0 or bool(f.all()) for f in found):
+        return None
+    parts = [
+        ~np.asarray(f, dtype=bool)
+        if f.size
+        else np.zeros(side.pf[o].insurance.size, bool)
+        for o, f in zip(RUN_OPTIONS, found, strict=True)
+    ]
+    return np.concatenate(parts)
 
 
 def _fee_missing(side: _SideResult) -> pa.DictionaryArray:

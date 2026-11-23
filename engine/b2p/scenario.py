@@ -1878,8 +1878,10 @@ def _bound(
 ) -> None:
     """at_least: the larger of the current value and the operand, where the current
     value is NOT FOUND the operand, where it is no limit (NaN, found) no limit;
-    at_most: the smaller, where the current value is NaN the operand. A NaN operand
-    (reference NOT FOUND) leaves the parcel as it is."""
+    at_most: the smaller, where the current value is no limit (NaN, found) the
+    operand; where it is NOT FOUND it stays NOT FOUND (a cap on an unknown value is
+    not a value; V20-overlap, lead). A NaN operand (reference NOT FOUND) leaves the
+    parcel as it is."""
     cur = np.asarray(side[name], dtype=np.float64)
     v = np.broadcast_to(np.asarray(operand, dtype=np.float64), cur.shape)
     nf = side_nf.get(name)
@@ -1891,7 +1893,7 @@ def _bound(
     if op == "at_least":
         new = np.where(blank, np.where(cur_nf, v, np.nan), np.fmax(cur, v))
     else:
-        new = np.where(blank, v, np.fmin(cur, v))
+        new = np.where(blank, np.where(cur_nf, np.nan, v), np.fmin(cur, v))
     _write(side, base, name, sel, new[sel])
     if nf is not None:
         _write(side_nf, base_nf, name, sel, cur_nf[sel] & np.isnan(new[sel]))
