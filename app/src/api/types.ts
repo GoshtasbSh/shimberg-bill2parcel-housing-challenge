@@ -820,7 +820,8 @@ export interface paths {
         /**
          * List Levers
          * @description The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in
-         *     the registered order; 404 for an unknown run, 409 for an unfinished one.
+         *     the registered order; 404 for an unknown run, 409 for an unfinished one. A 1.x
+         *     run has no atoms to move, so it lists none and W6 draws no slider.
          */
         get: operations["list_levers_api_projects__project_id__runs__run_id__levers_get"];
         put?: never;

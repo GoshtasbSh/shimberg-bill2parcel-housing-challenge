@@ -788,6 +788,10 @@ def _is_2x(folder: Path) -> bool:
         return False
 
 
+# Session V27 (F6): the public name of the 2.x test, for b2p_api.evaluate.list_levers.
+is_2x = _is_2x
+
+
 def beta_sweep_of(
     folder: Path,
 ) -> tuple[Literal["not_applicable", "computing", "ready"], list[BetaSweepRow] | None]:

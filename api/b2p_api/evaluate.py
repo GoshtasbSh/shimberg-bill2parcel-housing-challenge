@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from b2p_api import live, store, supervisor
 from b2p_api.app import SAMPLE_LABEL, ApiError, Refusal, Settings, settings_of
 from b2p_api.jobs import Job, JobContext, RunnerDep
-from b2p_api.runs import read_manifest, run_dir
+from b2p_api.runs import is_2x, read_manifest, run_dir
 
 log = logging.getLogger("b2p_api.evaluate")
 router = APIRouter(
@@ -299,8 +299,10 @@ class LeverOut(BaseModel):
 @router.get("/projects/{project_id}/runs/{run_id}/levers")
 def list_levers(project_id: str, run_id: str, s: SettingsDep) -> list[LeverOut]:
     """The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in
-    the registered order; 404 for an unknown run, 409 for an unfinished one."""
-    _run_folder(s, project_id, run_id)
+    the registered order; 404 for an unknown run, 409 for an unfinished one. A 1.x
+    run has no atoms to move, so it lists none and W6 draws no slider."""
+    if not is_2x(_run_folder(s, project_id, run_id)):
+        return []
     table = load_levers()
     return [
         LeverOut(

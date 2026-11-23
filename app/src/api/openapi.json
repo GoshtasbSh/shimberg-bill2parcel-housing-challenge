@@ -10527,7 +10527,7 @@
     },
     "/api/projects/{project_id}/runs/{run_id}/levers": {
       "get": {
-        "description": "The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in\nthe registered order; 404 for an unknown run, 409 for an unfinished one.",
+        "description": "The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in\nthe registered order; 404 for an unknown run, 409 for an unfinished one. A 1.x\nrun has no atoms to move, so it lists none and W6 draws no slider.",
         "operationId": "list_levers_api_projects__project_id__runs__run_id__levers_get",
         "parameters": [
           {
