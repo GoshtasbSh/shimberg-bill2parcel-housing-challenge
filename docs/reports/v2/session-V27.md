@@ -599,4 +599,15 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - F6 design after V25 merges: workbench.ts gets evaluate(project, run, lever, level), readPoint and the job follow from the V25 types. W6 (ResultsPage) renders one GridSlider per lever from the run's lever grid, busy and runHash from this controller, and the exact-point chip from state.chip. Then the masks.json W6 mask goes, the pixel and axe gates run (the design pack must be restored first), and slider == job byte-equal for 3 grid points (D-4.5).
 - Gap for the lead: D-3.2 says every slider Figure carries the cannot_say line "holds rents, land prices and the permit trend fixed: no price or demand feedback" (G142). On v3/V25 the engine does not write it into a point's cannot_say; the line exists only as Figma-mode copy (app/src/workbench/copy.ts RUN_FIGMA.holds). It must come from the engine (V25) for the controller's check to pass on real points.
 
+
+## F6 step 3 ready: design pack and W6 gate commands (lead 2026-11-22)
+
+- Design pack restored with the RUNBOOK-v3 command from private-docs 8069db5 (docs/design/, 40 MB, gitignored, never committed); docs/design/figma-v2/INDEX.md is present.
+- Scope check (lib/pack.ts loadScope, no browser): with B2P_SESSION=F6, w6 and w6-rerunning are both checked with no mask (39 frames in scope, 0 errors). Without an id, w6 carries the F6-pending mask and w6-rerunning is "not built yet (builder F6)". So the F5 mask goes away by the F6 id itself, with no masks.json edit; the two strip masks (final-approval build condition) stay.
+- Commands, from worktrees/V27 after the F6 wiring:
+  - W6 pixel, both themes, while building: `cd app && pnpm fixtures:design && B2P_SESSION=F6 FIGMA_REQUIRED=1 pnpm e2e:figma --grep "^w6"`
+  - Full pixel gate (every built frame, RUNBOOK-v3 section 1 step 2): `B2P_SESSION=F6 FIGMA_REQUIRED=1 make figma-diff`
+  - Axe, both themes: `cd app && B2P_SESSION=F6 FIGMA_REQUIRED=1 pnpm e2e:axe --grep "axe w6"`
+  - V31 keyboard and slider script (on main): `cd app && pnpm exec playwright test e2e/a11y-gate.spec.ts`
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
