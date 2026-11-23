@@ -10,7 +10,21 @@ export const FIGMA_RUN_HASH = "2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c
  *  reads it (V28b): pages take the alias from the active DataSource's bill(). */
 export const fixtureBill = (): string | undefined => bill || undefined;
 
+// Session V27 (static adapter): in the judged static build the default run and bill alias are the first published bill's, read from the
+// site's index by main.tsx before the first render (staticSource.boot); "" until then or when nothing is published, never the fixture's.
+let staticLatest = "";
+let staticBill = "";
+export function setStaticLatest(run_hash: string | null, bill_alias: string | null = null): void {
+  staticLatest = run_hash ?? "";
+  staticBill = bill_alias ?? "";
+}
+
+/** The active build's bill alias: the static build's first published bill (set by boot), else the fixture's. The app-wide lazy
+ *  source's bill() (context.tsx) is this, so pages read it through DataSource.bill() (V28b x V27). */
+export const defaultBill = (): string | undefined => (import.meta.env.MODE === "static" ? staticBill || undefined : fixtureBill());
+
 export function defaultRunHash(): string {
   if (import.meta.env.MODE === "figma") return FIGMA_RUN_HASH;
+  if (import.meta.env.MODE === "static") return staticLatest;
   return typeof latest_run_of_bill === "string" ? latest_run_of_bill : "";
 }

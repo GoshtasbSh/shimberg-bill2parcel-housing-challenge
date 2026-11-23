@@ -4,6 +4,7 @@
 // chunk). createSource() holds that logic once; FixtureSource (fixtureSource.ts) and the V28 static and API adapters only supply a
 // UnitLoader, so callers never change. No fetch code lives here.
 import type { AnswersFile, CountyFigure, Figure, StateFigure } from "../api/figure";
+import type { BetaPoint, BetaSweep } from "../charts/RankAcrossBeta";
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Result: one discriminated union. Narrow on `status` (or on the literal flag of each variant).
@@ -11,7 +12,14 @@ import type { AnswersFile, CountyFigure, Figure, StateFigure } from "../api/figu
 /** A unit that loaded and passed the validator. `fixture` is true when the run is a fixture (FIXTURE banner, ARCH-18). */
 export type Ok<T> = { status: "ok"; ok: true; figure: T; fixture: boolean };
 /** ARCH-17 refusal: the unit failed the V09 validator (or the unit checks). Nothing of it is ever rendered. */
-export type Refused = { status: "refused"; refused: true; schema_version: string | null; run_hash: string | null };
+export type Refused = {
+  status: "refused";
+  refused: true;
+  schema_version: string | null;
+  run_hash: string | null;
+  /** V27: the run publishes no such unit (an unlisted file): pages say "not computed". Without it a published unit failed its check. */
+  absent?: true;
+};
 /** The run_hash is malformed (ARCH-4) or not in this workspace; latest_run_of_bill is the newest run of the bill when known. */
 export type UnknownRun = { status: "unknown_run"; unknown_run: true; latest_run_of_bill: string | null };
 /** A newer run replaced this one: render read-only with the "superseded by <run>" banner (D-3.3). */
@@ -33,14 +41,17 @@ export type ShellUnit = { run_hash: string; schema_version: string; methods_ref:
 export type CountyUnit = { run_hash: string; schema_version: string; methods_ref: string; county_fips: string; figures: CountyFigure[] };
 /** One slider grid of one county, loaded lazily when a slider panel opens (ARCH-18). V28 may refine the cell shape. */
 export type GridUnit = { run_hash: string; schema_version: string; methods_ref: string; county_fips: string; grid_index: number; figures: Figure[] };
-/** The run.json fields D7 shows (run-manifest.schema.json names): run_hash, run_id, data.lock sha, seed and engine version. */
-export type RunUnit = { run_hash: string; run_id: string; lock_sha: string | null; seed: number; engine_version: string };
+/** The run.json fields D7 shows (run-manifest.schema.json names): run_hash, run_id, data.lock sha, seed and engine version, and
+ *  (Session F7, Q2) the registered analyses the run computed ("id@semver", run manifest "analyses"; [] when none or absent). */
+export type RunUnit = { run_hash: string; run_id: string; lock_sha: string | null; seed: number; engine_version: string; analyses: string[] };
 /** The run's methods map (answers.json carries it once, A2-M2). */
 export type MethodsUnit = Pick<AnswersFile, "run_hash" | "methods_ref" | "methods">;
 /** A JSON object entry whose schema a later session owns (rules: V28, ledger: V30); pages read named string fields only. */
 export type Entry = Readonly<Record<string, unknown>>;
 export type RulesUnit = { run_hash: string; rules: Entry[] };
 export type LedgerUnit = { run_hash: string; entries: Entry[] };
+/** V27 (D-3.16 e): the run's beta sweep (the engine's beta_sweep.json) as the ranking chart reads it: the state medians at each beta. */
+export type SweepUnit = { run_hash: string; sweep: BetaSweep };
 export type { PlacesUnit } from "./places";
 import type { PlacesUnit } from "./places";
 
@@ -57,6 +68,8 @@ export interface DataSource {
   methods(run_hash: string): Promise<Result<MethodsUnit>>;
   /** V30 (A2-10 UI): the place rollup unit, parsed by ./places (loaded on demand). */
   places(run_hash: string): Promise<Result<PlacesUnit>>;
+  /** V27 (D-3.16 e): the beta sweep of a 2.x run, for the ranking across builder response; refused when the run has none. */
+  sweep(run_hash: string): Promise<Result<SweepUnit>>;
   /** A frame value whose field figure.v1.json lacks (the F1 later-field file), in the Vite mode figma only; undefined elsewhere, and the
    *  component then hides that element. Typed apart from the Figure on purpose. */
   laterField(key: string, frame?: string): string | undefined;
@@ -76,11 +89,12 @@ export type UnitRequest =
   | { unit: "rules" }
   | { unit: "ledger" }
   | { unit: "places" }
+  | { unit: "sweep" }
   | { unit: "methods" };
 
 /** found: the raw unit JSON; superseded_by names the newer run or is null. Not found: the run is not in this workspace. */
 export type RawUnit =
-  | { found: true; data: unknown; fixture: boolean; superseded_by: string | null }
+  | { found: true; data: unknown; fixture: boolean; superseded_by: string | null; /** V27: the run publishes no such unit. */ absent?: boolean }
   | { found: false; latest_run_of_bill: string | null };
 
 export interface UnitLoader {
@@ -89,8 +103,9 @@ export interface UnitLoader {
   laterField(key: string, frame?: string): string | undefined;
   /** The newest run of the bill when known without a load (used for a malformed run_hash, which must make no load). */
   latestKnown?(): string | null;
-  /** The bill's D-3.3 route alias (:bill) from this source's bill index, or undefined when it names none (V28b). */
-  bill?(): string | undefined;
+  /** The bill's D-3.3 route alias (:bill) from this source's bill index, or null/undefined when it names none (V28b; the static
+   *  loader answers null until its index is read, V27). */
+  bill?(): string | null | undefined;
 }
 
 /** ARCH-4: a run_hash is 64 lowercase hex (the same pattern as app/src/api/validate.ts HEX64). */
@@ -118,9 +133,12 @@ class Refusal extends Error {
   }
 }
 
-function head(d: unknown, run_hash: string): Obj & { run_hash: string; schema_version: string; methods_ref: string } {
+/** The unit head: its run_hash, a major.minor.patch schema_version of the major the app knows (D-3.5, the validator's SCHEMA_MAJOR,
+ *  never a copy) and a methods_ref. An unknown major is refused even when every Figure passes (Session V27, checker S2). */
+function head(v: Validate, d: unknown, run_hash: string): Obj & { run_hash: string; schema_version: string; methods_ref: string } {
   if (!isObj(d) || d.run_hash !== run_hash) throw new Refusal();
-  if (!isStr(d.schema_version) || !SEMVER.test(d.schema_version) || !isRunHash(d.methods_ref)) throw new Refusal(isStr(d.schema_version) && SEMVER.test(d.schema_version) ? d.schema_version : null);
+  const sv = isStr(d.schema_version) && SEMVER.test(d.schema_version) ? d.schema_version : null;
+  if (sv === null || Number(sv.split(".")[0]) !== v.SCHEMA_MAJOR || !isRunHash(d.methods_ref)) throw new Refusal(sv);
   return d as Obj & { run_hash: string; schema_version: string; methods_ref: string };
 }
 
@@ -153,28 +171,33 @@ const entries = (v: unknown): Entry[] => {
 type Parse<T> = (v: Validate, data: unknown, run_hash: string) => T;
 
 const parseShell: Parse<ShellUnit> = (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (!Array.isArray(h.places)) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, state: figures(v, h.figures, h, isState), places: h.places.map(place),
     ...(isStr(h.noteCitation) ? { noteCitation: h.noteCitation } : {}) };
 };
 
 const parseCounty = (fips: string): Parse<CountyUnit> => (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (h.county_fips !== fips) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, figures: figures(v, h.figures, h, countyOf(fips)) };
 };
 
 const parseGrid = (fips: string, grid_index: number): Parse<GridUnit> => (v, d, run_hash) => {
-  const h = head(d, run_hash);
+  const h = head(v, d, run_hash);
   if (h.county_fips !== fips || h.grid_index !== grid_index) throw new Refusal(h.schema_version);
   return { run_hash, schema_version: h.schema_version, methods_ref: h.methods_ref, county_fips: fips, grid_index, figures: figures(v, h.figures, h, anyFigure) };
 };
 
+/** A run manifest analyses entry (engine/b2p/manifests.py AnalysisRef). */
+const ANALYSIS_REF = /^[a-z][a-z0-9_]*@\d+\.\d+\.\d+$/;
+
 const parseRun: Parse<RunUnit> = (_v, d, run_hash) => {
   if (!isObj(d) || d.run_hash !== run_hash || !isStr(d.run_id) || !isStr(d.engine_version) || !Number.isInteger(d.seed)) throw new Refusal();
   if (d.lock_sha !== null && !isRunHash(d.lock_sha)) throw new Refusal();
-  return { run_hash, run_id: d.run_id, lock_sha: d.lock_sha, seed: d.seed as number, engine_version: d.engine_version };
+  const analyses = d.analyses === undefined ? [] : d.analyses;
+  if (!Array.isArray(analyses) || !analyses.every((a) => typeof a === "string" && ANALYSIS_REF.test(a))) throw new Refusal();
+  return { run_hash, run_id: d.run_id, lock_sha: d.lock_sha, seed: d.seed as number, engine_version: d.engine_version, analyses: [...analyses] };
 };
 
 const parseMethods: Parse<MethodsUnit> = (_v, d, run_hash) => {
@@ -194,11 +217,38 @@ const parseLedger: Parse<LedgerUnit> = (_v, d, run_hash) => {
   return { run_hash, entries: entries(d.entries) };
 };
 
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** The loader's { run_hash, rows } with the engine's BetaSweepRow list (b2p.manifests). Every row is checked; the state rows become the
+ *  points, in rising beta, point 0 first; one label for the whole sweep (it is the rule text, and "planted" marks test data). A point
+ *  given twice, a text or negative number, a second label or no beta 0 refuses the unit, never a guessed order. */
+const parseSweep: Parse<SweepUnit> = (_v, d, run_hash) => {
+  if (!isObj(d) || d.run_hash !== run_hash || !Array.isArray(d.rows) || d.rows.length === 0) throw new Refusal();
+  const labels = new Set<string>();
+  const byBeta = new Map<number, Record<string, number | null>>();
+  for (const r of d.rows as unknown[]) {
+    if (!isObj(r) || !isStr(r.scenario) || (r.level !== "state" && r.level !== "county") || !isNum(r.beta) || r.beta < 0 || !isStr(r.label)) throw new Refusal();
+    if (r.median !== null && !isNum(r.median)) throw new Refusal();
+    labels.add(r.label);
+    if (r.level !== "state") continue;
+    const medians = byBeta.get(r.beta) ?? {};
+    if (Object.hasOwn(medians, r.scenario)) throw new Refusal();
+    medians[r.scenario] = r.median as number | null;
+    byBeta.set(r.beta, medians);
+  }
+  const betas = [...byBeta.keys()].sort((a, b) => a - b);
+  if (labels.size !== 1 || betas[0] !== 0) throw new Refusal();
+  const [rule] = labels;
+  const points: BetaPoint[] = betas.map((beta) => ({ label: beta === 0 ? "beta 0 (no builder response)" : `beta ${Number(beta.toPrecision(3))}`, beta, medians: byBeta.get(beta) ?? {} }));
+  return { run_hash, sweep: { rule, betaCap: betas[betas.length - 1], planted: rule.startsWith("planted"), points } };
+};
+
 /** The one pipeline: ARCH-4 check (no load on failure), one load, the unit checks and the V09 validator, then a Result. */
 async function read<T>(loader: UnitLoader, run_hash: string, req: UnitRequest, parse: Parse<T>): Promise<Result<T>> {
   if (!isRunHash(run_hash)) return { status: "unknown_run", unknown_run: true, latest_run_of_bill: loader.latestKnown?.() ?? null };
   const raw = await loader.load(run_hash, req);
   if (!raw.found) return { status: "unknown_run", unknown_run: true, latest_run_of_bill: isRunHash(raw.latest_run_of_bill) ? raw.latest_run_of_bill : null };
+  if (raw.absent) return { status: "refused", refused: true, schema_version: null, run_hash, absent: true };
   let figure: T;
   try {
     figure = parse(await loadValidator(), raw.data, run_hash);
@@ -232,7 +282,8 @@ export function createSource(loader: UnitLoader): DataSource {
           return u;
         }),
       ),
+    sweep: (h) => read(loader, h, { unit: "sweep" }, parseSweep),
     laterField: (key, frame) => loader.laterField(key, frame),
-    bill: () => loader.bill?.(),
+    bill: () => loader.bill?.() || undefined,
   };
 }

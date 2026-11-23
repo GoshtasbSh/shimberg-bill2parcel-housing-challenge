@@ -35,6 +35,22 @@ B11 = {
     "12005": ([1200, 1300, *range(1190, 1181, -1)], [9, 9, *[9] * 9]),
 }
 
+# V20-vac (D-1.14 vacancy and group quarters, team lead approval 2026-11-22): B25002
+# occupancy (3 cells), B25004 vacancy status (8), B26001 group quarters population (1)
+# and B01003 total population (1), fixture counts per county.
+B25002, B25004 = "/acsdt5y2024-b25002.dat", "/acsdt5y2024-b25004.dat"
+B26001, B01003 = "/acsdt5y2024-b26001.dat", "/acsdt5y2024-b01003.dat"
+V02 = {f: ([1000, 900, 100], [10, 10, 10]) for f in ("12001", "12003", "12005")}
+V04 = {
+    f: ([100, 40, 10, 20, 5, 15, 0, 10], [9] * 8) for f in ("12001", "12003", "12005")
+}
+G26 = {f: ([300], [30]) for f in ("12001", "12003", "12005")}
+P03 = {f: ([3000], [0]) for f in ("12001", "12003", "12005")}
+NEW_FILES = {
+    B25002: ("B25002", V02, 3), B25004: ("B25004", V04, 8),
+    B26001: ("B26001", G26, 1), B01003: ("B01003", P03, 1),
+}  # fmt: skip
+
 
 def _head(table: str, n: int) -> list[str]:
     return ["GEO_ID"] + [f"{table}_{k}{i:03d}" for i in range(1, n + 1) for k in "EM"]
@@ -98,6 +114,7 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[ThreadingHTTPServer]:
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Served)
     httpd.files = {B25111: dat("B25111", B11, 11), B25031: dat("B25031", B31, 7)}  # type: ignore[attr-defined]
+    httpd.files |= {k: dat(t, c, n) for k, (t, c, n) in NEW_FILES.items()}  # type: ignore[attr-defined]
     threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True).start()
     monkeypatch.setenv(
         "B2P_RENTS_ACS_BASE_URL", f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -163,7 +180,8 @@ def test_the_fetch_records_its_requests_and_bytes_far_below_the_file_sizes(
     a = fetched(tmp_path, [11])[11]
     files = server.files  # type: ignore[attr-defined]
     assert a["fetch_requests"] >= 4
-    assert a["fetch_bytes"] < 0.05 * (len(files[B25111]) + len(files[B25031]))
+    assert a["fetch_requests"] >= 12  # V20-vac: six files, at least two reads each
+    assert a["fetch_bytes"] < 0.05 * sum(len(b) for b in files.values())
 
 
 def test_manifest_fields_match_the_written_columns(tmp_path: Path) -> None:
@@ -197,7 +215,7 @@ def test_fetch_layer_commits_county_rows_and_a_lock_row(
 def test_an_absent_county_is_not_found_and_writes_no_lock_row(
     layers: Path, data: Path, server: ThreadingHTTPServer
 ) -> None:
-    for name in (B25111, B25031):
+    for name in (B25111, B25031, *NEW_FILES):
         body = server.files[name].decode()  # type: ignore[attr-defined]
         kept = [
             ln for ln in body.splitlines(True) if not ln.startswith("0500000US12005")
@@ -223,3 +241,21 @@ def test_a_file_sent_without_a_last_modified_date_is_refused(
     server.undated = True  # type: ignore[attr-defined]
     with pytest.raises(ValueError, match="without a Last-Modified date"):
         fetched(tmp_path, [11])
+
+
+def test_the_vacancy_and_group_quarters_cells_are_fetched(tmp_path: Path) -> None:
+    # V20-vac: the D-1.14 inputs, read by b2p.ceiling (v and the GQ share)
+    a = fetched(tmp_path, [11])[11]
+    assert [a[f"b25002_e{i:03d}"] for i in (1, 2, 3)] == [1000, 900, 100]
+    assert [a[f"b25004_e{i:03d}"] for i in range(1, 9)] == [
+        100,
+        40,
+        10,
+        20,
+        5,
+        15,
+        0,
+        10,
+    ]
+    assert (a["b26001_e001"], a["b01003_e001"]) == (300, 3000)
+    assert a["b26001_m001"] == 30

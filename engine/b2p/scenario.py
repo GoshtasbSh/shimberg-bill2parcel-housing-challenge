@@ -91,6 +91,21 @@ TODAY_COPIES: dict[str, str] = {
 # area (envelope and pro forma); adu_min_lot_sqft makes a smaller lot ADU-ineligible.
 # A rule that allows ADUs (benchmark 1) lifts both on the parcels it covers.
 ADU_LIMIT_FIELDS: tuple[str, ...] = ("adu_max_size_sqft", "adu_min_lot_sqft")
+
+
+def _cap_floor(bill: dict[str, Any]) -> None:
+    """V20-check (lead decision 2026-11-22): adu_min_size_sqft is a floor on the ADU
+    size cap ("ADUs of at least 600 square feet are allowed", handbook Benchmark 1),
+    so a bill cap below it rises to it; no cap (NaN) stays no cap."""
+    floor, cap = bill.get("adu_min_size_sqft"), bill.get("adu_max_size_sqft")
+    if floor is None or cap is None:
+        return
+    f, c = np.asarray(floor, np.float64), np.asarray(cap, np.float64)
+    both = np.isfinite(f) & np.isfinite(c)
+    if both.any():
+        bill["adu_max_size_sqft"] = np.where(both, np.maximum(c, f), c)
+
+
 # V11e: today's setbacks per parcel in ft (BaselineRow.setbacks); no bill rule sets
 # them, so the bill side keeps today's arrays.
 SETBACK_FIELDS: tuple[str, ...] = (
@@ -1419,6 +1434,9 @@ def _today(
                 small = lot < lot_min  # NaN lot: not known small, left to eligibility
                 today["adu_allowed"] = today["adu_allowed"] & ~small
     today["adu_max_size_sqft"] = cap
+    # V20-check: today's cap again, never lifted by a bill (the priced ADU size never
+    # grows past today's while value is not size-scaled, envelope.ADU_SIZE_CAPS)
+    today["adu_size_cap_today_sqft"] = cap.copy()
     today["adu_min_lot_sqft"] = lot_min
     today["max_units_per_building"] = g.per_building[cell]
     # V11e WP3 rest (lead decision "V11e WP3 rest"): the baseline's cited
@@ -1636,6 +1654,7 @@ def resolve(
     if parking:
         kinds = kinds or _jurisdiction_kinds(index, g)
         _parking(out, today, today_nf, parking, parcels, idx, kinds)
+    _cap_floor(bill)
     by_right = bill["adu_allowed_by_right"]
     if (
         "adu_allowed_by_right" in out.causing_rules
@@ -1859,8 +1878,10 @@ def _bound(
 ) -> None:
     """at_least: the larger of the current value and the operand, where the current
     value is NOT FOUND the operand, where it is no limit (NaN, found) no limit;
-    at_most: the smaller, where the current value is NaN the operand. A NaN operand
-    (reference NOT FOUND) leaves the parcel as it is."""
+    at_most: the smaller, where the current value is no limit (NaN, found) the
+    operand; where it is NOT FOUND it stays NOT FOUND (a cap on an unknown value is
+    not a value; V20-overlap, lead). A NaN operand (reference NOT FOUND) leaves the
+    parcel as it is."""
     cur = np.asarray(side[name], dtype=np.float64)
     v = np.broadcast_to(np.asarray(operand, dtype=np.float64), cur.shape)
     nf = side_nf.get(name)
@@ -1872,7 +1893,7 @@ def _bound(
     if op == "at_least":
         new = np.where(blank, np.where(cur_nf, v, np.nan), np.fmax(cur, v))
     else:
-        new = np.where(blank, v, np.fmin(cur, v))
+        new = np.where(blank, np.where(cur_nf, np.nan, v), np.fmin(cur, v))
     _write(side, base, name, sel, new[sel])
     if nf is not None:
         _write(side_nf, base_nf, name, sel, cur_nf[sel] & np.isnan(new[sel]))

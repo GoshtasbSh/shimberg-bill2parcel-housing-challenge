@@ -126,7 +126,9 @@ describe("W1 project tasks", () => {
   it("remembers the opened project and derives each row's lock from real state", async () => {
     mount(fake(w1Map()), "/workbench/projects/p1");
     await screen.findByRole("heading", { level: 1, name: "Synthetic p1" });
-    expect(localStorage.getItem(LAST_PROJECT_KEY)).toBe("p1");
+    // Flake fix (lead, main 594ccd5): the page remembers the project in a passive effect, which React runs in a later task than the
+    // commit that shows the heading; under load that task can come after findBy settles, so the write is awaited, not read at once.
+    await waitFor(() => expect(localStorage.getItem(LAST_PROJECT_KEY)).toBe("p1"));
     expect(screen.getByText("Filed text, 5 clauses, read 2 Jan")).toBeInTheDocument();
     expect(screen.getByText("3 drafted by fake replay · m")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 decided · 1 left: S-2")).toBeInTheDocument();

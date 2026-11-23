@@ -677,7 +677,7 @@ def _counting(ask: Ask, ctx: JobContext) -> tuple[Ask, Callable[[], int]]:
 def _failure(error: str | None) -> tuple[str, str]:
     """Split a CompileLog error "code: message" on its first ": "."""
     code, sep, reason = (error or "").partition(": ")
-    if not sep or not CODE_RE.match(code):
+    if not sep or not CODE_RE.fullmatch(code):
         return "compile_failed", error or "the compile failed"
     return code, reason
 
@@ -879,7 +879,7 @@ def compile_project(
         if key is not None:
             scope.enter_context(request_secret(key))
         project = store.read_project(s, project_id)
-        if project.bill is None or not STORED_RE.match(project.bill.stored_name):
+        if project.bill is None or not STORED_RE.fullmatch(project.bill.stored_name):
             raise Refusal(409, "no_bill", NO_BILL)
         host: str | None = None
         if body is not None and body.provider is not None:

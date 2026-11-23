@@ -88,7 +88,7 @@ def _interrupted(monkeypatch: pytest.MonkeyPatch, out: Path, *args: Any,
                  **kw: Any) -> Path:  # fmt: skip
     """Run until every chunk is checkpointed, stop it, return the checkpoint folder."""
     with monkeypatch.context() as mp:
-        mp.setattr(runs, "read_ceilings", _raise)
+        mp.setattr(runs, "ceiling_bases", _raise)
         with pytest.raises(Stop):
             go(out, *args, **kw)
     folders = list(out.glob(f"{checkpoint.PREFIX}*"))
@@ -490,7 +490,7 @@ def test_a_failing_twin_removes_the_folder_once_the_run_is_published(
     import threading
 
     started, release = threading.Event(), threading.Event()
-    real = runs.read_ceilings
+    real = runs.ceiling_bases
 
     def late(*a: Any, **k: Any) -> Any:
         if threading.current_thread().name == "late":
@@ -499,7 +499,7 @@ def test_a_failing_twin_removes_the_folder_once_the_run_is_published(
             raise Stop  # the twin fails after the other published
         return real(*a, **k)
 
-    monkeypatch.setattr(runs, "read_ceilings", late)
+    monkeypatch.setattr(runs, "ceiling_bases", late)
     out: dict[str, Any] = {}
 
     def twin() -> None:

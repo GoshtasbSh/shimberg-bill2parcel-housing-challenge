@@ -106,11 +106,14 @@ def test_adu_requires_minimum_footprint_within_coverage() -> None:
     assert adu_fits(fields(3), table, PARAMS).tolist() == [False, True, False]
 
 
-def test_adu_footprint_is_the_larger_of_the_rule_minimum_and_the_modeled_size() -> None:
-    # 4,160 sqft lot leaves 600 sqft; a rule floor of 700 sqft needs 700.
-    table = parcels([4160.0])
-    assert not adu_fits(fields(1, adu_min_size_sqft=700.0), table, PARAMS)[0]
-    assert adu_fits(fields(1, adu_min_size_sqft=np.nan), table, PARAMS)[0]
+def test_adu_footprint_is_the_priced_size_not_the_cap_floor() -> None:
+    # 4,160 sqft lot leaves 600 sqft. V20-check (lead decision 2026-11-22): a 700 sqft
+    # adu_min_size_sqft is a floor on the cap, never a forced build size, so the
+    # modeled 600 sqft ADU still fits; a 4,158 sqft lot (599 sqft room) does not.
+    floor = fields(1, adu_min_size_sqft=700.0)
+    assert adu_fits(floor, parcels([4160.0]), PARAMS)[0]
+    assert adu_fits(fields(1, adu_min_size_sqft=np.nan), parcels([4160.0]), PARAMS)[0]
+    assert not adu_fits(floor, parcels([4158.0]), PARAMS)[0]
 
 
 def test_adu_on_a_vacant_lot_or_unknown_inputs_does_not_fit() -> None:

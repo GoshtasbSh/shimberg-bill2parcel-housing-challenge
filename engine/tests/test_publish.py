@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 import pytest
+from b2p import grid_export as ge
 from b2p import publish
 from b2p.cli import main
 from b2p.grid_export import CONFIG_PATH, ExportRefused, dumps
@@ -20,7 +21,7 @@ FIXTURE_K = 5  # fixture value only; the real k is NOT FOUND until counsel
 def _source_only(monkeypatch: pytest.MonkeyPatch) -> None:
     # These run folders are stubs (manifest "{}"); the real payload (run.json from a
     # job's Figures, WP1c) is tested on a real run in test_publish_run.py.
-    def files(project_id: str, folder: Path, k: int) -> dict[str, bytes]:
+    def files(project_id: str, folder: Path, k: int | None) -> dict[str, bytes]:
         del folder, k
         return {SOURCE_FILE: dumps({"project_id": project_id})}
 
@@ -59,40 +60,70 @@ def ws(tmp_path: Path) -> Path:
     return w
 
 
-# Q2 binding: k null refuses every path, nothing written ------------------------------
+# Lead decision 2026-11-22 (item 3): k null publishes the site without the 1 km grid --
 
 
-def test_k_null_refuses_before_reading_or_writing(tmp_path: Path, ws: Path) -> None:
+def test_k_null_publishes_without_a_grid(tmp_path: Path, ws: Path) -> None:
+    # ARCH-19's small-cell rule governs grid cells only: with k unset the site goes out
+    # with k null and the grid labelled not published, and no grid file is written
     out = tmp_path / "site"
+    result = publish_site(ws, out, _config(tmp_path, None))
+    assert result.k is None and result.run_ids == ("run-a1", "run-b2")
+    site = json.loads((out / MANIFEST_FILE).read_bytes())
+    assert site["k"] is None
+    assert site["grid"] == "not published: small-cell limit not set"
+    assert not [p for p in out.rglob("*") if "grid" in p.name]
+
+
+def test_a_set_k_publishes_no_grid_label(tmp_path: Path, ws: Path) -> None:
+    out = tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path, FIXTURE_K))
+    site = json.loads((out / MANIFEST_FILE).read_bytes())
+    assert site["k"] == FIXTURE_K and "grid" not in site
+
+
+def test_a_grid_export_still_refuses_with_k_null() -> None:
+    # any grid export keeps calling required_k: no cell ever ships without k
     with pytest.raises(ExportRefused, match="NOT FOUND"):
-        publish_site(ws, out, _config(tmp_path, None))
+        ge.PublishConfig(k=None).required_k()
+    with pytest.raises(ExportRefused, match="k must be"):
+        ge.plan_suppression([], None)
+
+
+@pytest.mark.parametrize("k", [0, 1, -1])
+def test_k_below_two_refuses_before_reading_or_writing(
+    tmp_path: Path, ws: Path, k: int
+) -> None:
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match=">= 2"):
+        publish_site(ws, out, _config(tmp_path, k))
     assert not out.exists()
-    with pytest.raises(ExportRefused, match="NOT FOUND"):  # refused before any read
-        publish_site(tmp_path / "no-such-workspace", out, _config(tmp_path, None))
+    with pytest.raises(ExportRefused, match=">= 2"):  # refused before any read
+        publish_site(tmp_path / "no-such-workspace", out, _config(tmp_path, k))
     assert not out.exists()
 
 
-def test_cli_refuses_while_k_is_null(
+def test_cli_publishes_while_k_is_null(
     tmp_path: Path, ws: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "site"
     args = ["publish", "--workspace", str(ws), "--out", str(out)]
     code = main([*args, "--config", str(_config(tmp_path, None))])
-    assert code == 1
-    assert "refused: k" in capsys.readouterr().err
-    assert not out.exists()
+    assert code == 0
+    printed = capsys.readouterr().out
+    assert "k null" in printed and "grid not published" in printed
+    assert (out / BILLS_FILE).is_file()
 
 
-def test_cli_default_config_is_the_repo_file_and_it_refuses(
-    tmp_path: Path, ws: Path, capsys: pytest.CaptureFixture[str]
+def test_cli_default_config_is_the_repo_file_and_publishes_without_a_grid(
+    tmp_path: Path, ws: Path
 ) -> None:
     # The repo file holds k: null until the team lead sets k with counsel; when that
     # happens this test must change with it (never a default k in code).
     assert CONFIG_PATH.name == "publish.yaml"
     out = tmp_path / "site"
-    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 1
-    assert "NOT FOUND" in capsys.readouterr().err
-    assert not out.exists()
+    assert main(["publish", "--workspace", str(ws), "--out", str(out)]) == 0
+    assert json.loads((out / MANIFEST_FILE).read_bytes())["k"] is None
 
 
 def _files(out: Path) -> dict[Path, bytes]:
@@ -106,13 +137,8 @@ def test_a_refusal_leaves_the_previous_publish_untouched(
     publish_site(ws, out, _config(tmp_path, FIXTURE_K))
     before = _files(out)
     with pytest.raises(ExportRefused):
-        publish_site(ws, out, _config(tmp_path, None))
+        publish_site(ws, out, _config(tmp_path, 1))
     assert _files(out) == before
-
-
-def test_k_below_two_is_refused(tmp_path: Path, ws: Path) -> None:
-    with pytest.raises(ExportRefused, match=">= 2"):
-        publish_site(ws, tmp_path / "site", _config(tmp_path, 1))
 
 
 # WD-4: published_run_id only, plus the published-bills list ---------------------------

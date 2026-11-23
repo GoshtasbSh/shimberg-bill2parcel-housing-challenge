@@ -40,6 +40,7 @@ import { about, gateOf, headlineOf, isPartial, mapClassOf, nameOf, partialPrefix
 import { Actions, citation, CountyTable, FIGMA, frameOf, pick, useAnnounce, WhyLink, type Frame, type TableCopy } from "./parts";
 import type { PageResult } from "../../data/PageState";
 import type { StateFigure } from "../../api/figure";
+import { withBase } from "../../routes/basename";
 
 
 export type View = "map" | "table";
@@ -212,7 +213,9 @@ function MapHeader({ f, MH, shell, info, rows, passed, zoom }: { f: Frame; MH: s
   const S = `${MH}/Seal (run check)[0]/Frame[1]`;
   const over = pick(f, S, RESULTS_TEMPLATES.seal(info.run_id), "run_id")?.value ?? (FIGMA && passed ? FRAME_TEXT.passedSealOver : "");
   const bt = figuresBacktestState(shell.state, rows.map((r) => r.backtest));
-  const status = FIGMA && passed ? (f.at(S, "number")?.value ?? "") : backtestText(bt);
+  // F7-1 (Session F7): the D2, D2b and D2-zoom200 frames draw the not-passed status; the design fixture carries no backtest fields, so
+  // in figma mode the frame's words are used as on Home (HomeBody) and Phone, never the data rule's "not run yet".
+  const status = FIGMA ? (passed ? (f.at(S, "number")?.value ?? "") : vocabLabel("stamp", "backtest_not_passed")) : backtestText(bt);
   const nPassed = rows.filter((r) => r.backtest === true).length;
   const detail = FIGMA ? (passed ? FRAME_TEXT.passedSealDetail : f.at(S, "number")?.value) : rows.length && bt !== "not_run" ? RESULTS_TEMPLATES.sealDetail(nPassed, rows.length) : undefined;
   const title = passed ? RESULTS.passedHeader : RESULTS.mapHeader;
@@ -406,7 +409,7 @@ export function ZoomBar({ f, params, view, onView }: { f: Frame; params: RoutePa
   ];
   return (
     <header className="rs-zbar" {...key(f.k("Frame[0]"))}>
-      <a className="ps-brand-link" href="/" aria-label={SHELL.brand}><Brand figmaKey={f.k("Frame[0]/Brand[0]")} /></a>
+      <a className="ps-brand-link" href={withBase("/")} aria-label={SHELL.brand}><Brand figmaKey={f.k("Frame[0]/Brand[0]")} /></a>
       <span className="rs-fill" aria-hidden="true" />
       <button type="button" className="rs-menu" aria-expanded={open} aria-controls="rs-zmenu" aria-label={SHELL.menuLabel} onClick={() => setOpen((o) => !o)}>
         <IconMenu size={24} {...key(f.k("Frame[0]/Icon/menu[0]"))} />

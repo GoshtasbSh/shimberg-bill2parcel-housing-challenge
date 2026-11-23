@@ -21,6 +21,8 @@ type RunFile = {
   ledger: unknown[];
   /** V30 (A2-10 UI): the b2p.places.place_unit output, when the synthetic run has one. */
   place_rollup?: unknown;
+  /** V27 (D-3.16 e): the engine's beta_sweep.json rows, when the synthetic run has a sweep. */
+  beta_sweep?: unknown[];
 };
 
 const PREFIX = "../fixtures/synthetic/public/";
@@ -64,6 +66,8 @@ function unit(f: RunFile, req: UnitRequest): unknown {
       return { run_hash: f.run_hash, entries: f.ledger };
     case "places":
       return f.place_rollup;
+    case "sweep":
+      return f.beta_sweep ? { run_hash: f.run_hash, rows: f.beta_sweep } : null;
   }
 }
 
@@ -82,7 +86,9 @@ export function fixtureLoader(opts: FixtureSourceOptions = {}): UnitLoader {
         cache.set(run_hash, p);
       }
       const f = await p;
-      return { found: true, data: unit(f, req), fixture: true, superseded_by: f.superseded_by };
+      const data = unit(f, req);
+      // V27: a synthetic run without a sweep publishes none: absent, "not computed".
+      return { found: true, data, fixture: true, superseded_by: f.superseded_by, ...(req.unit === "sweep" && data === null ? { absent: true } : {}) };
     },
     laterField: (key, frame) => laterField(key, frame),
     latestKnown: () => LATEST,

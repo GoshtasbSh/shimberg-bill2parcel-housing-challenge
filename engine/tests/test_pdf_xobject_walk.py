@@ -9,6 +9,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from b2p import pdf_forms
 from b2p.pdf_forms import TooSlow, page_cost
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from synth_pdf import shared_xobjects_pdf
@@ -99,7 +100,9 @@ def test_both_readers_give_page_cost_their_deadline_and_refuse_when_it_passes(
         deadlines.append(deadline)
         raise TooSlow("took longer than the reading time cap")
 
-    monkeypatch.setattr(module, "page_cost", late)
+    # V32 F1: a reader on the shared capped_page_texts looks page_cost up there
+    target = module if hasattr(module, "page_cost") else pdf_forms
+    monkeypatch.setattr(target, "page_cost", late)
     pdf = tmp_path / "walk.pdf"
     pdf.write_bytes(shared_xobjects_pdf(3, 1))
     with pytest.raises(ValueError, match=f"longer than {module.MAX_SECONDS} seconds"):

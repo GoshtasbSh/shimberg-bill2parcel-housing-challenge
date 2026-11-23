@@ -106,9 +106,11 @@ Kind = Literal["rules", "assumptions", "layer", "run"]
 
 
 def _schemas() -> dict[str, type[BaseModel]]:
-    """The six input and result models whose JSON Schemas b2p schemas export writes."""
+    """The input and result models whose JSON Schemas b2p schemas export writes
+    (V26-sobol added the sensitivity job's record, sensitivity.v1)."""
     from b2p.assumptions import AssumptionSet
     from b2p.manifests import CountyResult, LayerManifest, RunManifest, StateResult
+    from b2p.sensitivity import SensitivityRecord
 
     return {
         "rules-file.schema.json": RulesFile,
@@ -117,6 +119,7 @@ def _schemas() -> dict[str, type[BaseModel]]:
         "run-manifest.schema.json": RunManifest,
         "state-result.schema.json": StateResult,
         "county-result.schema.json": CountyResult,
+        "sensitivity.v1.json": SensitivityRecord,
     }
 
 
@@ -780,7 +783,7 @@ def _data_fetch(args: argparse.Namespace) -> int:
         print("b2p data fetch: give one layer id or --all", file=sys.stderr)
         return 1
     from b2p.download import ManualStepsNeeded
-    from b2p.registry import MANUAL, fetch_all, fetch_layer
+    from b2p.registry import MANUAL, SAMPLE_MAX_BYTES, SKIPPED, fetch_all, fetch_layer
 
     if args.counties is None and not _statewide():
         args.counties = [ALACHUA]
@@ -796,10 +799,14 @@ def _data_fetch(args: argparse.Namespace) -> int:
             return 1
         return _build_store()
     code, fetched = 0, False
-    for s in fetch_all(args.counties):
+    cap = SAMPLE_MAX_BYTES if args.sample else None
+    for s in fetch_all(args.counties, max_bytes=cap):
         if s.problem is None:
             print(_fetched(s))
             fetched = True
+            continue
+        if s.problem.startswith(SKIPPED):  # F7 for V34 (G1): named, not a failure
+            print(f"{s.id}: {s.problem}", file=sys.stderr)
             continue
         print(f"{s.id}: {s.problem}", file=sys.stderr)
         code = 2 if s.problem.startswith(MANUAL) and code != 1 else 1
@@ -956,7 +963,28 @@ def _publish(args: argparse.Namespace) -> int:
         print(err, file=sys.stderr)
         return 1
     n = len(result.run_ids)
-    print(f"publish: {n} published runs, k {result.k}, to {result.out}")
+    k = (
+        "null (grid not published: small-cell limit not set)"
+        if result.k is None
+        else result.k
+    )
+    print(f"publish: {n} published runs, k {k}, to {result.out}")
+    return 0
+
+
+def _publish_run(args: argparse.Namespace) -> int:
+    """Run b2p publish-run: add a run folder to a project as its published run."""
+    from b2p.grid_export import ExportRefused
+    from b2p.publish import add_published_run
+
+    try:
+        pid, rid = add_published_run(
+            args.workspace, args.run, args.project, args.title, args.label
+        )
+    except ExportRefused as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"publish-run: project {pid} publishes run {rid} in {args.workspace}")
     return 0
 
 
@@ -1215,6 +1243,15 @@ def _reproduce(folder: Path, from_atoms: bool = False) -> int:
         for name in report.mismatched:
             print(f"  {name}", file=sys.stderr)
         return 1
+    # Session F7 (Q1, lead decision 2026-11-22): the facts it verified, the same three
+    # lines the Reproduce page (D7, M12) shows; a fact not checked is not printed.
+    from b2p.vocab import label
+
+    if report.lock_sha is not None:
+        print(f"data.lock {report.lock_sha} verified")
+    print(f"{report.draws:,} {label('terms', 'simulated_futures')}, seed {report.seed}")
+    if report.run_hash is not None:
+        print(f"outputs match published run_hash {report.run_hash}")
     print(
         f"reproduce: run {report.run_id} matches "
         f"({len(report.compared)} output hashes compared"
@@ -1257,6 +1294,38 @@ def _calibrate(folder: Path, data: Path | None) -> int:
         print(f"b2p calibrate: {exc}", file=sys.stderr)
         return 1
     print(f"calibration written to {path}")
+    return 0
+
+
+def _sensitivity(args: argparse.Namespace) -> int:
+    """Run b2p sensitivity: write the run's Sobol record (b2p.sensitivity); print
+    its path and each output's group indices or why none were computed."""
+    from b2p.sensitivity import ADDENDUM, run_sensitivity
+
+    try:
+        path = run_sensitivity(args.folder, args.data, args.addendum or ADDENDUM)
+    except (ValueError, OSError) as err:
+        print(f"b2p sensitivity: {err}", file=sys.stderr)
+        return 1
+    import json as _json
+
+    rec = _json.loads(path.read_text(encoding="utf-8"))
+    print(path)
+    for label in rec["labels"]:
+        print(f"label: {label}")
+    for o in rec["outputs"]:
+        head = f"{o['scenario']} {o['output']}"
+        if o["indices"] is None:
+            print(f"{head}: {o['not_computed']}")
+            continue
+        stamp = (o["convergence"] or {}).get("stamp")
+        print(f"{head}: mean {o['mean']:.6g}" + (f" ({stamp})" if stamp else ""))
+        for r in o["indices"]:
+            print(
+                f"  {r['group']} {r['name']}: S {r['first']:.3f} "
+                f"[{r['first_ci'][0]:.3f}, {r['first_ci'][1]:.3f}], "
+                f"T {r['total']:.3f} [{r['total_ci'][0]:.3f}, {r['total_ci'][1]:.3f}]"
+            )
     return 0
 
 
@@ -1350,6 +1419,11 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("id", nargs="?")
     fetch.add_argument("--all", action="store_true", help="every layer with a fetch")
     fetch.add_argument("--counties", type=_county_list, help="DOR numbers, e.g. 11,12")
+    fetch.add_argument(
+        "--sample",
+        action="store_true",
+        help="with --all: skip a layer listing a download over 100 MB (fetch-sample)",
+    )
     accuracy = data_sub.add_parser(
         "proxy-accuracy", help="proxy versus verified zoning"
     )
@@ -1390,6 +1464,15 @@ def build_parser() -> argparse.ArgumentParser:
     pub.add_argument(
         "--config", type=Path, default=None, help="default assumptions/publish.yaml"
     )
+    pub_run = sub.add_parser(
+        "publish-run",
+        help="mark a run folder as a project's published run (b2p publish ships it)",
+    )
+    pub_run.add_argument("run", type=Path, help="a finished run folder")
+    pub_run.add_argument("--workspace", type=Path, default=Path("workspace"))
+    pub_run.add_argument("--project", default=None, help="an existing project id")
+    pub_run.add_argument("--title", default=None, help="title of a new project")
+    pub_run.add_argument("--label", default=None, help="label of a new project")
     geo = sub.add_parser("geo", help="state boundary commands (ARCH-8)")
     geo_sub = geo.add_subparsers(dest="action", required=True)
     geo_build = geo_sub.add_parser(
@@ -1438,6 +1521,12 @@ def build_parser() -> argparse.ArgumentParser:
     rb.add_argument(
         "--out", type=Path, required=True, help="a folder that must not exist"
     )
+    rb.add_argument(
+        "--sbom",
+        type=Path,
+        required=True,
+        help="the make sbom-local folder; its SBOM files ship in sbom/ (gate 1.7)",
+    )
     fp = sub.add_parser("fingerprint", help="numeric fingerprint commands (ARCH-5)")
     fp_sub = fp.add_subparsers(dest="action", required=True)
     cmp = fp_sub.add_parser(
@@ -1448,6 +1537,16 @@ def build_parser() -> argparse.ArgumentParser:
     cmp.add_argument(
         "--rule", type=Path, help="rule file; default bench/cross_machine_rule.yaml"
     )
+    # V26-sobol (B14, D-1.25): the Sobol sensitivity job of a 2.x run, its own job
+    sens = sub.add_parser(
+        "sensitivity", help="the group Sobol indices of a 2.x run (its own job)"
+    )
+    sens.add_argument("--run", dest="folder", type=Path, required=True)
+    sens.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
+    sens.add_argument(
+        "--addendum", type=Path, default=None,
+        help="groups addendum; default validation/sensitivity-addendum.yaml",
+    )  # fmt: skip
     cal = sub.add_parser("calibrate", help="write calibration.json next to a run")
     cal.add_argument("--run", dest="folder", type=Path, required=True)
     cal.add_argument("--data", type=Path, help="data folder; default: B2P_DATA_DIR")
@@ -1470,6 +1569,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the b2p command line and return the exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "sensitivity":
+        return _sensitivity(args)
     if args.command == "fit":
         from b2p import fit_write
 
@@ -1494,6 +1595,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "runs":
         return _runs(args)
+    if args.command == "publish-run":
+        return _publish_run(args)
     if args.command == "publish":
         return _publish(args)
     if args.command == "reproduce":
@@ -1503,7 +1606,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "release":
         from b2p import release
 
-        return release.cli(args.out)
+        return release.cli(args.out, args.sbom)
     if args.command == "fingerprint":
         return _fingerprint_compare(args.a, args.b, args.rule)
     for path in export_schemas(args.dir):

@@ -27,6 +27,22 @@ afterAll(() => {
   if (out) rmSync(out, { recursive: true, force: true });
 });
 
+// Session V27 (static adapter, D-4.12): the judged build reads the published site and never ships a fixture number.
+describe("static judged build reads the published site (V27)", () => {
+  it("ships no fixture run, bill index or fixture DataSource", () => {
+    for (const f of files) {
+      for (const h of ["cafe", "dead", "beef", "0bad"]) expect(f.text.includes(h.repeat(16)), `${f.name} ${h}`).toBe(false);
+      expect(f.text.includes("2e2cb981009bebbff24b3672334d176ec88152b8ec0e23c7c4db852089e5d9e6"), f.name).toBe(false);
+      expect(f.text.includes("Example County"), f.name).toBe(false);
+      expect(f.text.includes("synthetic-run"), f.name).toBe(false);
+      expect(/fixtureSource|run\.[0-9a-f]{64}/i.test(f.name), f.name).toBe(false);
+    }
+  });
+  it("carries the static adapter, which reads publish.json under data/", () => {
+    expect(files.some((f) => f.text.includes("publish.json") && f.text.includes("places_unit.json"))).toBe(true);
+  });
+});
+
 describe("static judged build (BN-3)", () => {
   it("builds JS", () => {
     expect(files.some((f) => f.name.endsWith(".js"))).toBe(true);
@@ -50,4 +66,21 @@ describe("static judged build (BN-3)", () => {
       expect(hits, f.name).toBe(drawn);
     }
   });
+});
+
+// Session V23 (deploy): a static build under a sub-path (GitHub Pages project site) keeps every index.html link under that base,
+// the Inter font preload included; a root-absolute preload 404s there.
+describe("static build under a --base path (V23 deploy)", () => {
+  it("puts every root-absolute href and src of index.html under the base", () => {
+    const sub = mkdtempSync(join(tmpdir(), "b2p-static-base-"));
+    try {
+      execFileSync(process.execPath, [join(APP, "node_modules/vite/bin/vite.js"), "build", "--mode", "static", "--base", "/b2p-sub/", "--outDir", sub, "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
+      const html = readFileSync(join(sub, "index.html"), "utf8");
+      const links = [...html.matchAll(/\b(?:href|src)="(\/[^"]*)"/g)].map((m) => m[1]);
+      expect(links.some((l) => l.endsWith(".woff2"))).toBe(true);
+      for (const l of links) expect(l.startsWith("/b2p-sub/"), l).toBe(true);
+    } finally {
+      rmSync(sub, { recursive: true, force: true });
+    }
+  }, 180_000);
 });

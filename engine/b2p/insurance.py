@@ -211,6 +211,12 @@ class InsuranceTerms(NamedTuple):
     # makes them on each call); review round 2 of V14b, speed only.
     flood_finite: Array | None = None
     wind_finite: Array | None = None
+    # V20-overlap (lead): False where a wired source (nfip-policies, oir-premiums)
+    # has no value for the parcel's county and group, so its part is NOT FOUND and
+    # the pro forma leaves the option not computed instead of counting it $0. A
+    # source not wired at all is the run-level stamp of insurance_source. None: every
+    # parcel found (terms made before V20-overlap).
+    found: Array | None = None
 
     def finite(self) -> tuple[Array, Array]:
         """Return (flood, wind) as float64 with every NaN part counted 0."""
@@ -253,6 +259,8 @@ def per_parcel(
                 for f in names
             ]
         )  # fmt: skip
+    n_parcels = len(inverse)
+    wind_ok = np.ones(n_parcels, dtype=bool) if ins.wind is None else np.isfinite(wind)
     wind_used = np.isfinite(wind) & (wind > 0)
     wind0 = _finite(wind)
     flood0 = {g: _finite(a) for g, a in flood_of.items()}
@@ -261,7 +269,8 @@ def per_parcel(
         g = group_of(o)
         flood = flood_of[g]
         proxy = wind_used | (np.isfinite(flood) & (g == "multi_unit"))
-        out[o] = InsuranceTerms(flood, wind, proxy, flood0[g], wind0)
+        found = wind_ok & (np.isfinite(flood) if ins.nfip is not None else True)
+        out[o] = InsuranceTerms(flood, wind, proxy, flood0[g], wind0, found)
     return out
 
 

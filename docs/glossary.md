@@ -97,7 +97,7 @@ Flags shown in the drill or as a chip, never more than two badges on a Figure fa
 | builder response at floor | the builder response is held at the lowest value the model can represent, because the published study value is below it | `builder_response_at_floor` |
 | today's zoning NOT FOUND: PROXY and ADU rules today unknown | the county's own zoning was not found, so state proxy zoning is used and today's ADU rules are unknown | `zoning_today_not_found` |
 | ADU response estimate | how many owners add an ADU is our estimate, not a measured rate | `adu_response_estimate` |
-| Proxy zoning | zoning estimated from the state land use map; single-family zoning correct for 56-82% of parcels checked (Alachua only) | `proxy_zoning` |
+| Proxy zoning | zoning estimated from the state land use map; of parcels the model calls single-family, 56 in 100 are; it finds 91 in 100 of them (Alachua only, checked 2026-11-22) | `proxy_zoning` |
 
 ## empty_value
 
@@ -127,6 +127,8 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | residual | what is left of a project's value after paying every cost except the land | `residual` |
 | margin | how far a project's value is above or below what it needs to go ahead | `margin` |
 | hazard | the chance each year that a feasible parcel is built on, given it was not built on before | `hazard` |
+| This page does not exist | the address names no page of Bill2Parcel; use the links above | `page_not_found` |
+| fewer ADUs than today | the bill minus today is below 0: redevelopment the bill makes likelier takes lots that would have added an ADU (D-1.41 competing risk), or the bill lowers ADU margins | `adu_fewer_than_today` |
 
 ## map
 

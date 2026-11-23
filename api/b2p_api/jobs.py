@@ -52,7 +52,7 @@ _SCRATCH_RE = re.compile(r"\.tmp-[0-9a-f]{64}-([0-9a-f]{32})")
 
 log = logging.getLogger("b2p_api.jobs")
 
-Kind = Literal["compile", "run", "refresh", "calibrate", "sweep"]
+Kind = Literal["compile", "run", "refresh", "calibrate", "sweep", "sensitivity"]
 
 
 class JobStep(BaseModel):
@@ -112,7 +112,7 @@ def _now() -> dt.datetime:
 
 
 def _no_job(job_id: str) -> Refusal:
-    shown = job_id if JOB_ID_RE.match(job_id) else "that id"
+    shown = job_id if JOB_ID_RE.fullmatch(job_id) else "that id"
     return Refusal(404, "no_job", f"There is no job {shown}.")
 
 
@@ -296,7 +296,7 @@ class JobRunner:
         restored: list[Job] = []
         for entry in os.scandir(self.dir):
             path = Path(entry.path)
-            if path.suffix != ".json" or not JOB_ID_RE.match(path.stem):
+            if path.suffix != ".json" or not JOB_ID_RE.fullmatch(path.stem):
                 continue
             if path.stem in self._jobs:
                 continue
@@ -544,7 +544,7 @@ class JobRunner:
 
     def get(self, job_id: str) -> Job:
         """Return one job with its position; 404 no_job for a bad or unknown id."""
-        if not JOB_ID_RE.match(job_id):
+        if not JOB_ID_RE.fullmatch(job_id):
             raise _no_job(job_id)
         with self._lock:
             job = self._jobs.get(job_id)

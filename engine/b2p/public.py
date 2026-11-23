@@ -162,6 +162,13 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "run_sweep",
         "sweep_of",
     ),
+    # V26-sobol (B14, D-1.25): the Sobol sensitivity job and its record
+    "b2p.sensitivity": (
+        "SensitivityRecord",
+        "read_record",
+        "record_path",
+        "run_sensitivity",
+    ),
     "b2p.store": ("COUNTY_FIPS", "STORE", "build_store"),
 }
 # Whole modules the API uses as a namespace (tests patch attributes on them), and
@@ -319,6 +326,12 @@ if TYPE_CHECKING:
         run_sweep,
         sweep_of,
     )
+    from b2p.sensitivity import (
+        SensitivityRecord,
+        read_record,
+        record_path,
+        run_sensitivity,
+    )
     from b2p.store import COUNTY_FIPS, STORE, build_store
     from b2p.store import connect as connect_store
 else:
@@ -414,6 +427,10 @@ __all__ = [
     "require_sweep",
     "run_sweep",
     "sweep_of",
+    "SensitivityRecord",
+    "read_record",
+    "record_path",
+    "run_sensitivity",
     "Target",
     "YamlError",
     "__version__",

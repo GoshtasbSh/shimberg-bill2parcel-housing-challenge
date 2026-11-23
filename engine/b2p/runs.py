@@ -44,6 +44,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import (
     __version__,
     atomstore,
+    ceiling,
     checkpoint,
     hazard_run,
     numprint,
@@ -78,6 +79,7 @@ from b2p.aggregate import (
     state_results,
     tornado,
 )
+from b2p.analyses import ref as analysis_ref
 from b2p.assumptions import (
     AssumptionSet,
     assumptions_hash,
@@ -86,7 +88,8 @@ from b2p.assumptions import (
     stochastic_keys,
 )
 from b2p.atoms import CAP_BYTES, AtomSet, run_atoms
-from b2p.datalock import lock_sha_of
+from b2p.ceiling import CeilingBasis
+from b2p.datalock import lock_path, lock_sha_of, read_lock
 from b2p.download import REPO, data_dir
 from b2p.draws import RQMC_REPLICATES, check_draws, draw_frame, simulation_settings
 from b2p.hardcost import run_fallback_shares
@@ -197,6 +200,19 @@ def summary_lines(
             f"(80% interval {r['p10']:,.1f} to {r['p90']:,.1f})"
         )
 
+    def fewer(r: Mapping[str, Any]) -> str:
+        """V20-aduword: a negative ADU line says so in plain words (vocab)."""
+        median = r.get("median")
+        if median is None or not median < 0:
+            return ""
+        from b2p import vocab
+
+        e = next(
+            x for x in vocab.load().groups["terms"].entries
+            if x.id == "adu_fewer_than_today"
+        )  # fmt: skip
+        return f", {e.label}: {e.gloss}"
+
     out: list[str] = []
     for row in state:
         out.append(f"{row['scenario']}: {metric} {band(row)}")
@@ -213,8 +229,8 @@ def summary_lines(
         for a in adu or []:
             if a.get("scenario") == row["scenario"]:
                 out.append(
-                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}; "
-                    f"{a['label']}"
+                    f"  county {a['county_fips']} {a['units_basis']}: {band(a)}"
+                    f"{fewer(a)}; {a['label']}"
                 )
     if floor:
         out.append(f"every headline: {floor}")
@@ -229,6 +245,13 @@ class ReproduceReport:
     rerun_id: str
     compared: list[str]
     mismatched: list[str]
+    # Session F7 (Q1, lead decision 2026-11-22): the facts the CLI prints on a match.
+    # lock_sha is set only when the re-run's store lock was compared ("lock_sha" in
+    # compared), run_hash only when the re-run's run_hash was ("run_hash" in compared).
+    draws: int = 0
+    seed: int = 0
+    lock_sha: str | None = None
+    run_hash: str | None = None
 
     @property
     def matches(self) -> bool:
@@ -335,36 +358,71 @@ def canonical_bytes(value: Any) -> bytes:
     return (text + "\n").encode("utf-8")
 
 
-def read_ceilings(data: Path, fips: Sequence[str], con: Any = None) -> dict[str, float]:
-    """Return ceiling_units_per_year per county FIPS from the store's projections.
-
-    The parcels view takes the smallest ceiling of a county, so this does too; a
-    county without one (or a store without the layer) is left out. con is an open
-    store connection the caller owns (a simulation's one connection); None opens
-    and closes one here.
-    """
+def ceiling_bases(
+    data: Path, fips: Sequence[str], con: Any = None, origin: int | None = None
+) -> dict[str, CeilingBasis]:
+    """Return each county's demand ceiling basis from the store (b2p.ceiling: the
+    BEBR identity floored at the observed permits of the L years before origin,
+    D-1.14). A county without a ceiling (or a store without the layer) is left out.
+    con is an open store connection the caller owns; None opens and closes one."""
     own = con is None
     if own:
         con = connect(data)
     try:
-        views = {
-            str(r[0])
-            for r in con.sql(
-                "SELECT view_name FROM duckdb_views() WHERE NOT internal"
-            ).fetchall()
-        }
-        if "bebr_projections" not in views:
-            return {}
-        rows = con.execute(
-            "SELECT county_fips, min(ceiling_units_per_year) FROM bebr_projections "
-            "WHERE ceiling_units_per_year IS NOT NULL AND county_fips IN "
-            "(SELECT unnest(?)) GROUP BY 1 ORDER BY 1",
-            [list(fips)],
-        ).fetchall()
+        return ceiling.bases(con, fips, origin)
     finally:
         if own:
             con.close()
-    return {str(c): float(v) for c, v in rows}
+
+
+def lock_dates(lock: Path | None = None) -> dict[str, dt.date | None]:
+    """Return each data.lock source's latest last_edit_date (the vintage the store
+    holds); None when any of its rows is NOT FOUND (fail closed, V20-backtest)."""
+    out: dict[str, dt.date | None] = {}
+    undated: set[str] = set()
+    for row in read_lock(lock or lock_path()).entries:
+        if not isinstance(row.last_edit_date, dt.date):
+            undated.add(row.source)
+            continue
+        have = out.get(row.source)
+        day = row.last_edit_date
+        out[row.source] = day if have is None else max(have, day)
+    return {**out, **dict.fromkeys(undated)}
+
+
+def origin_ceiling_bases(
+    data: Path,
+    fips: Sequence[str],
+    origin: int,
+    con: Any = None,
+    lock: Path | None = None,
+) -> dict[str, CeilingBasis]:
+    """Return each county's demand ceiling as of backtest origin t (ceiling.origin_
+    bases, D-1.14 with the D-1.38 vintage rule): the floor of years <= t - 1, and the
+    BEBR identity and ACS terms only when their data.lock date (lock, default the
+    repo's data.lock) is before January 1 of t. con as in ceiling_bases."""
+    dates = lock_dates(lock)
+    own = con is None
+    if own:
+        con = connect(data)
+    try:
+        return ceiling.origin_bases(con, fips, origin, dates)
+    finally:
+        if own:
+            con.close()
+
+
+def read_ceilings(
+    data: Path, fips: Sequence[str], con: Any = None, origin: int | None = None
+) -> dict[str, float]:
+    """Return ceiling_units_per_year per county FIPS: the BEBR identity, never below
+    the observed permits of the L years before origin (ceiling_bases, D-1.14)."""
+    return {c: b.annual for c, b in ceiling_bases(data, fips, con, origin).items()}
+
+
+def ceiling_input_of(found: Mapping[str, CeilingBasis]) -> InputHash:
+    """The run's ceilings input (D-1.38 vintage input) of the bases' ceilings."""
+    return _ceiling_input({c: b.annual for c, b in found.items()})
 
 
 def _layer_inputs() -> tuple[list[InputHash], list[LayerSnapshotRef]]:
@@ -660,6 +718,8 @@ class _Hazard:
     regrouped: tuple[Any, list[Any]]
     beta: float | None
     labels: list[str]
+    prior: Any = None  # the e prior (V26-sobol: the sensitivity job builds draws)
+    r_ranges: tuple[list[float], list[float]] | None = None
 
 
 def _hazard_setup(
@@ -699,7 +759,7 @@ def _hazard_setup(
     found = hazard_run.merge(parts, fips)
     return _Hazard(
         params, hd, found, hazard_run.regroup(found), beta,
-        prior_labels + beta_labels,
+        prior_labels + beta_labels, prior, r_ranges,
     )  # fmt: skip
 
 
@@ -867,6 +927,20 @@ def _hazard_sim(
         gap,
         found,
     )
+
+
+def _ledger_shas(rule_paths: Sequence[Path], data: Path) -> dict[str, str] | None:
+    """Return {rules input path: sha256 of the clause ledger beside it} for each rules
+    file with a regular-file ledger (b2p.compiler.ledger.ledger_paths), or None when
+    none has one (V27, lead decision 2026-11-22: a recorded input, not in run_hash)."""
+    from b2p.compiler.ledger import ledger_paths
+
+    out: dict[str, str] = {}
+    for p in rule_paths:
+        ledger = ledger_paths(p)[0]
+        if ledger.is_file() and not ledger.is_symlink():
+            out[_shown_in(p, data)] = _sha256(ledger)
+    return out or None
 
 
 def _file_inputs(
@@ -1386,7 +1460,11 @@ def _run_simulation(
         flags = one_county_set(flags)  # D-2.6: one county set per run
         if stamp_label is not None:
             lines.append(f"label: {stamp_label}")
-        ceilings = read_ceilings(root, fips, con=con)
+        # V20-check (D-1.14): the BEBR identity floored at observed permits; the
+        # basis of each county (L, window, binding side) goes into run.log
+        found_ceilings = ceiling_bases(root, fips, con=con)
+        ceilings = {c: b.annual for c, b in found_ceilings.items()}
+        lines.extend(b.line() for _, b in sorted(found_ceilings.items()))
         # Every store read is done: the files must still carry the open's stamp, so
         # all chunks and the ceilings read one generation. The chunks' store
         # fingerprint holds for this run only when no write landed since either.
@@ -1535,6 +1613,8 @@ def _run_simulation(
             git_dirty=dirty.result(),
             warnings=fit_warnings,
             fit_notes=notes,
+            # F7 (Q2): a 1.x run computes the one-at-a-time tornado; a 2.x run none.
+            analyses=[] if v2 else [analysis_ref("tornado_oat")],
             rules=[
                 InputRef(id=r.id, version=r.version, hash=rules_hash(r)) for r in loaded
             ],
@@ -1591,12 +1671,14 @@ def _run_simulation(
                 else None
             ),
             builder_floor=builder_floor,
+            ledgers=_ledger_shas(rule_paths, root),
         )
         # A 1.x manifest has no demand summary; a run off the floor (every 1.x run)
-        # no builder_floor key (V30 G2), so those manifests' bytes do not change.
+        # no builder_floor key (V30 G2), and a run with no clause ledger no ledgers
+        # key (V27), so those manifests' bytes do not change.
         left_out = {
             k
-            for k in ("demand_limited", "builder_floor")
+            for k in ("demand_limited", "builder_floor", "ledgers")
             if getattr(manifest, k) is None
         }
         (scratch / "manifest.json").write_bytes(
@@ -1880,8 +1962,13 @@ def reproduce_from_atoms(
             b2p_io.atomic_write(out / name, body)
         b2p_io.atomic_write(out / "manifest.json", path.read_bytes())
     return ReproduceReport(
-        run_id=m.run_id, rerun_id=m.run_id, compared=keys, mismatched=mismatched
-    )
+        run_id=m.run_id,
+        rerun_id=m.run_id,
+        compared=keys,
+        mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+    )  # no store is opened and no run_hash remade, so neither is reported verified
 
 
 def check_inputs(m: RunManifest, data: Path) -> list[str]:
@@ -1983,16 +2070,31 @@ def require_sweep(run: Path) -> None:
         raise ValueError(SWEEP_MISSING.format(run_id=run.name, run=run))
 
 
-def run_sweep(run: Path, data: Path | None = None) -> Path:
-    """Run the beta sensitivity sweep of a published 2.x run and return its folder
-    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+@dataclass(frozen=True)
+class HazardRun:
+    """A published 2.x run's hazard inputs read again (V21 3b loader, shared by the
+    beta sweep job and V26-sobol's sensitivity job): the manifest, assumption set,
+    counties, fitted files, the store's ceilings (checked against the run's), the
+    county flags, the counties with no estimate and the hazard setup (draws, atoms,
+    beta) of b2p.runs, with the run's methods resolved and the new plats."""
 
-    The run's own inputs are read again (assumptions, fitted files, counties,
-    draws, seed, methods; the store must still be the run's generation and give the
-    run's ceilings), the atoms from the run's deterministic chunk folders. The
-    headline is simulated again (settled, the run's bytes), every other sweep beta
-    in one dense pass with g priced once (within 1e-12 of settled). An existing
-    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    manifest: RunManifest
+    s: AssumptionSet
+    fips: list[str]
+    loaded: dict[str, Any]
+    ceilings: dict[str, float]
+    flags: dict[tuple[str, str], CountyFlags]
+    excluded: dict[str, str]
+    hz: _Hazard
+    methods: Any
+    plat: dict[str, Any]
+
+
+def load_hazard_run(run: Path, data: Path | None = None) -> HazardRun:
+    """Read a 2.x run's inputs again (assumptions, fitted files, counties, draws,
+    seed, methods; the store must still be the run's generation and give the run's
+    ceilings), the atoms from the run's deterministic chunk folders, and set up its
+    hazard draws. A 1.x run is refused (ValueError)."""
     m = load_run_manifest(run / "manifest.json")
     root = (data or data_dir()).resolve()
     by_role: dict[str, list[InputHash]] = {}
@@ -2002,13 +2104,9 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
     s = load_assumptions(resolve_input(a_in.path, root))
     if major(s) < 2:
         raise ValueError(
-            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
-            "fitted hazard)"
+            "refused: a 1.x run has no fitted hazard to read again (the beta rule "
+            "belongs to the 2.x fitted hazard)"
         )
-    have = sweep_of(run)
-    if have is not None:
-        return have
-    started = time.perf_counter()
     numbers = list(m.counties)
     fips = [COUNTY_FIPS[n] for n in numbers]
     shas = {str(i.key): i.sha256 for i in by_role.get("fitted", [])}
@@ -2052,8 +2150,35 @@ def run_sweep(run: Path, data: Path | None = None) -> Path:
         if f.no_estimate_reason is not None:
             excluded.setdefault(c, f.no_estimate_reason)
     hz = _hazard_setup(s, fips, loaded, parts, m.draws, m.seed, r_ranges)
-    run_methods = registry.resolve(m.methods)
-    plat = {c: hz.params[c].new_plat for c in fips}
+    return HazardRun(
+        m, s, fips, loaded, dict(ceilings), flags, excluded, hz,
+        registry.resolve(m.methods), {c: hz.params[c].new_plat for c in fips},
+    )  # fmt: skip
+
+
+def run_sweep(run: Path, data: Path | None = None) -> Path:
+    """Run the beta sensitivity sweep of a published 2.x run and return its folder
+    (V21 3b; team lead "e0 denominator and beta", lead decision (c) + (a)).
+
+    The run's own inputs are read again (assumptions, fitted files, counties,
+    draws, seed, methods; the store must still be the run's generation and give the
+    run's ceilings), the atoms from the run's deterministic chunk folders. The
+    headline is simulated again (settled, the run's bytes), every other sweep beta
+    in one dense pass with g priced once (within 1e-12 of settled). An existing
+    whole sweep is returned as it is; a 1.x run has none (ValueError)."""
+    m = load_run_manifest(run / "manifest.json")
+    if not is_2x_run(run):
+        raise ValueError(
+            "refused: a 1.x run has no beta sweep (the beta rule belongs to the 2.x "
+            "fitted hazard)"
+        )
+    have = sweep_of(run)
+    if have is not None:
+        return have
+    started = time.perf_counter()
+    h = load_hazard_run(run, data)
+    s, fips, loaded, hz = h.s, h.fips, h.loaded, h.hz
+    ceilings, run_methods, plat, excluded = h.ceilings, h.methods, h.plat, h.excluded
     head = hazard_run.simulate(
         hz.found, hz.hd.u, ceilings, run_methods, regrouped=hz.regrouped,
         new_plat=plat,
@@ -2168,6 +2293,10 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         shutil.rmtree(scratch, ignore_errors=True)
     keys = sorted(set(m.outputs) | set(new.outputs))
     mismatched = [k for k in keys if m.outputs.get(k) != new.outputs.get(k)]
+    if m.lock_sha is not None:  # F7 Q1: the store the re-run read has the run's lock
+        keys.append("lock_sha")
+        if new.lock_sha != m.lock_sha:
+            mismatched.append("lock_sha")
     if m.run_hash is not None:  # V04: the re-run must name itself the same
         keys.append("run_hash")
         if new.run_hash != m.run_hash:
@@ -2177,4 +2306,8 @@ def reproduce(manifest_path: Path, data: Path | None = None) -> ReproduceReport:
         rerun_id=new.run_id,
         compared=keys,
         mismatched=mismatched,
+        draws=m.draws,
+        seed=m.seed,
+        lock_sha=m.lock_sha,
+        run_hash=m.run_hash,
     )

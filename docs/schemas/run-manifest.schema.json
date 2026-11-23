@@ -251,6 +251,14 @@
   },
   "additionalProperties": false,
   "properties": {
+    "analyses": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]*@\\d+\\.\\d+\\.\\d+$",
+        "type": "string"
+      },
+      "title": "Analyses",
+      "type": "array"
+    },
     "assumptions": {
       "$ref": "#/$defs/InputRef"
     },
@@ -429,6 +437,22 @@
       },
       "title": "Layer Snapshots",
       "type": "array"
+    },
+    "ledgers": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ledgers"
     },
     "lock_sha": {
       "anyOf": [

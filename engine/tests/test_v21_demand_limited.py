@@ -55,13 +55,14 @@ def _flags(excluded: dict[str, str] | None = None) -> dict[tuple[str, str], Any]
 
 
 T = [False] * N
-# county A's bill binds in draws 0, 1; B's bill in draw 2 and 0; both today groups
-# bind in every draw (ignored: the share is of the bill side)
+# county A's bill binds in draws 0, 1; B's bill in draw 2 and 0; the today groups
+# never bind here (V20-check: D-3.5 counts a draw where today OR bill binds; the
+# today-side case is test_a_draw_where_only_today_binds_counts_too)
 BINDS = {
     Group(A, "x", "bill"): [True, True] + [False] * (N - 2),
     Group(B, "x", "bill"): [True, False, True] + [False] * (N - 3),
-    Group(A, "today", "today"): [True] * N,
-    Group(B, "today", "today"): [True] * N,
+    Group(A, "today", "today"): [False] * N,
+    Group(B, "today", "today"): [False] * N,
 }
 UNCAPPED = {
     Group(A, "x", "bill"): [10.0, 1.0, 7.0, 3.0, 9.0, 2.0, 8.0, 4.0],
@@ -250,3 +251,27 @@ def test_the_label_never_rounds_a_share_below_1_up_to_100_percent() -> None:
     assert "binds in 99.6% of draws" in aggregate.demand_label(0.996)
     assert "binds in 96.7% of draws" in aggregate.demand_label(0.967)
     assert "binds in 100.0% of draws" in aggregate.demand_label(1.0)
+
+
+def test_a_draw_where_only_today_binds_counts_too() -> None:
+    # V20-check (lead item 3, D-3.5 "caps today or bill in > 50% of draws"): A's
+    # shared today group binds in draw 5, a draw where no bill binds; a scenario's
+    # own today group (fees, parking) binds in draw 6
+    binds = dict(BINDS)
+    binds[Group(A, "today", "today")] = [False] * 5 + [True] + [False] * (N - 6)
+    (row,) = state_results(
+        _sim(binds, UNCAPPED), _flags(), {"x": []}, {"x": []},
+        "permits_authorized", demand_threshold=0.5,
+    )  # fmt: skip
+    assert row.ceiling_binds_share == 4 / N  # draws 0, 1, 2 (bill) and 5 (today)
+    own = {g: v for g, v in UNCAPPED.items()} | {
+        Group(A, "x", "today"): [1.0] * N,
+    }
+    binds_own = dict(BINDS) | {
+        Group(A, "x", "today"): [False] * 6 + [True] + [False] * (N - 7),
+    }
+    (row,) = state_results(
+        _sim(binds_own, own), _flags(), {"x": []}, {"x": []},
+        "permits_authorized", demand_threshold=0.5,
+    )  # fmt: skip
+    assert row.ceiling_binds_share == 4 / N  # draws 0, 1, 2 and 6

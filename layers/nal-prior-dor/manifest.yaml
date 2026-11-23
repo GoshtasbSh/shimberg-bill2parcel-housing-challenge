@@ -41,3 +41,7 @@ known_limits:
 - 'Fetch of 2026-11-09 (scratch copy of the data folder): 872,655,425 bytes in 4 min 19 s, raw zip sha256 8b2501ee1498cd693acf466a2ad0959857dcfd3d749ce71d7f465d3a0b0e9bba, HTTP Last-Modified 2026-11-03, 106,744 Alachua rows and ids, ASMNT_YR 2023 on every row, sum JV 36,824,872,155; the zip was deleted after reading.'
 - 'As-of: the zip member date of the Alachua CSV (2026-10-29 in the 2026-11-03 re-post), the earliest date the file gives; the DOR posting date of the 2023 Final roll before the re-post is NOT FOUND. So the strict D-1.38 rule refuses it for origin 2024, and the labelled path names it (pseudo-out-of-sample).'
 - Alachua only (CO_NO 11). One data.lock row for the vintage object (source nal-prior-dor-2023f, sha256 of the raw statewide zip).
+download:
+  listed_bytes: 872655425
+  extent: statewide
+  listed: 2023F.zip in the DOR NAL-Temp folder, fetched 2026-11-09 under a one-time team lead OK (known_limits)

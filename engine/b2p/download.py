@@ -19,7 +19,7 @@ from b2p import transient
 from b2p.manifests import Snapshot
 from b2p.transport import DeadlinePassed as DeadlinePassed
 from b2p.transport import DownloadError as DownloadError
-from b2p.transport import Guard, check_url, open_url, wire_budget
+from b2p.transport import Guard, check_url, open_url, redirect_policy, wire_budget
 from b2p.transport import TooLarge as TooLarge
 from b2p.transport import is_loopback_url as is_loopback_url
 from b2p.zip_guard import check_zip as check_zip
@@ -176,7 +176,8 @@ def _exchange(
     have = part.stat().st_size if part.exists() else 0
     headers = _HEADERS | extra | ({"Range": f"bytes={have}-"} if have else {})
     try:
-        resp = open_url(url, headers, local, timeout_s, guard)
+        policy = redirect_policy(url)  # V32 F4: redirects stay on the allowed hosts
+        resp = open_url(url, headers, local, timeout_s, guard, policy=policy)
     except urllib.error.HTTPError as err:
         if err.code == 416 and have:
             part.unlink()
