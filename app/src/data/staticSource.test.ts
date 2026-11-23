@@ -302,17 +302,20 @@ describe("data kind label (V23)", () => {
     recode(f, "publish.json", (idx) => idx.runs.push({ ...idx.runs[0], project_id: "q", run_id: H2, data_kind: "synthetic" }));
     expect(await staticLoader(fetcher(f)).synthetic()).toBe(true);
   });
-  it("synthetic(): the weaker claim wins when publish.json says real but the bill's run.json does not", async () => {
-    expect(await staticLoader(fetcher(withKind("real", "synthetic"))).synthetic()).toBe(true);
-    expect(await staticLoader(fetcher(withKind("real", DROP))).synthetic()).toBe(true);
+  it("synthetic(): reads publish.json only, so boot fetches nothing under runs/ (the unknown-run page fetches no run file)", async () => {
+    for (const f of [withKind("real"), withKind("real", "synthetic"), withKind("synthetic", "real")]) {
+      const get = fetcher(f);
+      await staticLoader(get).synthetic();
+      expect(get.mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("runs/"))).toEqual([]);
+    }
     expect(await staticLoader(fetcher(withKind("synthetic", "real"))).synthetic()).toBe(true);
   });
-  it("load(): any run whose run.json is not stated real calls onSynthetic; a real one does not", async () => {
-    const seen = vi.fn();
-    await staticLoader(fetcher(withKind("real")), seen).load(H, { unit: "run" });
-    expect(seen).not.toHaveBeenCalled();
-    await staticLoader(fetcher(withKind("real", "synthetic")), seen).load(H, { unit: "shell" });
-    expect(seen).toHaveBeenCalledTimes(1);
+  it("load(): the weaker claim wins: a page reading a run.json not stated real calls onSynthetic even when publish.json says real", async () => {
+    for (const [runKind, unitName, calls] of [["real", "run", 0], ["synthetic", "shell", 1], [DROP, "county", 1], ["REAL", "methods", 1]] as const) {
+      const seen = vi.fn();
+      await staticLoader(fetcher(withKind("real", runKind)), seen).load(H, unitName === "county" ? { unit: "county", fips: "12001" } : { unit: unitName });
+      expect(seen, String(runKind)).toHaveBeenCalledTimes(calls);
+    }
   });
   it("showDataKind puts one visible label first in the body, outside the React root, only for a synthetic site", () => {
     document.body.innerHTML = '<div id="root"></div>';

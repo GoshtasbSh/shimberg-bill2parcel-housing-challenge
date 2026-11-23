@@ -117,7 +117,7 @@ export type StaticLoader = UnitLoader & {
   ready(): Promise<string | null>;
   /** That bill's route alias (its project_id) once the index is read, else null. */
   bill(): string | null;
-  /** True when a listed run, or the first bill's run.json, is not stated as real data (V23; the weaker claim wins). */
+  /** True when publish.json lists a run not stated as real data (V23); run.json is checked per page through onSynthetic. */
   synthetic(): Promise<boolean>;
 };
 
@@ -175,11 +175,9 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: 
     latestKnown: () => known,
     ready: () => getIndex().then((i) => i.latest),
     bill: () => alias,
-    async synthetic(): Promise<boolean> {
-      const i = await getIndex();
-      const files = i.latest === null ? undefined : i.runs.get(i.latest);
-      return i.synthetic || (i.latest !== null && files !== undefined && notReal(await runFile(i.latest, files)));
-    },
+    // publish.json only: no run file is fetched at boot (a real site's unknown-run page fetches nothing under runs/); a run.json
+    // that is not stated real labels its page through onSynthetic when the page loads it.
+    synthetic: () => getIndex().then((i) => i.synthetic),
   };
 }
 
