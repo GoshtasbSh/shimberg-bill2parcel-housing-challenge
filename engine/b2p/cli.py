@@ -270,10 +270,8 @@ def _ask(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str, Targe
     if args.provider in USER_PROVIDERS:
         # V05d (A1-2): the user's key comes only from B2P_USER_LLM_KEY or a prompt.
         return build_user_ask(args, modes, f"prompt {PROMPT_VERSION}")
+    # load_config refuses a model or base url holding the key (V20-keycheck).
     config = load_config(env_file=Path(".env"))
-    key = config.api_key.get_secret_value()
-    if key in config.model or key in config.base_url:
-        raise ProviderError("B2P_LLM_MODEL or B2P_LLM_BASE_URL holds the API key")
     ask = navigator_provider(config, modes=modes)
     host = urllib.parse.urlsplit(config.base_url).hostname or ""
     # V05c (A1-2): the host's own sampling; for NaviGator still NAVIGATOR_SAMPLING.
