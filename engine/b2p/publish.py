@@ -431,6 +431,68 @@ def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, st
 GRID_NOT_PUBLISHED = "not published: small-cell limit not set"
 
 
+# Gate audit 4.6 (D-2.3: name fields dropped; phy_addr1, homestead and state_par_id
+# internal only): what no published file may hold. The site carries Figures, rules and
+# counts, so a hit is a leak. A method id (smooth_max@2.0.0) is not an email: the
+# domain must end in letters. Florida parcel ids are the DOR NAL form 00000-000-000;
+# street addresses are the NAL upper-case form (3609 NW 108TH BLVD).
+_PERSONAL_TEXT = {
+    "email": re.compile(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w.])"
+    ),
+    "phone number": re.compile(r"(?<![\d-])\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\d-])"),
+    "parcel id": re.compile(r"(?<![\w-])\d{5}-\d{3}-\d{3}(?![\w-])"),
+    "street address": re.compile(
+        r"(?<!\w)\d{1,6} (?:[NSEW]{1,2} )?(?:\d+(?:ST|ND|RD|TH)|[A-Z]{2,})"
+        r"(?: [A-Z]{2,})* (?:ST|AVE|RD|DR|BLVD|LN|CT|WAY|TER|PL|CIR|HWY|PKWY|LOOP|TRL)"
+        r"(?!\w)"
+    ),
+}
+# b2p.release.PERSONAL_COLUMN, the release's owner, parcel id, situs and mail columns
+_PERSONAL_KEY = re.compile(r"owner|(^|_)own_|parcel_?id|situs|phy_addr|mail")
+
+
+def _keys(obj: Any) -> set[str]:
+    out: set[str] = set()
+    stack = [obj]
+    while stack:
+        o = stack.pop()
+        if isinstance(o, dict):
+            out.update(str(k) for k in o)
+            stack.extend(o.values())
+        elif isinstance(o, list):
+            stack.extend(o)
+    return out
+
+
+def personal_data(data: bytes) -> str | None:
+    """What personal data a published file holds (gate audit 4.6), or None: an email,
+    phone number, parcel id or street address in its text, or a JSON key named like an
+    owner, parcel id, situs, physical or mailing address column. The kind and the
+    offset or key class are named, never the value."""
+    text = data.decode("utf-8", errors="replace")
+    for kind, pattern in _PERSONAL_TEXT.items():
+        found = pattern.search(text)
+        if found is not None:
+            return f"{kind} at byte offset {found.start()}"
+    try:
+        keys = _keys(json.loads(text))
+    except ValueError:
+        return None
+    if any(_PERSONAL_KEY.search(k.lower()) for k in keys):
+        return "a key named like an owner, parcel id, situs or mailing column"
+    return None
+
+
+def _no_personal_data(name: str, data: bytes, where: str) -> None:
+    found = personal_data(data)
+    if found is not None:
+        raise ExportRefused(
+            f"refused: {name} of {where} holds personal data ({found}); the site "
+            "carries no names, addresses, parcel ids or contact details (D-2.3)"
+        )
+
+
 def _site(
     chosen: list[Published], k: int | None, shas: Mapping[str, Mapping[str, str]]
 ) -> tuple[bytes, bytes]:
@@ -522,10 +584,13 @@ def publish_site(
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
+                _no_personal_data(name, data, f"run {p.run_id!r}")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
         bills, manifest = _site(chosen, k, shas)
+        _no_personal_data(BILLS_FILE, bills, "the site")
+        _no_personal_data(MANIFEST_FILE, manifest, "the site")
         (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back
