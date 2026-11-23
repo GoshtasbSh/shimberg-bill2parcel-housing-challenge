@@ -53,6 +53,13 @@ Every figure checked is reproduced by current main. No number in the docs was wr
 - 56 targeted test files (every test file that names data_provenance, the bebr manifest, make_docs, the vocab, the proxy gloss, method.md, MODEL_AND_ASSUMPTIONS or defaults-review): 1,452 passed in 1,397 s at a load of 70 to 190. Ruff is clean and tools/make_docs.py --check exits 0. No full make test lint was run.
 - tools/make_docs.py, tools/how_sources.py and tools/data_provenance.py were rerun in this worktree. b2p imports from this worktree's .venv, and main's git status stayed clean.
 
+## 1.x backtest caveat (lead, 2026-11-22)
+
+- One plain sentence with a pointer to method section 18 was added wherever 1.x results appear: README (Run (1.x) row and the make run row), MODEL_AND_ASSUMPTIONS:179, method section 27's 1.x result line. The sentence: "1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9%", with "so 1.x numbers are not headlines". Values from calibration.json of run bbb4c5d1.
+- Method sections 18, 19 and defaults-review already state it. defaults-review section 6's 1.x table is labelled historical.
+- Tests: make_docs --check 0; every test file that names README, MODEL_AND_ASSUMPTIONS or method.md: 126 passed.
+- graphify: 1 query (where 1.x results are quoted), returned app results pages and vocab, no doc with a 1.x number; git grep for "1.x" in README, docs and app copy found the places.
+
 ## FOR THE TEAM LEAD
 
 - Headings renumbered (lead, 2026-11-22): docs/method.md had two "## 24." and two "## 25.". Now 24 Demand-limited 2.x headlines, 25 Current real Alachua 2.x run, 26 Model equations and code map (generated; tools/make_docs.py emits the new heading and its two "section 26" lines), 27 The demand ceiling. No in-repo link uses a method.md anchor (git grep for method.md# and #2N-), so no anchor link moved. Every prose reference was repointed: MODEL_AND_ASSUMPTIONS (4), data.md (4), defaults-review (1), method.md (10, 5 of them the historical banners), vocab.yaml comment, the proxy evidence file, the bebr manifest (and the generated DATA_PROVENANCE), make_docs.py (2). engine/tests/test_v20_method_headings.py was written first: it failed on [.., 24, 24, 25, 25] and passes after. make_docs --check exits 0. docs/reports keep the old numbers as history.
