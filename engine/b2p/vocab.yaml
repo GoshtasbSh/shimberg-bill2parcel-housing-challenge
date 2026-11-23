@@ -168,8 +168,8 @@ groups:
         label: not backtested
         gloss: how much builders respond comes from published studies; our check against past permits does not test it
       - id: backtest_not_run
-        label: "Baseline: backtest not run yet"
-        gloss: the six-origin check against past permits has not run, so no pass or fail is claimed
+        label: "Baseline: backtest held for the sealed statewide read"
+        gloss: the six-origin 2.x check against past permits is held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed
       - id: confidence
         label: confidence
         gloss: the model's own rating, not measured accuracy; it only orders the review queue

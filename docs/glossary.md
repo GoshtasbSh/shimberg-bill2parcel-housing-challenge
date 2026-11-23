@@ -117,7 +117,7 @@ Plain words of user copy that need a one-line gloss (D-3.12, A1-1, A2-4, A2-M12)
 | simulated futures | the model's many runs with different plausible inputs; user copy never calls them draws | `simulated_futures` |
 | backtest | checked against past permits | `backtest` |
 | not backtested | how much builders respond comes from published studies; our check against past permits does not test it | `not_backtested` |
-| Baseline: backtest not run yet | the six-origin check against past permits has not run, so no pass or fail is claimed | `backtest_not_run` |
+| Baseline: backtest held for the sealed statewide read | the six-origin 2.x check against past permits is held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed | `backtest_not_run` |
 | confidence | the model's own rating, not measured accuracy; it only orders the review queue | `confidence` |
 | method | one way of computing a step of the model, named with its version; unlike data sensitivity, it changes how the model computes, not its inputs | `method` |
 | method sensitivity, not a policy effect | the change from swapping one method for another; it is not an effect of the bill, and unlike data sensitivity it moves no input | `method_sensitivity` |

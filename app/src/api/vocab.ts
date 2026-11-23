@@ -65,7 +65,7 @@ export const VOCAB = {
     simulated_futures: { label: "simulated futures", gloss: "the model's many runs with different plausible inputs; user copy never calls them draws" },
     backtest: { label: "backtest", gloss: "checked against past permits" },
     not_backtested: { label: "not backtested", gloss: "how much builders respond comes from published studies; our check against past permits does not test it" },
-    backtest_not_run: { label: "Baseline: backtest not run yet", gloss: "the six-origin check against past permits has not run, so no pass or fail is claimed" },
+    backtest_not_run: { label: "Baseline: backtest held for the sealed statewide read", gloss: "the six-origin 2.x check against past permits is held for the sealed statewide read (team lead 2026-11-22), so no pass or fail is claimed" },
     confidence: { label: "confidence", gloss: "the model's own rating, not measured accuracy; it only orders the review queue" },
     method: { label: "method", gloss: "one way of computing a step of the model, named with its version; unlike data sensitivity, it changes how the model computes, not its inputs" },
     method_sensitivity: { label: "method sensitivity, not a policy effect", gloss: "the change from swapping one method for another; it is not an effect of the bill, and unlike data sensitivity it moves no input" },

@@ -205,7 +205,7 @@ Static site:
 - [ ] A deep link (for example `/<base>/fl/hb/r/rules`) loads directly, not as the host's 404 page.
 - [ ] Every navigation link stays under the base path.
 - [ ] No request goes to `/api/` (the browser network panel is empty for it).
-- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run.
+- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest held for the sealed statewide read" until the backtest has run (team lead 2026-11-22).
 - [ ] No page shows "Synthetic data, not real." on the judged site; if one does, a synthetic run was published (`publish.json` `data_kind`).
 
 API and workbench:
