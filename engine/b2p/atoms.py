@@ -729,32 +729,56 @@ def lot_rows(run_folder: Path, co_no: int, parcel_id: str) -> Array | None:
     """Return the lot's k row positions in every side file of a deterministic run
     folder (option after option: o x n + its place), or None when the lot is not in
     the run (b2p.lot, V28b)."""
-    run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
-    if int(co_no) not in {int(c) for c in run["counties"]}:
+    index = _lot_index(run_folder)
+    if index is None:
         return None
-    k = len(RUN_OPTIONS)
-    ids = pq.read_table(run_folder / "today.parquet", columns=["co_no", "parcel_id"])
-    n = ids.num_rows // k
-    first = ids.slice(0, n)
-    hit = pc.and_(
-        pc.equal(first.column("co_no"), int(co_no)),
-        pc.equal(pc.cast(first.column("parcel_id"), pa.string()), str(parcel_id)),
-    )
-    found = np.flatnonzero(hit.to_numpy(zero_copy_only=False))
-    if found.size != 1:
+    places, n = index
+    place = places.get((int(co_no), str(parcel_id)))
+    if place is None:
         return None
-    out: Array = np.arange(k, dtype=np.int64) * n + int(found[0])
+    out: Array = np.arange(len(RUN_OPTIONS), dtype=np.int64) * n + place
     return out
 
 
+# lot_rows: one (county, parcel id) -> place map per deterministic folder and its
+# today.parquet state, built once (Alachua: 108,938 lots); at most 4 folders kept.
+_LOT_INDEX: dict[tuple[str, int, int], tuple[dict[tuple[int, str], int], int]] = {}
+
+
+def _lot_index(run_folder: Path) -> tuple[dict[tuple[int, str], int], int] | None:
+    path = run_folder / "today.parquet"
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    hit = _LOT_INDEX.get(key)
+    if hit is not None:
+        return hit
+    ids = pq.read_table(path, columns=["co_no", "parcel_id"])
+    n = ids.num_rows // len(RUN_OPTIONS)
+    first = ids.slice(0, n)
+    co = first.column("co_no").to_pylist()
+    pid = pc.cast(first.column("parcel_id"), pa.string()).to_pylist()
+    places = {(int(c), str(p)): i for i, (c, p) in enumerate(zip(co, pid, strict=True))}
+    if len(_LOT_INDEX) >= 4:
+        _LOT_INDEX.clear()
+    _LOT_INDEX[key] = (places, n)
+    return places, n
+
+
 def lot_atoms(
-    run_folder: Path, co_no: int, parcel_id: str
+    run_folder: Path,
+    co_no: int,
+    parcel_id: str,
+    taken: Mapping[Path, pa.Table] | None = None,
 ) -> tuple[Atoms, list[tuple[str, str]]] | None:
     """Return one lot's atoms of a deterministic run folder, one atom and output row
     per side in run_sides order (county index 0: the caller slices the draws to the
     lot's county), and those sides; None when the lot is not in the run. Only the
     lot's k rows of each file are used (b2p.lot, the A1-7 parcel card, V28b WP3):
-    the same numbers run_atoms gives that lot with group False."""
+    the same numbers run_atoms gives that lot with group False. taken: each side
+    file's k rows of the lot already read (every column), else read here."""
     run = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     rows = lot_rows(run_folder, co_no, parcel_id)
     if rows is None:
@@ -767,10 +791,12 @@ def lot_atoms(
     splits: list[Any] = []
     sides = run_sides(run_folder, run)
     for s_i, (scenario, side, path) in enumerate(sides):
-        cols = side_columns(side, pq.read_schema(path).names)
-        taken = pq.read_table(path, columns=cols).take(rows)
+        got = None if taken is None else taken.get(path)
+        if got is None:
+            cols = side_columns(side, pq.read_schema(path).names)
+            got = pq.read_table(path, columns=cols).take(rows)
         fin, units, sale, valid, eff, adu, _, _, split = _side_lots(
-            path, side, 1, finance, one, table=taken
+            path, side, 1, finance, one, table=got
         )
         rdevs.append(
             _side_rdev(run_folder / scenario, path, side, 1, valid, adu, rows=rows)

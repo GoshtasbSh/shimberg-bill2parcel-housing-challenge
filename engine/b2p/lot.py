@@ -118,6 +118,49 @@ def _det_of(ctx: LotRun, co_no: int) -> Path | None:
     return None
 
 
+# The lot's k rows of every side file, read once per lot and shared by lot_outlook,
+# lot_facts and lot_changes (one read each, not three); the last 8 lots are kept.
+_TAKEN: dict[tuple[str, int, str], dict[Path, Any]] = {}
+# The columns lot_facts and lot_changes read beside side_columns (both sides' names).
+_CARD_COLUMNS = frozenset(
+    {
+        *(f"{c}_today" for c in ("allowed", "units", "value", "cost_hard_soft",
+                                 "cost_fees", "cost_parking", "cost_review",
+                                 "cost_total", "residual", "missing")),
+        "allowed_under_bill", "units_bill", "value", "cost_hard_soft", "cost_fees",
+        "cost_parking", "cost_review", "cost_total", "residual", "missing",
+        "proxy_flag", "fit_limit_today", "fit_limit_bill",
+    }
+)  # fmt: skip
+
+
+def _lot_tables(det: Path, co_no: int, parcel_id: str) -> dict[Path, Any] | None:
+    import json
+
+    import pyarrow.parquet as pq  # type: ignore[import-untyped]
+
+    from b2p.atoms import lot_rows, run_sides, side_columns
+
+    key = (str(det), int(co_no), str(parcel_id))
+    hit = _TAKEN.get(key)
+    if hit is not None:
+        return hit
+    rows = lot_rows(det, int(co_no), str(parcel_id))
+    if rows is None:
+        return None
+    run = json.loads((det / "run.json").read_text(encoding="utf-8"))
+    out = {}
+    for _, side, path in run_sides(det, run):
+        schema = pq.read_schema(path).names
+        want = set(side_columns(side, schema)) | (_CARD_COLUMNS & set(schema))
+        cols = [c for c in schema if c in want]  # file order, one read
+        out[path] = pq.read_table(path, columns=cols).take(rows)
+    if len(_TAKEN) >= 8:
+        _TAKEN.pop(next(iter(_TAKEN)))
+    _TAKEN[key] = out
+    return out
+
+
 def lot_outlook(ctx: LotRun, co_no: int, parcel_id: str) -> LotOutlook | None:
     """Return the lot's outlook on the run's draws, or None when the lot (or its
     county) is not in the run."""
@@ -127,7 +170,10 @@ def lot_outlook(ctx: LotRun, co_no: int, parcel_id: str) -> LotOutlook | None:
     det = _det_of(ctx, co_no)
     if det is None:
         return None
-    got = lot_atoms(det, int(co_no), str(parcel_id))
+    tables = _lot_tables(det, int(co_no), str(parcel_id))
+    if tables is None:
+        return None
+    got = lot_atoms(det, int(co_no), str(parcel_id), taken=tables)
     if got is None:
         return None
     atoms, sides = got
@@ -311,7 +357,7 @@ def lot_changes(
     the binding fit limit today and under the bill per option, and the lot's scope;
     None when the lot is not in the run."""
     import pyarrow.compute as pc  # type: ignore[import-untyped]
-    import pyarrow.parquet as pq  # type: ignore[import-untyped]
+    import pyarrow.parquet as pq
 
     from b2p.atoms import lot_rows, run_sides
     from b2p.eligibility import apply_scope, in_scope
@@ -339,8 +385,16 @@ def lot_changes(
 
     run = json.loads((det / "run.json").read_text(encoding="utf-8"))
     sides = run_sides(det, run)
-    today_fit = pq.read_table(det / "today.parquet", columns=["fit_limit_today"])
-    t_fit = today_fit.take(rows).column(0).to_pylist()
+    tables = _lot_tables(det, int(co_no), str(parcel_id)) or {}
+    today_t = tables.get(det / "today.parquet")
+    t_fit = (
+        today_t.column("fit_limit_today").to_pylist()
+        if today_t is not None
+        else pq.read_table(det / "today.parquet", columns=["fit_limit_today"])
+        .take(rows)
+        .column(0)
+        .to_pylist()
+    )
     out: list[LotChanges] = []
     for scenario, side, path in sides:
         if side != "bill":
@@ -388,8 +442,15 @@ def lot_changes(
                     cites,
                 )  # fmt: skip
             )
-        fit = pq.read_table(path, columns=["fit_limit_bill"]).take(rows)
-        b_fit = fit.column(0).to_pylist()
+        side_t = tables.get(path)
+        b_fit = (
+            side_t.column("fit_limit_bill").to_pylist()
+            if side_t is not None
+            else pq.read_table(path, columns=["fit_limit_bill"])
+            .take(rows)
+            .column(0)
+            .to_pylist()
+        )
         limits = [
             FitLimit(o, None if t is None else str(t), None if b is None else str(b))
             for o, t, b in zip(RUN_OPTIONS, t_fit, b_fit, strict=True)
@@ -468,7 +529,13 @@ def lot_facts(ctx: LotRun, co_no: int, parcel_id: str) -> list[OptionFacts] | No
         names["missing"] = "missing_today" if today_file else "missing"
         names["proxy"] = "proxy_flag"
         cols = [v for v in names.values() if v in schema]
-        t = pq.read_table(path, columns=cols).take(rows).to_pydict()
+        shared = _lot_tables(det, int(co_no), str(parcel_id)) or {}
+        got = shared.get(path)
+        t = (
+            got.select(cols).to_pydict()
+            if got is not None
+            else pq.read_table(path, columns=cols).take(rows).to_pydict()
+        )
 
         def val(
             key: str, i: int, t: dict[str, list[Any]] = t, names: dict[str, str] = names
