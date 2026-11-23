@@ -1026,13 +1026,13 @@ describe("BN-3 geometry band (H3)", () => {
 describe("mask cap override (H4)", () => {
   const big = (frame = "d2b"): MaskEntry => ({ ...ok, frame, rect: [0, 0, 100, 7] }); // 7% of a 100 x 100 frame
   const caps = [{ frame: "d2b", theme: "light" as const, cap_pct: 7.1, reason: "STATUS F3 masks: BN-1/BN-2", approved_by: "project lead 2026-11-09", approved_date: "2026-11-09" }];
-  it("schema: frame, theme, cap_pct over 0 and at most 10, reason, approved_by not PENDING, date, one row per frame and theme", () => {
+  it("schema: frame, theme, cap_pct over 0 and at most 12.5, reason, approved_by not PENDING, date, one row per frame and theme", () => {
     expect(validateMaskCaps({ mask_caps: caps })).toEqual([]);
     expect(validateMaskCaps({})).toEqual([]);
     expect(validateMaskCaps({ mask_caps: [{ ...caps[0], approved_by: "PENDING" }] }).join()).toMatch(/PENDING/);
     expect(validateMaskCaps({ mask_caps: [{ ...caps[0], approved_date: null }] }).join()).toMatch(/approved_date/);
     expect(validateMaskCaps({ mask_caps: [{ ...caps[0], reason: "" }] }).join()).toMatch(/reason/);
-    expect(validateMaskCaps({ mask_caps: [{ ...caps[0], cap_pct: 12 }] }).join()).toMatch(/cap_pct/);
+    expect(validateMaskCaps({ mask_caps: [{ ...caps[0], cap_pct: 12.6 }] }).join()).toMatch(/cap_pct/);
     expect(validateMaskCaps({ mask_caps: [caps[0], caps[0]] }).join()).toMatch(/twice/);
   });
   it("an approved frame within its own cap passes", () => {
@@ -1050,24 +1050,35 @@ describe("mask cap override (H4)", () => {
   it("plant: a PENDING override is refused (the 5% cap stays)", () => {
     expect(maskCapFor([{ ...caps[0], approved_by: "PENDING" }], "d2b", "light")).toBe(MASK_CAP_PCT);
   });
-  it("the committed allowances.json mask_caps pass the schema and name only d2, d2-loading and d2b", () => {
+  it("the committed allowances.json mask_caps pass the schema and name only d2, d2-loading, d2b and w6", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "..", "allowances.json"), "utf8"));
     expect(validateMaskCaps(file)).toEqual([]);
-    for (const c of file.mask_caps ?? []) expect(["d2", "d2-loading", "d2b"]).toContain(c.frame);
+    for (const c of file.mask_caps ?? []) expect(["d2", "d2-loading", "d2b", "w6"]).toContain(c.frame);
+    // F6 step 3 (project lead 2026-11-22): w6 carries its ceiling in both themes
+    expect((file.mask_caps ?? []).filter((c: { frame: string }) => c.frame === "w6").map((c: { theme: string; cap_pct: number }) => [c.theme, c.cap_pct]).sort()).toEqual([["dark", 12.5], ["light", 12.5]]);
   });
 });
 
 // Session FU1 (WP1, STATUS "F3 follow-ups" 1-3 and 5, "F2 LOW follow-ups" 2): tightening only; each case below fails on main.
 describe("FU1 (b): per-frame mask cap ceilings (F3 follow-up 2)", () => {
   const row = (frame: string, cap_pct: number, theme: "light" | "dark" = "light") => ({ frame, theme, cap_pct, reason: "STATUS F3 masks", approved_by: "project lead 2026-11-09", approved_date: "2026-11-09" });
-  it("the ceilings are d2 and d2-loading 5.2, d2b 7.1, each under the outer bound", () => {
-    expect(MASK_CAP_CEILINGS).toEqual({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1 });
+  it("the ceilings are d2 and d2-loading 5.2, d2b 7.1, w6 12.5, each under the outer bound", () => {
+    expect(MASK_CAP_CEILINGS).toEqual({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5 });
     expect(validateMaskCaps({ mask_caps: [row("d2", 5.2), row("d2", 5.2, "dark"), row("d2-loading", 5.2), row("d2b", 7.1)] })).toEqual([]);
   });
   it("plant: a d2 cap of 5.3 fails and is never applied", () => {
     expect(validateMaskCaps({ mask_caps: [row("d2", 5.3)] }).join()).toMatch(/over the approved ceiling 5.2 for d2/);
     expect(maskCapFor([row("d2", 5.3)], "d2", "light")).toBe(MASK_CAP_PCT);
     expect(validateMaskCaps({ mask_caps: [row("d2b", 7.2, "dark")] }).join()).toMatch(/ceiling 7.1/);
+  });
+  it("w6 (F6 step 3, project lead 2026-11-22): 12.46% of masks pass under its 12.5% cap; a 12.6% cap or 12.6% of masks fails", () => {
+    const caps = [row("w6", 12.5), row("w6", 12.5, "dark")];
+    expect(validateMaskCaps({ mask_caps: caps })).toEqual([]);
+    const area = (pct: number): MaskEntry => ({ ...ok, frame: "w6", rect: [0, 0, 100, pct * 100] }); // pct% of a 100 x 10000 frame
+    expect(maskGateErrors([area(12.46)], 100, 10000, undefined, maskCapFor(caps, "w6", "light"))).toEqual([]);
+    expect(maskGateErrors([area(12.6)], 100, 10000, undefined, maskCapFor(caps, "w6", "dark")).join()).toMatch(/over the 12.5% cap/);
+    expect(validateMaskCaps({ mask_caps: [row("w6", 12.6)] }).join()).toMatch(/cap_pct|ceiling 12.5/);
+    expect(maskCapFor([row("w6", 12.6)], "w6", "light")).toBe(MASK_CAP_PCT);
   });
   it("plant: an override on m3 (no approved ceiling) fails and is never applied", () => {
     expect(validateMaskCaps({ mask_caps: [row("m3", 5.1)] }).join()).toMatch(/no approved cap ceiling for frame m3/);

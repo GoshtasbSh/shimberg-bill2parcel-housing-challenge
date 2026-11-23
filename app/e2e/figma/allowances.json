@@ -282940,6 +282940,22 @@
    "reason": "Mask total measured 6.6709% on macOS 2026-11-09 (F3 run 10, estimate): BN-1/BN-2 build-note masks (6.6% of the frame, pre-approved); cap = the measured value rounded up to 0.01, at most the approved 7.1% (STATUS 'F3 masks', team lead 2026-11-09; 'F3 masks round 2' and 'round 3', project lead 2026-11-09).",
    "approved_by": "project lead 2026-11-09 (inside team lead F3 masks; STATUS F3 masks round 2)",
    "approved_date": "2026-11-09"
+  },
+  {
+   "frame": "w6",
+   "theme": "light",
+   "cap_pct": 12.5,
+   "reason": "2 strip masks 2.86% + county tier fills ~9.6% (design pack has no tier colours)",
+   "approved_by": "project lead 2026-11-22",
+   "approved_date": "2026-11-22"
+  },
+  {
+   "frame": "w6",
+   "theme": "dark",
+   "cap_pct": 12.5,
+   "reason": "2 strip masks 2.86% + county tier fills ~9.6% (design pack has no tier colours)",
+   "approved_by": "project lead 2026-11-22",
+   "approved_date": "2026-11-22"
   }
  ]
 }

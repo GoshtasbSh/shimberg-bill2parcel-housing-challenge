@@ -105,11 +105,13 @@ export function maskGateErrors(entries: MaskEntry[], w: number, h: number, rects
  *  theme (allowances.json mask_caps), applied only to that frame and theme and only up to its own cap_pct; a PENDING or undated row is
  *  never applied (the 5% cap stays) and fails the schema. */
 export type MaskCap = { frame: string; theme: "light" | "dark"; cap_pct: number; reason: string; approved_by: string; approved_date: string | null };
-export const MASK_CAP_OVERRIDE_MAX = 10;
+// F6 step 3 (project lead 2026-11-22): raised from 10 to 12.5 for the w6 ceiling; no frame cap may pass it.
+export const MASK_CAP_OVERRIDE_MAX = 12.5;
 /** Session FU1 (F3 follow-up 2): the approved ceiling of each frame that may carry a mask_caps override (STATUS "F3 masks", team lead
  *  2026-11-09: d2 and d2-loading 5.2%, d2b 7.1%; both themes). An override for any other frame, or above its ceiling, is an error and is
- *  never applied; MASK_CAP_OVERRIDE_MAX stays only as the outer bound. */
-export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1 });
+ *  never applied; MASK_CAP_OVERRIDE_MAX stays only as the outer bound. F6 step 3 (project lead 2026-11-22): w6 12.5% (two strip masks
+ *  2.86% + the county tier fills, about 9.6%: the design pack has no tier colours). */
+export const MASK_CAP_CEILINGS: Readonly<Record<string, number>> = Object.freeze({ d2: 5.2, "d2-loading": 5.2, d2b: 7.1, w6: 12.5 });
 const capCeiling = (frame: unknown): number | undefined => (typeof frame === "string" && Object.hasOwn(MASK_CAP_CEILINGS, frame) ? MASK_CAP_CEILINGS[frame] : undefined);
 export function validateMaskCaps(file: unknown): string[] {
   const list = (file as { mask_caps?: unknown }).mask_caps;
