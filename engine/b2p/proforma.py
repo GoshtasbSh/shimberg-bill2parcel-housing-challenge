@@ -39,6 +39,7 @@ import pyarrow.compute as pc  # type: ignore[import-untyped]
 from b2p import states
 from b2p.assumptions import AssumptionSet
 from b2p.eligibility import PREMIUM_COLUMN, RENT_COLUMNS, existing_living_area
+from b2p.envelope import ADU_SIZE_CAPS, adu_cap
 from b2p.fees import NO_DATA, FeeContext, resolve
 from b2p.insurance import NOT_MODELED, InsuranceTerms
 from b2p.options import BUILD_OPTIONS, COST_GROUP_KEYS, spec
@@ -340,6 +341,9 @@ class ProForma:
     insurance_value_flood: Array = field(default_factory=lambda: np.zeros(0))
     insurance_value_wind: Array = field(default_factory=lambda: np.zeros(0))
     insurance_proxy: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
+    # V20-overlap: False where the parcel's insurance input is NOT FOUND (the option
+    # is then not computed, never priced at $0 insurance); empty without insurance.
+    insurance_found: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
     wind_multiplier: float = 1.0
 
 
@@ -603,6 +607,10 @@ def proforma(
         ok &= False
     if not adu:
         ok &= np.isfinite(per_unit_cost) & (per_unit_cost >= 0)
+    ins_found = np.ones(n, dtype=bool)
+    if insurance is not None and insurance.found is not None:
+        ins_found = np.asarray(insurance.found, dtype=bool)
+        ok &= ins_found  # V20-overlap: a NOT FOUND insurance part is not $0
     if adu:
         teardown = np.zeros(n, dtype=bool)
         floor = np.zeros(n)
@@ -651,8 +659,12 @@ def proforma(
 
     if adu:
         sqft: Array | float = p["unit_sqft_adu"]
-        if "adu_max_size_sqft" in fields:  # V12 FI-23: a recorded size cap today
-            sqft = np.fmin(np.asarray(fields["adu_max_size_sqft"], np.float64), sqft)
+        # V12 FI-23 the side's recorded size cap; V20-check also today's, never
+        # lifted: the best allowed size while value is not size-scaled (the
+        # envelope's adu_size reads the same two caps)
+        for key in ADU_SIZE_CAPS:
+            if key in fields:
+                sqft = np.fmin(adu_cap(key, fields[key]), sqft)
         hard = u * (sqft * p["hard_cost_per_sqft"] * (1.0 + soft))
     else:  # V13 D-1.11: BPS value per unit x the class group's scale
         scale = p[COST_GROUP_KEYS[spec(option).cost_group]]
@@ -729,6 +741,7 @@ def proforma(
         cost_parking=parking,
         cost_review=review,
         insurance=annual,
+        insurance_found=ins_found if insurance is not None else np.zeros(0, dtype=bool),
         cost_total=total,
         value=value,
         residual=residual,

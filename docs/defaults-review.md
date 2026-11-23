@@ -17,6 +17,8 @@ Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoni
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). Every Alachua count, timing and result on this page (sections 4 and 10, the 107,934-parcel figures) is such a 1.x measurement; the current real 2.x run is in docs/method.md section 25.
+
 ## Contents
 
 1. [How to read this page](#1-how-to-read-this-page)
@@ -114,7 +116,7 @@ These are the four questions from the Session 04 report and what was decided on
 
 ## 4. What the results look like with the current values
 
-Measured on the Alachua sample (107,934 parcels), five handbook benchmark scenarios:
+Historical (1.x engine, pre-outage parcels, not rerun). Measured on the Alachua sample (107,934 parcels), five handbook benchmark scenarios:
 
 - Feasible parcels: 0 in every benchmark, today and under the bill, with the current
   defaults (Session 04 report; the follow-up run of 2026-10-11 gives 0 again).
@@ -838,10 +840,18 @@ meant to be changed in the UI settings; no value lives in code.
   `make run`) is compared; a `stock` or `completions` run keeps its observed side but
   every county shows no error and the reason "run metric is stock; the backtest needs
   permits_authorized", because the Census counts permits, not units built or standing.
+- Ceiling window (V20-overlap, 2026-11-22): years inside the run's demand ceiling
+  window are left out of the observed mean and listed per county
+  (`years_excluded`, `ceiling_window`). The ceiling floor (D-1.14) read the permits of
+  those years, so they shaped the modeled level and are not out-of-sample. A county
+  whose window lies wholly inside the ceiling window is not compared, with the reason
+  "every observed year is inside the run's ceiling window (in-sample)". calibrate
+  refuses a store whose ceiling no longer hashes to the run's recorded ceiling.
 - Current value and source: 2015 and 2025, eleven years. Estimate (lead decision D6
   and ruling R3, 2026-10-11); 2025 is the latest annual county file in the
   `permits-bps` layer.
-- Effect on results (measured on the Alachua sample, 2026-10-11): observed mean
+- Effect on results (historical: run `20261011T162426881288Z-8a1d94ab`, assumptions
+  1.6.0, Alachua sample, 2026-10-11; current values in the dated note of 16.2): observed mean
   1,971 units a year (1-unit 779.7, 2-units 4.9, 3-4 units 1.6, 5+ units 1,184.7).
   The engine's today-side median is 0 a year (90th percentile 9.6), because no parcel
   is feasible at the default costs (section 4), so the error is -1,971 (-100 percent).
@@ -1005,10 +1015,19 @@ they lead to. Session 12 shows it on the Evidence screen.
 Run `20261011T170200205000Z-b2e31b7d` (assumptions fl-2026q3 1.6.0, seed 42, 1,000
 draws, five years), labeled Alachua sample:
 
-- Backtest 2015 to 2025: the Census counted 1,971 new units a year in Alachua; the
+- Backtest 2015 to 2025 (historical: run b2e31b7d of 2026-10-11, before V20-overlap;
+  the current figures are in the dated note below): the Census counted 1,971 new units
+  a year in Alachua; the
   engine predicts 0 a year with no bill (90th percentile 9.6), so the error is -1,971
   (-100 percent). This is a coverage gap, not a fit: at the default costs no parcel is
   feasible (section 4), and no value is tuned from the backtest.
+- Dated note (V20-overlap, 2026-11-22; run 01406e66, scratch store of V20-vac): the
+  ceiling window is 2021 to 2025, so the observed mean now covers 2015 to 2020 only (a 1.x comparison; in-sample for 2.x, whose fit years are 2016-2019):
+  1,672.2 units a year (was 1,971.0 over 2015 to 2025). The engine's today-side median
+  is 1.8 a year (90th percentile 4.3), error -1,670.4 (-99.9 percent; was -1,969.2,
+  -99.9 percent). The ceiling never binds on this today side, so the change is in the
+  observed side only. Reproduced unchanged on main 594ccd5 (V20-numbers2, 2026-11-22,
+  1.x run `bbb4c5d1`, p10 0.4).
 - Proxy accuracy: of 107,801 parcels with both a verified and a proxy zoning class,
   63,268 match (58.7 percent); leaving out verified class "other", 62,610 of 85,215
   (73.5 percent). The proxy never predicts two-family (1,000 parcels), because the

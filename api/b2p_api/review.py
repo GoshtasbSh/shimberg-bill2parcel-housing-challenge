@@ -253,7 +253,7 @@ def quote_missing(rule: Rule) -> bool:
 
 
 def _rule_name(rule_id: str) -> str:
-    return rule_id if RULE_ID_RE.match(rule_id) else "with that id"
+    return rule_id if RULE_ID_RE.fullmatch(rule_id) else "with that id"
 
 
 def _patched(rule: Rule, body: RulePatch) -> Rule:
@@ -364,7 +364,7 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
                 f"Version {body.version} is not higher than the last one, {last}.",
             )
         rules_id = _draft_info(project).rules_id
-        if not store.ID_RE.match(rules_id):
+        if not store.ID_RE.fullmatch(rules_id):
             raise Refusal(409, "draft_unreadable", "The draft record is not valid.")
         data = rf.model_dump(mode="json")
         today = _now().date()
@@ -400,7 +400,7 @@ def list_rules(project_id: str, s: SettingsDep) -> list[RulesVersion]:
 @router.get("/projects/{project_id}/rules/{version}")
 def get_rules(project_id: str, version: str, s: SettingsDep) -> RulesFile:
     """Return one committed version; the version must be a committed semver."""
-    if not SEMVER_RE.match(version):
+    if not SEMVER_RE.fullmatch(version):
         raise Refusal(400, "bad_request", "A version looks like 1.0.0.")
     path = committed_path(s, store.read_project(s, project_id), version)
     try:

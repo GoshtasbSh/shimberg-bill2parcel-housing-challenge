@@ -13,6 +13,8 @@ import { FixtureSource, SYNTHETIC_RUNS } from "../../data/fixtureSource";
 import { createSource, type UnitLoader, type UnitRequest } from "../../data/source";
 import runFile from "../../fixtures/synthetic/public/run.cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe.json";
 import { about, benchmarkRows, statewideSentence } from "./HomeBody";
+import { BodyLoading } from "./Home";
+import { isBuilt } from "./links";
 import { rangeBox } from "./RangeBars";
 
 const RUN = SYNTHETIC_RUNS.ok;
@@ -62,6 +64,26 @@ describe("number formatting and sentences (the engine's numbers, formatted only)
   });
 });
 
+describe("V30 fresh e2e F15: no blank body, no empty card", () => {
+  it("while the body chunk loads, a busy skeleton of the hero and cards stands in, with no text and no number", () => {
+    const { container } = render(<BodyLoading />);
+    const skel = container.querySelector("[data-skeleton][aria-busy='true']");
+    expect(skel).not.toBeNull();
+    expect(skel?.querySelectorAll(".card").length).toBeGreaterThanOrEqual(3);
+    expect(skel?.textContent).toBe("");
+  });
+  it("the Reproduce card says what the reproduce page holds and links to it; the Who benefits card links to the note", async () => {
+    phone(false);
+    const { container } = show();
+    await screen.findByRole("heading", { level: 1, name: HOME.title });
+    const repro = container.querySelector("a.hm-repro");
+    expect(repro?.getAttribute("href")).toMatch(/^\/fl\/[^/]+\/[^/]+\/reproduce\?/);
+    expect(repro?.textContent).toContain(HOME.cards.reproduce.lead);
+    const who = container.querySelector("#hm-who")?.closest("article");
+    expect(who?.querySelector("a[href*='/note?']")).not.toBeNull();
+  });
+});
+
 describe("D1 desktop at / (synthetic FixtureSource)", () => {
   it("renders the D1 heading, the FIXTURE banner and the statewide sentence from the Figure", async () => {
     phone(false);
@@ -89,8 +111,16 @@ describe("D1 desktop at / (synthetic FixtureSource)", () => {
     phone(false);
     const { container } = show();
     await screen.findByRole("heading", { level: 1, name: HOME.title });
-    const hrefs = [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
-    expect(hrefs.filter((h) => h?.startsWith("/fl/") || h?.startsWith("/workbench/"))).toEqual([]);
+    const hrefs = [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href") ?? "");
+    // V30 fresh e2e F1: the answer cards link to the built results pages with the bill and run aliases and the run_hash.
+    const live = hrefs.filter((h) => h.startsWith("/fl/"));
+    expect(live.length).toBeGreaterThan(0);
+    for (const h of live) {
+      expect(isBuilt(h), h).toBe(true);
+      expect(h, h).toMatch(/^\/fl\/hb9999\/synthetic-run(\/|\?)/);
+      expect(h, h).toContain(`run_hash=${runFile.run_hash}`);
+    }
+    expect(hrefs.filter((h) => h.startsWith("/workbench/"))).toEqual([]);
     expect(hrefs).toContain("/");
   });
   it("pending: the busy state and no number before the data passed the validator", () => {
@@ -154,7 +184,9 @@ describe("M1 phone at / (480 px or less)", () => {
     const { container } = show();
     expect(await screen.findByRole("heading", { level: 1, name: HOME.phone.title })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Sections" });
-    expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/"]);
+    const navHrefs = within(nav).getAllByRole("link").map((a) => a.getAttribute("href") ?? "");
+    expect(navHrefs[0]).toBe("/");
+    for (const h of navHrefs) expect(isBuilt(h), h).toBe(true); // V30 F1: built sections only, now with their links
     expect(container.querySelector("[data-figma-key]")).toBeNull();
   });
 });

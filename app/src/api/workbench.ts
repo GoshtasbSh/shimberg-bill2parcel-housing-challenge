@@ -106,6 +106,9 @@ export function workbenchApi(t: Transport) {
   return {
     now: () => t.now(),
     timeZone: t.timeZone,
+    // V23: the API's password login (ARCH-24 (b)); the password goes in this one request body and is kept nowhere.
+    login: (user: string, password: string) => call<null>("POST", "/api/login", {}, { body: { user, password } }),
+    logout: () => call<null>("POST", "/api/logout"),
     listProjects: () => call<ProjectSummary[]>("GET", "/api/projects"),
     createProject: (title: string) => call<Project>("POST", "/api/projects", {}, { body: { title } }),
     getProject: (id: string) => call<Project>("GET", P, { project_id: id }),

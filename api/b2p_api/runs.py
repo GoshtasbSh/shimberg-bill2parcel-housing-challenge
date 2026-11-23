@@ -7,7 +7,8 @@ changed afterwards, so publish and archive live in project.json only. The parcel
 and inspector live in parcels.py. Session V08 (ARCH-16) moved the engine run of a run
 job into a supervised child process that can be cancelled. Session V21 adds the
 demand-limited labels of a 2.x run's state rows to the run detail (team lead decision
-2026-11-22).
+2026-11-22). Session V25b (WP2, A1-4, A2-M5) adds the variant job route and the delta
+Figure route of a variant against its parent.
 """
 
 from __future__ import annotations
@@ -42,7 +43,9 @@ from b2p.public import (
     Level,
     Metric,
     RunManifest,
+    SensitivityRecord,
     StateResult,
+    VariantDelta,
     assumptions_hash,
     check_inputs,
     draws_max,
@@ -53,9 +56,11 @@ from b2p.public import (
     load_rules,
     paired_band,
     read_outcome_draws,
+    read_record,
     rules_hash,
     runnable_problems,
     sweep_of,
+    variant_delta,
 )
 from fastapi import APIRouter, Depends
 from pydantic import (
@@ -64,10 +69,18 @@ from pydantic import (
     Field,
     TypeAdapter,
     field_validator,
+    model_validator,
 )
 
 from b2p_api import store, supervisor
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import (
+    ApiError,
+    Refusal,
+    Settings,
+    exposed,
+    refuse_statewide,
+    settings_of,
+)
 from b2p_api.jobs import TIMING, Job, JobCancelled, JobContext, JobRunner, RunnerDep
 from b2p_api.layers import layer_blockers
 from b2p_api.review import SEMVER_RE, committed_path
@@ -512,7 +525,8 @@ def scenario_of(m: RunManifest, value: str) -> str:
 
 
 def run_status(project: Project, run_id: str) -> Status:
-    """Return the run's status from project.json (the manifest file is frozen)."""
+    """Return the run's status from project.json (the manifest file is frozen
+    except its analyses list, b2p.runs.add_analysis)."""
     if run_id in project.archived_run_ids:
         return "archived"
     return "published" if project.published_run_id == run_id else "unpublished"
@@ -789,8 +803,207 @@ def beta_sweep_of(
 def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
     """Run b2p.public.run_sweep on folder in a supervised child and return the
     sweep folder name; an engine OSError or ValueError fails the job sweep_failed."""
+    return _engine_child(
+        ctx,
+        s,
+        SWEEP_CHILD,
+        {"run": str(folder), "data": str(s.data_dir)},
+        "sweep_failed",
+    )
+
+
+def _engine_child(
+    ctx: JobContext,
+    s: Settings,
+    code: str,
+    payload: dict[str, Any],
+    failed: str,
+    out: Path | None = None,
+) -> str:
+    """Run one engine call (code) in a supervised child with payload on its stdin and
+    return its result line; an engine OSError or ValueError fails the job failed with
+    its first line (V25b: shared by the sweep and the variant child). With out (a run
+    written there with the job id as its scratch nonce), the child is attached to the
+    job so cancel kills its group, and a child that ends without a result has that
+    scratch removed once its group is empty."""
     child = supervisor.spawn(
-        ["-I", "-c", supervisor.child_code(SWEEP_CHILD, s.run_mem_mb)],
+        ["-I", "-c", supervisor.child_code(code, s.run_mem_mb)],
+        env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
+        stdin=True,
+        job=ctx.job_id,
+        mem_cap_mb=s.run_mem_mb,
+    )
+    result: str | None = None
+    error: str | None = None
+
+    def on_line(line: bytes) -> None:
+        nonlocal result, error
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        if isinstance(event, dict) and "result" in event:
+            result = str(event["result"])
+        elif isinstance(event, dict) and "error" in event:
+            error = str(event["error"])
+
+    def stop() -> None:
+        if supervisor.stop_child(child) and out is not None and result is None:
+            ctx.drop_scratch()
+
+    try:
+        if out is not None:
+            ctx.attach(child, out)
+        done = supervisor.communicate(
+            child,
+            json.dumps(payload).encode("utf-8"),
+            on_line=on_line,
+            stderr_tail=RUN_STDERR_TAIL,
+        )
+    except supervisor.ChildOverMemory as over:
+        stop()
+        if result is not None:  # published before the kill: the result wins
+            return result
+        if ctx.cancelled:
+            raise JobCancelled from None
+        ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
+    except BaseException:
+        stop()
+        child.close()
+        raise
+    stop()
+    if result is not None:
+        return result
+    if out is not None and ctx.cancelled:
+        raise JobCancelled
+    if error is not None:
+        ctx.fail(failed, sentence(error))
+    raise RuntimeError(f"the engine child ended with status {done.returncode}")
+
+
+# V25b WP2 (A1-4, A2-M5): the variant child, supervised like the sweep child. A
+# variant is a full run on one axis, so it runs in the job lane only (ARCH-16).
+VARIANT_CHILD = """\
+import json, os, sys
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+args = json.loads(sys.stdin.buffer.read())
+from pathlib import Path
+from b2p.public import run_variant
+try:
+    folder = run_variant(
+        Path(args["run"]), args["layers"], Path(args["data"]), method=args["method"],
+        nonce=args["nonce"], roots=[Path(r) for r in args["roots"]],
+    )
+except (OSError, ValueError) as exc:
+    send({"error": str(exc)})
+    sys.exit(3)
+send({"result": folder.name})
+"""
+
+
+class VariantRequest(BaseModel):
+    """The body of POST /runs/{run_id}/variants: exactly one axis (A1-4, A2-M5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # comma separated -<layer id> (off) or +<layer id> (back on), as b2p run variant
+    layers: str | None = Field(
+        default=None, max_length=2000, pattern=r"^[+-][a-z0-9-]+(,[+-][a-z0-9-]+)*$"
+    )
+    # <slot>=<method id>[@<version>], one slot of the parent's methods map
+    method: str | None = Field(
+        default=None,
+        max_length=200,
+        pattern=r"^[a-z_]+=[a-z0-9_]+(@[0-9]+\.[0-9]+\.[0-9]+)?$",
+    )
+
+    @model_validator(mode="after")
+    def _one_axis(self) -> VariantRequest:
+        if (self.layers is None) == (self.method is None):
+            raise ValueError("a variant changes exactly one axis: layers or method")
+        return self
+
+
+def _variant_work(
+    ctx: JobContext, s: Settings, folder: Path, req: VariantRequest
+) -> dict[str, str]:
+    """Run the variant of folder in the supervised child; it lands next to its parent.
+    A 2.x variant queues its own beta sweep, as a run does (V21 3b)."""
+    payload = {
+        "run": str(folder),
+        "data": str(s.data_dir),
+        "layers": req.layers,
+        "method": req.method,
+        # the scratch is .tmp-<run_hash>-<job id>, as a run job's (V04)
+        "nonce": ctx.job_id,
+        # an API run reads its rules from the project folder and the settings'
+        # assumption set, so the engine's input check allows those two folders
+        "roots": [str(folder.parent.parent), str(s.assumptions.resolve().parent)],
+    }
+    out = folder.parent
+    run_id = _checked_run_id(
+        out, _engine_child(ctx, s, VARIANT_CHILD, payload, "variant_refused", out)
+    )
+    if run_id != folder.name and _is_2x(out / run_id):
+        ctx.queue("sweep", functools.partial(_sweep_work, s=s, folder=out / run_id))
+    return {
+        "run_id": run_id,
+        "parent_run_id": folder.name,
+        "variant_kind": "layers" if req.layers is not None else "methods",
+    }
+
+
+def _sweep_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
+    """The beta sweep job of a 2.x run folder."""
+    sweep_child(ctx, s, folder)
+    return {"run_id": folder.name}
+
+
+# V26-sobol (B14, D-1.25): the Sobol sensitivity child, supervised like the sweep
+# child (one job per 2.x run, queued by POST .../sensitivity, never inside a run).
+SENSITIVITY_CHILD = """\
+import json, os, sys
+events = os.fdopen(os.dup(1), "w", encoding="utf-8")
+os.dup2(2, 1)
+def send(event):
+    events.write(json.dumps(event) + "\\n")
+    events.flush()
+args = json.loads(sys.stdin.buffer.read())
+# -I ignores PYTHONPATH: import the engine of the API's own tree (worktree-safe)
+sys.path.insert(0, args["engine"])
+from pathlib import Path
+from b2p.public import run_sensitivity
+try:
+    path = run_sensitivity(Path(args["run"]), Path(args["data"]))
+except (OSError, ValueError) as exc:
+    send({"error": str(exc)})
+    sys.exit(3)
+send({"result": path.name})
+"""
+
+
+def engine_root() -> Path:
+    """The folder that holds the API's own b2p package, so a child (python -I,
+    PYTHONPATH ignored) imports the same engine in a worktree or checker copy."""
+    import b2p.public
+
+    return Path(b2p.public.__file__).resolve().parents[1]
+
+
+NOT_2X = "The sensitivity job reads a 2.x run's fitted hazard; this run is 1.x."
+NO_SENSITIVITY = "The sensitivity job has not written a record for this run yet."
+
+
+def sensitivity_child(ctx: JobContext, s: Settings, folder: Path) -> str:
+    """Run b2p.public.run_sensitivity on folder in a supervised child and return
+    the record's file name; an engine OSError or ValueError fails the job
+    sensitivity_failed (the sweep child's pattern)."""
+    child = supervisor.spawn(
+        ["-I", "-c", supervisor.child_code(SENSITIVITY_CHILD, s.run_mem_mb)],
         env=supervisor.child_env(s.data_dir, s.layers_dir, engine=True),
         stdin=True,
         job=ctx.job_id,
@@ -813,10 +1026,13 @@ def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
     try:
         done = supervisor.communicate(
             child,
-            json.dumps({"run": str(folder), "data": str(s.data_dir)}).encode("utf-8"),
+            json.dumps(
+                {"run": str(folder), "data": str(s.data_dir),
+                 "engine": str(engine_root())}
+            ).encode("utf-8"),
             on_line=on_line,
             stderr_tail=RUN_STDERR_TAIL,
-        )
+        )  # fmt: skip
     except supervisor.ChildOverMemory as over:
         supervisor.stop_child(child)
         ctx.fail("memory_cap", OVER_MEMORY.format(cap=over.cap_mb))
@@ -828,14 +1044,28 @@ def sweep_child(ctx: JobContext, s: Settings, folder: Path) -> str:
     if result is not None:
         return result
     if error is not None:
-        ctx.fail("sweep_failed", sentence(error))
-    raise RuntimeError(f"the sweep child ended with status {done.returncode}")
+        ctx.fail("sensitivity_failed", sentence(error))
+    raise RuntimeError(f"the sensitivity child ended with status {done.returncode}")
 
 
-def _sweep_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
-    """The beta sweep job of a 2.x run folder."""
-    sweep_child(ctx, s, folder)
-    return {"run_id": folder.name}
+REPUBLISH = (
+    "This run is published. The site does not show the new analysis until you "
+    "publish the run again."
+)
+
+
+def _sensitivity_work(
+    ctx: JobContext, s: Settings, folder: Path, project_id: str | None = None
+) -> dict[str, str]:
+    """The Sobol sensitivity job of a 2.x run folder. The engine lists the analysis
+    in the run's manifest (b2p.runs.add_analysis); when the run is its project's
+    published run, the result says to publish it again (lead condition 2026-11-22)."""
+    sensitivity_child(ctx, s, folder)
+    out = {"run_id": folder.name}
+    published = project_id and store.read_project(s, project_id).published_run_id
+    if published == folder.name:
+        out["notice"] = REPUBLISH
+    return out
 
 
 def _run_work(
@@ -931,6 +1161,7 @@ def _queue_run(
     project_id: str, body: RunRequest, s: Settings, runner: JobRunner
 ) -> Job:
     """Check a run request and queue it on the run lane; refuse with reasons."""
+    refuse_statewide(s, body.counties or s.counties)  # ARCH-24 (f), first
     project = store.read_project(s, project_id)
     counties = sorted(set(body.counties or s.counties))
     if not set(counties) <= set(s.counties):
@@ -1333,6 +1564,36 @@ def diff_runs(project_id: str, run_id: str, against: str, s: SettingsDep) -> Run
     )
 
 
+@router.post("/projects/{project_id}/runs/{run_id}/variants", status_code=202)
+def create_variant(
+    project_id: str,
+    run_id: str,
+    body: VariantRequest,
+    s: SettingsDep,
+    runner: RunnerDep,
+) -> Job:
+    """Queue a layer- or method-variant run of a run (a new run, the parent is never
+    edited); the engine's refusal fails the job variant_refused with its reason."""
+    _, folder, _ = project_run(s, project_id, run_id)
+    work = functools.partial(_variant_work, s=s, folder=folder, req=body)
+    return runner.submit("variant", project_id, work, pins=submit_pins(s))
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/delta")
+def get_variant_delta(project_id: str, run_id: str, s: SettingsDep) -> VariantDelta:
+    """The delta Figure of a variant run against its parent: median and p10-p90 of
+    the per-draw paired difference (D-3.1), labelled data or method sensitivity."""
+    project, folder, m = project_run(s, project_id, run_id)
+    rec = m.layer_variant or m.method_variant
+    if rec is None or rec.parent is None:
+        raise Refusal(409, "not_a_variant", "This run is not a variant of another run.")
+    parent = run_dir(s, project, rec.parent)
+    try:
+        return variant_delta(folder, parent)
+    except ValueError as exc:
+        raise Refusal(409, "delta_refused", sentence(str(exc))) from None
+
+
 def _set_status(
     s: Settings, project_id: str, run_id: str, change: Callable[[Project, Path], None]
 ) -> RunSummary:
@@ -1344,6 +1605,39 @@ def _set_status(
         change(project, folder)
         store.save_project(s, project)
     return _summary(project, m, current_snapshots(s), assumption_facts(s))
+
+
+@router.post("/projects/{project_id}/runs/{run_id}/sensitivity", status_code=202)
+def create_sensitivity(
+    project_id: str, run_id: str, s: SettingsDep, runner: RunnerDep
+) -> Job:
+    """Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a
+    1.x run is refused not_a_2x_run."""
+    _, folder, _ = project_run(s, project_id, run_id)
+    if exposed(s):  # ARCH-24 (f): the run's own counties, read only when hosted
+        refuse_statewide(s, read_manifest(folder).counties)
+    if not _is_2x(folder):
+        raise Refusal(409, "not_a_2x_run", NOT_2X)
+    work = functools.partial(
+        _sensitivity_work, s=s, folder=folder, project_id=project_id
+    )
+    return runner.submit("sensitivity", project_id, work, pins=submit_pins(s))
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/sensitivity")
+def get_sensitivity(project_id: str, run_id: str, s: SettingsDep) -> SensitivityRecord:
+    """Return the run's Sobol record (schema sensitivity.v1): 409 not_a_2x_run for
+    a 1.x run, 404 no_sensitivity until the job has written it."""
+    _, folder, _ = project_run(s, project_id, run_id)
+    if not _is_2x(folder):
+        raise Refusal(409, "not_a_2x_run", NOT_2X)
+    try:
+        rec = read_record(folder)
+    except (OSError, ValueError) as exc:
+        raise Refusal(409, "sensitivity_unreadable", sentence(str(exc))) from exc
+    if rec is None:
+        raise Refusal(404, "no_sensitivity", NO_SENSITIVITY)
+    return rec
 
 
 @router.post("/projects/{project_id}/runs/{run_id}/publish")

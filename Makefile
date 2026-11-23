@@ -2,7 +2,7 @@
 # Session 00 made it; targets for later sessions print the session that will provide them.
 # CI runs `make setup test lint`, so a green local run means the same commands passed.
 
-.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish
+.PHONY: docs geo-context setup test guard-tests lint guard sbom figma-diff public-gates fetch fetch-sample run reproduce reproduce-sample calibrate compiler-eval release api api-sample types report up node-version bench bench-baseline bench-scale uv-lock-digest fingerprint-sample publish sbom-local run2 setup-tool quick-check judge-walk
 
 NODE_MIN := 22.22.2
 # NODE_AT_LEAST reads a version like v22.22.3 on stdin and succeeds when it is NODE_MIN or newer.
@@ -30,10 +30,27 @@ setup:
 	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks && echo "setup: git hooks path set to .githooks"; fi
 	@command -v gitleaks >/dev/null 2>&1 || echo "setup: WARNING gitleaks is not installed; the pre-commit hook will refuse commits until you install it (brew install gitleaks) or set SKIP_GITLEAKS=1." >&2
 
+# Session V34 (fresh-e2e F7): install what running the tool needs, without the Playwright
+# browser (make setup adds it for the end-to-end tests). OFFLINE=1 installs from the local
+# uv and pnpm caches only. quick-check is the first-look check: every layer manifest valid,
+# then the synthetic run, calibrate and reproduce of make reproduce-sample (no download).
+setup-tool:
+	@command -v uv >/dev/null 2>&1 || { echo "setup-tool: uv is not installed; see https://docs.astral.sh/uv/ to install it." >&2; exit 1; }
+	@command -v pnpm >/dev/null 2>&1 || { echo "setup-tool: pnpm is not on PATH; run 'corepack enable' under Node 22." >&2; exit 1; }
+	uv sync --frozen $(if $(OFFLINE),--offline,)
+	pnpm -C app install --frozen-lockfile $(if $(OFFLINE),--offline,)
+quick-check:
+	uv run b2p data validate
+	@$(MAKE) --no-print-directory reproduce-sample
+
 test: guard-tests
 	uv run pytest -q -rs
 	pnpm -C app test
 	pnpm -C app e2e
+	# Session V27: the judged static site over a real make publish output (playwright.static.config.ts, port 4397).
+	pnpm -C app e2e:static
+	# Session V23: the workbench login against an API with a test-only credential file in a temp folder (playwright.login.config.ts).
+	pnpm -C app e2e:login
 
 # Prints the node version that make recipes run with (tests/guard-node.sh checks it).
 node-version:
@@ -67,19 +84,21 @@ lint: guard
 	# Session V34 (ARCH-26): the generated docs must equal make docs (git diff empty).
 	@$(MAKE) --no-print-directory docs >/dev/null
 	@git diff --exit-code --stat docs/method.md docs/method/ADDING-A-METHOD.md README.md \
-		app/src/content/model-sources.ts \
+		app/src/content/model-sources.ts docs/DATA_PROVENANCE.md \
 		|| { echo "generated docs are stale; run make docs and commit them." >&2; exit 1; }
-	@untracked=$$(git ls-files --others --exclude-standard docs/method/ADDING-A-METHOD.md) && test -z "$$untracked" \
+	@untracked=$$(git ls-files --others --exclude-standard docs/method/ADDING-A-METHOD.md docs/DATA_PROVENANCE.md) && test -z "$$untracked" \
 		|| { echo "generated docs are not committed: $$untracked" >&2; exit 1; }
 	pnpm -C app typecheck
 	pnpm -C app lint:hex
 
 # Session V34 (ARCH-26, A2-M8): write the docs that come from code: the marked blocks of
 # docs/method.md and README.md, docs/method/ADDING-A-METHOD.md (tools/make_docs.py, which
-# first runs the methods registry gate) and app/src/content/model-sources.ts.
+# first runs the methods registry gate), app/src/content/model-sources.ts and
+# docs/DATA_PROVENANCE.md (tools/data_provenance.py, from data.lock and the manifests; TL-5).
 docs:
 	uv run python -I tools/make_docs.py
 	uv run python -I tools/how_sources.py
+	uv run python -I tools/data_provenance.py
 
 # Session V04: rewrite engine/b2p/uv_lock.sha256 after uv.lock changes (lint checks it).
 uv-lock-digest:
@@ -108,6 +127,14 @@ sbom:
 	npx -y @cdxgen/cdxgen@13.3.0 -t js --no-install-deps --spec-version 1.6 -o sbom/app.cdx.json app
 	uv run python -c 'import json,sys; [sys.exit(f"sbom: {p} is not CycloneDX") for p in ("sbom/python.cdx.json","sbom/app.cdx.json") if json.load(open(p)).get("bomFormat")!="CycloneDX"]; print("sbom: python.cdx.json and app.cdx.json are CycloneDX")'
 
+# Session V34 (TL-5): the same two SBOMs built offline (uv export --frozen --offline and
+# app/pnpm-lock.yaml) in sbom/local/, every licence filled from the installed package
+# metadata or flagged (NOT FOUND, copyleft, bundled GNU code), with sbom/local/licences.md.
+# NODE_MODULES (default app/node_modules) is read only; nothing is fetched.
+NODE_MODULES ?= app/node_modules
+sbom-local:
+	uv run --offline python -I tools/sbom_local.py --node-modules "$(NODE_MODULES)" --out "$(SBOM_DIR)"
+
 public-gates:
 	@vis=$$(gh repo view --json visibility -q .visibility) || exit 1; \
 	if [ "$$vis" != "PUBLIC" ]; then echo "public-gates: repo is $$vis; secret scanning and push protection need it public (or paid Secret Protection). Refusing." >&2; exit 1; fi
@@ -115,6 +142,9 @@ public-gates:
 		-f 'security_and_analysis[secret_scanning][status]=enabled' \
 		-f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' \
 		--jq '.security_and_analysis'
+	# Session V34 (TL-5, template REPO_SETUP_GUIDE step 5): private vulnerability reporting (SECURITY.md).
+	gh api -X PUT 'repos/{owner}/{repo}/private-vulnerability-reporting' --silent
+	gh api 'repos/{owner}/{repo}/private-vulnerability-reporting' --jq '"private vulnerability reporting enabled: \(.enabled)"'
 
 # Session 02: fetch every layer. A3 (team lead, 2026-11-06): b2p data fetch --all with no
 # county list fetches Alachua (11) only; all counties only with B2P_STATEWIDE=1 (server only).
@@ -124,8 +154,10 @@ public-gates:
 fetch fetch-sample: export B2P_FGIO_GDB ?= $(CURDIR)/data/Parcels.gdb
 fetch:
 	uv run b2p data fetch --all
+# Session F7 for V34 (G1): --sample skips a layer that lists a single download over
+# 100 MB (nal-prior-dor, the statewide 2023F zip) and prints the command to fetch it.
 fetch-sample:
-	uv run b2p data fetch --all --counties 11
+	uv run b2p data fetch --all --counties 11 --sample
 # Session F3 (run 9): the Georgia/Alabama context band of the results maps. One Census
 # file (cb_2025_us_state_500k.zip, 3,245,373 bytes, team lead STATUS row "F3 GA/AL
 # context"); writes app/src/map/flContextData.ts and one lock-only data.lock row (the
@@ -146,10 +178,27 @@ geo-context:
 B2P_DATA ?= $${B2P_DATA_DIR:-$(CURDIR)/data}
 run:
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p run simulate --counties 11
+# Session F7 (Q1, lead decision 2026-11-22): make reproduce RUN=<id> reproduces the
+# named run, a run id under workspace/runs or a run folder; without RUN, the newest run.
+# b2p reproduce prints the data.lock sha, futures and seed, and run_hash it verified.
+RUN ?=
 reproduce:
-	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
+	@run="$(RUN)"; \
+	if [ -n "$$run" ]; then \
+		if [ -f "$$run/manifest.json" ]; then latest="$$run/manifest.json"; \
+		elif [ -f "workspace/runs/$$run/manifest.json" ]; then latest="workspace/runs/$$run/manifest.json"; \
+		else echo "reproduce: no run $$run in workspace/runs (RUN takes a run id or a run folder)" >&2; exit 1; fi; \
+	else latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); fi; \
 	if [ -z "$$latest" ]; then echo "reproduce: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
 	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p reproduce "$$latest"
+# Session V34 (fresh-e2e F3): a real Alachua 2.x run, the headline model: the 2.x assumption
+# set and the county's fitted-parameter file (validation/fitted/12001-<sha>.json). FITTED
+# defaults to the sha of the one such file; with none or several, set FITTED=<sha>.
+FITTED ?= $(patsubst validation/fitted/12001-%.json,%,$(wildcard validation/fitted/12001-*.json))
+run2:
+	@test "$(words $(FITTED))" = 1 || { echo "run2: expected one validation/fitted/12001-<sha>.json, found $(words $(FITTED)); set FITTED=<sha>" >&2; exit 1; }
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p run simulate --counties 11 \
+		--assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=$(FITTED)
 calibrate:
 	@latest=$$(ls -t workspace/runs/*/manifest.json 2>/dev/null | head -n 1); \
 	if [ -z "$$latest" ]; then echo "calibrate: no simulation run in workspace/runs; run make run first" >&2; exit 1; fi; \
@@ -171,14 +220,15 @@ fingerprint-sample:
 	B2P_DATA_DIR="$$tmp/data" uv run b2p run simulate --counties 11 --out "$(FP_OUT)" \
 		--assumptions "$$tmp/data/illustrative.yaml"
 # Session V27 (WP1b, WD-4, ARCH-19): the static judged site. It calls the b2p publish CLI,
-# so k: null in assumptions/publish.yaml refuses before anything is read or written.
+# so with k: null in assumptions/publish.yaml the site publishes without the 1 km grid
+# (publish.json says so) and every grid export is refused (lead decision 2026-11-22).
 # Only each project's published_run_id goes out (run.json with the job's Figures), plus
 # bills.json and publish.json, swapped in whole. PUBLISH_WORKSPACE (default workspace),
 # PUBLISH_OUT (default publish) and PUBLISH_CONFIG (default the repo publish.yaml).
 PUBLISH_WORKSPACE ?= workspace
 PUBLISH_OUT ?= publish
 publish:
-	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",)
+	uv run b2p publish --workspace "$(PUBLISH_WORKSPACE)" --out "$(PUBLISH_OUT)" $(if $(PUBLISH_CONFIG),--config "$(PUBLISH_CONFIG)",) $(if $(PUBLISH_ALLOW_SYNTHETIC),--allow-synthetic,)
 # Session 07 recheck: compile every compiler gold fixture offline (fake provider replaying
 # the committed recordings), score it and write evidence/compiler-accuracy.json, which
 # calibrate reads after checking its gold, recordings and sources hashes. Rerun and
@@ -188,9 +238,19 @@ compiler-eval:
 # Session V34 WP1 (D-4.9): the release folder (data.lock, NOTICE, release.json,
 # SHA256SUMS, one tar per shippable source and county) in OUT, which must not exist.
 # Nothing is uploaded; counsel-held, fetch-only and public-record rows never ship.
+# Gate 1.7 (R7d7): it first builds the offline SBOM (make sbom-local) and ships it in
+# OUT/sbom/, listed in release.json and SHA256SUMS.
 OUT ?= workspace/release
-release:
-	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)"
+SBOM_DIR ?= sbom/local
+release: sbom-local
+	B2P_DATA_DIR="$(B2P_DATA)" uv run b2p release build --out "$(OUT)" --sbom "$(SBOM_DIR)"
+# Session F7 (lead, 2026-11-22): the fresh-clone judge walk of REF (default main) in a new
+# folder under worktrees/: setup, reproduce-sample, both app builds, a synthetic published
+# site on a free port, every public route curled and its h1 checked; times per step.
+# No real data, no lock; see tools/judge_walk.sh.
+REF ?= main
+judge-walk:
+	bash tools/judge_walk.sh "$(REF)"
 # Session 08: the API on 127.0.0.1:8000. Without B2P_WORKSPACE, make api first seeds the
 # synthetic sample workspace (workspace/sample, labeled "synthetic sample (illustrative)")
 # when workspace/sample/projects is absent; with B2P_WORKSPACE set it serves that

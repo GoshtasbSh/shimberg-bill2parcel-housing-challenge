@@ -136,17 +136,22 @@ TS_HEADER = (
 
 
 def render_empty_ts(v: Vocab) -> str:
-    """Return app/src/api/emptyValue.ts: only the label empty_value.no_value.
+    """Return app/src/api/emptyValue.ts: the labels first-route code needs.
 
     Session V10 added it: first-route code (formatCount) shows the vocabulary
     label without loading the whole VOCAB chunk (ARCH-18 first-route bytes).
+    Session V31-skip added terms.skip_to_main for the skip link in App.tsx.
     """
     entry = next(e for e in v.groups["empty_value"].entries if e.id == "no_value")
+    skip = next(e for e in v.groups["terms"].entries if e.id == "skip_to_main")
     return (
         TS_HEADER
-        + "// Only empty_value.no_value, for first-route code (Session V10).\n\n"
+        + "// Only empty_value.no_value and terms.skip_to_main, for first-route code\n"
+        + "// (Sessions V10 and V31-skip).\n\n"
         + "/** The label of a missing number; a known reason follows a colon. */\n"
-        + f"export const NO_VALUE = {json.dumps(entry.label)};\n"
+        + f"export const NO_VALUE = {json.dumps(entry.label)};\n\n"
+        + "/** The skip link's text (WCAG 2.4.1), first focusable on every route. */\n"
+        + f"export const SKIP_TO_MAIN = {json.dumps(skip.label)};\n"
     )
 
 

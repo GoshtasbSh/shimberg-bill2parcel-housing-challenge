@@ -30,3 +30,6 @@ known_limits:
 - occupancyType codes (data dictionary) used by the engine (b2p.insurance), single-family group 1 and 11; multi-unit group 15 (RCBAP, policyCount = insured units) and 16 (one unit in a multi-unit building), a PROXY for apartments. Whole-building codes 2, 3, 12 and 13 carry policyCount 1 per building (data dictionary field policyCount, https://www.fema.gov/api/open/v1/OpenFemaDataSetFields, NfipPolicies v3, read 2026-11-09), so they are not used per unit (team lead, gate round 1, 2026-11-09); 4, 6, 14, 17, 18, 19 are not used.
 - Selection bias, NFIP covers only insured buildings, so the average is an estimate of a new building's flood premium, never a measured one.
 - Paging, $top 10000 (the OpenFEMA API page maximum, https://www.fema.gov/about/openfema/api, page last updated October 3, 2025, read 2026-11-09) with $skip, ordered by id.
+fallback:
+  kind: fallback
+  text: 'flood insurance layer disabled: NFIP premium NOT FOUND, flagged'

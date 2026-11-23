@@ -32,3 +32,6 @@ known_limits:
 - value_per_unit is value_usd divided by units and is NULL (never 0) when a county reported 0 units of a structure type in a year.
 - Eleven annual files co2015a.txt to co2025a.txt (366,773 to 375,314 bytes in the files opened on 2026-10-04) are downloaded whole, keep all 67 Florida counties, and are deleted after conversion. The files for 2015 and 2016 use CRLF line endings; every file has two header rows and a blank third line.
 - 'County totals can be small and lumpy: for example Alachua (12001) 2024 shows 0 units of 3-4 units and 922 units of 5+ units at $75,360,470 (co2024a.txt, read 2026-10-04).'
+fallback:
+  kind: none
+  text: the BPS value per unit is the hard cost of every non-ADU option; no fallback

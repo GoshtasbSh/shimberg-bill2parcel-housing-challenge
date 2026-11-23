@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import ApiError, Refusal, Settings, refuse_statewide, settings_of
 from b2p_api.jobs import Job, JobContext, JobRunner, RunnerDep
 
 LAYER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -106,7 +106,7 @@ def _sentence(text: str) -> str:
 
 
 def _shown(layer_id: str) -> str:
-    return layer_id if LAYER_ID_RE.match(layer_id) else "that id"
+    return layer_id if LAYER_ID_RE.fullmatch(layer_id) else "that id"
 
 
 def _no_layer(layer_id: str) -> Refusal:
@@ -287,7 +287,7 @@ def _busy(runner: JobRunner, key: tuple[Path, str]) -> bool:
 @router.delete("/layers/{layer_id}")
 def remove_layer(layer_id: str, s: SettingsDep, runner: RunnerDep) -> LayerRemoval:
     """Remove a layer folder and index entry, record it and return its dependents."""
-    if not LAYER_ID_RE.match(layer_id):
+    if not LAYER_ID_RE.fullmatch(layer_id):
         raise _no_layer(layer_id)
     with _LOCK:
         known = {state.id for state in _scan(s)}
@@ -308,7 +308,7 @@ def remove_layer(layer_id: str, s: SettingsDep, runner: RunnerDep) -> LayerRemov
 def accept_removed(layer_id: str, s: SettingsDep) -> Response:
     """Accept running without a removed layer: its record is cleared."""
     with _LOCK:
-        if not LAYER_ID_RE.match(layer_id) or not _clear_record(s, layer_id):
+        if not LAYER_ID_RE.fullmatch(layer_id) or not _clear_record(s, layer_id):
             raise Refusal(
                 404,
                 "no_removed_layer",
@@ -352,9 +352,10 @@ def refresh_layer(
     layer_id: str, body: RefreshRequest, s: SettingsDep, runner: RunnerDep
 ) -> Job:
     """Queue a fetch of the sample county for one layer and a store rebuild."""
+    refuse_statewide(s, body.counties or ())  # ARCH-24 (f), first
     if not body.counties or not set(body.counties) <= set(s.counties):
         raise Refusal(400, "county_not_allowed", NOT_ALLOWED)
-    if not LAYER_ID_RE.match(layer_id):
+    if not LAYER_ID_RE.fullmatch(layer_id):
         raise Refusal(409, "refresh_refused", "There is no layer that id.")
     state = {st.id: st for st in _scan(s)}.get(layer_id)
     if state is None or state.manifest is None or state.status == "proposed":

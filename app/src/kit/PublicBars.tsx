@@ -5,12 +5,13 @@
 // behind it is simply absent (RUNBOOK-v3 section 5.0 Actions). figmaKey is the bar's frame key ("d1/Top bar[0]").
 import { useId, useRef, useState } from "react";
 import { fk, type FigmaKeyed } from "./figmaKey";
-import { Brand } from "./Marks";
+import { Brand } from "./Brand";
 import { IconChevronDown } from "./figma-icons/chevron-down";
 import { IconCommand } from "./figma-icons/command";
 import { IconFileText } from "./figma-icons/file-text";
 import { IconMoon } from "./figma-icons/moon";
 import { IconSearch } from "./figma-icons/search";
+import { withBase } from "../routes/basename";
 
 /** True when the page shows the dark theme (data-theme, else the system preference). */
 export function isDarkTheme(): boolean {
@@ -68,11 +69,11 @@ export function PublicTopBar({ figmaKey, nav, navLabel, search, picker, theme }:
   const [dark, toggle] = useDarkPressed(theme.onToggle);
   return (
     <header className="ps-top" {...fk(figmaKey)}>
-      <a className="ps-brand-link" href="/"><Brand figmaKey={figmaKey ? `${figmaKey}/Brand[0]` : undefined} /></a>
+      <a className="ps-brand-link" href={withBase("/")}><Brand figmaKey={figmaKey ? `${figmaKey}/Brand[0]` : undefined} /></a>
       <nav aria-label={navLabel} className="ps-nav" {...k("Frame[0]")}>
         {nav.map((item, i) =>
           item ? (
-            <a key={item.id} href={item.href} className="ps-nav-item" aria-current={item.current ? "page" : undefined} {...k(`Frame[0]/Frame[${i}]`)}>
+            <a key={item.id} href={withBase(item.href)} className="ps-nav-item" aria-current={item.current ? "page" : undefined} {...k(`Frame[0]/Frame[${i}]`)}>
               <span {...k(`Frame[0]/Frame[${i}]/${item.label}[0]`)}>{item.label}</span>
             </a>
           ) : null,
@@ -129,7 +130,7 @@ function PhoneMenu({ label, navLabel, nav, theme }: PhoneMenuProps): React.JSX.E
         <nav id={id} className="ps-pmenu-panel" aria-label={navLabel}>
           {nav.map((item) =>
             item ? (
-              <a key={item.id} href={item.href} className="ps-nav-item" aria-current={item.current ? "page" : undefined}>{item.label}</a>
+              <a key={item.id} href={withBase(item.href)} className="ps-nav-item" aria-current={item.current ? "page" : undefined}>{item.label}</a>
             ) : null,
           )}
           <button type="button" className="ps-theme" aria-label={theme.label} aria-pressed={dark} onClick={toggle}>
@@ -148,7 +149,7 @@ export function PhoneTopBar({ figmaKey, picker, search, menu }: PhoneTopBarProps
   const k = (layer: string) => fk(figmaKey, layer);
   return (
     <header className="ps-ptop" {...fk(figmaKey)}>
-      <a className="ps-brand-link" href="/"><Brand figmaKey={figmaKey ? `${figmaKey}/Brand[0]` : undefined} /></a>
+      <a className="ps-brand-link" href={withBase("/")}><Brand figmaKey={figmaKey ? `${figmaKey}/Brand[0]` : undefined} /></a>
       {menu ? <PhoneMenu {...menu} /> : null}
       <span className="ps-spacer" aria-hidden="true" />
       {picker ? (

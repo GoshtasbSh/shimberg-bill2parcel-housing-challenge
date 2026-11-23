@@ -6,6 +6,7 @@ from types import ModuleType
 
 import pyarrow.parquet as pq
 import pytest
+from b2p import pdf_forms
 from b2p.download import DownloadError
 from b2p.manifests import load_layer
 from b2p.registry import fetch_layer
@@ -161,7 +162,7 @@ def test_reader_reports_an_internal_pdf_library_error_as_an_unreadable_pdf(
     def broken(*_: object, **__: object) -> None:
         raise error("synthetic library failure")
 
-    monkeypatch.setattr(FHFC.pypdf, "PdfReader", broken)
+    monkeypatch.setattr(pdf_forms.pypdf, "PdfReader", broken)  # V32: shared reader
     with pytest.raises(ValueError, match="limits.pdf is not a readable PDF: synth"):
         _pages(fhfc_pdf(["Baker"]), tmp_path)
 

@@ -63,11 +63,16 @@ button{cursor:pointer}
    3px shadow keeps the gap on the surface colour; position:relative on .btn only anchors the ring (no offset, no layout change). Other
    controls and replaced elements keep the outline above. */
 :is(.btn,.stamp):focus-visible{outline:none;box-shadow:none}
+/* Session F7 (F7-2): useFocusH1 (data/PageState.tsx) focuses the route h1 by script (tabindex -1, never in the Tab order), so it is not a
+   keyboard-operable control and draws no ring; every Tab-reachable control keeps the FA4 ring above. */
+h1[tabindex="-1"]:focus,h1[tabindex="-1"]:focus-visible{outline:none;box-shadow:none}
 :is(.btn,.stamp):focus-visible::after{content:"";position:absolute;inset:calc(-5px - var(--ctl-bw,0px));border:2px solid var(--mark-core);border-radius:calc(var(--ctl-r) + 3px);box-shadow:0 0 0 2px #FFFFFF,inset 0 0 0 3px var(--focus-gap,var(--bg-canvas));pointer-events:none}
 .mono{font-family:var(--font-mono);font-size:13px}
 .muted{color:var(--text-secondary)}.faint{color:var(--text-tertiary)}
 .num{font-variant-numeric:tabular-nums;text-align:right}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* V31-skip: the skip link (class "sr skip") is hidden like .sr until focused, then shown at the top left above every layer. */
+.skip:focus{position:fixed;left:8px;top:8px;z-index:999;width:auto;height:auto;clip:auto;padding:10px 14px;background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--line)}
 .ic{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important}}
 

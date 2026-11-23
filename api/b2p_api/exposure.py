@@ -51,7 +51,9 @@ CURRENT_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "b2p_user", default=None
 )
 # ARCH-24 (f): on a non-loopback bind these routes answer 403. Compile reads statutes
-# and runs the language model; V25 WP3 added the statewide amendment-job route.
+# and runs the language model. A statewide job is refused by the job routes themselves
+# (b2p_api.app.refuse_statewide, WP2b), since it depends on the counties asked for;
+# V25 WP3's statewide amendment-job route is refused by path here as well.
 EXPOSED_403 = (
     re.compile(r"^/api/projects/[^/]+/compile(/|$)"),
     re.compile(r"^/api/projects/[^/]+/amendments/statewide(/|$)"),

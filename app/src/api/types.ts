@@ -706,6 +706,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/delta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Variant Delta
+         * @description The delta Figure of a variant run against its parent: median and p10-p90 of
+         *     the per-draw paired difference (D-3.1), labelled data or method sensitivity.
+         */
+        get: operations["get_variant_delta_api_projects__project_id__runs__run_id__delta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/diff": {
         parameters: {
             query?: never;
@@ -885,6 +906,53 @@ export interface paths {
          * @description Publish a complete run; the project's previous published run is unpublished.
          */
         post: operations["publish_run_api_projects__project_id__runs__run_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/sensitivity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sensitivity
+         * @description Return the run's Sobol record (schema sensitivity.v1): 409 not_a_2x_run for
+         *     a 1.x run, 404 no_sensitivity until the job has written it.
+         */
+        get: operations["get_sensitivity_api_projects__project_id__runs__run_id__sensitivity_get"];
+        put?: never;
+        /**
+         * Create Sensitivity
+         * @description Queue the Sobol sensitivity job of a 2.x run (V26-sobol, B14, D-1.25); a
+         *     1.x run is refused not_a_2x_run.
+         */
+        post: operations["create_sensitivity_api_projects__project_id__runs__run_id__sensitivity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Variant
+         * @description Queue a layer- or method-variant run of a run (a new run, the parent is never
+         *     edited); the engine's refusal fails the job variant_refused with its reason.
+         */
+        post: operations["create_variant_api_projects__project_id__runs__run_id__variants_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1527,6 +1595,34 @@ export interface components {
             today?: components["schemas"]["Level"] | null;
         };
         /**
+         * DeltaRow
+         * @description One scenario and area (county_fips "" is the state) of a delta Figure.
+         */
+        DeltaRow: {
+            /** County Fips */
+            county_fips: string;
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+            /** Quantile Se Label */
+            quantile_se_label: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Se Mean */
+            se_mean: number | null;
+            /** Se Median */
+            se_median: number | null;
+            /** Se P10 */
+            se_p10: number | null;
+            /** Se P90 */
+            se_p90: number | null;
+        };
+        /**
          * DemandLimitedSummary
          * @description One scenario's demand-limited summary in a 2.x run manifest (team lead
          *     decision 2026-11-22): the state share of draws where the ceiling binds, the flag
@@ -1680,6 +1776,27 @@ export interface components {
             name: string;
         };
         /**
+         * Group
+         * @description One registered input group (D-1.25: dependent inputs form one group).
+         */
+        Group: {
+            /** Columns */
+            columns: number[];
+            /**
+             * County Z
+             * @default false
+             */
+            county_z: boolean;
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: string[];
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
          * InputCheck
          * @description The full input check: every input hashed again and compared.
          */
@@ -1730,7 +1847,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "levers" | "clauses";
+            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "sensitivity" | "variant" | "levers" | "clauses";
             /**
              * Pins
              * @default []
@@ -1873,6 +1990,32 @@ export interface components {
             sha256: string;
         };
         /**
+         * LayerVariant
+         * @description A layer-variant run's record (AMENDMENT-A1 A1-4, session V25b): the parent it was
+         *     made from (None for a run started with a layer set directly), the layers off and
+         *     the stamps every Figure of the run carries.
+         */
+        LayerVariant: {
+            /** Labels */
+            labels: string[];
+            /** Layers Off */
+            layers_off: string[];
+            /** Parent */
+            parent: string | null;
+        };
+        /**
+         * LeftOut
+         * @description A dims column left out of the design, with its reason.
+         */
+        LeftOut: {
+            /** Column */
+            column: number;
+            /** Input */
+            input: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * Level
          * @description The median and 80% interval of one side's level (bill or today) at the
          *     horizon end, kept beside the bill minus today outcome (lead ruling 9).
@@ -1893,6 +2036,23 @@ export interface components {
             id: string;
             /** Text */
             text: string;
+        };
+        /**
+         * MethodVariant
+         * @description A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent
+         *     it was made from (None for a run started with a methods map directly), the slots
+         *     off the pre-registered defaults with their "id@version", and the stamps every
+         *     Figure of the run carries.
+         */
+        MethodVariant: {
+            /** Labels */
+            labels: string[];
+            /** Methods */
+            methods: {
+                [key: string]: string;
+            };
+            /** Parent */
+            parent: string | null;
         };
         /** Narrowing */
         Narrowing: {
@@ -2376,6 +2536,8 @@ export interface components {
             adu_pooled?: {
                 [key: string]: "region" | "state";
             } | null;
+            /** Analyses */
+            analyses?: string[];
             assumptions: components["schemas"]["InputRef"];
             builder_floor?: components["schemas"]["BuilderFloor"] | null;
             /** Cap Fix */
@@ -2428,6 +2590,11 @@ export interface components {
             inputs?: components["schemas"]["InputHash"][];
             /** Layer Snapshots */
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
+            layer_variant?: components["schemas"]["LayerVariant"] | null;
+            /** Ledgers */
+            ledgers?: {
+                [key: string]: string;
+            } | null;
             /** Lock Sha */
             lock_sha?: string | null;
             /**
@@ -2436,6 +2603,7 @@ export interface components {
              * @enum {integer}
              */
             manifest_version: 1 | 2;
+            method_variant?: components["schemas"]["MethodVariant"] | null;
             /** Methods */
             methods?: {
                 [key: string]: string;
@@ -2594,6 +2762,121 @@ export interface components {
             thresholds?: {
                 [key: string]: boolean | number | string;
             };
+        };
+        /**
+         * SensitivityConvergence
+         * @description The nested-prefix check (addendum limits are estimates, design choice).
+         */
+        SensitivityConvergence: {
+            /** By Prefix */
+            by_prefix: {
+                [key: string]: components["schemas"]["SensitivityIndex"][] | null;
+            };
+            /** Converged */
+            converged: boolean;
+            /** Max Change */
+            max_change: number | null;
+            /** Max Half Width */
+            max_half_width: number | null;
+            /** Prefixes */
+            prefixes: number[];
+            /** Stamp */
+            stamp: string | null;
+        };
+        /**
+         * SensitivityIndex
+         * @description One group's first-order (Saltelli) and total-order (Jansen) index, replicate
+         *     SE and t(R - 1) interval.
+         */
+        SensitivityIndex: {
+            /** First */
+            first: number;
+            /** First Ci */
+            first_ci: [
+                number,
+                number
+            ];
+            /** First Se */
+            first_se: number;
+            /** Group */
+            group: string;
+            /** Name */
+            name: string;
+            /** Total */
+            total: number;
+            /** Total Ci */
+            total_ci: [
+                number,
+                number
+            ];
+            /** Total Se */
+            total_se: number;
+        };
+        /**
+         * SensitivityOutput
+         * @description One scenario's output: effect (per-draw state five-year bill minus today) or
+         *     meaningful (1 when the effect is more than T); its mean and variance over the
+         *     A and B points, the indices, or why none were computed.
+         */
+        SensitivityOutput: {
+            convergence: components["schemas"]["SensitivityConvergence"] | null;
+            /** Indices */
+            indices: components["schemas"]["SensitivityIndex"][] | null;
+            /** Mean */
+            mean: number | null;
+            /** Not Computed */
+            not_computed: string | null;
+            /**
+             * Output
+             * @enum {string}
+             */
+            output: "effect" | "meaningful";
+            /** Scenario */
+            scenario: string;
+            /** Variance */
+            variance: number | null;
+        };
+        /**
+         * SensitivityRecord
+         * @description The sensitivity job's own record of one run (lead decision Q7: the run
+         *     manifest lists it only when the job ran for that run); Figure-ready.
+         */
+        SensitivityRecord: {
+            /** Addendum Sha256 */
+            addendum_sha256: string;
+            /** Analysis */
+            analysis: string;
+            /** Beta */
+            beta: number;
+            /** Code Id */
+            code_id: string;
+            /** Groups */
+            groups: components["schemas"]["Group"][];
+            /** Labels */
+            labels: string[];
+            /** Left Out */
+            left_out: components["schemas"]["LeftOut"][];
+            /** Model Runs */
+            model_runs: number;
+            /** Outputs */
+            outputs: components["schemas"]["SensitivityOutput"][];
+            /** Points */
+            points: number;
+            /** Replicates */
+            replicates: number;
+            /** Run Hash */
+            run_hash: string;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "sensitivity.v1";
+            /** Seed */
+            seed: number;
+            /** Wall S */
+            wall_s: number;
         };
         /**
          * SetAsideRent
@@ -2938,6 +3221,69 @@ export interface components {
             note?: string | null;
             /** State Field */
             state_field: string;
+        };
+        /**
+         * VariantDelta
+         * @description The delta Figure of one variant run against its parent.
+         */
+        VariantDelta: {
+            /**
+             * Band
+             * @default median and p10-p90 of the per-draw paired difference (D-3.1)
+             */
+            band: string;
+            /** Frame Hash */
+            frame_hash: string;
+            /** Label */
+            label: string;
+            /** Labels */
+            labels: string[];
+            /** Layers Off */
+            layers_off: string[];
+            /** Layers On */
+            layers_on: string[];
+            /** Methods Changed */
+            methods_changed: {
+                [key: string]: string;
+            };
+            /** N Draws */
+            n_draws: number;
+            /** Parent */
+            parent: string;
+            /** Rows */
+            rows: components["schemas"]["DeltaRow"][];
+            /** Run Id */
+            run_id: string;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Se Note */
+            se_note: string | null;
+            /**
+             * Se Rule
+             * @default SD across the 16 RQMC replicate estimates / sqrt(16) (D-4.7)
+             */
+            se_rule: string;
+            /** Title */
+            title: string;
+            /**
+             * Variant Kind
+             * @enum {string}
+             */
+            variant_kind: "layers" | "methods";
+        };
+        /**
+         * VariantRequest
+         * @description The body of POST /runs/{run_id}/variants: exactly one axis (A1-4, A2-M5).
+         */
+        VariantRequest: {
+            /** Layers */
+            layers?: string | null;
+            /** Method */
+            method?: string | null;
         };
         /** YearBand */
         YearBand: {
@@ -5261,6 +5607,65 @@ export interface operations {
             };
         };
     };
+    get_variant_delta_api_projects__project_id__runs__run_id__delta_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantDelta"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     diff_runs_api_projects__project_id__runs__run_id__diff_get: {
         parameters: {
             query: {
@@ -5789,6 +6194,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_sensitivity_api_projects__project_id__runs__run_id__sensitivity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensitivityRecord"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    create_sensitivity_api_projects__project_id__runs__run_id__sensitivity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    create_variant_api_projects__project_id__runs__run_id__variants_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Bad Request */

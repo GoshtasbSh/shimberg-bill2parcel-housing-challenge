@@ -42,7 +42,10 @@ def budget_bytes() -> int:
     """Return the live budget in bytes: B2P_LIVE_BUDGET_MB (whole MB, MB = 10^6
     bytes as the cap) or DEFAULT_BUDGET_MB."""
     raw = os.environ.get("B2P_LIVE_BUDGET_MB", str(DEFAULT_BUDGET_MB))
-    mb = int(raw)
+    try:
+        mb = int(raw)
+    except ValueError:  # "1.5", "abc", "": the same named refusal as "0"
+        mb = 0
     if mb < 1:
         raise ValueError(f"B2P_LIVE_BUDGET_MB must be a whole number >= 1: {raw}")
     return mb * 1_000_000

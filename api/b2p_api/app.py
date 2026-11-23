@@ -23,7 +23,7 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -223,6 +223,29 @@ def label_for(data_dir: Path) -> str:
         if data_dir.resolve() == (SAMPLE_ROOT / "data").resolve()
         else REAL_LABEL
     )
+
+
+# ARCH-24 (f), gate 5.8 (V27 WP2b): a hosted (non-loopback) workbench never runs a
+# statewide job. A job covering any county beyond Alachua (CO_NO 11, the A3 local
+# scope) is refused 403 before anything is queued; a loopback statewide server
+# (B2P_STATEWIDE=1) is not blocked. V25's statewide amendment route joins on its merge.
+ALACHUA = frozenset({11})
+STATEWIDE_CODE = "statewide_not_on_exposed_server"
+STATEWIDE_REASON = (
+    "Statewide and other-county jobs run only on a local statewide server, not on "
+    "this hosted workbench."
+)
+
+
+def exposed(s: Settings) -> bool:
+    """Tell whether the server binds a non-loopback host (ARCH-24)."""
+    return not exposure.is_loopback(s.bind_host)
+
+
+def refuse_statewide(s: Settings, counties: Iterable[int]) -> None:
+    """Raise the 403 refusal when s is exposed and counties go beyond Alachua."""
+    if exposed(s) and set(counties) - ALACHUA:
+        raise Refusal(403, STATEWIDE_CODE, STATEWIDE_REASON)
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -513,18 +536,24 @@ class HostGuard(TrustedHostMiddleware):
 
 
 class CrossSiteGuard:
-    """Refuses a write with neither an allowed Origin nor the app client header."""
+    """Refuses a write with neither an allowed Origin nor the app client header, and
+    any request a browser marks Sec-Fetch-Site: cross-site without an allowed Origin.
+    V32 F10: a web page can make the browser GET any URL (an img tag, no Origin), and
+    the parcel inspector GET may call the summary model and write its cache; the
+    app's own requests are same-origin (or proxied) and curl sends no such header."""
 
     def __init__(self, app: ASGIApp, origins: Sequence[str]) -> None:
         self.app = app
         self.origins = frozenset(origins)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["method"] not in SAFE_METHODS:
+        if scope["type"] == "http":
             headers = Headers(scope=scope)
-            if (
-                headers.get("origin") not in self.origins
-                and headers.get(CLIENT_HEADER) != "app"
+            allowed = headers.get("origin") in self.origins
+            write = scope["method"] not in SAFE_METHODS
+            cross = headers.get("sec-fetch-site") == "cross-site"
+            if (write and not allowed and headers.get(CLIENT_HEADER) != "app") or (
+                cross and not allowed
             ):
                 error = ApiError(
                     code="cross_site",

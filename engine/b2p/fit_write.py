@@ -221,6 +221,30 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
     )
 
 
+def wp3_checked(
+    share: Any, k: Any, rho_by_class: Any
+) -> tuple[list[float], list[float]]:
+    """Return nb_k and rho_y by class for the fitted file, refusing (ValueError) any
+    value the fit could not compute instead of storing 0 unstamped (V20-overlap): a
+    non-finite s_exist share in a used fit year, an NB dispersion with no cells, or
+    a lag-1 correlation with no residual variance. k <= 0 stays the documented
+    Poisson 0 (fit_inputs.NB_NOTE)."""
+    share, k, rho = (np.asarray(x, dtype=np.float64) for x in (share, k, rho_by_class))
+    if not np.isfinite(share).all():
+        raise ValueError(
+            "refused: an s_exist share is NOT FOUND in a used fit year; nb_k would "
+            "count its buildings as 0"
+        )
+    for name, values in (("nb_k", k), ("rho_y", rho)):
+        bad = [hazard.CLASSES[i] for i in np.flatnonzero(~np.isfinite(values))]
+        if bad:
+            raise ValueError(
+                f"refused: {name} is NOT FOUND for class {', '.join(bad)} (no fit-year "
+                "cells or no residual variance); it would be stored as 0"
+            )
+    return [max(float(x), 0.0) for x in k], [float(x) for x in rho]
+
+
 def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
     """NB k, units per building and rho_y as WP3 measured them
     (tools/v20_fit_inputs)."""
@@ -235,17 +259,15 @@ def _wp3_inputs(cur: Path, tg: fi.Target) -> dict[str, Any]:
                                last_year=YEARS[-1])  # fmt: skip
     i = up.counties.index(FIPS)
     use = [years.index(y) for y in tg.years]
-    share1 = np.nan_to_num(se.rows[0].share[use])
+    share1 = se.rows[0].share[use]
     obs = bps.bldgs[use] * share1
     with np.errstate(divide="ignore", invalid="ignore"):
         mean_b = np.where(up.value[i] > 0, tg.mean / up.value[i], np.nan)
     nb = fi.nb_dispersion(obs, mean_b)
     rho = fi.rho_y(tg.per_year - tg.mean[None])
-    return {"nb_k": [0.0 if not np.isfinite(k) else max(float(k), 0.0) for k in nb.k],
-            "upb": [float(x) for x in up.value[i]],
-            "rho_y": {"pooled": rho.pooled,
-                      "by_class": [0.0 if not np.isfinite(x) else float(x)
-                                   for x in rho.by_class]}}  # fmt: skip
+    nb_k, by_class = wp3_checked(share1, nb.k, rho.by_class)
+    return {"nb_k": nb_k, "upb": [float(x) for x in up.value[i]],
+            "rho_y": {"pooled": rho.pooled, "by_class": by_class}}  # fmt: skip
 
 
 def _code_sha() -> str:

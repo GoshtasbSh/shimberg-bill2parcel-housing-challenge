@@ -23,7 +23,7 @@ The five benchmark rules files run when `--scenarios` is left out.
   9 table below is the retired Session 04 per-class table, kept as history.
 <!-- make docs: versions begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 - Assumption set: `assumptions/fl-2026q3.yaml` (version 1.13.1). Every number the engine uses that is not a parcel value, a baseline value or a rule value is a key there (section 8). Engine code holds no provisional default: the settings objects (`EligibilitySettings`, `EnvelopeSettings`, `ProFormaSettings`) have no default values and are built with `from_assumptions`, which raises `ValueError` naming every missing key (`b2p.scenario.setting_values`).
-- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `smooth_max@2.0.0` (`b2p.methods.DEFAULTS`; section 20).
+- Methods (AMENDMENT-A2 A2-M1): the default map is demand_ceiling `bebr_identity@1.0.0`, option_rule `smooth_max@2.0.0` (`b2p.methods.DEFAULTS`; section 26).
 <!-- make docs: versions end -->
 - UI settings: `b2p.pipeline.RunSettings` may replace any settings object or baseline
   value for one run; replaced baseline values are marked `user` with the old value in
@@ -456,6 +456,8 @@ fallback above (coverage, stories, parking).
 
 ## 11. Performance (Alachua, 107,934 parcels, five benchmarks)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 25.
+
 The parcels view is read once (22 columns, Arrow). Every step is numpy or Arrow
 vector arithmetic over whole columns; text columns are built once per distinct value.
 Today is computed once. Today and the scenarios run in worker threads, four scenarios at once (numpy,
@@ -521,6 +523,8 @@ provisional defaults, not forecasts.
 
 ## 12. Break-even histograms (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 25.
+
 The simulation never reads parcels. `engine/b2p/histograms.py` (`build`) reads one
 deterministic run folder once and condenses it into per-stratum histograms; every draw
 afterwards works on those.
@@ -580,7 +584,7 @@ afterwards works on those.
 <!-- make docs: take-up begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 ## 13. Draws and the legacy take-up path
 
-The model in force is the hazard model of section 20 (D-1.1; the take-up rates and the local veto are retired by D-4.10, since they double-count what the hazard fits). Until the V21 assumption-set major version, `b2p run simulate` still runs the legacy run path (`b2p.histograms`, `b2p.draws`, `b2p.simulate`): it reads the keys below, and its formulas are the docstrings of those modules. They are listed so the docs match the code; they are not the model the public pages describe.
+The model in force is the hazard model of section 26 (D-1.1; the take-up rates and the local veto are retired by D-4.10, since they double-count what the hazard fits). Until the V21 assumption-set major version, `b2p run simulate` still runs the legacy run path (`b2p.histograms`, `b2p.draws`, `b2p.simulate`): it reads the keys below, and its formulas are the docstrings of those modules. They are listed so the docs match the code; they are not the model the public pages describe.
 
 | key | value | unit | source kind |
 |---|---|---|---|
@@ -609,6 +613,8 @@ The model in force is the hazard model of section 20 (D-1.1; the take-up rates a
 <!-- make docs: take-up end -->
 
 ## 14. Simulation (Session 05)
+
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 25.
 
 `engine/b2p/simulate.py` runs the draws over the break-even histograms of section 12
 and never reads a parcel table; its only inputs are the histograms, the draw frame of
@@ -679,6 +685,8 @@ section 13, the assumption set, the county ceilings and the horizon.
 
 ## 15. Aggregation and tornado (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 25.
+
 `engine/b2p/aggregate.py` turns the simulated series of section 14 into county and
 state results; it reads no parcel table except the per-county flags below.
 
@@ -730,8 +738,9 @@ state results; it reads no parcel table except the per-county flags below.
   driver is the widest bar and is empty when every width is 0. `interest_rate` is
   drawn but not consumed (section 13), so its bar always has width 0. A stochastic key
   the simulation does not read gets a zero-width bar at the all-median outcome.
-- Speed (2026-10-11, this machine, Alachua sample run, 107,934 parcels, five
-  benchmarks, 1,000 draws): reading county flags about 0.05 s, the five tornadoes
+- Speed (historical: measured 2026-10-11 on the 1.x engine and the parcel vintage of
+  that date, not re-measured since; this machine, Alachua sample run, 107,934 parcels,
+  five benchmarks, 1,000 draws): reading county flags about 0.05 s, the five tornadoes
   about 0.04 s, county results about 0.006 s, state results under 0.001 s.
   Alachua sample: every scenario's median five-year permits is 0 and the funnel's last
   stage is 0 (0 parcels feasible at defaults, as in Session 04); the fees benchmark
@@ -740,10 +749,14 @@ state results; it reads no parcel table except the per-county flags below.
 
 ## 16. Run and reproduce (Session 05)
 
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). The current real 2.x run is in section 25.
+
 `engine/b2p/runs.py` writes one simulation run folder and reproduces it.
 `b2p run simulate --counties 11` (`make run`, data from `B2P_DATA_DIR`, default
 `data/` in the repo) and `b2p reproduce <run folder>` (`make reproduce`, the newest run
-under `workspace/runs`) are the two commands; `make reproduce-sample` does both on the
+under `workspace/runs`, or `make reproduce RUN=<run id or folder>`) are the two commands;
+on a match `b2p reproduce` prints the data.lock sha it verified (when the run recorded
+one), the simulated futures and seed, and the published run_hash the outputs match; `make reproduce-sample` does both on the
 clearly synthetic store sample with an illustrative assumption copy (hard cost 100 USD
 per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
 
@@ -803,7 +816,12 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   Exit code 1 on a changed input or a differing output.
 - Limits: the engine code is not an input (the git commit is recorded, not compared);
   results are compared on one machine, not across platforms.
-- Speed (2026-10-11, this machine, Alachua sample, 107,934 parcels, five benchmarks,
+- Speed (historical: measured 2026-10-11 on the 1.x engine and the parcel vintage of
+  that date; the results quoted here are not the current ones. A fresh-clone run on
+  main e63a0f8, 2026-11-22, under a machine load of 17, measured `make run` 26.4 s wall
+  and `make reproduce` 9.5 s, with 1.x medians above 0 (fresh-e2e report,
+  docs/reports/v2/fresh-e2e-2026-11-22.md on branch v3/V30-e2e); the current timings are in `bench/baseline.json`
+  (`make bench`). Then: this machine, Alachua sample, 107,934 parcels, five benchmarks,
   1,000 draws): `make run` about 3.0 s wall (2.1 s inside the run: deterministic run
   and histograms 1.9 s, draws and simulation 0.04 s, aggregation and tornado 0.05 s),
   peak memory about 1.9 GB; `make reproduce` about 2.9 s wall; `make reproduce-sample`
@@ -882,6 +900,11 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   before the window keys, seed 42, 1,000 draws, horizon 5): today-side annual median
   0 (p10 0, p90 9.6), so error -1,971 and percent error -100 (estimate; the default
   costs make no parcel feasible, section 4 of `docs/defaults-review.md`).
+- Current (V20-numbers2, 2026-11-22; `b2p calibrate` on 1.x run `bbb4c5d1`, main
+  594ccd5, scratch store of V20-vac): the years 2021-2025 are the run's ceiling window
+  and are excluded, so 6 years are observed (2015-2020; in-sample for 2.x, whose fit years are 2016-2019), mean 1,672.2 units a year
+  (1-unit 680.5, 2-units 3.3, 3-4 units 0.5, 5+ units 987.8); today-side annual
+  median 1.8 (p10 0.4, p90 4.3), error -1,670.4, percent error -99.9.
 
 ## 19. Calibration file (Session 06 WP4)
 
@@ -947,7 +970,8 @@ per sqft, so the ranges are not all 0), and the CI job `reproduce` runs it.
   fl-2026q3 1.6.0 hash f7ac4ab, seed 42, 1,000 draws, horizon 5): backtest 2015-2025,
   today-side annual median 0 (p10 0, p90 9.6) against an observed mean of 1,971 units
   a year, error -1,971, percent error -100, 1 county compared (estimate; the default
-  costs make no parcel feasible). Proxy accuracy: 63,268 of 107,801 parcels with both
+  costs make no parcel feasible; current values in section 18 and section 25).
+  Proxy accuracy: 63,268 of 107,801 parcels with both
   classes match (58.7%); verified class not other 62,610 of 85,215 (73.5%); 1,000
   verified two_family parcels never match. Timing: `make calibrate` about 1.6 s wall;
   `make reproduce` still matches (14 output hashes).
@@ -1022,7 +1046,7 @@ would understate beta by about that factor.
 **What this is not.** It is not a study mixture: one reform cannot carry one (D-1.4 (c)). It is
 not a measured Florida elasticity, and every Figure that uses beta says so (D-1.4 labels).
 
-## 20. The 2.x hazard run: draw columns, ADU class and new-plat line (Session V21)
+## 21. The 2.x hazard run: draw columns, ADU class and new-plat line (Session V21)
 
 Session V21 added this section (WP2). It describes the 2.x path (assumption set major version 2, the fitted logistic hazard of D-1.1); the 1.x sections above are unchanged.
 
@@ -1053,7 +1077,7 @@ Column 27 is a code constant (`b2p.hazard_draws.ADU_RATE_COLUMN`), like e and th
 - A real fitted file without the field is refused. A planted file without it gets 0 per class, labelled "planted new-plat line: 0 per class, never real".
 - Where 5 x new_plat alone is above the ceiling, the parcel part is 0, the ceiling binds in every draw (also where the uncapped parcel part is 0) and the row reads "new plats alone exceed the demand ceiling; parcel part 0 (D-1.14)".
 
-## 21. County checkpoints and resume (Session V21 WP3, ARCH-14)
+## 22. County checkpoints and resume (Session V21 WP3, ARCH-14)
 
 A simulation run keeps one checkpoint per county chunk, so a run killed part way (a statewide run is many chunks) resumes without building the finished chunks again, to the same bytes as a fresh run.
 - **Where:** `<runs folder>/.ckpt-<run_id>/`. The name is not a run id, so run listings skip it. Each chunk's deterministic folder is written into `.ckpt-<run_id>/deterministic/` and hard-linked into the run folder at publish. The checkpoint folder is removed once the run is published.
@@ -1062,30 +1086,51 @@ A simulation run keeps one checkpoint per county chunk, so a run killed part way
 - **Safety:** the body is a NumPy .npz read with `allow_pickle=False` and a JSON tree whose classes come from an allowlist, so a checkpoint cannot run code. Floats keep their exact bits. Mostly-zero arrays (the histogram bins) are stored as positions and values of their nonzero bit patterns; compression was measured and rejected (0.44 to 0.54 s against 0.05 s, lead decision (c)).
 - **Sweep:** at each run start, checkpoint folders in the same runs folder whose newest file is older than `B2P_CHECKPOINT_SWEEP_DAYS` days (default 7, a positive number) are removed.
 
-## 22. One county set, the fail rule and the partial stamp (Session V21 WP3 part 2, D-2.6)
+## 23. One county set, the fail rule and the partial stamp (Session V21 WP3 part 2, D-2.6)
 - **One county set per run.** A county with no estimate in any scenario (at least no_estimate_county_share of its in-scope parcels are no_estimate under the bill) is left out of every scenario. Its rows in the other scenarios read "left out of every scenario: no estimate in <scenario> (<reason>); one county set per run (D-2.6)". Every state total, county row, ADU, new-plat and SE row uses that one set.
 - **Fail rule.** A county with no data (no parcels in the store) fails the whole run; no partial statewide number is written. A model reason (no_estimate) only excludes the county, as above.
 - **Partial stamp.** When the excluded counties hold more than partial_state_excluded_parcel_share of the run's residential parcels (5%, a "design choice, estimate" in D-2.6), every state result is stamped partial (StateResult.partial with its label). A partial state Figure must carry source_status "partial". The app starts every headline sentence of a partial result with "partial" and draws the stamp; the API's run diff marks a delta partial when either run is. The key is in assumptions/fl-2026q3.yaml (0.05, estimate; Session V30, 2026-11-22); a set without it falls back to 0.05 with the label "estimate, not registered".
 
-## 23. Demand-limited 2.x headlines (Session V21, team lead decision 2026-11-22)
+## 24. Demand-limited 2.x headlines (Session V21, team lead decision 2026-11-22)
 The smooth best-hazard rule and the BEBR demand ceiling stay. Where the ceiling binds in most draws, the 2.x headline is the ceiling minus today, not what the parcels could supply, and every output says so.
-- **Binding share.** `ceiling_binds_share` is the share of draws in which the state bill total is capped: a draw counts when the ceiling binds on the bill row of any estimated county (`Simulated.cap_binds`, the same flags as the new-plat line's share). A county row (beta sweep) gives that county's share.
+- **Binding share.** `ceiling_binds_share` is the share of draws in which the ceiling caps today or the bill (D-3.5; V20-check, 2026-11-22): a draw counts when the ceiling binds on the bill row or on the scenario's today row (its own, else the shared one) of any estimated county (`Simulated.cap_binds`, the same flags as the new-plat line's share). A county row (beta sweep) gives that county's share.
 - **Flag and label.** `demand_limited` is True when that share is at least `demand_limited_binding_share`; `demand_limited_label` then reads "demand-limited: the BEBR household ceiling binds in N% of draws; the headline is the ceiling minus today, not the parcels' supply", else None.
 - **Threshold.** `demand_limited_binding_share` is read from the assumption set when the key is there. The key is in assumptions/fl-2026q3.yaml and its 2.x file (0.5, estimate: design choice, no published source; team lead decision 2026-11-22; Session V30, 2026-11-22); a set without it falls back to 0.5 and prints the label "estimate, not registered".
 - **Uncapped supply potential.** `uncapped_today` and `uncapped_bill` are the median and 80% interval of each side's five-year units before the ceiling (new plats included), summed per draw over the estimated counties; `uncapped_delta` is bill minus today paired by draw. They come from the hazard evaluator's own pre-cap sum (`Simulated.uncapped`), with no extra evaluate pass.
 - **Where.** The six fields are on every 2.x state row (`state.json`), the state rows of `se.json` and every beta sweep row (`beta_sweep.json`). The run manifest's `demand_limited` holds per scenario the share, flag, label, threshold and threshold label. The API run detail carries the state rows and `demand_limited_labels`. A state Figure puts the label in `labels`, the flag in `ceiling_binding` and the uncapped band in `cannot_say`. A 1.x run writes none of them, so its files are unchanged.
 
-<!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
-## 20. Model equations and code map
+## 25. Current real Alachua 2.x run (stale-number audit, 2026-11-22; updated by V20-numbers after the V20-check and V20-vac fixes; DIAGNOSTIC until the gate)
+- Run `08d346a2` (branch v3/V20-vac 7bf060a): `b2p run simulate --counties 11 --draws 1024 --seed 42 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=f3349e13...`, the 2.x assumption set, fitted file `validation/fitted/12001-f3349e13...json` (schema 4, real Alachua fit, fit years 2016-2019), data snapshot 2026-11-21 (parcels-fgio 2026-11-16, nal-dor 2026-10-16) plus the rents-acs and permits-bps refetches of 2026-11-22 (section 27), option rule smooth_max@2.0.0. The run before the fixes, `7b5b4f43` (main e63a0f8), is kept in docs/reports/v2/stale-numbers-2026-11-22.md.
+- Reproduced on main 594ccd5 (V20-numbers2, 2026-11-22, scratch store worktrees/V20-scratch/data, the same command): run `5ee27c64` (2.x) gives every value of this section and of section 27 unchanged, 63,478 atoms, total 93.0 s at a load of 50 to 109 (not judged); `b2p run sweep` gives the same sweep; the 1.x run is `bbb4c5d1`. The run id changes with the code sha.
+- Builder floor: e0 0.512592832849 against the prior's high end 0.4741 (run manifest `builder_floor`); the run prints "builder response at floor".
+- Five-year permits authorized, bill minus today, median (80% interval): missing-middle 4,345.7 (808.8 to 6,381.0), transit 3,432.4 (792.5 to 5,087.7), adu, fees and parking 0.0 (0.0 to 0.0). Before the fixes (run 7b5b4f43): 246.2 and 246.2.
+- Demand-limited (section 23): the ceiling (2,329.6 units per year, section 27) caps today or the bill in 80.9% of missing-middle draws (`ceiling_binds_share` 0.8086) and in 58.3% of transit draws (0.5830), so both headlines are labelled demand-limited; adu, fees and parking 6.7% (0.0674, not flagged).
+- Speed (builder machine, load 22 to 130, not judged): 91.1 s inside the run (63,478 atoms); the run before the fixes took 28.4 s at a load of 8 to 16 (62,880 atoms). The sweep took 110.0 s.
+- Proxy accuracy now (`b2p data proxy-accuracy --county 11`, 1.6 s): 63,746 of 108,795 parcels match (58.6%); verified class not other 63,034 of 85,879 (73.4%); 1,005 verified two_family parcels never match.
 
-Each equation is read from `b2p.hazard.EQUATIONS`, with the code that computes it. The How it works page shows the same rows (`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).
+## 26. Variant runs: layers or methods (Session V25b, AMENDMENT-A1 A1-4, AMENDMENT-A2 A2-M5)
+A variant is a new run made from a published run. It never edits its parent. It changes exactly one axis: the layer set or one slot of the methods map. Rules, assumptions, seed, draws, counties and fitted files stay the parent's, and the fit is not redone (team lead decision Q3, 2026-11-22).
+- **Command.** `b2p run variant --parent <run folder> --layers=-<layer id>` turns a layer off (`+<layer id>` turns it back on). `b2p run variant --parent <run folder> --method <slot>=<method id>` sets one slot. The API runs the same call as a job: `POST /api/projects/{project}/runs/{run}/variants` with `{"layers": ...}` or `{"method": ...}`.
+- **Run identity.** A layer variant adds `settings.layers_off` to the run identity, and only when the set is not empty. A method variant changes the identity's `methods` map. So a variant's run_hash differs from its parent's by that one field, and a change back gives the parent's run_hash: the parent's folder is reused, byte for byte.
+- **Layer fallbacks.** Each layer manifest declares a fallback or none. A layer that is off reads as if the store had been built without it. Verified zoning falls back to the proxy class, with no zoning code and no compatibility distance (that distance is built from the verified codes, so no compatibility rule applies). Flood, transit and ACSC read as no data; with transit-ntad off every lot of the hazard path's atoms has no stop class, in the run and in its beta sweep. The impact fees and insurance views are hidden from their readers. A layer with no fallback is refused with its reason.
+- **Method checks.** The method must be registered in `b2p.methods.REGISTRY`, at its registered version, cited (or labelled a design choice) and runnable by the hazard path. Anything else is refused. A method variant needs a 2.x assumption set. An option-rule variant reads that rule's own alpha table and builder floor row from the parent's fitted file (`b2p.hazard_run`); a rule with no floor row prints the no-floor note.
+- **Stamps.** A layer variant carries "data sensitivity of the bill's change, not a policy effect; fit held at the parent's data" and each fallback's text. A method variant carries "method sensitivity, not a policy effect", "method variant: not backtested" and one line per changed slot. The stamps follow from the run's identity alone, so switching back writes no stamp.
+- **Ledger.** Every variant is appended to `<runs>/index.json` with its parent run_hash, its kind (`layers` or `methods`) and its change, under a file lock.
+- **Delta Figure.** `b2p.variant_delta.variant_delta` (API: `GET /api/projects/{project}/runs/{run}/delta`) pairs the variant with its parent draw by draw. Per scenario, for the state and each county, it gives the median and p10-p90 of the per-draw difference of the bill's change in homes (variant minus parent, D-3.1), and its mean. Both runs must have the same frame hash, so each draw meets the same simulated future. On a 2.x run the standard errors use the D-4.7 replicate formula (SD across the 16 replicate estimates divided by 4); the median and percentile SEs are labelled approximate. A 1.x run has no replicate blocks, so it shows no SE and says why.
+- **Job lane.** A variant is a full run, so it runs only as a job (ARCH-16). Methods whose `monotone_in_z` is false never use the interactive settle path.
+
+
+<!-- make docs: equations begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
+## 26. Model equations and code map
+
+Each equation is read from `b2p.hazard.equations()` (EQUATIONS, with equations 2 to 4 from the default option rule's registry entry), with the code that computes it. The How it works page shows the same rows (`app/src/content/model-sources.ts`, written by `tools/how_sources.py`).
 
 | equation | formula | code | source |
 |---|---|---|---|
 | Margin of each building option | `g = RLV / acquisition - 1` | `b2p.hazard.margins` | AMENDMENT-A1 A1-5a row 2; Terner Center, Casey et al. 2022, p.12 and fn 24 (team lead, 2026-11-11). ADU margin: g_ADU = RLV / total ADU cost: design choice, no published source (estimate) |
-| One option per lot in each simulated future | `pick = argmax g over the allowed options (first option on ties)` | `b2p.methods.max_g` | D-1.1 option rule (max_g): design choice, no published source |
-| Chance of a permit each year | `P = logistic(alpha[county, class] + shock + beta x g)` | `b2p.methods.max_g` | D-1.1, D-1.39; A1-5a row 3: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36 |
-| Homes over five years | `units_5 = units x (1 - (1 - P)^5), capped by the demand ceiling` | `b2p.methods.five_year`, `b2p.methods.bebr_identity` | D-1.1, D-1.14, D-1.41; A1-5a row 4: Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20 |
+| Every allowed option weighs in | `v_i = alpha[class of i] + beta x g_i over the allowed options; z = log sum_i exp(v_i)` | `b2p.methods.smooth_max` | D-1.1 option rule smooth_max@2.0.0 (validation/protocol.yaml methods_default): design choice, no published source |
+| Chance of a permit each year, over all options | `P = logistic(z + shock)` | `b2p.methods.smooth_max` | D-1.1, D-1.39; smooth_max@2.0.0; A1-5a row 3: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36 |
+| Homes over five years, shared across options | `units_5 = (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), capped by the demand ceiling` | `b2p.methods.smooth_max`, `b2p.methods.five_year`, `b2p.methods.bebr_identity` | D-1.1, D-1.14, D-1.41; smooth_max@2.0.0; A1-5a row 4: Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20 |
 | The bill's effect | `effect = homes(bill) - homes(today)` | `b2p.hazard.evaluate` | D-1.1 (bill effect on the same model runs), D-4.5 |
 <!-- make docs: equations end -->
 
@@ -1109,6 +1154,9 @@ One row per entry of `b2p.methods.REGISTRY`; citations are the `b2p.methods.CITA
 Totals per compiled bill, read from its clause ledger (AMENDMENT-A2 A2-1). A modelled clause still needs a human check that its rules capture the whole clause; the ledger is never a claim that all clauses are covered.
 
 - Clause ledger: Live Local Act, ss. 125.01055(7) and 166.04151(7), F.S. 2026 (`rules/livelocal-clause-ledger.md`): 28 of 76 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 34 not modelled with rules; 14 with no rule proposed (human check).
+- Clause ledger: Live Local Act, ch. 2023-17 (CS/SB 102), ss. 125.01055(7) and 166.04151(7), F.S. 2023 (`rules/livelocal-sb102-2023-clause-ledger.md`): 10 of 18 clauses modelled (6 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 6 not modelled with rules; 2 with no rule proposed (human check).
+- Clause ledger: Live Local Act as amended by ch. 2025-172 (CS/CS/SB 1730), ss. 125.01055(7) and 166.04151(7), F.S. 2025 (`rules/livelocal-sb1730-2025-clause-ledger.md`): 22 of 68 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 6 not modelled with rules; 40 with no rule proposed (human check).
+- Clause ledger: Live Local Act as amended by ch. 2024-188 (CS/CS/SB 328), ss. 125.01055(7) and 166.04151(7), F.S. 2024 (`rules/livelocal-sb328-2024-clause-ledger.md`): 20 of 42 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 6 not modelled with rules; 16 with no rule proposed (human check).
 <!-- make docs: clause-ledgers end -->
 
 <!-- make docs: compiler-confidence begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
@@ -1124,3 +1172,12 @@ Every kept proposal of the compiler gold evaluation (`evidence/compiler-accuracy
 | 0.8-0.9 | 13 | 0 | 13 | 0.0 | 0.0-0.2281 |
 | 0.9-1.0 | 86 | 27 | 59 | 0.314 | 0.2256-0.4182 |
 <!-- make docs: compiler-confidence end -->
+
+## 27. The demand ceiling: observed-permit floor, vacancy and group quarters (Sessions V20-check and V20-vac, 2026-11-22)
+The demand ceiling of D-1.14 is set per county by b2p.ceiling and read by both run paths (the 2.x five-year limit and the 1.x yearly cap).
+- **Identity.** BEBR households per year (the bebr-projections column `ceiling_units_per_year`, (medium_2030 - est_2025) / 5 / average household size 2025) x (1 - GQ share) / (1 - v). v = (B25004_002 + 003 + 004 + 005) / (B25002_002 + that sum) and GQ share = B26001_001 / B01003_001, ACS 2020-2024 5-year (rents-acs). A term whose cells are not in the store is 1, stamped NOT FOUND.
+- **Floor.** The ceiling is never below observed permits (D-1.14): annual ceiling = max(identity, observed BPS units of the L full years before the origin / L). L is the BEBR projection step read from the projection columns (est_2025 to medium_2030 = 5). The forward origin is the year after the latest complete permit year in the store; a backtest at origin t reads years <= t - 1 only. The backtest read (b2p.ceiling.origin_bases, runs.origin_ceiling_bases, V20-backtest) also reads the BEBR identity and its ACS vacancy and group quarters terms only when their data.lock date is before January 1 of t (D-1.38); a later or undated bulletin is NOT FOUND for t and the floor alone is the ceiling. Alachua's bulletin is dated 2026-02-03 and its ACS 2026-01-29, so origins 2020 to 2025 use the floor alone: 1,653.2, 1,772.4, 1,996.2, 2,119.4, 2,129.8 and 2,015.8 units per year (BPS 2015-2019 to 2020-2024 over L = 5); the floor was above the BEBR identity at every origin, so the values equal the earlier origin read. A year is complete when every permits-bps row of it comes from an annual file (period 'annual'). A missing year, no projection columns or no period column applies no floor, stamped NOT FOUND.
+- **Record.** run.log has one line per county with the ceiling, the binding side (bebr or observed), the window and the totals; the run's ceilings input hash (D-1.38 vintage input) covers the ceiling used.
+- **Alachua (DIAGNOSTIC).** BEBR column 1,389.2; identity 1,374.5 (v 0.05707, GQ share 0.06709); observed BPS 2021-2025 11,648, so the ceiling is 2,329.6 units per year (11,648 over five years), the observed side. The floor binds under every D-1.14 vacancy variant (without B25004_003 and _005: identity 1,364.2; with _008: 1,410.5; all vacant over all units: 1,417.5).
+- **Alachua 2.x result after these changes (run 08d346a2, 1,024 draws, seed 42, fitted file f3349e13, beta 0; DIAGNOSTIC).** Five-year permits authorized, bill minus today, median (80% interval): missing-middle 4,345.7 (808.8 to 6,381.0), transit 3,432.4 (792.5 to 5,087.7); adu, fees and parking 0.0 (0.0 to 0.0). ADU lines (D-1.41, bill minus today, ADUs built): adu-benchmark 2.7 (1.9 to 3.4), missing-middle -8.5 (-19.8 to -3.1), transit -2.9 (-6.2 to -1.1), fees and parking 0.0; the two negative lines are the competing risk (redevelopment takes lots that would have added an ADU). The ceiling caps today or the bill in 80.9% of missing-middle draws and 58.3% of transit draws, so both are demand-limited (section 23); adu, fees and parking 6.7%. Uncapped five-year units: today 6,700.0 (4,164.2 to 10,839.2), missing-middle 19,138.2 (8,957.1 to 36,152.9), transit 12,745.9 (6,658.2 to 21,775.2). Beta sweep (0.0205 to 0.0820): missing-middle 3,697.8 down to 3,352.2, transit 2,833.7 down to 2,484.5, fees 129.2 up to 291.5, parking 19.4 up to 48.7, adu 0.0. The 63,478 atoms are those of run 08d346a2.
+- **Alachua 1.x result (run 01406e66, seed 42, fl-2026q3).** 1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9% (a 1.x comparison; for 2.x this window is in-sample, since its fit years are 2016-2019) (section 18), so these are not headlines. adu-benchmark 4.8 (2.2 to 7.5), fees 1.8 (0.1 to 7.6), missing-middle 0.2 (0.0 to 3.4), parking 3.6 (1.3 to 6.0), transit 0.0. The adu-benchmark was -6.4 before the ADU size-cap fix of V20-check (an ADU size cap is a maximum; the benchmark's "at least 600 square feet are allowed" is a floor on the cap).

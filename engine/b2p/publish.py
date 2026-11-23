@@ -9,10 +9,13 @@ byte for byte what the job computed, with the run's fit notes (V21: classes that
 lead condition 2) and a 2.x run's sweep goes out as beta_sweep.json, the run's bytes,
 sha checked (lead decision 2026-11-22), and a run whose manifest lists its place
 unit (V30 A2-10) ships it as places_unit.json the same way, since the public page has
-no API loader. `make publish` calls the b2p publish CLI."""
+no API loader. `make publish` calls the b2p publish CLI. Session V23 (deploy) stamps
+each run's data kind (data_kind_of) and refuses a synthetic run unless
+allow_synthetic is set, so a synthetic run never goes out looking real."""
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import re
@@ -31,7 +34,8 @@ from b2p.grid_export import (
     load_config,
     run_bundle,
 )
-from b2p.io import swap_dir
+from b2p.io import atomic_write, move_dir_new, swap_dir
+from b2p.personal import StoreSets, personal_data, store_hit, store_values
 
 # Site layout (lead decision Q5, one constant set shared with V28's static adapter).
 BILLS_FILE = "bills.json"
@@ -43,10 +47,24 @@ RUN_FILE = "run.json"
 PLACES_UNIT_FILE = "places_unit.json"
 SITE_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_LOCK_SHA = re.compile(r"[0-9a-f]{64}")
+DATA_KINDS = ("real", "synthetic")
+
+
+def data_kind_of(lock_sha: object) -> str:
+    """Return "real" only for a run whose store was built from a data.lock (its
+    manifest names the lock sha), else "synthetic": the synthetic sample store, a test
+    store and a legacy store have no lock, so none can be shown as real."""
+    return (
+        "real"
+        if isinstance(lock_sha, str) and _LOCK_SHA.fullmatch(lock_sha)
+        else "synthetic"
+    )
+
 
 # Files one published run adds under runs/<run_id>/, as {relative name: bytes}; the
 # default is run_payload (WP1c). Lever grids join it when they exist (V25 WP3).
-RunFiles = Callable[[str, Path, int], Mapping[str, bytes]]
+RunFiles = Callable[[str, Path, int | None], Mapping[str, bytes]]
 
 
 @dataclass(frozen=True)
@@ -62,10 +80,11 @@ class Published:
 
 @dataclass(frozen=True)
 class PublishResult:
-    """What a publish wrote: the site folder, k and the run ids in project-id order."""
+    """What a publish wrote: the site folder, k (None while unset: no 1 km grid) and
+    the run ids in project-id order."""
 
     out: Path
-    k: int
+    k: int | None
     run_ids: tuple[str, ...]
 
 
@@ -122,7 +141,7 @@ def _leaf(base: Path, name: str, what: str, run: str) -> bytes:
     return p.read_bytes()
 
 
-def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
+def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, bytes]:
     """Return one published run's files: source.json and run.json, the run bundle
     (grid_export.run_bundle) of the job's Figures read by answers_from_run, dumped
     unchanged, plus the manifest's fit_notes (an empty list when every class fits),
@@ -200,14 +219,29 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     figures = [f.model_dump(mode="json") for f in answers.figures]
     bundle = run_bundle(answers.run_hash, answers.methods, figures, [], [])
     bundle["fit_notes"] = notes  # V21: shown beside the headline, never dropped
+    # The static site's shell and run units (V27 static adapter): the Figure schema
+    # version, the county place list and the run's identity, all from the run itself.
+    bundle["schema_version"] = answers.schema_version
+    bundle["places"] = _county_places(figures, folder.name)
+    kind = data_kind_of(manifest.lock_sha)
+    bundle["run"] = {
+        "run_hash": answers.run_hash,
+        "run_id": manifest.run_id,
+        "lock_sha": manifest.lock_sha,
+        "data_kind": kind,
+        "seed": manifest.seed,
+        "engine_version": manifest.engine_version,
+        "analyses": list(manifest.analyses),  # V26-analyses: the Reproduce page list
+    }
     files = {
-        SOURCE_FILE: dumps({"project_id": project_id}),
+        SOURCE_FILE: dumps({"project_id": project_id, "data_kind": kind}),
         RUN_FILE: dumps(bundle),
     }
     if sweep is not None:
         files[BETA_SWEEP_FILE] = sweep
     if unit is not None:
         files[PLACES_UNIT_FILE] = unit
+    files.update(_rules_files(manifest, answers.run_hash))
     size = sum(len(b) for b in files.values())
     if size > RUN_BYTES_MAX:
         raise ExportRefused(
@@ -217,7 +251,228 @@ def run_payload(project_id: str, folder: Path, k: int) -> Mapping[str, bytes]:
     return files
 
 
-def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
+RULES_FILE = "rules.json"
+LEDGER_FILE = "ledger.json"
+
+
+def _rules_files(manifest: Any, run: str) -> dict[str, bytes]:
+    """The run's rules and clause-ledger units (V27 item c, D-4.12): rules.json holds
+    every rule of each rules file the manifest lists (role rules, in its order), read
+    once and checked against the sha the run recorded, each with its rules_file id and
+    scenario key; ledger.json the rows of each file's <stem>-clause-ledger.csv beside
+    it (b2p.compiler.ledger), with its rules_file id, when one exists. A changed,
+    missing or linked rules file, a linked ledger, a ledger whose header is not the
+    ledger columns or a row naming a rule the file lacks is refused. No rules input:
+    no files; no ledger beside any rules file, or any ledger without the sha the run
+    recorded (manifest ledgers, V27 lead decision): no ledger.json."""
+    import csv
+    import io
+
+    from b2p.compiler.ledger import COLUMNS, ledger_paths
+    from b2p.download import data_dir
+    from b2p.rules import RulesFile, parse_yaml
+    from b2p.runs import resolve_input
+
+    rules: list[dict[str, Any]] = []
+    entries: list[dict[str, str]] = []
+    inputs = [i for i in manifest.inputs if i.role == "rules"]
+    if not inputs:
+        return {}
+    # V27 (lead decision 2026-11-22): a ledger ships only with the sha the run
+    # recorded (manifest ledgers); one the run did not record, or with another sha,
+    # leaves ledger.json out (the page says "not computed"), never unverified rows.
+    recorded = manifest.ledgers or {}
+    verified = True
+    data = data_dir()
+    for i in inputs:
+        path = resolve_input(i.path, data)
+        try:
+            body = _leaf(path.parent, path.name, "rules file", run)
+            if hashlib.sha256(body).hexdigest() != i.sha256:
+                raise ExportRefused(
+                    f"refused: the rules file {i.path!r} of run {run!r} changed since "
+                    "the run (its sha differs from the manifest's)"
+                )
+            rf = RulesFile.model_validate(parse_yaml(body.decode("utf-8"), path.name))
+        except ExportRefused:
+            raise
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the rules file {i.path!r} of run {run!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        rules += [
+            {**r.model_dump(mode="json"), "rules_file": rf.id, "scenario": str(i.key)}
+            for r in rf.rules
+        ]
+        ledger, _ = ledger_paths(path)
+        want = recorded.get(i.path)
+        if not ledger.exists() and not ledger.is_symlink():
+            verified = verified and want is None  # recorded but gone since the run
+            continue
+        try:
+            raw = _leaf(ledger.parent, ledger.name, "clause ledger", run)
+            if want is None or hashlib.sha256(raw).hexdigest() != want:
+                verified = False  # written or edited after the run: never shipped
+                continue
+            text = raw.decode()
+        except ExportRefused:
+            raise
+        except (OSError, ValueError) as err:
+            raise ExportRefused(
+                f"refused: the clause ledger of {i.path!r} is unreadable: "
+                f"{type(err).__name__}"
+            ) from None
+        reader = csv.DictReader(io.StringIO(text))
+        if tuple(reader.fieldnames or ()) != COLUMNS:
+            raise ExportRefused(
+                f"refused: the clause ledger of {i.path!r} does not have the ledger "
+                "columns (b2p.compiler.ledger)"
+            )
+        ids = {r.id for r in rf.rules}
+        for row in reader:
+            unknown = sorted(set(row["rule_ids"].split()) - ids)
+            if unknown:
+                raise ExportRefused(
+                    f"refused: the clause ledger of {i.path!r} names rules its rules "
+                    f"file lacks: {', '.join(unknown)}"
+                )
+            entries.append({**row, "rules_file": rf.id})
+    files = {RULES_FILE: dumps({"run_hash": run, "rules": rules})}
+    if entries and verified:
+        files[LEDGER_FILE] = dumps({"run_hash": run, "entries": entries})
+    return files
+
+
+CLI_LABEL = "published with b2p publish-run"
+
+
+def _slug_id(title: str) -> str:
+    """<slug>-<6 hex> from the title's ASCII letters and digits (the API's project id
+    rule, api/b2p_api/store.new_project_id), or p-<6 hex>."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-")
+    return f"{slug or 'p'}-{secrets.token_hex(3)}"
+
+
+def add_published_run(
+    workspace: Path,
+    run: Path,
+    project_id: str | None = None,
+    title: str | None = None,
+    label: str | None = None,
+) -> tuple[str, str]:
+    """Add a finished run folder (a CLI run or another workspace's) to a workspace
+    project and mark it the project's published run, the way the API's publish route
+    does; return (project id, run id). The run is checked as publish checks it (Figures
+    readable, a 2.x run's sweep present and sha checked, listed files whole) before
+    anything is written; it and its sweep folder are copied in, and project.json is
+    replaced in one step. An archived run, a missing title for a new project or a
+    different run already under the same id is refused. Every field the API owns is
+    kept as it is."""
+    from b2p.runs import SWEEP_MANIFEST, sweep_folder  # lazy: keeps the CLI start light
+
+    if not run.is_dir():
+        raise ExportRefused(f"refused: {run} is not a run folder")
+    rid = _checked_id(run.name, "run id", run)
+    run_payload(project_id or "check", run, 2)  # every publish check, nothing written
+    root = workspace / "projects"
+    if project_id is not None:
+        pid = _checked_id(project_id, "project id", root)
+        path = root / pid / "project.json"
+        try:
+            data = json.loads(path.read_bytes())
+        except (OSError, ValueError) as err:
+            raise ExportRefused(f"refused: unreadable {path}: {err}") from None
+        if not isinstance(data, dict) or data.get("id") != pid:
+            raise ExportRefused(f"refused: {path} is not project {pid!r}")
+        if rid in data.get("archived_run_ids", []):
+            raise ExportRefused(f"refused: run {rid!r} is archived in {pid!r}")
+    else:
+        if not title or not title.strip():
+            raise ExportRefused("refused: a new project needs --title")
+        pid = _slug_id(title)
+        data = {
+            "id": pid,
+            "title": title.strip(),
+            "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "label": label or CLI_LABEL,
+            "published_run_id": None,
+            "archived_run_ids": [],
+        }
+    runs_dir = root / pid / "runs"
+    # (source, destination, the file that names its contents)
+    copies = [(run, runs_dir / rid, "manifest.json")]
+    if sweep_folder(run).is_dir():
+        copies.append(
+            (sweep_folder(run), runs_dir / sweep_folder(run).name, SWEEP_MANIFEST)
+        )
+    for src, dst, ident in copies:
+        if dst.exists():
+            same = (dst / ident).is_file() and (dst / ident).read_bytes() == (
+                src / ident
+            ).read_bytes()
+            if not same:
+                raise ExportRefused(f"refused: {dst} holds another run")
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    for src, dst, _ in copies:
+        if not dst.exists():
+            tmp = dst.parent / f".{dst.name}.tmp-{secrets.token_hex(6)}"
+            try:
+                shutil.copytree(src, tmp, symlinks=False)
+                move_dir_new(tmp, dst)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    data["published_run_id"] = rid
+    atomic_write(root / pid / "project.json", json.dumps(data, indent=2) + "\n")
+    return pid, rid
+
+
+def _county_places(figures: list[dict[str, Any]], run: str) -> list[dict[str, str]]:
+    """The run's counties as place-search entries, in FIPS order, named from the active
+    state pack (states/fl.yaml: Census cb_2025 NAME, plus "County"). A county the pack
+    does not list is refused, never shown under its code."""
+    from b2p import states  # lazy: keeps the CLI start light
+
+    names = {c.fips: c.name for c in states.active().counties}
+    out = []
+    for fips in sorted(
+        {str(f["county_fips"]) for f in figures if f.get("level") == "county"}
+    ):
+        if fips not in names:
+            raise ExportRefused(
+                f"refused: run {run!r} has county {fips}, which the state pack "
+                "does not list"
+            )
+        out.append({"kind": "county", "fips": fips, "name": f"{names[fips]} County"})
+    return out
+
+
+# publish.json's grid field while k is unset (lead decision 2026-11-22, item 3)
+GRID_NOT_PUBLISHED = "not published: small-cell limit not set"
+
+
+def _no_personal_data(
+    name: str,
+    data: bytes,
+    where: str,
+    store: StoreSets | None = None,
+) -> None:
+    found = personal_data(data)
+    if found is None and store is not None:
+        found = store_hit(data, store)
+    if found is not None:
+        raise ExportRefused(
+            f"refused: {name} of {where} holds personal data ({found}); the site "
+            "carries no names, addresses, parcel ids or contact details (D-2.3)"
+        )
+
+
+def _site(
+    chosen: list[Published],
+    k: int | None,
+    shas: Mapping[str, Mapping[str, str]],
+    kinds: Mapping[str, str],
+) -> tuple[bytes, bytes]:
     bills = {
         "bills": [
             {
@@ -232,9 +487,28 @@ def _site(chosen: list[Published], k: int) -> tuple[bytes, bytes]:
     manifest: dict[str, Any] = {
         "site_version": SITE_VERSION,
         "k": k,
-        "runs": [{"project_id": p.project_id, "run_id": p.run_id} for p in chosen],
+        # lead decision 2026-11-22: k unset publishes every page but the 1 km grid
+        **({"grid": GRID_NOT_PUBLISHED} if k is None else {}),
+        "runs": [
+            {
+                "project_id": p.project_id,
+                "run_id": p.run_id,
+                "data_kind": kinds[p.run_id],
+                "files": dict(shas[p.run_id]),
+            }
+            for p in chosen
+        ],
     }
     return dumps(bills), dumps(manifest)
+
+
+def _kind(files: Mapping[str, bytes]) -> str:
+    """The data kind a run's source.json states; "synthetic" when it states none."""
+    try:
+        kind = json.loads(files[SOURCE_FILE]).get("data_kind")
+    except (KeyError, ValueError, AttributeError):
+        return "synthetic"
+    return kind if kind in DATA_KINDS else "synthetic"
 
 
 def _no_nesting(workspace: Path, out: Path) -> None:
@@ -261,12 +535,20 @@ def publish_site(
     out: Path,
     config: Path = CONFIG_PATH,
     run_files: RunFiles | None = None,
+    *,
+    allow_synthetic: bool = False,
 ) -> PublishResult:
     """Write the site to out and return what was written. The order is the refusal
-    contract: k first (null or below 2 refuses before the workspace is read), then
-    the selection, then a full build in a sibling temp folder swapped in at the end,
-    so a refusal or a crash never leaves half a site or touches the previous one."""
-    k = load_config(config).required_k()
+    contract: k first (below 2 refuses before the workspace is read; null publishes
+    the site without the 1 km grid, publish.json saying so, lead decision 2026-11-22:
+    ARCH-19's small-cell rule governs grid cells only, and any grid export still
+    calls required_k), then the selection, then a full build in a sibling temp
+    folder swapped in at the end, so a refusal or a crash never leaves half a site or
+    touches the previous one. A synthetic run (data_kind_of; a run file set whose
+    source.json states no known kind counts as synthetic) is refused unless
+    allow_synthetic is set (V23)."""
+    cfg = load_config(config)
+    k = None if cfg.k is None else cfg.required_k()
     files_of = run_payload if run_files is None else run_files
     _no_nesting(workspace, out)
     if not _replaceable(out):
@@ -280,21 +562,40 @@ def publish_site(
         if key in seen:
             raise ExportRefused(f"refused: run id {p.run_id!r} is published twice")
         seen.add(key)
+    from b2p.download import data_dir
+
+    store = store_values(data_dir())
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:
         tmp.mkdir()
-        bills, manifest = _site(chosen, k)
-        (tmp / BILLS_FILE).write_bytes(bills)
+        shas: dict[str, dict[str, str]] = {}
+        kinds: dict[str, str] = {}
         for p in chosen:
             run_dir = tmp / RUNS_DIR / p.run_id
             run_dir.mkdir(parents=True)
-            for name, data in sorted(files_of(p.project_id, p.folder, k).items()):
+            shas[p.run_id] = {}
+            files = files_of(p.project_id, p.folder, k)
+            kinds[p.run_id] = _kind(files)
+            if kinds[p.run_id] != "real" and not allow_synthetic:
+                raise ExportRefused(
+                    f"refused: run {p.run_id!r} of project {p.project_id!r} is "
+                    "synthetic (its store has no data.lock); publish it only with "
+                    "--allow-synthetic (make publish PUBLISH_ALLOW_SYNTHETIC=1), and "
+                    "never on the judged site"
+                )
+            for name, data in sorted(files.items()):
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
+                _no_personal_data(name, data, f"run {p.run_id!r}", store)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+                shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
+        bills, manifest = _site(chosen, k, shas, kinds)
+        _no_personal_data(BILLS_FILE, bills, "the site", store)
+        _no_personal_data(MANIFEST_FILE, manifest, "the site", store)
+        (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back
     finally:

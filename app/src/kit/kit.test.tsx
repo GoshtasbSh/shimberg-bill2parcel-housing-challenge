@@ -161,8 +161,14 @@ describe("theme toggle and focus", () => {
     const rules = allStyleRules();
     const ring = rules.filter((r) => /(^|;)\s*outline/.test(r.style.cssText) || r.style.getPropertyValue("outline") !== "");
     // the global focus-visible ring is the only visible outline; buttons and stamps trade it for the same ring as ::after (ruling 3a,
-    // 2026-11-06), so no other control can override it
-    expect(ring.map((r) => r.selectorText)).toEqual([":focus-visible", ":is(.btn,.stamp):focus-visible"]);
+    // 2026-11-06), so no other control can override it. The one other rule is the route focus target (Session F7, F7-2): an h1 with
+    // tabindex -1 that only useFocusH1 focuses by script; it is not a control and never in the Tab order.
+    expect(ring.map((r) => r.selectorText)).toEqual([
+      ":focus-visible",
+      ":is(.btn,.stamp):focus-visible",
+      'h1[tabindex="-1"]:focus,h1[tabindex="-1"]:focus-visible',
+    ]);
+    expect(ring[2].style.outline).toMatch(/^none/);
     expect(ring[0].style.outline).toBe("2px solid var(--mark-core)");
     expect(ring[1].style.outline).toMatch(/^none/);
     const after = rules.find((r) => r.selectorText === ":is(.btn,.stamp):focus-visible::after");

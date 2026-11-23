@@ -11,7 +11,6 @@ import datetime as dt
 import os
 import re
 import sys
-import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +31,14 @@ DEFAULT_URL = (
 # A guard: the July 2026 PDF was 1,410,972 bytes on 2026-11-09; far below 100 MB.
 MAX_PDF_BYTES = 50_000_000
 PDF_SECONDS = 120.0
+# V32 F1 (lead decision Q3, `estimate`): the FHFC reader's caps, so this reader has
+# the same shared bound (b2p.pdf_forms.capped_page_texts). The real July 2026 PDF was
+# not measured against them in V32 (no download); a refusal names the cap passed.
+MAX_PAGES = 100
+MAX_CONTENT = 5_000_000
+MAX_PAGE_FONTS = 200
+MAX_TEXT = 1_000_000
+MAX_FORM_CALLS = 1_000
 TITLE = "Average Premiums Charged for Homeowners and Condominium Unit Owners"
 _MONEY = r"(\$[\d,]+|N/A)"
 _ROW = re.compile(
@@ -124,14 +131,20 @@ def by_county(rows: list[Row]) -> dict[int, Row]:
 
 
 def read_pdf(path: Path) -> list[str]:
-    """Return each page's text, read under the pdf_forms decoding guard."""
-    import pypdf
-    from b2p.pdf_forms import guarded_decoding
+    """Return each page's text under the shared PDF bound (V32 F1): the %PDF- check,
+    the decoding guard, the page, content, font, form-call and text caps and a
+    per-operator deadline (b2p.pdf_forms.capped_page_texts)."""
+    from b2p.pdf_forms import capped_page_texts
 
-    deadline = time.monotonic() + PDF_SECONDS
-    with guarded_decoding(deadline):
-        reader = pypdf.PdfReader(path)
-        return [page.extract_text() or "" for page in reader.pages]
+    return capped_page_texts(
+        path,
+        max_pages=MAX_PAGES,
+        max_content=MAX_CONTENT,
+        max_page_fonts=MAX_PAGE_FONTS,
+        max_text=MAX_TEXT,
+        max_seconds=PDF_SECONDS,
+        max_form_calls=MAX_FORM_CALLS,
+    )
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
