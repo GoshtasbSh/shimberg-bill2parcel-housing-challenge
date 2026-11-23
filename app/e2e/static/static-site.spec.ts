@@ -44,6 +44,26 @@ test("the site under test publishes one run with its listed files", () => {
   expect(COUNTY?.fips).toMatch(/^\d{5}$/);
 });
 
+// Session V23 (lead decision on the synthetic marker): the synthetic site states data_kind synthetic and every page, home and each run
+// page, shows the synthetic-data label first, as a note. A real site (B2P_STATIC_SITE, every run stated real in publish.json and in its
+// run.json) shows no label on any page.
+const KIND_PAGES = (base: string) => ["/", RESULTS, `${base}/why?run_hash=${RUN}`, `${base}/compare?run_hash=${RUN}`, `${base}/rules?run_hash=${RUN}`, "/how-it-works"];
+test("a synthetic run is labelled on every page; a real site carries no label", async ({ page }) => {
+  const kinds = index.runs.map((r) => (r as { data_kind?: string }).data_kind);
+  const real = !SYNTHETIC_SITE && kinds.every((k) => k === "real") && (run as { run?: { data_kind?: string } }).run?.data_kind === "real";
+  if (SYNTHETIC_SITE) expect(kinds).toEqual(["synthetic"]);
+  for (const path of KIND_PAGES(`/fl/published/${RUN.slice(0, 8)}`)) {
+    await page.goto(path);
+    await settle(page);
+    const label = page.getByRole("note").filter({ hasText: /^Synthetic data, not real\./ });
+    if (real) await expect(label, path).toHaveCount(0);
+    else {
+      await expect(label, path).toBeVisible();
+      await expect(label, path).toHaveCount(1);
+    }
+  }
+});
+
 test("home opens the latest published run from data/, with no fixture banner and no /api request", async ({ page }, info) => {
   const seen = track(page);
   await page.goto("/");

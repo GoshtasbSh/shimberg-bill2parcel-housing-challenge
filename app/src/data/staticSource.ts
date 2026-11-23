@@ -3,6 +3,7 @@
 // publish.json is the root: it lists each published run and the sha256 of every file in its folder; a file is fetched only when listed,
 // and its bytes are checked against that sha before they are parsed. createSource (source.ts) then does the run_hash, schema and
 // V09 validator checks. Nothing here is a fixture: every result has fixture false. The chunk loads on the first unit call (context.tsx).
+// Session V23 (deploy): a site with a run that publish.json does not state as real data (data_kind) shows a synthetic-data label.
 import { createSource, isRunHash, type DataSource, type RawUnit, type UnitLoader, type UnitRequest } from "./source";
 
 /** Returns the bytes at a path under the site's data folder, or null when there is no such file. */
@@ -18,7 +19,7 @@ const SWEEP_FILE = "beta_sweep.json";
 const OWN_FILE: Partial<Record<UnitRequest["unit"], string>> = { places: PLACES_FILE, rules: "rules.json", ledger: "ledger.json" };
 
 /** One published run as publish.json lists it: its file shas by name. */
-type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null };
+type Index = { runs: Map<string, Record<string, string>>; latest: string | null; bill: string | null; synthetic: boolean };
 /** A bill alias as a route may hold it (publish.py _slug_id and project ids). */
 const ALIAS = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -44,6 +45,7 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
   const runs = new Map<string, Record<string, string>>();
   let latest: string | null = null;
   let bill: string | null = null;
+  let synthetic = false;
   const raw = await fetchBytes("publish.json");
   let site: unknown = null;
   try {
@@ -57,6 +59,7 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
       const files: Record<string, string> = {};
       for (const [name, s] of Object.entries(r.files)) if (typeof s === "string") files[name] = s;
       runs.set(r.run_id, files);
+      if (r.data_kind !== "real") synthetic = true; // V23: only a run stated as real data goes unlabelled
     }
   }
   const billsRaw = runs.size ? await fetchBytes("bills.json") : null;
@@ -68,7 +71,7 @@ async function readIndex(fetchBytes: Fetcher): Promise<Index> {
   } catch {
     latest = null;
   }
-  return { runs, latest, bill };
+  return { runs, latest, bill, synthetic };
 }
 
 /** A listed run file's parsed JSON, or null when it is not listed, absent, not matching its sha, or not JSON (the unit is refused). */
@@ -114,13 +117,27 @@ export type StaticLoader = UnitLoader & {
   ready(): Promise<string | null>;
   /** That bill's route alias (its project_id) once the index is read, else null. */
   bill(): string | null;
+  /** True when publish.json lists a run not stated as real data (V23); run.json is checked per page through onSynthetic. */
+  synthetic(): Promise<boolean>;
 };
 
-export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader {
+/** run.json states real data only as run.data_kind "real"; anything else, or a refused file, counts as not real (V23). */
+const notReal = (r: unknown): boolean => !(isObj(r) && isObj(r.run) && r.run.data_kind === "real");
+
+/** onSynthetic runs each time a page reads a run.json that is not stated real, so that run's page is labelled too (V23). */
+export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: () => void): StaticLoader {
   let index: Promise<Index> | null = null;
   let known: string | null = null;
   let alias: string | null = null;
   const runs = new Map<string, Promise<unknown>>();
+  const runFile = (run_hash: string, files: Record<string, string>): Promise<unknown> => {
+    let r = runs.get(run_hash);
+    if (!r) {
+      r = readFile(fetchBytes, run_hash, files, RUN_FILE);
+      runs.set(run_hash, r);
+    }
+    return r;
+  };
   const getIndex = (): Promise<Index> =>
     (index ??= readIndex(fetchBytes)
       .then((i) => {
@@ -148,12 +165,9 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
         const rows = await readFile(fetchBytes, run_hash, files, SWEEP_FILE);
         data = rows === null ? null : { run_hash, rows };
       } else {
-        let r = runs.get(run_hash);
-        if (!r) {
-          r = readFile(fetchBytes, run_hash, files, RUN_FILE);
-          runs.set(run_hash, r);
-        }
-        data = unit(await r, req);
+        const r = await runFile(run_hash, files);
+        if (onSynthetic && notReal(r)) onSynthetic();
+        data = unit(r, req);
       }
       return { found: true, data, fixture: false, superseded_by: null };
     },
@@ -161,6 +175,9 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
     latestKnown: () => known,
     ready: () => getIndex().then((i) => i.latest),
     bill: () => alias,
+    // publish.json only: no run file is fetched at boot (a real site's unknown-run page fetches nothing under runs/); a run.json
+    // that is not stated real labels its page through onSynthetic when the page loads it.
+    synthetic: () => getIndex().then((i) => i.synthetic),
   };
 }
 
@@ -173,7 +190,7 @@ export function staticSource(fetchBytes: Fetcher = siteFetcher()): DataSource {
 // published run becomes the default run), and context.tsx serves pages from siteSource(), so the index is fetched once.
 let site: StaticLoader | null = null;
 let siteDs: DataSource | null = null;
-const theSite = (): StaticLoader => (site ??= staticLoader());
+const theSite = (): StaticLoader => (site ??= staticLoader(siteFetcher(), () => showDataKind(document, true)));
 export function siteSource(): DataSource {
   return (siteDs ??= createSource(theSite()));
 }
@@ -182,7 +199,20 @@ export async function boot(setLatest: (run_hash: string | null, bill_alias: stri
   try {
     const run = await theSite().ready();
     setLatest(run, theSite().bill() ?? null);
+    showDataKind(document, await theSite().synthetic());
   } catch {
     setLatest(null, null);
   }
+}
+
+const KIND_TEXT = "Synthetic data, not real. This site shows a synthetic sample run: no number on it describes a real place or a real bill's effect.";
+/** Put one synthetic-data label first in the body, outside the React root so no page render removes it (V23); nothing for real data. */
+export function showDataKind(doc: Document, synthetic: boolean): void {
+  if (!synthetic || doc.querySelector("[data-b2p-data-kind]")) return;
+  const el = doc.createElement("p");
+  el.setAttribute("data-b2p-data-kind", "synthetic");
+  el.setAttribute("role", "note");
+  el.textContent = KIND_TEXT;
+  el.style.cssText = "margin:0;padding:8px 16px;background:var(--status-warn-bg);color:var(--status-warn-text);font-weight:600;text-align:center";
+  doc.body.prepend(el);
 }

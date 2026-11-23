@@ -47,6 +47,10 @@ BETA0_LABEL = (
     "at the registered beta 0, cost and finance inputs do not enter the start rate; "
     "sensitivity at beta > 0 needs a refit per point and is not computed"
 )  # the team lead's words (decision Q3, 2026-11-22)
+BY_CONSTRUCTION_LABEL = (
+    "at beta 0 the option's cost and finance inputs do not enter the outcome, so "
+    "their indices are 0 by construction"
+)  # the team lead's words (G1-G4 proof accepted, 2026-11-22); BETA0_LABEL stays
 SHARES_LABEL = "variance shares at the registered beta 0; parameter uncertainty only"
 DIAGNOSTIC_LABEL = "diagnostic only, never the gate (A2-M13: no new statistic)"
 CI_LABEL = "interval: index +/- t(R - 1, 0.975) x replicate SE (D-4.7)"
@@ -581,6 +585,7 @@ def run_sensitivity(
                 f"({have.get('addendum_sha256')}); a changed addendum needs a new "
                 f"{ANALYSIS} version"
             )
+        runs.add_analysis(run, ANALYSIS)  # a record made before the list was kept
         return path
     model = model_of(run, data)
     beta = model.h.hz.beta
@@ -589,7 +594,8 @@ def run_sensitivity(
     meaningful, _ = hazard_run.meaningful_of(*runs.FITTED_PROTOCOL)
     got = outputs_of(model, a, None if meaningful is None else meaningful[0])
     planted = any(bool(getattr(f, "planted", False)) for f in model.h.loaded.values())
-    labels = [SHARES_LABEL, BETA0_LABEL, CI_LABEL, DIAGNOSTIC_LABEL]
+    labels = [SHARES_LABEL, BETA0_LABEL, BY_CONSTRUCTION_LABEL, CI_LABEL]
+    labels += [DIAGNOSTIC_LABEL]
     labels += [PLANTED_LABEL] if planted else []
     outputs = [
         {
@@ -618,5 +624,6 @@ def run_sensitivity(
         "wall_s": round(time.perf_counter() - started, 3),
     })  # fmt: skip
     out = analyses.store(root, key, record.model_dump(mode="json"))
+    runs.add_analysis(run, ANALYSIS)  # F7: the run lists the analysis it computed
     log.info("sensitivity of %s written to %s", m.run_id, out)
     return out

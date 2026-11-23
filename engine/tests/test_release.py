@@ -545,3 +545,19 @@ def test_a_missing_or_wrong_sbom_refuses_the_release(
     result = release.build(out, lock, root, sbom=_sbom(tmp, **override))
     assert result.problems and "sbom" in result.problems[0]
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "column", ["owner_occupied", "ownership_share", "renter_vs_owner", "mailing",
+               "gmail", "Owner-Occupied units"],
+)  # fmt: skip
+def test_a_tenure_column_is_not_a_personal_column(
+    env: tuple[Path, Path], tmp_path: Path, column: str
+) -> None:
+    # lead decision 2026-11-22: one token rule for publish and release
+    # (b2p.personal.personal_key), so a release never refuses ACS tenure columns
+    tmp, root = env
+    scope = root / "rents-acs" / "co_no=11"
+    scope.mkdir(parents=True)
+    pq.write_table(pa.table({"id": [1], column: [0.5]}), scope / "part.parquet")
+    assert release.personal_columns(release.members(scope)) == []

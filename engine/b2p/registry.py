@@ -46,6 +46,7 @@ from b2p.manifests import (
     LayerIndex,
     LayerManifest,
     Snapshot,
+    UserLayerForm,
     error_lines,
     form_manifest,
     license_problem,
@@ -140,12 +141,19 @@ def _folder_state(folder: Path, entry: IndexEntry | None) -> LayerState:
     return LayerState(layer_id, name, "invalid", None, problem, False, steps)
 
 
+USER_DIR = "user"  # layers/user/<id>/: the user layers (V25b, add_user_layer)
+
+
 def scan(layers: Path | None = None) -> list[LayerState]:
     """Return every layer in index order, then unindexed folders by name."""
     root = layers or layers_dir()
     entries = {e.id: e for e in read_index(root)}
     dirs = root.iterdir() if root.is_dir() else []
-    found = {p.name for p in dirs if p.is_dir() and not p.name.startswith((".", "_"))}
+    found = {
+        p.name
+        for p in dirs
+        if p.is_dir() and not p.name.startswith((".", "_")) and p.name != USER_DIR
+    }  # V25b (checker B2): layers/user/ holds user layers, it is not a layer
     ids = [*entries, *sorted(found - set(entries))]
     return [_folder_state(root / i, entries.get(i)) for i in ids]
 
@@ -180,7 +188,10 @@ def write_manifest(path: Path, manifest: LayerManifest) -> None:
     header = f"# Layer manifest for {name}, written by the b2p layer registry.\n" + (
         "# Session 02 made the registry; edit by hand or with the b2p data commands.\n"
     )
-    body = manifest.model_dump(mode="json")
+    # V25b: a manifest without a fallback keeps its bytes (no fallback: null line)
+    body = manifest.model_dump(
+        mode="json", exclude={"fallback"} if manifest.fallback is None else None
+    )
     if not body.get("source_files"):  # V20-vac: an empty list stays out of the YAML
         body.pop("source_files", None)
     if body.get("download") is None:  # F7 for V34 (G1): unlisted sizes stay out too
@@ -218,6 +229,37 @@ def add_layer(form_path: Path, layers: Path | None = None) -> LayerState:
     entry = IndexEntry(id=form.id, name=form.name, consumer_steps=form.consumer_steps)
     _write_index(root, [*entries, entry])
     return _folder_state(folder, entry)
+
+
+def add_user_layer(form_path: Path, keys: set[str], layers: Path | None = None) -> Path:
+    """Validate a user layer form and copy it to layers/user/<id>/ (session V25b, lead
+    Q1): the manifest plus the form itself, which keeps the access date and the
+    assumption key. Refuse an existing id, a key not in keys (the assumption set's
+    keys) or a licence the gate refuses (V03, D-2.4). Return the folder."""
+    root = (layers or layers_dir()) / USER_DIR
+    form = UserLayerForm.model_validate(read_yaml(form_path))
+    if form.feeds_key not in keys:
+        raise ValueError(
+            f"refused: {form.feeds_key!r} is not an assumption key of the active set"
+        )
+    if problem := license_problem(form.license, form.free_path):
+        raise ValueError(f"refused: {problem}")
+    if (layers or layers_dir()).joinpath(form.id).exists():
+        raise ValueError(f"refused: layer {form.id!r} already exists")
+    folder = _layer_folder(form.id, root)
+    if folder.exists():
+        raise ValueError(f"refused: user layer {form.id!r} already exists")
+    base = LayerForm.model_validate(
+        form.model_dump(mode="json", exclude={"access_date", "feeds_key"})
+    )
+    folder.mkdir(parents=True)
+    write_manifest(folder / "manifest.yaml", form_manifest(base))
+    _write_yaml(
+        folder / "form.yaml",
+        form.model_dump(mode="json"),
+        "# The user layer form as added (session V25b): access date and the key.\n",
+    )
+    return folder
 
 
 def remove_layer(

@@ -228,6 +228,7 @@ def test_the_job_writes_its_record_next_to_the_runs(
     assert sensitivity.SHARES_LABEL in rec.labels
     assert sensitivity.PLANTED_LABEL in rec.labels
     assert BETA0 == sensitivity.BETA0_LABEL
+    assert BY_CONSTRUCTION in rec.labels  # the lead's words, 2026-11-22
     assert {x.input for x in rec.left_out} >= {"local_veto_probability"}
     assert [g.id for g in rec.groups] == [f"G{i}" for i in range(1, 8)]
     assert {(o.scenario, o.output) for o in rec.outputs} == {
@@ -245,6 +246,10 @@ def test_the_job_writes_its_record_next_to_the_runs(
 BETA0 = (
     "at the registered beta 0, cost and finance inputs do not enter the start rate; "
     "sensitivity at beta > 0 needs a refit per point and is not computed"
+)
+BY_CONSTRUCTION = (
+    "at beta 0 the option's cost and finance inputs do not enter the outcome, so "
+    "their indices are 0 by construction"
 )
 
 

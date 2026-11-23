@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from b2p_api import store
-from b2p_api.app import ApiError, Refusal, Settings, settings_of
+from b2p_api.app import ApiError, Refusal, Settings, refuse_statewide, settings_of
 from b2p_api.jobs import Job, JobContext, JobRunner, RunnerDep
 
 LAYER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -352,6 +352,7 @@ def refresh_layer(
     layer_id: str, body: RefreshRequest, s: SettingsDep, runner: RunnerDep
 ) -> Job:
     """Queue a fetch of the sample county for one layer and a store rebuild."""
+    refuse_statewide(s, body.counties or ())  # ARCH-24 (f), first
     if not body.counties or not set(body.counties) <= set(s.counties):
         raise Refusal(400, "county_not_allowed", NOT_ALLOWED)
     if not LAYER_ID_RE.fullmatch(layer_id):

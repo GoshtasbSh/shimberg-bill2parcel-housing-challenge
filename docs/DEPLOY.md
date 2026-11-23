@@ -13,9 +13,11 @@ You need:
   - gitleaks, for the pre-commit hook.
   - poppler (`pdftoppm`) and tesseract, to OCR scanned bills; the OCR tests skip without them.
 
-Then, from a fresh clone:
+Then, from a clean checkout of the public repository (the URL the Reproduce page shows, `app/src/content/reproduce.ts` `REPO_URL`):
 
 ```sh
+git clone https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge
+cd shimberg-bill2parcel-housing-challenge
 make setup   # uv sync, pnpm install --frozen-lockfile, Playwright Chromium
 make test    # engine, api, app and end-to-end tests
 ```
@@ -40,7 +42,7 @@ Build it:
 pnpm -C app build:static        # writes app/dist-static/
 ```
 
-- Measured: 4.0 s on the first build, under 1 s warm; 86 files, 1.4 MB (the largest JS file, `shared-*.js`, is 265 KB, 84 KB gzip).
+- Measured: 4.0 s on the first build, under 1 s warm; 83 files, 1.4 MB (1,384 to 1,388 KB by `du -sk`, on main fda7f3c) (the largest JS file, `shared-*.js`, is 265 KB, 84 KB gzip).
 - The static build reads no fixture: `app/src/data/staticSource.ts` loads `data/publish.json` under the site's base, then only the run files it lists, and checks each file against its sha256 before use. With no `data/` folder the site is empty.
 - Upload the whole `app/dist-static/` folder after adding the publish output as `app/dist-static/data/` (section 1.2): `index.html`, `assets/` and `data/`.
 
@@ -63,6 +65,8 @@ A `--base /<path>/` build puts assets, the font preload, router links, navigatio
 
 ```sh
 make publish PUBLISH_WORKSPACE=<workspace> PUBLISH_OUT=<folder>
+# a synthetic test site only, never the judged site:
+make publish PUBLISH_WORKSPACE=<workspace> PUBLISH_OUT=<folder> PUBLISH_CONFIG=<test k file> PUBLISH_ALLOW_SYNTHETIC=1
 ```
 
 The output:
@@ -70,11 +74,76 @@ The output:
 - Measured on the synthetic sample: `b2p publish-run` 2.6 s, `make publish` 1.7 s; 5 files, 48 KB.
 - `publish.json` names each run with its sha, so the site checks every file it loads.
 
-Two conditions:
-- **No grid until k is set.** `k` in `assumptions/publish.yaml` is the minimum number of residential parcels in a published 1 km grid cell; the team lead sets it with counsel. While it is null, `make publish` writes every page of the run without the grid (`publish.json` says "grid": "not published: small-cell limit not set") and every grid export is refused (lead decision 2026-11-22). Measured on the synthetic sample with a temporary config holding a fixture k: 0.7 s.
+Three conditions:
+- **The 1 km grid needs k, and k is not yours to set.** While `k` is null in `assumptions/publish.yaml`, `make publish` writes every page of each run without the 1 km grid: `publish.json` says `"k": null` and `"grid": "not published: small-cell limit not set"`, no grid file is written, and the command prints that the grid is not published. A k below 2 is refused. k is the minimum number of residential parcels a published 1 km grid cell must hold; smaller cells are suppressed (ARCH-19, D-2.3). No official source gives it: the grid needs k from the team lead with counsel. Never pick k yourself. A test k through `PUBLISH_CONFIG` checks the pipeline only and is never used for a public site.
+- **Only real runs go on the judged site.** A run is real only when its store was built from a `data.lock` (the manifest names the lock sha). `make publish` refuses any other run, the synthetic sample included, unless `PUBLISH_ALLOW_SYNTHETIC=1` (CLI `--allow-synthetic`). `publish.json`, `source.json` and `run.json` state each run's `data_kind`, and a site holding a run not stated as real shows "Synthetic data, not real." first on every page.
 - **Mark a run published first.** CLI: `uv run b2p publish-run <run folder> --workspace <workspace> --title "<bill title>"`. API: `POST /api/projects/{id}/runs/{run_id}/publish`. Only marked runs are written. With none marked, `publish.json` lists no runs.
 
 Copy the publish folder into the static build as `data/`: `cp -R <folder> app/dist-static/data` (README, "Publishing the judged site"). A rebuild empties `app/dist-static/`, so copy again after each build.
+
+### 1.3 Check a run before you publish it
+
+Reproduce the run you publish; `b2p reproduce` re-hashes its inputs and compares its outputs (Makefile `reproduce`, `reproduce-sample`).
+
+```sh
+make reproduce-sample            # no data: a synthetic store in a temporary folder, run, calibrate, reproduce
+make reproduce RUN=<run id or run folder>   # a run under workspace/runs, or a run folder; without RUN, the newest run
+```
+
+On a match it prints:
+- `data.lock <sha> verified` (a real run only; the synthetic sample has no data.lock, so the line is absent);
+- `<n> simulated futures, seed <s>`;
+- `outputs match published run_hash <hash>`;
+- `reproduce: run <id> matches (<k> output hashes compared)`.
+
+Measured 2026-11-22 on this Mac: `make reproduce-sample` 33.5 s wall (not judged), last lines `1,000 simulated futures, seed 42`, `outputs match published run_hash 99bf5516...`, `reproduce: run 99bf5516... matches (20 output hashes compared)`. A real run needs its run folder and the Alachua data it read; a layer from a live web service can change upstream, and then reproduce refuses and names each changed input. Reproduce checks one run; it is not a claim that one command reproduces every number on the site.
+
+### 1.4 Release the judged site from a real run
+
+The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA_DIR`, built from `data.lock`). They publish a real run, so no flag is needed and the site shows no synthetic label. Times are from a dry run on 2026-11-22 on this Mac with a scratch copy of the store (not judged).
+
+1. Make the run (12.2 s). `--out` must be an absolute path: a path with a `..` part is refused. `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
+
+   ```sh
+   uv run b2p run simulate --counties 11 --scenarios livelocal-sb1730-2025 \
+     --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<FITTED> \
+     --out "$PWD/workspace/runs/sb1730"
+   ```
+
+   The run's `manifest.json` must name `lock_sha` (the sha256 of `data.lock`) and `git_dirty: false`.
+2. Run its beta sweep (15.3 s). `publish-run` refuses a 2.x run without one.
+
+   ```sh
+   uv run b2p run sweep <run folder>
+   ```
+3. Reproduce it. **It must print `reproduce: run <id> matches (<k> output hashes compared)`. This step is blocked until the options.parquet fix lands:** today a re-run gives the same run_hash but different `options.parquet` bytes (the `causing_rules` column), so it prints `does not reproduce; 1 of 16 output hashes differ`. Do not publish until it matches.
+
+   ```sh
+   make reproduce RUN=<run folder>
+   ```
+4. Mark it the bill's published run (3.3 s). The title is the team lead's wording.
+
+   ```sh
+   uv run b2p publish-run <run folder> --workspace workspace --title "<bill title>"
+   ```
+5. Write the site (3.0 s), with no `PUBLISH_CONFIG` and no `PUBLISH_ALLOW_SYNTHETIC`. While k is null it prints `publish: 1 published runs, k null (grid not published: small-cell limit not set), to <folder>`.
+
+   ```sh
+   make publish
+   ```
+
+   Check: `publish.json` lists the run with `"data_kind": "real"`; its `source.json` and `run.json` say `real` too; no grid file. The dry run wrote 7 files, 66,659 B, every sha matching `publish.json`.
+6. Build the pages and add the data. Add `--base /<path>/` (no `--`) when the site is not at the host root.
+
+   ```sh
+   pnpm -C app build:static
+   cp -R publish app/dist-static/data
+   ```
+7. Test that exact site, then host `app/dist-static/`. On the dry run: 31 passed, 3 skipped, no synthetic label on any page.
+
+   ```sh
+   B2P_STATIC_SITE="$PWD/publish" pnpm -C app e2e:static
+   ```
 
 ## 2. The API and the workbench on one host
 
@@ -118,11 +187,9 @@ location /     { root /srv/bill2parcel/app/dist; try_files $uri /index.html; }
 - **A proxy needs the login file.** On an open loopback API (no `B2P_API_CREDENTIALS`), any request carrying a proxy header such as `X-Forwarded-For` is refused with `proxied_without_login`, so a proxy cannot expose an open API by mistake. With the credential file set, a proxied request works after login.
 - **The proxy must use TLS.** The session cookie is `HttpOnly; Secure; SameSite=Strict`, so it is sent only over https.
 - **CrossSiteGuard.** A write needs an allowed Origin or the header `X-B2P-Client: app`, which the app sends. Since V32 F10, any request a browser marks `Sec-Fetch-Site: cross-site` is also refused unless its Origin is in `B2P_API_ORIGINS`. Serving the app and `/api` from one origin needs no setting. If the app is served from another origin, list that origin in `B2P_API_ORIGINS`.
-- **The app has no login screen yet on main.** With `B2P_API_CREDENTIALS` set, the workbench shows "Log in to use this workbench." with no form (checked 2026-11-22). A login page (`/workbench?login`) is on branch v3/V23-login, not merged. Until it ships:
-  - keep the workbench on loopback;
-  - reach it from another machine through an SSH tunnel (`ssh -L 4731:127.0.0.1:4731 <host>`), which is still a loopback request (not tested in V23).
-
-  The login itself works (`POST /api/login`, checked through the proxy with a test user).
+- **The login page.** With `B2P_API_CREDENTIALS` set, a refused workbench page says "Log in to use this workbench." and links to `/workbench?login`. The page posts the user name and password to `POST /api/login` and then returns to the page that was refused; it follows only a `/workbench` path on the same site (`app/src/workbench/login.ts` `safeReturn`). A wrong login shows one message for every case. The password is read from the field once and cleared; the page stores nothing in the browser; the only thing kept is the API's HttpOnly session cookie. "Log out" on the same page calls `POST /api/logout`.
+- **Login rate limit.** At most `B2P_API_LOGIN_PER_MIN` login attempts per minute (default 5, an `estimate`), counted per client address; over it the API answers 429 with Retry-After and the page shows that reason. There is no per-account lockout. Behind a reverse proxy every request comes from the proxy's address, so the limit counts all users together: one client can use up the minute for everyone.
+- **Checked:** `pnpm -C app e2e:login` (`app/playwright.login.config.ts`) runs the login against the real API with a test-only credential file in a temp folder, at 1440 and 390 px with axe.
 
 ### 2.4 Docker
 
@@ -136,11 +203,13 @@ Static site:
 - [ ] A deep link (for example `/<base>/fl/hb/r/rules`) loads directly, not as the host's 404 page.
 - [ ] Every navigation link stays under the base path.
 - [ ] No request goes to `/api/` (the browser network panel is empty for it).
-- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run. A published run shows no "synthetic" marker of its own, so publish only real runs on a judged site.
+- [ ] Each results page names its run (run hash, seed, engine version) and shows "Baseline: backtest not run yet" until the backtest has run.
+- [ ] No page shows "Synthetic data, not real." on the judged site; if one does, a synthetic run was published (`publish.json` `data_kind`).
 
 API and workbench:
 - [ ] `GET /api/health` answers 200 with `{"status":"ok","label":...}`, and the label is the expected workspace ("synthetic sample (illustrative)" or "Alachua sample").
 - [ ] `GET /api/projects` without login answers 401 when `B2P_API_CREDENTIALS` is set, and 200 on loopback without it.
+- [ ] `/workbench` without a session shows "Log in to use this workbench." and a Log in link; logging in on `/workbench?login` returns to the workbench and lists the projects.
 - [ ] Login answers 204 and sets `b2p_session`. Over https, the cookie is then sent.
 - [ ] A request with `Sec-Fetch-Site: cross-site` and no allowed Origin answers 403 `cross_site`.
 - [ ] A request with `Host: other.example` answers 400 `bad_host`.

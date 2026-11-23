@@ -69,7 +69,7 @@ def _publish(tmp: Path, job: Path, ledgers: dict[str, str] | None = None) -> Pat
         m = json.loads(path.read_bytes())
         m["ledgers"] = ledgers
         path.write_text(json.dumps(m), encoding="utf-8")
-    publish_site(ws, out, _config(tmp, FIXTURE_K))
+    publish_site(ws, out, _config(tmp, FIXTURE_K), allow_synthetic=True)
     return out / RUNS_DIR / job.name
 
 

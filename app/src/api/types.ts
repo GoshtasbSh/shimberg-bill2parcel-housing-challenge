@@ -640,6 +640,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/delta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Variant Delta
+         * @description The delta Figure of a variant run against its parent: median and p10-p90 of
+         *     the per-draw paired difference (D-3.1), labelled data or method sensitivity.
+         */
+        get: operations["get_variant_delta_api_projects__project_id__runs__run_id__delta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/diff": {
         parameters: {
             query?: never;
@@ -807,6 +828,27 @@ export interface paths {
          *     1.x run is refused not_a_2x_run.
          */
         post: operations["create_sensitivity_api_projects__project_id__runs__run_id__sensitivity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Variant
+         * @description Queue a layer- or method-variant run of a run (a new run, the parent is never
+         *     edited); the engine's refusal fails the job variant_refused with its reason.
+         */
+        post: operations["create_variant_api_projects__project_id__runs__run_id__variants_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1343,6 +1385,34 @@ export interface components {
             server_key: boolean;
         };
         /**
+         * DeltaRow
+         * @description One scenario and area (county_fips "" is the state) of a delta Figure.
+         */
+        DeltaRow: {
+            /** County Fips */
+            county_fips: string;
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** P10 */
+            p10: number;
+            /** P90 */
+            p90: number;
+            /** Quantile Se Label */
+            quantile_se_label: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Se Mean */
+            se_mean: number | null;
+            /** Se Median */
+            se_median: number | null;
+            /** Se P10 */
+            se_p10: number | null;
+            /** Se P90 */
+            se_p90: number | null;
+        };
+        /**
          * DemandLimitedSummary
          * @description One scenario's demand-limited summary in a 2.x run manifest (team lead
          *     decision 2026-11-22): the state share of draws where the ceiling binds, the flag
@@ -1566,7 +1636,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "sensitivity";
+            kind: "compile" | "run" | "refresh" | "calibrate" | "sweep" | "sensitivity" | "variant";
             /**
              * Pins
              * @default []
@@ -1707,6 +1777,20 @@ export interface components {
             id: string;
             /** Sha256 */
             sha256: string;
+        };
+        /**
+         * LayerVariant
+         * @description A layer-variant run's record (AMENDMENT-A1 A1-4, session V25b): the parent it was
+         *     made from (None for a run started with a layer set directly), the layers off and
+         *     the stamps every Figure of the run carries.
+         */
+        LayerVariant: {
+            /** Labels */
+            labels: string[];
+            /** Layers Off */
+            layers_off: string[];
+            /** Parent */
+            parent: string | null;
         };
         /**
          * LeftOut
@@ -1859,6 +1943,23 @@ export interface components {
             precision: number;
             /** Recall */
             recall: number;
+        };
+        /**
+         * MethodVariant
+         * @description A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent
+         *     it was made from (None for a run started with a methods map directly), the slots
+         *     off the pre-registered defaults with their "id@version", and the stamps every
+         *     Figure of the run carries.
+         */
+        MethodVariant: {
+            /** Labels */
+            labels: string[];
+            /** Methods */
+            methods: {
+                [key: string]: string;
+            };
+            /** Parent */
+            parent: string | null;
         };
         /** Narrowing */
         Narrowing: {
@@ -2451,6 +2552,7 @@ export interface components {
             inputs?: components["schemas"]["InputHash"][];
             /** Layer Snapshots */
             layer_snapshots: components["schemas"]["LayerSnapshotRef"][];
+            layer_variant?: components["schemas"]["LayerVariant"] | null;
             /** Ledgers */
             ledgers?: {
                 [key: string]: string;
@@ -2463,6 +2565,7 @@ export interface components {
              * @enum {integer}
              */
             manifest_version: 1 | 2;
+            method_variant?: components["schemas"]["MethodVariant"] | null;
             /** Methods */
             methods?: {
                 [key: string]: string;
@@ -3053,6 +3156,69 @@ export interface components {
             note?: string | null;
             /** State Field */
             state_field: string;
+        };
+        /**
+         * VariantDelta
+         * @description The delta Figure of one variant run against its parent.
+         */
+        VariantDelta: {
+            /**
+             * Band
+             * @default median and p10-p90 of the per-draw paired difference (D-3.1)
+             */
+            band: string;
+            /** Frame Hash */
+            frame_hash: string;
+            /** Label */
+            label: string;
+            /** Labels */
+            labels: string[];
+            /** Layers Off */
+            layers_off: string[];
+            /** Layers On */
+            layers_on: string[];
+            /** Methods Changed */
+            methods_changed: {
+                [key: string]: string;
+            };
+            /** N Draws */
+            n_draws: number;
+            /** Parent */
+            parent: string;
+            /** Rows */
+            rows: components["schemas"]["DeltaRow"][];
+            /** Run Id */
+            run_id: string;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Se Note */
+            se_note: string | null;
+            /**
+             * Se Rule
+             * @default SD across the 16 RQMC replicate estimates / sqrt(16) (D-4.7)
+             */
+            se_rule: string;
+            /** Title */
+            title: string;
+            /**
+             * Variant Kind
+             * @enum {string}
+             */
+            variant_kind: "layers" | "methods";
+        };
+        /**
+         * VariantRequest
+         * @description The body of POST /runs/{run_id}/variants: exactly one axis (A1-4, A2-M5).
+         */
+        VariantRequest: {
+            /** Layers */
+            layers?: string | null;
+            /** Method */
+            method?: string | null;
         };
         /** YearBand */
         YearBand: {
@@ -5127,6 +5293,65 @@ export interface operations {
             };
         };
     };
+    get_variant_delta_api_projects__project_id__runs__run_id__delta_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantDelta"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     diff_runs_api_projects__project_id__runs__run_id__diff_get: {
         parameters: {
             query: {
@@ -5634,6 +5859,69 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    create_variant_api_projects__project_id__runs__run_id__variants_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

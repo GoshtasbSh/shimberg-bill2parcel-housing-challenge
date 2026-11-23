@@ -220,6 +220,45 @@ def lse_shares(v: Array, valid: Array) -> tuple[Array, Array]:
     return lse, e
 
 
+def _lse_shares_slots(v: Array, valid: Array) -> tuple[Array, Array]:
+    """lse_shares with the slot axis first (V20-hazperf (B)): v (K, ...) owned by
+    the caller and overwritten with the shares, valid (K, ...) broadcasting to v.
+    The same IEEE operations as lse_shares in the same slot order, on contiguous
+    slot planes, so the same bytes (test_v20_hazperf); lse_shares stays the one
+    shared rule of b2p.fit."""
+    k = v.shape[0]
+    np.copyto(v, -np.inf, where=~np.broadcast_to(np.asarray(valid, bool), v.shape))
+    if k == 0:
+        return np.full(v.shape[1:], -np.inf), v
+    top = v[0].copy()
+    for j in range(1, k):
+        np.maximum(top, v[j], out=top)
+    if np.isnan(top).any() or np.isposinf(top).any():
+        raise ValueError(
+            "refused: a valid option has v = alpha + beta x g that is NaN or +inf; "
+            "an unfit class is -inf, never NaN (check the alpha and the margins)"
+        )
+    shift = np.where(np.isfinite(top), top, 0.0)
+    v -= shift[None]
+    np.exp(v, out=v)
+    s = v[0].copy()
+    for j in range(1, k):
+        s += v[j]
+    with np.errstate(divide="ignore"):
+        lse = np.log(s)
+    lse += shift
+    inv = np.divide(1.0, s, out=np.zeros_like(s), where=s > 0.0)
+    v *= inv[None]
+    return lse, v
+
+
+# V20-hazperf (B): numpy sums a short last axis one element at a time from 0. only
+# below 8 elements (pairwise blocks from 8 on), so the slot-major class sums keep the
+# bytes of np.sum(..., axis=2) only for fewer than 8 slots; wider atoms take the
+# (d, m, K) path.
+_SLOT_MAJOR_MAX = 7
+
+
 def smooth_max(
     g: Array, alpha: Array, shock: Array, beta: Array, county: Array, units: Array,
     cls: Array, valid: Array,
@@ -231,9 +270,15 @@ def smooth_max(
     no valid option has P = 0. Shares and lse come from lse_shares. With one valid
     option it gives max_g's bytes. See OPTION_RULE_CONTRACT."""
     d, m, k = g.shape
+    if 0 < k <= _SLOT_MAJOR_MAX:
+        return _smooth_max_slots(g, alpha, shock, beta, county, units, cls, valid)
     with np.errstate(invalid="ignore"):  # 0 x -inf in an invalid slot: masked below
         v = g * beta[:, None, None]
-    v += alpha[np.arange(d)[:, None, None], county[None, :, None], cls[None, :, :]]
+    # V20-hazperf (A): one flat gather of alpha[draw, county, class] per slot, the
+    # same elements as the 3D fancy index (about 6x faster, the same bytes)
+    n_cls = alpha.shape[2]
+    flat = np.ascontiguousarray(alpha).reshape(d, -1)
+    v += flat[:, np.asarray(county, np.int64)[:, None] * n_cls + cls]
     z, share = lse_shares(v, valid)
     z += shock[:, county]
     p = expit(z, out=z)
@@ -243,6 +288,40 @@ def smooth_max(
     by_class = np.empty((d, m, alpha.shape[2]))
     for c in range(alpha.shape[2]):  # per class, summed over the slots in order
         np.sum(np.where(cls == c, share, 0.0), axis=2, out=by_class[:, :, c])
+    return by_class, keep
+
+
+def _smooth_max_slots(
+    g: Array, alpha: Array, shock: Array, beta: Array, county: Array, units: Array,
+    cls: Array, valid: Array,
+) -> tuple[Array, Array]:  # fmt: skip
+    """smooth_max on slot planes (K, d, m) (V20-hazperf (B)): the same operations
+    per element in the same slot order as the (d, m, K) path, so the same bytes;
+    each per-slot step reads a contiguous plane instead of a stride-K column."""
+    d, m, k = g.shape
+    n_cls = alpha.shape[2]
+    flat = np.ascontiguousarray(alpha).reshape(d, -1)
+    idx = np.asarray(county, np.int64)[:, None] * n_cls + cls
+    v = np.empty((k, d, m))
+    with np.errstate(invalid="ignore"):  # 0 x -inf in an invalid slot: masked below
+        np.multiply(np.moveaxis(g, 2, 0), beta[None, :, None], out=v)
+    for j in range(k):
+        v[j] += flat[:, idx[:, j]]
+    z, share = _lse_shares_slots(v, np.asarray(valid, bool).T[:, None, :])
+    z += shock[:, county]
+    p = expit(z, out=z)
+    five, keep = five_year(p)
+    share *= np.asarray(units).T[:, None, :]
+    share *= five[None]
+    by_class = np.empty((d, m, n_cls))
+    plane = np.empty((d, m))
+    for c in range(n_cls):  # per class, summed over the slots in order from 0.
+        acc = np.zeros((d, m))
+        for j in range(k):
+            np.copyto(plane, 0.0)
+            np.copyto(plane, share[j], where=(cls[:, j] == c)[None])
+            acc += plane
+        by_class[:, :, c] = acc
     return by_class, keep
 
 
@@ -661,3 +740,55 @@ def resolve(methods: Mapping[str, str]) -> Resolved:
             )
         fns[slot] = spec.fn
     return Resolved(fns["option_rule"], fns["demand_ceiling"], dict(methods))
+
+
+# Session V25b WP2 (AMENDMENT-A2 A2-M5): a method-variant run changes one slot of its
+# parent's map. Its Figures carry these stamps (A2-M5; V30 Method checks card stamp).
+METHOD_LABEL = "method sensitivity, not a policy effect"
+NOT_BACKTESTED = "method variant: not backtested"
+
+
+def variant_map(parent: Mapping[str, str], change: str) -> dict[str, str]:
+    """Return the methods map of a method variant: parent with the one slot of change
+    (<slot>=<id> or <slot>=<id>@<version>) set to its registered "id@version".
+
+    Raise ValueError (starting "refused:") for a change that is not one slot, an
+    unknown slot, an unregistered id or version, a method with no hazard callable,
+    an uncited method, a parent map that does not name every slot, or a slot already
+    at that method in the parent."""
+    slot, sep, method = (x.strip() for x in change.strip().partition("="))
+    if not sep or not slot or not method or "," in change or "=" in method:
+        raise ValueError(f"refused: method change {change!r} is not <slot>=<id>")
+    if slot not in REGISTRY:
+        raise ValueError(f"refused: no method slot {slot!r}")
+    if not isinstance(parent, Mapping) or set(parent) != SLOTS:
+        raise ValueError("refused: the parent's methods map must name every slot")
+    if method.partition("@")[0] not in REGISTRY[slot]:
+        raise ValueError(f"refused: unknown method {slot}={method!r} (not registered)")
+    full = method if "@" in method else ref(slot, method)
+    spec = spec_of(slot, full)
+    if spec.fn is None:
+        raise ValueError(
+            f"refused: method {slot}={full} belongs to the older run path and has no "
+            "hazard callable"
+        )
+    check_registry({slot: {spec.id: spec}})  # cited or DESIGN_CHOICE (A2-M1)
+    if parent[slot] == full:
+        raise ValueError(f"refused: method {slot} is already {full} in the parent")
+    return dict(sorted({**parent, slot: full}.items()))
+
+
+def variant_labels(methods: Mapping[str, str]) -> list[str]:
+    """Return the stamps of a map off the pre-registered defaults: the sensitivity
+    label, the not-backtested stamp, then one line per changed slot; [] for the
+    defaults. They follow from the map alone, so switching back gives the parent's
+    bytes."""
+    base = default_methods()
+    changed = [(s, m) for s, m in sorted(methods.items()) if m != base.get(s)]
+    if not changed:
+        return []
+    return [
+        METHOD_LABEL,
+        NOT_BACKTESTED,
+        *(f"{s}={m} in place of the pre-registered {base[s]}" for s, m in changed),
+    ]

@@ -163,7 +163,7 @@ def block_versions(s: Sources) -> str:
             "built with `from_assumptions`, which raises `ValueError` naming every "
             "missing key (`b2p.scenario.setting_values`).",
             f"- Methods (AMENDMENT-A2 A2-M1): the default map is {defaults} "
-            "(`b2p.methods.DEFAULTS`; section 25).",
+            "(`b2p.methods.DEFAULTS`; section 26).",
         ]
     )
 
@@ -217,7 +217,7 @@ def block_take_up(s: Sources) -> str:
         [
             "## 13. Draws and the legacy take-up path",
             "",
-            "The model in force is the hazard model of section 25 (D-1.1; the take-up "
+            "The model in force is the hazard model of section 26 (D-1.1; the take-up "
             "rates and the local veto are retired by D-4.10, since they double-count "
             "what the hazard fits). Until the V21 assumption-set major version, "
             "`b2p run simulate` still runs the legacy run path (`b2p.histograms`, "
@@ -232,7 +232,7 @@ def block_take_up(s: Sources) -> str:
 
 def block_equations(s: Sources) -> str:
     lines = [
-        "## 25. Model equations and code map",
+        "## 26. Model equations and code map",
         "",
         "Each equation is read from `b2p.hazard.equations()` (EQUATIONS, with "
         "equations 2 to 4 from the default option rule's registry entry), with the "

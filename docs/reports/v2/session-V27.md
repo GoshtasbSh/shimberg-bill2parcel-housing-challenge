@@ -466,4 +466,118 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 
 - Static e2e: 29 passed, 3 skipped on each of the synthetic site and the three real sites.
 
+
+## Gate audit 4.6 (personal data) and 5.7 (first load), v3/V27-nogrid
+
+- e372e4a, personal-data gate in publish_site. Every published run file, bills.json and publish.json is refused when it holds any of:
+  - an email (the domain must end in letters, so smooth_max@2.0.0 is not one);
+  - a phone number;
+  - a DOR parcel id (00000-000-000);
+  - a NAL-form street address (3609 NW 108TH BLVD);
+  - a JSON key named like an owner, parcel id, situs, physical or mailing column (b2p.release.PERSONAL_COLUMN).
+- The refusal names the kind and the byte offset, never the value.
+- Tests: engine/tests/test_publish_pii.py, 20 tests (12 planted kinds, a bill title, ordinary site text that must pass, no value in the message).
+- Cost: 10 to 25 ms per real site.
+- Real sites (sb1730 b6f367e200e2, livelocal d4e26040779c, benchmarks 656c391f3ae1): 0 pattern hits. Exact check against the scratch store, 212,815 parcel ids (NAL, SDF, FGIO, Map Data) and 87,475 phy_addr1 values: 0 hits on all three.
+- The store has no owner-name column (dropped at read, D-2.3).
+- app/scripts/static-first-load.mjs (5.7) builds `vite build --mode static`, serves the site under /data with vite preview, and measures home, results, why and compare at 1440x900 and 390x844.
+  - Profile: perf-budget.json's, CPU 4x, Fast 4G (165 ms latency, 1,012,500 B/s down), cache off, cold context, median of 5.
+  - Measured: LCP, FCP, TBT (long tasks over 50 ms after FCP, until 3 s after load) and bytes over the wire (CDP encodedDataLength).
+  - Target: D-4.12 first load <= 2 s (caps.firstLoadMs 2000, read as LCP).
+- Real sb1730 site, machine load 57 to 85, so CPU-bound numbers are inflated:
+
+| Page | Width | LCP ms | FCP ms | TBT ms | Bytes |
+|---|---|---|---|---|---|
+| home | 1440 | 2,128 | 1,352 | 19 | 224,067 |
+| home | 390 | 2,052 | 1,340 | 0 | 201,915 |
+| results | 1440 | 2,508 | 2,080 | 19 | 291,812 |
+| results | 390 | 2,504 | 2,088 | 0 | 269,660 |
+| why | 1440 | 2,488 | 2,064 | 0 | 268,353 |
+| why | 390 | 2,476 | 2,052 | 0 | 268,353 |
+| compare | 1440 | 2,496 | 1,920 | 0 | 222,130 |
+| compare | 390 | 2,516 | 1,936 | 0 | 222,130 |
+
+- Every page misses the 2 s target by 50 to 520 ms.
+- TBT is about 0, so the cost is the request chain, not the main thread. The static build renders only after the published index is read (main.tsx boot), and results, why and compare then read run.json and the lazy validator before the first number. That is why their FCP is about 2.0 s against 1.35 s on home.
+- The bytes are what goes over the wire from vite preview, which gzips text (its @polka/compression middleware), so they are close to a gzip static host. They include JS, CSS, the preloaded Inter font and the data files.
+- Not built, lead to decide:
+  - (a) render the shell before boot and let boot fill the default run;
+  - (b) `<link rel=preload>` for data/publish.json and data/bills.json in index.html, plus modulepreload for the staticSource chunk;
+  - (c) re-measure at low load and on the host's compression.
+
+
+## Personal-data gate: lead checker fixes on e372e4a (v3/V27-nogrid, 19accd2)
+
+- Keys are compared by token (split on _ - . space and camel case), not by substring. A key is refused when it is one of the personal columns (owner, parcel_id, parcelid, pin, folio, situs, phyaddr, ownaddr1, email, phone, address and the like) or an owner, own, phy, situs, mail or mailing token followed by a name, address, city, state, zip, street, phone or email token.
+  - owner_occupied, ownership_share, renter_vs_owner, mailing and gmail pass, so an ACS tenure figure no longer blocks a publish.
+- Keys of a CSV header and of JSON lines are checked too.
+- New text forms: phones 1-352-555-0147, +1-352-555-0147, (352)555-0147 and a bare 3525550147 (area code and exchange 2-9, never inside a longer digit run or a hash); parcel ids with a letter suffix or after id_; an 11-digit id under a parcel key; mixed-case and full-word street addresses (3609 NW 108th Blvd, 100 MAIN STREET, 12 OAK DRIVE).
+- A stoplist of measure and phrase words keeps "20 PERCENT OF THE AREA ST", "5 MILE WAY" and "4 lane road" out.
+- Exact check inside the gate: when the parcel store is present at publish (data_dir()/current), no published file may hold one of its parcel ids (NAL, SDF, FGIO, FGIO REST, Map Data) or one of its NAL phy_addr1 values. With no store the check is skipped.
+- Tests first: test_publish_pii.py 20 -> 56 (the 14 new forms, CSV and JSON lines keys, 7 tenure and ordinary keys, 9 ordinary texts, personal data in publish.json (mutant M3), store hit for a no-dash id and a suffix-less address, no store skips). 8 mutants of the new code, each killed (M3 manifest check, store check, CSV keys, exact keys, no-dash id, stoplist, letter suffix, head-field pairing).
+- Real sites with the real scratch store (212,811 ids, 87,466 addresses): 0 hits on sb1730 cc337278, livelocal d4e26040 and benchmarks 656c391f. Cost: store read 2.41 s once per publish; scan 116, 150 and 20 ms per site (was 10 to 25 ms without the store check). The store read is the price of the exact check; it runs only when a store is present.
+- test_publish*.py 123 passed; ruff and mypy clean.
+- Not changed: b2p.release.PERSONAL_COLUMN still uses the substring rule, so a release drops owner_occupied-like columns; that is over-strict, never a leak.
+
+
+## Personal-data rule: lead delta checker fixes (v3/V27-nogrid)
+
+- fd7b9aa: the parcel store is read once per process while its files keep size and mtime (bench publish under the repo data folder no longer pays the read on each warm publish). Cold 0.87 s, warm 1 ms.
+- The rule now lives in one module, engine/b2p/personal.py (personal_data, personal_key, store_values, store_hit); b2p.publish and b2p.release both use it. release.personal_columns uses the token rule, so a release no longer refuses tenure columns (owner_occupied and the like). On the real scratch store no column changes its verdict.
+- Street addresses: the NAL upper-case form as before; the mixed-case form needs an upper-case direction (NW, SE...) or a house number of 3 or more digits, leaves out Court, Place, Way, Loop, Trail and Circle, and a number after a label word (Section, Table, Figure, Chapter, Policy, For, the...) is never a house number. "Section 5 Home Rule Way", "Table 12 Housing Court", "Chapter 163 Part II Place" and the other checker cases pass; "3609 NW 108th Blvd", "12 SE Oak Dr", "1200 Main Street" are still found.
+- Store check: ids of 10 or fewer digits (15 such ids in the Alachua store) count only under a parcel key; a JSON number never counts outside one; no token followed by .digit; a store address must end in a word with 2 or more letters ("13450 NE 26", "7000 I 75" are left out).
+- Phone wording, corrected: a comma-separated number list passes; a space-separated 352 555 0147 is a phone form and is refused (kept on purpose).
+- Tests first: test_publish_pii.py 57 -> 90 (the 10 checker texts plus 6 that only one guard stops, 4 addresses still found, 8 store values out of context, 5 in context), test_release.py +6 tenure columns. 13 mutants of the new code, all killed. test_publish*.py and test_release*.py 205 passed; ruff, format, mypy, import and call lint clean.
+- Real sites with the real store: 0 hits on sb1730 cc337278, livelocal d4e26040, benchmarks 656c391f. Store read 0.99 s cold; scan 31, 65 and 27 ms per site.
+
+## Dated-bill clause ledgers (lead GO 2026-11-22, v3/V27-ledgers)
+
+- `b2p clause-ledger <rules> --statutes <texts> --subsection 7` (instead of --log) builds a ledger from the split of the statute texts alone: provider none, no compile, zero model calls. The Source line names each text with its sha256, Input sha256 lists the text shas, and the Regenerate line gives the command. A rule citing a clause the split lacks is refused (names the clause, writes nothing).
+- rules/livelocal-{sb102-2023,sb328-2024,sb1730-2025}-clause-ledger.csv and .md, from engine/tests/fixtures/v19/statutes/{166.04151,125.01055}-{year}.txt:
+
+| Bill | Clauses | Modelled | Not modelled with rules | No rule (human check) |
+|---|---|---|---|---|
+| SB 102 (2023) | 18 | 10 | 6 | 2 |
+| SB 328 (2024) | 42 | 20 | 6 | 16 |
+| SB 1730 (2025) | 68 | 22 | 6 | 40 |
+
+- Baseline 2020-2022 has no Live Local (7) clauses and keeps no ledger; its why page says "not computed". make docs adds the three totals to docs/method.md.
+- Tests first: engine/tests/test_dated_ledgers.py, 11 cases (split holds every cited clause; committed ledger byte-identical to two rebuilds; rows are the split joined to the rules file, with the Source shas; a bad clause is refused; a run of livelocal-sb1730-2025 records the ledger sha and publish ships its rows).
+- Real Alachua sb1730 dry run (scratch store, k null): rc 0, 8 files, 87,669 B, 6/6 sha checks, manifest ledgers recorded, ledger.json 21,129 B listed. The run_hash moved (b6f367e2 to cc337278) because tree_hash covers the engine code. Static e2e on that site: 29 passed, 3 skipped.
+- A new run of each dated bill is needed for the judged site to ship its ledger (the sha is recorded at run time).
+
+## First load, option (b) (lead decision 2026-11-22, v3/V27-ledgers)
+
+- dist-static/index.html now has `<link rel="preload" as="fetch" crossorigin>` for data/publish.json and data/bills.json under the Vite base. When the build is given the site folder (B2P_PRELOAD_SITE), it also preloads the default run's run.json (the first bill whose run publish.json lists, as staticSource picks it). The build cannot know the default run otherwise: the data is copied in after the build.
+- On a run page (/fl/...) the entry starts the lazy validator import with the index instead of after the run file.
+- No modulepreload: perf-bytes counts those links as first-route JS. staticSource (1,426 B gz) would put the static first route at 92,533 B, over the 92,160 cap; the validator (10,995 B gz) far more.
+- Default dist byte-identical (diff -r of two builds). Static first route 91,136 -> 91,179 B gz.
+- Tests first: app/src/static-preload.test.ts, 4 cases (links under --base with the site; index only without it; the entry starts the validator and index.html does not link it; the default build preloads no data file). perf-budget, static-build: 21 passed; typecheck clean; static e2e on the synthetic site 29 passed, 3 skipped.
+- Measure (app/scripts/static-first-load.mjs, now passing the site to the build), real sb1730 site, before and after back to back, machine load about 165:
+
+| Page | Width | LCP before ms | LCP after ms | FCP before ms | FCP after ms |
+|---|---|---|---|---|---|
+| home | 1440 | 2,076 | 1,560 | 1,336 | 992 |
+| home | 390 | 2,060 | 1,540 | 1,344 | 1,008 |
+| results | 1440 | 2,524 | 1,844 | 2,088 | 1,744 |
+| results | 390 | 2,496 | 1,800 | 2,076 | 1,744 |
+| why | 1440 | 2,520 | 1,780 | 2,048 | 1,720 |
+| why | 390 | 2,552 | 1,784 | 2,076 | 1,728 |
+| compare | 1440 | 2,524 | 1,800 | 1,948 | 1,580 |
+| compare | 390 | 2,528 | 1,812 | 1,940 | 1,588 |
+
+- Every page is now under the 2 s target (D-4.12), with 156 to 460 ms to spare. TBT 0 to 7 ms; bytes over the wire unchanged within 130 B. The lead runs (c), the quiet-window measure.
+## WP2b statewide-job 403 (lead GO 2026-11-22, v3/V27-wp2b from main 3c74419)
+
+- ARCH-24 (f), gate 5.8: on a non-loopback bind, a job that would cover any county beyond Alachua (CO_NO 11, the A3 local scope) answers 403 `statewide_not_on_exposed_server` before anything is queued. A loopback statewide server (B2P_STATEWIDE=1) and an exposed Alachua job are not blocked.
+- One helper, `b2p_api.app.refuse_statewide`, called first in each job route of main that takes a county scope:
+  - POST /api/projects/{id}/runs (the body's counties, or the server's when none are given);
+  - POST /api/layers/{id}/refresh (the body's counties);
+  - POST /api/projects/{id}/runs/{run}/sensitivity and POST .../calibrate (the run's manifest counties, read only when the server is hosted, so a local submit reads nothing more).
+- Needs V25's code, not built and not stubbed: POST /api/projects/{id}/amendments/statewide (V25's statewide amendment lane). It calls refuse_statewide (or joins EXPOSED_403) on V25's merge. V25's other new POST routes (amend.py, evaluate.py lever points) are per-run Alachua routes; check them on that merge too.
+- The per-user job quota (ARCH-24 (e)) was built 2026-11-19 and is unchanged.
+- Tests first: api/tests/test_statewide_exposed.py, 11 cases (run refused for [1], [1, 11] and the server default; exposed Alachua run not refused; loopback statewide not blocked; refresh [1] refused, [11] not; sensitivity and calibrate refused on a statewide run and not on an Alachua run; every refusal leaves no job). 6 mutants (each call dropped, the helper ignoring the bind, a multi-county-only rule) killed.
+- Checks: test_statewide_exposed, test_exposure, test_job_quota, test_jobs, test_runs, test_layers, test_exports, test_alachua_scope: 268 passed. ruff, mypy api, import and call lint clean. No full suite.
+- Bench: API only, no engine stage touched; a local submit adds one is_loopback call. Not timed.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)

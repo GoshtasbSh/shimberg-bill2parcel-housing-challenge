@@ -17,7 +17,7 @@ Files: `assumptions/fl-2026q3.yaml` version 1.6.0 and `assumptions/baseline-zoni
 copied from those files or from a measured run on the Alachua County sample (107,934
 parcels); a number with no source there is labeled estimate.
 
-> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). Every Alachua count, timing and result on this page (sections 4 and 10, the 107,934-parcel figures) is such a 1.x measurement; the current real 2.x run is in docs/method.md section 24.
+> Historical record, not current (stale-number audit 2026-11-22): measured 2026-10-11 with the 1.x engine on the pre-outage parcels (FGIO .gdb copy dated 2025-12-30, 107,934 parcels). Not rerun on the current data (FGIO snapshot 2026-11-16, 108,938 parcels). Every Alachua count, timing and result on this page (sections 4 and 10, the 107,934-parcel figures) is such a 1.x measurement; the current real 2.x run is in docs/method.md section 25.
 
 ## Contents
 
@@ -1022,7 +1022,7 @@ draws, five years), labeled Alachua sample:
   (-100 percent). This is a coverage gap, not a fit: at the default costs no parcel is
   feasible (section 4), and no value is tuned from the backtest.
 - Dated note (V20-overlap, 2026-11-22; run 01406e66, scratch store of V20-vac): the
-  ceiling window is 2021 to 2025, so the observed mean now covers 2015 to 2020 only:
+  ceiling window is 2021 to 2025, so the observed mean now covers 2015 to 2020 only (a 1.x comparison; in-sample for 2.x, whose fit years are 2016-2019):
   1,672.2 units a year (was 1,971.0 over 2015 to 2025). The engine's today-side median
   is 1.8 a year (90th percentile 4.3), error -1,670.4 (-99.9 percent; was -1,969.2,
   -99.9 percent). The ceiling never binds on this today side, so the change is in the
