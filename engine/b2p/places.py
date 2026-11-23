@@ -25,6 +25,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import hazard_run
 from b2p.atoms import AtomSet
 from b2p.methods import Resolved
+from b2p.rqmc import sign_tol
 from b2p.simulate import Group, Simulated
 
 Array = Any
@@ -226,10 +227,13 @@ def ipc_bytes(r: PlaceRollup) -> int:
 TODAY_SIDE = "today"
 
 
-def _band(x: Array) -> dict[str, float]:
+def _band(x: Array, tol: float = 0.0) -> dict[str, float]:
     """The median and 80% interval of draws, with a running maximum so p10 <= median
-    <= p90 exactly (as b2p.aggregate bands them)."""
+    <= p90 exactly (as b2p.aggregate bands them); a value within tol (rqmc.sign_tol
+    of the county's largest |today|) is exactly 0, as the state and county results
+    (audit of run c120eab3, lead 2026-11-23: rounding noise is not a number)."""
     q = np.maximum.accumulate(np.percentile(np.asarray(x, np.float64), [10, 50, 90]))
+    q = np.where(np.abs(q) <= tol, 0.0, q)
     return {
         "median": float(q[1]) + 0.0,
         "p10": float(q[0]) + 0.0,
@@ -287,6 +291,10 @@ def place_unit(
         }
         plat_d = plat.get((c, s, "bill"), 0.0) - plat.get((c, today_s, TODAY_SIDE), 0.0)
         total = sum(diff.values(), zero) + plat_d
+        today_total = sum(
+            (units.get((c, today_s, TODAY_SIDE, p), zero) for p in names_here), zero
+        ) + plat.get((c, today_s, TODAY_SIDE), 0.0)
+        tol = float(sign_tol(float(np.abs(today_total).max(initial=0.0))))
         named = sorted(
             (p for p in diff if p != UNINCORPORATED),
             key=lambda p: (-float(np.median(diff[p])), p),
@@ -308,11 +316,12 @@ def place_unit(
                 "county_fips": c,
                 "scenario": s,
                 "places": [
-                    {"place": p, "name": names.get(p), **_band(diff[p])} for p in named
+                    {"place": p, "name": names.get(p), **_band(diff[p], tol)}
+                    for p in named
                 ],
-                "unincorporated": _band(diff.get(UNINCORPORATED, zero)),
-                "new_plat": _band(np.full(draws, plat_d)),
-                "county": _band(total),
+                "unincorporated": _band(diff.get(UNINCORPORATED, zero), tol),
+                "new_plat": _band(np.full(draws, plat_d), tol),
+                "county": _band(total, tol),
                 "matches_county": matches,
             }
         )
