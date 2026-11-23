@@ -963,3 +963,45 @@ def test_a_2x_run_records_that_it_computed_no_analysis(run: Path) -> None:
     # Session F7 (Q2, lead decision 2026-11-22): the manifest lists the registered
     # analyses the run computed; a 2.x run computes none (no tornado, no Sobol yet).
     assert load_run_manifest(run / "manifest.json").analyses == []
+
+
+def test_an_identical_2_x_run_is_reused_not_refused(
+    run: Path, data: Path, tmp_path: Path
+) -> None:
+    """V21 found on main 594ccd5 (lead, 2026-11-22): a 2.x run lists the place table
+    and the atom files (atoms/*) as outputs, each with its sha256, but by design keeps
+    no numeric fingerprint record for them, so verify_run_folder refused the run
+    published again ("its numeric fingerprint lists other outputs"). Those outputs
+    are still checked by their sha256; any other output without a record is still
+    refused, and so is a fingerprint missing a record it should have."""
+    import hashlib
+
+    from b2p import numprint, reuse
+
+    m = load_run_manifest(run / "manifest.json")
+    assert m.run_hash is not None
+    unprinted = sorted(set(m.outputs) - set(m.fingerprint["outputs"]))
+    assert "places.parquet" in unprinted and any(
+        k.startswith("atoms/") for k in unprinted
+    ), unprinted
+    reuse.verify_run_folder(run, m.run_hash, data)  # an identical run is reused
+
+    def tampered(edit: Any) -> Path:
+        copy = tmp_path / f"copy{len(list(tmp_path.iterdir()))}" / run.name
+        shutil.copytree(run, copy)
+        raw = json.loads((copy / "manifest.json").read_text(encoding="utf-8"))
+        edit(copy, raw)
+        raw["fingerprint"]["sha256"] = numprint.digest(raw["fingerprint"]["outputs"])
+        (copy / "manifest.json").write_text(json.dumps(raw), encoding="utf-8")
+        return copy
+
+    def extra(copy: Path, raw: dict[str, Any]) -> None:  # an output of no known kind
+        (copy / "extra.parquet").write_bytes(b"x")
+        raw["outputs"]["extra.parquet"] = hashlib.sha256(b"x").hexdigest()
+
+    def dropped(copy: Path, raw: dict[str, Any]) -> None:  # a printed output's record
+        del raw["fingerprint"]["outputs"]["places_unit.json"]
+
+    for edit in (extra, dropped):
+        with pytest.raises(ValueError, match="lists other outputs"):
+            reuse.verify_run_folder(tampered(edit), m.run_hash, data)

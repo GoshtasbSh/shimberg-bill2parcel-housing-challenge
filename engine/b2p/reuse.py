@@ -406,6 +406,16 @@ def _chunk_folders(final: Path, counties: list[int], size: int) -> list[Path]:
     return [found[tuple(c)] for c in chunks]
 
 
+def unprinted_output(key: str) -> bool:
+    """True for a 2.x run output that the run hashes (sha256, checked by _check_files)
+    but by design keeps no numeric fingerprint record for: the per-place per-draw
+    table (places.PLACE_FILE) and the atom store files (atomstore.ATOM_DIR/*, the
+    replay record among them). A 1.x run has none of them."""
+    from b2p import atomstore, places
+
+    return key == places.PLACE_FILE or key.startswith(atomstore.ATOM_DIR + "/")
+
+
 def _verify_simulation(
     final: Path, run_id: str, data: Path, store: StoreHashes | None
 ) -> None:
@@ -439,7 +449,10 @@ def _verify_simulation(
         else:
             files[key] = (_no_link(final, key), sha)
     _check_files(final, files)
-    top = {k: p for k, (p, _) in files.items() if not k.startswith(prefix)}
+    top = {
+        k: p for k, (p, _) in files.items()
+        if not k.startswith(prefix) and not unprinted_output(k)
+    }  # fmt: skip
     _check_fingerprint(final, m.fingerprint, top)
     for det in chunk_dirs:
         run = _read_json(det, "run.json")
