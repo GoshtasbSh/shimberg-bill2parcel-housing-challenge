@@ -102,7 +102,7 @@ Measured 2026-11-22 on this Mac: `make reproduce-sample` 33.5 s wall (not judged
 
 The team lead runs these steps from `main`, on the real Alachua store (`B2P_DATA_DIR`, built from `data.lock`). They publish a real run, so no flag is needed and the site shows no synthetic label. Times are from a dry run of `main` 2595fe2 on 2026-11-22 on this Mac with a scratch copy of the store (not judged).
 
-1. Make the run (25.3 s). `--out` must be an absolute path: a path with a `..` part is refused. `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
+1. Make the run (25.3 s). `--out` may be relative or absolute; a path with a `..` part, a symbolic link or a file in its place is refused (`runs._check_out`). `FITTED` is the sha in `validation/fitted/12001-<sha>.json` (Makefile `run2`).
 
    ```sh
    uv run b2p run simulate --counties 11 --scenarios livelocal-sb1730-2025 \
