@@ -2,7 +2,8 @@
 // audit 5.7, D-4.12 "site first load <= 2 s"). It builds `vite build --mode static`, serves it with the site under /data on vite preview,
 // and measures home, results, why and compare at 1440x900 and 390x844 under perf-budget.json's profile (CPU 4x, Fast 4G, cache off,
 // cold context per run): LCP, TBT (long tasks over 50 ms after FCP, until 3 s after load) and bytes over the wire (CDP encodedDataLength).
-// Median of the runs per page and width, printed as JSON. Session V27 made it; it changes no file.
+// Median of the runs per page and width, printed as JSON. Session V27 made it; it changes no file. The build gets the site
+// (B2P_PRELOAD_SITE), so index.html preloads its default run.json as a deploy built with the site does (5.7 option b).
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +23,7 @@ const RUN = bills[0].run_id;
 
 const out = mkdtempSync(join(tmpdir(), "b2p-first-load-"));
 const vite = join(APP, "node_modules/vite/bin/vite.js");
-execFileSync(process.execPath, [vite, "build", "--mode", "static", "--outDir", join(out, "dist"), "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "inherit" });
+execFileSync(process.execPath, [vite, "build", "--mode", "static", "--outDir", join(out, "dist"), "--emptyOutDir", "--logLevel", "error"], { cwd: APP, stdio: "inherit", env: { ...process.env, B2P_PRELOAD_SITE: site } });
 cpSync(site, join(out, "dist", "data"), { recursive: true });
 const srv = spawn(process.execPath, [vite, "preview", "--outDir", join(out, "dist"), "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: APP, stdio: "ignore" });
 const base = `http://127.0.0.1:${port}`;
