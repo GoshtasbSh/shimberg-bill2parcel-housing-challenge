@@ -162,3 +162,24 @@ def test_the_pro_forma_leaves_an_option_not_computed_when_insurance_is_not_found
     assert pf.computed.tolist() == [True, False]
     assert pf.feasible.tolist() == [True, False]
     assert pf.insurance_found.tolist() == [True, False]
+
+
+def test_the_options_file_insurance_is_null_where_insurance_is_not_found() -> None:
+    # LOW (lead 2026-11-22): an unfound parcel's annual insurance is null in
+    # options.parquet, not a partial dollar sum; found rows keep their value, and a
+    # run without insurance (empty found array) keeps every value.
+    from types import SimpleNamespace
+
+    from b2p.pipeline import RUN_OPTIONS, _side_columns
+
+    def side(found: list[bool] | None) -> object:
+        f = np.zeros(0, dtype=bool) if found is None else np.array(found)
+        pf = SimpleNamespace(insurance=np.array([800.0, 300.0]), insurance_found=f)
+        options = dict.fromkeys(RUN_OPTIONS)
+        return SimpleNamespace(pf=dict.fromkeys(RUN_OPTIONS, pf), elig=options)
+
+    k = len(RUN_OPTIONS)
+    got = _side_columns(side([True, False]), True, frozenset({"insurance"}))
+    assert got["insurance"].to_pylist() == [800.0, None] * k
+    plain = _side_columns(side(None), True, frozenset({"insurance"}))
+    assert plain["insurance"].to_pylist() == [800.0, 300.0] * k
