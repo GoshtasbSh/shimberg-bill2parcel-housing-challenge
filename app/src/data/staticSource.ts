@@ -117,15 +117,27 @@ export type StaticLoader = UnitLoader & {
   ready(): Promise<string | null>;
   /** That bill's route alias (its project_id) once the index is read, else null. */
   bill(): string | null;
-  /** True when a listed run is not stated as real data (V23). */
+  /** True when a listed run, or the first bill's run.json, is not stated as real data (V23; the weaker claim wins). */
   synthetic(): Promise<boolean>;
 };
 
-export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader {
+/** run.json states real data only as run.data_kind "real"; anything else, or a refused file, counts as not real (V23). */
+const notReal = (r: unknown): boolean => !(isObj(r) && isObj(r.run) && r.run.data_kind === "real");
+
+/** onSynthetic runs each time a page reads a run.json that is not stated real, so that run's page is labelled too (V23). */
+export function staticLoader(fetchBytes: Fetcher = siteFetcher(), onSynthetic?: () => void): StaticLoader {
   let index: Promise<Index> | null = null;
   let known: string | null = null;
   let alias: string | null = null;
   const runs = new Map<string, Promise<unknown>>();
+  const runFile = (run_hash: string, files: Record<string, string>): Promise<unknown> => {
+    let r = runs.get(run_hash);
+    if (!r) {
+      r = readFile(fetchBytes, run_hash, files, RUN_FILE);
+      runs.set(run_hash, r);
+    }
+    return r;
+  };
   const getIndex = (): Promise<Index> =>
     (index ??= readIndex(fetchBytes)
       .then((i) => {
@@ -153,12 +165,9 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
         const rows = await readFile(fetchBytes, run_hash, files, SWEEP_FILE);
         data = rows === null ? null : { run_hash, rows };
       } else {
-        let r = runs.get(run_hash);
-        if (!r) {
-          r = readFile(fetchBytes, run_hash, files, RUN_FILE);
-          runs.set(run_hash, r);
-        }
-        data = unit(await r, req);
+        const r = await runFile(run_hash, files);
+        if (onSynthetic && notReal(r)) onSynthetic();
+        data = unit(r, req);
       }
       return { found: true, data, fixture: false, superseded_by: null };
     },
@@ -166,7 +175,11 @@ export function staticLoader(fetchBytes: Fetcher = siteFetcher()): StaticLoader 
     latestKnown: () => known,
     ready: () => getIndex().then((i) => i.latest),
     bill: () => alias,
-    synthetic: () => getIndex().then((i) => i.synthetic),
+    async synthetic(): Promise<boolean> {
+      const i = await getIndex();
+      const files = i.latest === null ? undefined : i.runs.get(i.latest);
+      return i.synthetic || (i.latest !== null && files !== undefined && notReal(await runFile(i.latest, files)));
+    },
   };
 }
 
@@ -179,7 +192,7 @@ export function staticSource(fetchBytes: Fetcher = siteFetcher()): DataSource {
 // published run becomes the default run), and context.tsx serves pages from siteSource(), so the index is fetched once.
 let site: StaticLoader | null = null;
 let siteDs: DataSource | null = null;
-const theSite = (): StaticLoader => (site ??= staticLoader());
+const theSite = (): StaticLoader => (site ??= staticLoader(siteFetcher(), () => showDataKind(document, true)));
 export function siteSource(): DataSource {
   return (siteDs ??= createSource(theSite()));
 }

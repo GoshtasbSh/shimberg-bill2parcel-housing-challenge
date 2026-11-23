@@ -46,7 +46,7 @@ RUN_FILE = "run.json"
 PLACES_UNIT_FILE = "places_unit.json"
 SITE_VERSION = 1
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-_LOCK_SHA = re.compile(r"^[0-9a-f]{64}$")
+_LOCK_SHA = re.compile(r"[0-9a-f]{64}")
 DATA_KINDS = ("real", "synthetic")
 
 
@@ -56,7 +56,7 @@ def data_kind_of(lock_sha: object) -> str:
     store and a legacy store have no lock, so none can be shown as real."""
     return (
         "real"
-        if isinstance(lock_sha, str) and _LOCK_SHA.match(lock_sha)
+        if isinstance(lock_sha, str) and _LOCK_SHA.fullmatch(lock_sha)
         else "synthetic"
     )
 

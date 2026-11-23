@@ -72,7 +72,9 @@ def _workspace(tmp: Path, job: Path) -> Path:
 
 def test_only_a_lock_sha_makes_a_run_real() -> None:
     assert data_kind_of("ab" * 32) == "real"
-    for not_a_lock in (None, "", "ab" * 31, "AB" * 32, 7):
+    # A trailing newline or any text around the 64 hex digits is not a lock sha.
+    padded = ("ab" * 32 + "\n", "\n" + "ab" * 32, " " + "ab" * 32, "ab" * 32 + "0")
+    for not_a_lock in (None, "", "ab" * 31, "AB" * 32, 7, *padded):
         assert data_kind_of(not_a_lock) == "synthetic"
 
 
@@ -94,6 +96,21 @@ def test_a_synthetic_run_published_with_the_flag_says_so_everywhere(
     run = out / RUNS_DIR / job.name
     assert json.loads((run / SOURCE_FILE).read_text())["data_kind"] == "synthetic"
     assert json.loads((run / RUN_FILE).read_text())["run"]["data_kind"] == "synthetic"
+
+
+def test_a_real_run_states_real_in_publish_source_and_run_json(
+    tmp_path: Path, job: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The static site labels a run unless publish.json AND run.json both say real
+    # (staticSource.ts notReal), so a real run must say real in all three files.
+    monkeypatch.setattr(publish, "data_kind_of", lambda _lock: "real")
+    ws, out = _workspace(tmp_path, job), tmp_path / "site"
+    publish_site(ws, out, _config(tmp_path))
+    site = json.loads((out / MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert [r["data_kind"] for r in site["runs"]] == ["real"]
+    run = out / RUNS_DIR / job.name
+    assert json.loads((run / SOURCE_FILE).read_text())["data_kind"] == "real"
+    assert json.loads((run / RUN_FILE).read_text())["run"]["data_kind"] == "real"
 
 
 def test_a_run_file_set_without_a_data_kind_counts_as_synthetic(

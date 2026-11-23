@@ -269,12 +269,25 @@ describe("static adapter checks", () => {
 // Session V23 (deploy, lead decision on the synthetic marker): a run that publish.json does not state as real data is labelled on every
 // page; a site of real runs only, or an empty site, carries no label.
 describe("data kind label (V23)", () => {
-  const withKind = (kind: unknown) => {
+  const H2 = "b".repeat(64);
+  const recode = (f: Record<string, Uint8Array<ArrayBuffer> | null>, path: string, edit: (v: any) => void): void => {
+    const v = JSON.parse(new TextDecoder().decode(f[path] as Uint8Array));
+    edit(v);
+    f[path] = enc(v);
+  };
+  const DROP = Symbol("drop");
+  /** The site with publish.json's data_kind for the run and run.json's run.data_kind (undefined or DROP drops the key); run.json is re-listed. */
+  const withKind = (kind: unknown, runKind: unknown = kind) => {
     const f = site();
-    const idx = JSON.parse(new TextDecoder().decode(f["publish.json"] as Uint8Array));
-    if (kind === undefined) delete idx.runs[0].data_kind;
-    else idx.runs[0].data_kind = kind;
-    f["publish.json"] = new TextEncoder().encode(JSON.stringify(idx)) as Uint8Array<ArrayBuffer>;
+    recode(f, `runs/${H}/run.json`, (r) => {
+      if (runKind === undefined || runKind === DROP) delete r.run.data_kind;
+      else r.run.data_kind = runKind;
+    });
+    recode(f, "publish.json", (idx) => {
+      if (kind === undefined) delete idx.runs[0].data_kind;
+      else idx.runs[0].data_kind = kind;
+      idx.runs[0].files["run.json"] = sha(f[`runs/${H}/run.json`] as Uint8Array);
+    });
     return f;
   };
   it("synthetic(): true unless every listed run states data_kind real", async () => {
@@ -283,6 +296,23 @@ describe("data kind label (V23)", () => {
     expect(await staticLoader(fetcher(withKind("REAL"))).synthetic()).toBe(true);
     expect(await staticLoader(fetcher(withKind("real"))).synthetic()).toBe(false);
     expect(await staticLoader(fetcher({})).synthetic()).toBe(false);
+  });
+  it("synthetic(): a site mixing one real and one synthetic run is labelled", async () => {
+    const f = withKind("real");
+    recode(f, "publish.json", (idx) => idx.runs.push({ ...idx.runs[0], project_id: "q", run_id: H2, data_kind: "synthetic" }));
+    expect(await staticLoader(fetcher(f)).synthetic()).toBe(true);
+  });
+  it("synthetic(): the weaker claim wins when publish.json says real but the bill's run.json does not", async () => {
+    expect(await staticLoader(fetcher(withKind("real", "synthetic"))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind("real", DROP))).synthetic()).toBe(true);
+    expect(await staticLoader(fetcher(withKind("synthetic", "real"))).synthetic()).toBe(true);
+  });
+  it("load(): any run whose run.json is not stated real calls onSynthetic; a real one does not", async () => {
+    const seen = vi.fn();
+    await staticLoader(fetcher(withKind("real")), seen).load(H, { unit: "run" });
+    expect(seen).not.toHaveBeenCalled();
+    await staticLoader(fetcher(withKind("real", "synthetic")), seen).load(H, { unit: "shell" });
+    expect(seen).toHaveBeenCalledTimes(1);
   });
   it("showDataKind puts one visible label first in the body, outside the React root, only for a synthetic site", () => {
     document.body.innerHTML = '<div id="root"></div>';
