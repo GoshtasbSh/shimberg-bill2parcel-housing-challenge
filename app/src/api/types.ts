@@ -1876,6 +1876,8 @@ export interface components {
             /** Address */
             address: string | null;
             card?: components["schemas"]["LotCard"] | null;
+            /** Card Note */
+            card_note?: string | null;
             /** Co No */
             co_no: number;
             /** County Fips */

@@ -263,7 +263,7 @@ function LiveDrawer({ projectId, runId, hit, scenario, onClose }: { projectId: s
   let body: React.ReactNode;
   if (p.state === "pending") body = <Pending />;
   else if (p.state === "error") body = <ErrorBox error={p.error} />;
-  else if (!p.data.card) body = <p role="status">{PARCEL.noCard}</p>;
+  else if (!p.data.card) body = <p role="status">{p.data.card_note ? PARCEL.cardRefused(p.data.card_note) : PARCEL.noCard}</p>;
   else body = <CardBody card={p.data.card} scenario={p.data.scenario} />;
   return (
     <aside className="wpl-drawer" aria-label={title}>

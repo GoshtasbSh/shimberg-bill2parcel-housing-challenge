@@ -101,6 +101,22 @@ describe("W7 Parcel lookup", () => {
     expect(await screen.findByText(PARCEL.noCard)).toBeTruthy();
   });
 
+  it("says why when the engine refused the card of a 2.x run", async () => {
+    const t = fake([runRow], null);
+    const send = t.send.bind(t);
+    t.send = async (req) => {
+      const got = await send(req);
+      return req.template.endsWith("{parcel_id}") ? { ...got, body: { ...(got.body as object), card_note: "A synthetic rules file changed." } } : got;
+    };
+    mount(t);
+    const box = await screen.findByLabelText(PARCEL.searchLabel);
+    fireEvent.change(box, { target: { value: "SYN" } });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+    expect(await screen.findByText(PARCEL.cardRefused("A synthetic rules file changed."))).toBeTruthy();
+    expect(screen.queryByText(PARCEL.noCard)).toBeNull();
+  });
+
   it("writes a summary with the held provider: the key only in that request's header", async () => {
     const KEY = `v28b-canary-${crypto.randomUUID()}`;
     holdChoice({ id: "anthropic", label: "Anthropic Claude", host: "claude.example.test", base_url: "https://claude.example.test/v1", model: "m1" });

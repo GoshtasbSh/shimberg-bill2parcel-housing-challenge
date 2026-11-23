@@ -62,6 +62,7 @@ def test_the_2x_parcel_card(
     client2x: tuple[TestClient, Settings],
     project_maker: Callable[[TestClient], str],
     job_waiter: Callable[..., dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client, _ = client2x
     pid = project_maker(client)
@@ -107,6 +108,33 @@ def test_the_2x_parcel_card(
         for c in ch["changes"]:
             assert c["rules"] or c["today_kind"] in ("PROXY", "NOT FOUND"), c
             assert c["direction"] is None
+    assert body["card_note"] is None
+
+    # An engine refusal of the card (lead checker 2026-11-22): every kind maps to a
+    # clean card_note, never a 500, and the option results of the inspector stay.
+    import pyarrow as pa
+    from b2p_api import parcels
+
+    for exc in (KeyError("units"), pa.lib.ArrowKeyError("no column"), OSError("gone")):
+
+        def refuse(*_a: Any, _e: BaseException = exc, **_k: Any) -> Any:
+            raise _e
+
+        monkeypatch.setattr(parcels, "lot_outlook", refuse)
+        bad = client.get(
+            f"{base}/{first['co_no']}/{first['parcel_id']}",
+            params={"scenario": scenario, "summary": "false"},
+        )
+        assert bad.status_code == 200, (exc, bad.text)
+        out = bad.json()
+        assert out["card"] is None
+        assert out["card_note"] and out["card_note"].endswith("."), out["card_note"]
+        assert out["results"] == body["results"]
+        assert out["not_computed"] == body["not_computed"]
+        if isinstance(exc, KeyError):
+            assert out["card_note"] == parcels.CARD_UNREADABLE.format(
+                type(exc).__name__
+            )
 
 
 def test_a_1x_run_folder_has_no_card(settings: Settings, tmp_path: Path) -> None:
@@ -119,3 +147,41 @@ def test_a_1x_run_folder_has_no_card(settings: Settings, tmp_path: Path) -> None
     manifest = {"assumptions": {"id": "x", "version": "1.6.0", "hash": "0" * 64}}
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     assert lot_card(settings, folder, 11, "anything") is None
+
+
+def test_two_runs_on_one_app_do_not_share_draws(
+    client2x: tuple[TestClient, Settings],
+    project_maker: Callable[[TestClient], str],
+    job_waiter: Callable[..., dict[str, Any]],
+) -> None:
+    """The per-run lot cache is keyed by the run folder (lead checker 2026-11-22):
+    two runs of one app (the registered fit pins seed 42 and 1024 draws, so they
+    differ by their benchmarks) get their own draws and folders, and a second card
+    of a run reuses its entry."""
+    from b2p_api import parcels
+    from b2p_api.runs import DEFAULT_SCENARIOS, project_run
+
+    client, s = client2x
+    pid = project_maker(client)
+    folders, ids = [], []
+    for bench in ([], [DEFAULT_SCENARIOS[0]]):
+        res = client.post(
+            f"/api/projects/{pid}/runs",
+            json={"draws": DRAWS, "seed": SEED, "benchmarks": bench},
+        )
+        assert res.status_code == 202, res.text
+        job = job_waiter(client, res.json()["id"], timeout_s=300)
+        assert job["state"] == "done", (bench, job.get("error"))
+        run = job["result"]["run_id"]
+        _, folder, _ = project_run(s, pid, run)
+        folders.append(folder)
+        ids.append(run)
+    assert ids[0] != ids[1] and folders[0] != folders[1]
+    one, two = (parcels._lot_ctx(s, f) for f in folders)
+    assert one is not two and one.u is not two.u
+    assert [str(one.manifest.run_id), str(two.manifest.run_id)] == ids
+    assert one.manifest.scenarios != two.manifest.scenarios
+    assert all(d.is_relative_to(folders[0]) for d in one.dets)
+    assert all(d.is_relative_to(folders[1]) for d in two.dets)
+    assert parcels._lot_ctx(s, folders[0]) is one
+    assert parcels._lot_ctx(s, folders[1]) is two

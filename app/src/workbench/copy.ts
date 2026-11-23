@@ -354,6 +354,7 @@ export const PARCEL = {
   close: "Close the parcel",
   a17: "This is the chance for a lot with these characteristics, not a prediction that this lot will be built.",
   noCard: "This run is not a 2.x run, so it has no parcel card.",
+  cardRefused: (why: string) => `The parcel card is not shown: ${why}`,
   county: "County",
   zoning: "Zoning today",
   zoningText: (cls: string | null, code: string | null, source: string | null) =>

@@ -3322,6 +3322,17 @@
               }
             ]
           },
+          "card_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Note"
+          },
           "co_no": {
             "title": "Co No",
             "type": "integer"

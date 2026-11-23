@@ -300,6 +300,9 @@ class ParcelPayload(BaseModel):
     label: str
     # V28b WP3: the A1-7 card of a 2.x run; None for a 1.x run.
     card: LotCard | None = None
+    # Why a 2.x run's card is absent (the engine refused it, e.g. a rules file
+    # changed since the run); the option results above still show.
+    card_note: str | None = None
 
 
 def _parcel_cursor(s: Settings) -> duckdb.DuckDBPyConnection:
@@ -1269,9 +1272,21 @@ def _band(b: Any) -> Level:
     return Level(median=b.median, p10=b.p10, p90=b.p90)
 
 
+CARD_REFUSALS: tuple[type[BaseException], ...] = (
+    OSError,
+    ValueError,
+    LookupError,  # KeyError and pyarrow's ArrowKeyError
+    TypeError,
+    pa.ArrowException,
+    duckdb.Error,
+)
+
+
 def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard | None:
     """The A1-7 card of one lot of a 2.x run folder, or None when it is not a 2.x
-    run or the lot is not in it; an engine refusal (a changed input) is a 409."""
+    run or the lot is not in it; every engine refusal (a changed input, a missing or
+    malformed run file: OSError, ValueError, LookupError, TypeError, an Arrow or
+    DuckDB error) is a 409 card_refused, never a 500."""
     if not is_2x(folder):
         return None
     try:
@@ -1282,7 +1297,8 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
         facts = lot_facts(ctx, co_no, parcel_id) or []
         changes = lot_changes(ctx, co_no, parcel_id, s.data_dir) or []
         place = lot_place(ctx, co_no, parcel_id, s.data_dir)
-    except (OSError, ValueError) as exc:
+    except CARD_REFUSALS as exc:
+        log.warning("parcel card refused: %s", type(exc).__name__)
         raise Refusal(409, "card_refused", _sentence_of(exc)) from None
     sides = [
         LotSideOut(
@@ -1306,7 +1322,16 @@ def lot_card(s: Settings, folder: Path, co_no: int, parcel_id: str) -> LotCard |
     )
 
 
-def _sentence_of(exc: Exception) -> str:
+CARD_UNREADABLE = (
+    "The run's files for this lot could not be read ({}), so it has no card."
+)
+
+
+def _sentence_of(exc: BaseException) -> str:
+    """An engine refusal as one sentence: the message of an OSError or ValueError
+    (they name the input), else a plain sentence naming only the error type."""
+    if not isinstance(exc, OSError | ValueError) or isinstance(exc, pa.ArrowException):
+        return CARD_UNREADABLE.format(type(exc).__name__)
     text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
     text = text[:1].upper() + text[1:]
     return text if text.endswith(".") else text + "."
@@ -1398,7 +1423,13 @@ def _inspect(
         svg = parcel_svg(s, cur, co_no, parcel_id)
     finally:
         cur.close()
-    card = lot_card(s, folder, co_no, parcel_id)
+    card, card_note = None, None
+    try:
+        card = lot_card(s, folder, co_no, parcel_id)
+    except Refusal as exc:
+        if exc.error.code != "card_refused":
+            raise
+        card_note = exc.error.reason
     payload = ParcelPayload(
         parcel_id=parcel_id,
         co_no=co_no,
@@ -1411,6 +1442,7 @@ def _inspect(
         summary=None,
         label=s.label,
         card=card,
+        card_note=card_note,
     )
     if not summary or not project.settings.summary_enabled:
         found = Summary(text=None, status="off", reason=None)
