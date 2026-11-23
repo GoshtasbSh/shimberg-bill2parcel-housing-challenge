@@ -610,4 +610,50 @@ Old records (lead, after cdb2cbd): no committed run JSON, fixture (app/src/fixtu
 
 Lead re-check LOWs (after 2308974): the 12001 FAR line now says only what the sources show and names the NOT FOUND parts (test pins the words); amend_wall --one sets the pre-bake target from the levers run (levers_run, output prebake.n_levers and levers_of_bill), tested.
 
+## Quiet-window A/B, main merges, no-feedback line (2026-11-22)
+
+Quiet A/B (lead GO 21:50 to 21:59 EST): new = V25 tip e290e6b, old = a10c35f^ = 24506e6, real Alachua store (V25-scratch/data), fitted 12001 f3349e13, 1,024 draws, seed 42, 5 warm runs. The cap was raised to --max-load 6 for both sides (lead decision). Reason: Dropbox fileproviderd churn from the bench's own writes kept the 1-min load at 4.4 to 6.0 (default cap 4). Results and run outputs went under /private/tmp/b2p-v25-ab; the JSONs are copied to V25-scratch/ab/quiet-2026-11-22/. Rule: PASS = ratio within the gate and both spreads under 10%; NJ = a spread of 10% or more.
+
+| case / stage | old s | new s | new/old | verdict |
+|---|---|---|---|---|
+| reproduce process wall | 7.865 | 6.485 | 0.825 | PASS |
+| simulate_1024 total | 5.623 | 4.595 | 0.817 | NJ (spread 13.5% new) |
+| simulate_1024 aggregation and tornado | 1.495 | 0.899 | 0.601 | PASS |
+| simulate_v2 total | 12.252 | 12.333 | 1.007 | PASS |
+| simulate_v2 process wall | 14.098 | 14.074 | 0.998 | PASS |
+| simulate_v2 hazard draws and simulation | 3.968 | 3.985 | 1.004 | PASS |
+
+No judged regression. Both sides were also far from bench/baseline.json (simulate_1024 total 1.598 s there), which predates the 2026-11-21 store: a re-baseline follows as its own commit.
+
+Live benches (new tip, not judged by design):
+- live_rss: idle 125 MB, peak 372 MB (cap 1,280 MB); D-25 sum 7.05 GB (cap 8.0 GB).
+- live_p95 saved-point read: p95 0.17 ms.
+- live_p95 pre-bake: 16.0 s, 21 points.
+- live_scope (synthetic): county p95 81 ms, RPC p95 127 ms, state p95 332 ms (over 150 ms, as D-4.6 says: statewide sliders are jobs).
+- amend_wall: one level at most 1.06 x base (cap 1.25); pre-bake 79.6 s against a 117.3 s target.
+- Live evaluate on real Alachua: p95 1,165 ms, over the 150 ms target. A slider at a registered level reads its saved point; an off-grid point shows a wait state (the evaluate job). The proof that the app never live-evaluates at default slider points follows as its own commit.
+
+Main merges: 83579d7 (main 2595fe2, 8 conflicts), f59fce7 (259bdcd), 08ea0ba (dd68bae), 304ae92b (d8a750c8).
+- Manifest fields: both sides kept (adu_pooled, set_aside_rent, ledgers, layer_variant, method_variant).
+- Job kinds: sensitivity and variant from main, plus levers and clauses.
+- refuse_statewide is the first line of _queue_run, so it covers the run route and the statewide amendment route; EXPOSED_403 keeps the statewide amendment path.
+- remade() rebuilds a lever point with the run's own methods map and variant stamps.
+- Generated files regenerated.
+- f59fce7 also re-wraps main's test_statewide_exposed docstring (E501).
+
+Merge follow-ups:
+- 0198246a: a rule id may hold upper case (the workbench fixtures name rules S-1 to S-5 and failed the merged OpenAPI); two ids that differ only by case are refused, since a case-insensitive disk would give them one amendments folder.
+- c9ae63de: bench/live_scope reads YAML through read_yaml.
+
+Lead decision (D-3.2, G142), 17ea0daf and 758c599c:
+- Every lever point Figure's cannot_say carries the vocab term terms.no_feedback, "holds rents, land prices and the permit trend fixed: no price or demand feedback". It goes into points from evaluate, saved points, grids and the static export.
+- Tests first: an evaluated point and a baked saved point each carry it once.
+- The workbench W6 line reads it from vocab.ts.
+- The validator bundle is re-recorded 14490 -> 14574 B gz (the vocab chunk is lazy, so it is not on the first route).
+
+Full suite (make test lint, lock 23:24 to 23:50 EST) on 304ae92b: 8720 passed, 21 skipped, 2 failed.
+- test_yaml_guarded_sites (bench/live_scope yaml.safe_load): fixed in c9ae63de, and the test passes.
+- api test_a_dead_standby_is_replaced_by_a_fresh_child: _gone(pgid) timed out at 10 s under suite load. It passed 3 of 3 alone, with the other 14 standby tests. Read as a load flake, not a code failure.
+- make lint after the fix: rc 0.
+
 READY: unblocks V27, V25b
