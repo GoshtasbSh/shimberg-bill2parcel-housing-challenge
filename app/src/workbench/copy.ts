@@ -466,22 +466,25 @@ export const DATA = {
 } as const;
 
 /** W4 copy the frame draws in figma mode only (Session V28b, WP2a): its sample layer rows [layer, source, version, used by, stamp], the
- *  Add a layer button and the pending variant card; the live page writes the API's own layers (DATA). */
+ *  Add a layer button and the pending variant card's literals. A null cell is a design-fixture data value (a version, a source, the
+ *  variant sentence): figma mode reads it from the fixture in node order, so no fixture value ships in the production bundle. The live
+ *  page writes the API's own layers (DATA). */
+const NOT_COMPUTED = vocabLabel("source_status", "not_computed");
 export const DATA_FIGMA = {
   add: "Add a layer",
   rows: [
     ["Parcels", "Florida Geographic Information Office", "2026", "All stages", "found"],
-    ["Parcel attributes", "Dept. of Revenue NAL", "2025 final", "All stages", "found"],
-    ["Today's zoning", "Own codes where opened; FLU 2020 elsewhere", "Oct 2026", "Feasibility", "PROXY"],
+    ["Parcel attributes", "Dept. of Revenue NAL", null, "All stages", "found"],
+    ["Today's zoning", null, null, "Feasibility", PROXY_LABEL],
     ["Impact fees", "County and city schedules", "2025", "Costs", "found"],
-    ["Rents", "Census ACS B25111", "2019 to 2023", "Value", "found"],
+    ["Rents", null, null, "Value", "found"],
     ["Construction cost", "Census BPS value per unit", "2025", "Costs", "estimate"],
-    ["Flood zones", "FEMA NFHL", "Aug 2026", "Eligibility", "found"],
-    ["Transit stops", "National Transit Map + GTFS", "Sep 2026", "Parking rule", "found"],
-    ["Property insurance", "Citizens / OIR territories", "not fetched", "Costs", "not computed"],
-  ] as ReadonlyArray<readonly [string, string, string, string, string]>,
+    ["Flood zones", "FEMA NFHL", null, "Eligibility", "found"],
+    ["Transit stops", "National Transit Map + GTFS", null, "Parking rule", "found"],
+    ["Property insurance", "Citizens / OIR territories", "not fetched", "Costs", NOT_COMPUTED],
+  ] as ReadonlyArray<readonly [string, string | null, string | null, string, string]>,
+  notComputed: NOT_COMPUTED,
   variantOver: "Pending variant",
   variantTitle: "Property insurance turned off",
-  variantText: "This creates run 0419 as a data-sensitivity variant of 0418. Results show the change next to the published run.",
   variantButton: "Create variant run",
 } as const;

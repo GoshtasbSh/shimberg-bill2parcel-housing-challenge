@@ -10,8 +10,8 @@ import { Button } from "../kit/Controls";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { Stamp, type StampKind } from "../kit/Stamp";
-import { FIGMA, keyer, useApi, useLoad } from "./client";
-import { DATA, DATA_FIGMA, NAV } from "./copy";
+import { designTexts, FIGMA, keyer, useApi, useLoad } from "./client";
+import { DATA, DATA_FIGMA, NAV, PARCEL } from "./copy";
 import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor } from "./Shell";
 import { ErrorBox, ErrorState, Pending } from "./states";
@@ -26,7 +26,7 @@ const SIDE = `${C}/Frame[1]`;
 type K = (p?: string) => string | undefined;
 
 // The frame's stamp words and the registry statuses (registry.py Status), each drawn with one of the kit's stamp kinds.
-const FIGMA_KIND: Record<string, StampKind> = { found: "passed", PROXY: "proxy", estimate: "estimate", "not computed": "not-backtested" };
+const FIGMA_KIND: Record<string, StampKind> = { found: "passed", [PARCEL.proxy]: "proxy", estimate: "estimate", [DATA_FIGMA.notComputed]: "not-backtested" };
 const LIVE_KIND: Record<string, StampKind> = {
   connected: "passed",
   partial: "estimate",
@@ -68,15 +68,19 @@ function liveRow(l: LayerOut): Row {
   };
 }
 
-/** The frame's nine rows (Frame[1] to Frame[9] of the table) from DATA_FIGMA, each text keyed by its node (figma mode only). */
+/** The frame's nine rows (Frame[1] to Frame[9] of the table): literal cells from DATA_FIGMA keyed by their text, null cells from the
+ *  design fixture's data texts of that row in node order (figma mode only). */
 function figmaRows(): Row[] {
-  return DATA_FIGMA.rows.map(([name, source, version, usedBy, label], i) => {
+  return DATA_FIGMA.rows.map((cells, i) => {
     const key = `${TABLE}/Frame[${i + 1}]`;
-    const t = (value: string): Text => ({ value, key: `${key}/${value}[0]` });
+    const data = designTexts(FRAME, key);
+    let next = 0;
+    const t = (value: string | null): Text => (value === null ? (data[next++] ?? { value: "" }) : { value, key: `${key}/${value}[0]` });
+    const [name, source, version, usedBy, label] = cells;
     return {
       id: String(i + 1),
       key,
-      on: label !== "not computed",
+      on: label !== DATA_FIGMA.notComputed,
       name: t(name),
       source: t(source),
       version: t(version),
@@ -233,7 +237,7 @@ function FigmaVariant({ k }: { k: K }): React.JSX.Element {
     <div className="wb-next wdl-variant" {...fk(k(card))}>
       <span className="wb-over" {...fk(key(DATA_FIGMA.variantOver))}>{DATA_FIGMA.variantOver}</span>
       <h2 className="wdl-vtitle" {...fk(key(DATA_FIGMA.variantTitle))}>{DATA_FIGMA.variantTitle}</h2>
-      <p {...fk(key(DATA_FIGMA.variantText))}>{DATA_FIGMA.variantText}</p>
+      {designTexts(FRAME, card).map((x) => <p key={x.key} {...fk(k(x.key))}>{x.value}</p>)}
       <Button kind="primary" size="m" figmaKey={k(`${card}/Button[0]`)}><span {...fk(k(`${card}/Button[0]/Label[0]`))}>{DATA_FIGMA.variantButton}</span></Button>
     </div>
   );
