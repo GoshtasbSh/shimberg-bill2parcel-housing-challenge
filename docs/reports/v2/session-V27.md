@@ -519,4 +519,15 @@ The V30 fresh e2e found two things. `make publish` refused while k was null, whi
 - test_publish*.py 123 passed; ruff and mypy clean.
 - Not changed: b2p.release.PERSONAL_COLUMN still uses the substring rule, so a release drops owner_occupied-like columns; that is over-strict, never a leak.
 
+
+## Personal-data rule: lead delta checker fixes (v3/V27-nogrid)
+
+- fd7b9aa: the parcel store is read once per process while its files keep size and mtime (bench publish under the repo data folder no longer pays the read on each warm publish). Cold 0.87 s, warm 1 ms.
+- The rule now lives in one module, engine/b2p/personal.py (personal_data, personal_key, store_values, store_hit); b2p.publish and b2p.release both use it. release.personal_columns uses the token rule, so a release no longer refuses tenure columns (owner_occupied and the like). On the real scratch store no column changes its verdict.
+- Street addresses: the NAL upper-case form as before; the mixed-case form needs an upper-case direction (NW, SE...) or a house number of 3 or more digits, leaves out Court, Place, Way, Loop, Trail and Circle, and a number after a label word (Section, Table, Figure, Chapter, Policy, For, the...) is never a house number. "Section 5 Home Rule Way", "Table 12 Housing Court", "Chapter 163 Part II Place" and the other checker cases pass; "3609 NW 108th Blvd", "12 SE Oak Dr", "1200 Main Street" are still found.
+- Store check: ids of 10 or fewer digits (15 such ids in the Alachua store) count only under a parcel key; a JSON number never counts outside one; no token followed by .digit; a store address must end in a word with 2 or more letters ("13450 NE 26", "7000 I 75" are left out).
+- Phone wording, corrected: a comma-separated number list passes; a space-separated 352 555 0147 is a phone form and is refused (kept on purpose).
+- Tests first: test_publish_pii.py 57 -> 90 (the 10 checker texts plus 6 that only one guard stops, 4 addresses still found, 8 store values out of context, 5 in context), test_release.py +6 tenure columns. 13 mutants of the new code, all killed. test_publish*.py and test_release*.py 205 passed; ruff, format, mypy, import and call lint clean.
+- Real sites with the real store: 0 hits on sb1730 cc337278, livelocal d4e26040, benchmarks 656c391f. Store read 0.99 s cold; scan 31, 65 and 27 ms per site.
+
 CARRYOVER: WP1c lever grid points (after V25 WP3 levers), WP2b statewide-job 403 (after V25 statewide route), publish bench judged by the lead, static sweep/rules/ledger units -> V27 (resume)
