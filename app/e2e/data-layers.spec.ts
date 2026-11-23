@@ -1,5 +1,5 @@
 // W4 Data and methods, Layers tab, on the production build with a mocked API (page.route, synthetic bodies): the layer table with the
-// source host, version, steps and registry status, no Create variant run or Add a layer button, the Methods tab by keyboard, axe with
+// source host, version, steps and registry status, no Create variant run or Add a layer button, the Methods tab by keyboard (variant runs from the CLI or API), axe with
 // zero violations in light and dark, and no page-level horizontal scroll. It runs in both projects (1440 and 390 px).
 // Session V28b made it (WP2a, lead W4-1 to W4-4); every value is synthetic.
 import AxeBuilder from "@axe-core/playwright";
@@ -48,7 +48,7 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("W4: the Methods tab by arrow key says it comes with the variant runs", async ({ page }) => {
+test("W4: the Methods tab by arrow key says variant runs are started from the CLI or the API", async ({ page }) => {
   await mockApi(page);
   await page.goto("/workbench/projects/syn1/data");
   const layers = page.getByRole("tab", { name: "Layers" });
@@ -57,6 +57,6 @@ test("W4: the Methods tab by arrow key says it comes with the variant runs", asy
   const methods = page.getByRole("tab", { name: "Methods" });
   await expect(methods).toBeFocused();
   await expect(methods).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel")).toContainText("V25b");
+  await expect(page.getByRole("tabpanel")).toContainText("b2p run variant");
   await expect(page).toHaveURL(/tab=methods/);
 });

@@ -1,7 +1,7 @@
 // Behaviour tests for the W4 Data and methods page, Layers tab (/workbench/projects/:id/data) over a fake transport: each layer's source
 // is its source_url host, its version the snapshot date or "not fetched", its status the registry word with its problem and known
-// limits, the switch shows state only, live mode has no Create variant run or Add a layer button, and the Methods tab says it comes with
-// V25b. Session V28b made them (WP2a, lead W4-1 to W4-4); every value is synthetic, never real.
+// limits, the switch shows state only, live mode has no Create variant run or Add a layer button, and the Methods tab says variant runs
+// come from the CLI or the API. Session V28b made them (WP2a, lead W4-1 to W4-4); every value is synthetic, never real.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -74,7 +74,7 @@ describe("W4 Data and methods, Layers tab", () => {
     expect(within(c).getByRole("img", { name: DATA.notInUse })).toBeTruthy();
   });
 
-  it("has no Create variant run or Add a layer button and says variants come with V25b", async () => {
+  it("has no Create variant run or Add a layer button and says variant runs come from the CLI or the API", async () => {
     mount(fake());
     await screen.findByRole("table", { name: DATA.caption });
     expect(screen.queryByRole("button", { name: /variant/i })).toBeNull();
@@ -84,7 +84,7 @@ describe("W4 Data and methods, Layers tab", () => {
     expect(screen.getByRole("heading", { level: 1, name: DATA.title })).toBeTruthy();
   });
 
-  it("opens the Methods tab (by click and by arrow key), which says it comes with V25b", async () => {
+  it("opens the Methods tab (by click and by arrow key), which says variant runs come from the CLI or the API", async () => {
     mount(fake());
     await screen.findByRole("table", { name: DATA.caption });
     const layers = screen.getByRole("tab", { name: DATA.layers });

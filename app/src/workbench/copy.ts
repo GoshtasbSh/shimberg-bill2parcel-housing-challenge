@@ -435,8 +435,8 @@ export const LOGIN_COPY = {
 } as const;
 
 /** V28b WP2a (frame W4, lead Q5 and W4-1 to W4-4, 2026-11-22): the Layers-only Data page. The Source column is the layer's source_url
- *  host (never an invented publisher), the Status column the registry's own status word, and the switches show state only: turning a
- *  layer off makes a variant run, which comes with V25b. */
+ *  host (never an invented publisher), the Status column the registry's own status word, and the switches show state only: variant runs
+ *  exist (V25b: b2p run variant, POST /runs/{id}/variants) but W4 has no UI button for them (lead 2026-11-22). */
 export const DATA = {
   title: "Data and methods",
   lede: "Turning a layer off or swapping it creates a new run. The published run is never changed.",
@@ -456,8 +456,10 @@ export const DATA = {
   notFetched: "not fetched",
   fetched: (date: string) => `fetched ${date}`,
   limits: (n: number) => `Known limits (${n})`,
-  variantLater: "Turning a layer off or swapping it makes a data-sensitivity variant run, which comes with the variant runs (V25b).",
-  methodsLater: "The methods views and their variant runs come with the variant runs (V25b).",
+  variantLater:
+    "Turning a layer off or swapping it makes a data-sensitivity variant run. Variant runs are started from the command line (b2p run variant) or the API (POST …/runs/{run}/variants); this page lists the layers only.",
+  methodsLater:
+    "This page lists the data layers only. A method variant run is started from the command line (b2p run variant) or the API (POST …/runs/{run}/variants).",
   licence: "Licence check",
   licenceText: "A new layer needs a free licence and a direct download. Layers that fail stay fetch-only and are never shipped.",
   none: "No data layers are registered yet.",

@@ -1,6 +1,6 @@
 // W4 Data and methods, Layers tab only (/workbench/projects/:id/data?tab=layers): every data layer from GET /api/layers with its source
 // (the source_url host, never an invented publisher), version (the snapshot date), the steps that use it and the registry's own status
-// word with its problem and known limits. The switches show state only: turning a layer off makes a variant run, which comes with V25b.
+// word with its problem and known limits. The switches show state only: variant runs exist (CLI and API, V25b), with no button here.
 // Session V28b made it (WP2a; lead Q5 and W4-1 to W4-4, 2026-11-22); figma mode draws the frame's texts, rows and the pending variant
 // card from the design fixture, and live mode never shows a Create variant run or Add a layer button.
 import { useId } from "react";
@@ -225,7 +225,7 @@ function Layers({ k }: { k: K }): React.JSX.Element {
   );
 }
 
-/** The frame's pending variant card (figma mode only; live mode has no variant run until V25b, W4-3). */
+/** The frame's pending variant card (figma mode only; W4 has no variant button in live mode, W4-3 and lead 2026-11-22). */
 function FigmaVariant({ k }: { k: K }): React.JSX.Element {
   const card = `${SIDE}/Frame[0]`;
   const key = (text: string) => k(`${card}/${text}[0]`);
