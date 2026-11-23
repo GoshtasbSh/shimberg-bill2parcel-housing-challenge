@@ -11,7 +11,7 @@ const index = JSON.parse(readFileSync(join(dir, "site", "publish.json"), "utf8")
 const bills = JSON.parse(readFileSync(join(dir, "site", "bills.json"), "utf8")) as { bills: Array<{ run_id: string; project_id: string }> };
 const RUN = bills.bills[0]?.run_id ?? "";
 const run = JSON.parse(readFileSync(join(dir, "site", "runs", RUN, "run.json"), "utf8")) as {
-  places: Array<{ fips: string; name: string }>;
+  places: Array<{ fips: string; name: string; kind?: string }>;
   figures: Array<{ level: string; badges?: string[]; labels?: string[] }>;
 };
 const COUNTY = run.places[0];
@@ -167,6 +167,12 @@ test("compare: the ranking across builder response from the published beta_sweep
     const text = readFileSync((await (await download).path()) ?? "", "latin1");
     expect(text.startsWith(head)).toBe(true);
     expect(text).toContain(RUN);
+    if (label.endsWith("(PDF)")) {
+      // V23: the header names the run's place scope (content/scope.ts), "statewide" only for all 67 counties.
+      const counties = run.places.filter((p) => p.kind === "county");
+      const scope = counties.length >= 67 ? "statewide" : counties.length === 1 ? counties[0].name : `${counties.length} counties`;
+      expect(text).toContain(`over five years, ${scope}`);
+    }
   }
 });
 

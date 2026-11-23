@@ -24,8 +24,8 @@ const pdfText = (s: string): string => s.replace(/[^\x20-\x7e]/g, "?").replace(/
 const LINES_PER_PAGE = 60;
 
 /** The lines the PDF prints, in page order. */
-function lines(rows: readonly RankRow[], sweep: BetaSweep | null, run_hash: string): string[] {
-  const out = [`Compare scenarios: ${vocabLabel("terms", "change_in_homes")} over five years, statewide`, `Run ${run_hash}`, "",
+function lines(rows: readonly RankRow[], sweep: BetaSweep | null, run_hash: string, scope: string | null): string[] {
+  const out = [`Compare scenarios: ${vocabLabel("terms", "change_in_homes")} over five years, ${scope ?? "statewide"}`, `Run ${run_hash}`, "",
     "Scenario: median (8 in 10 range)"];
   for (const x of rows) {
     const v = x.median === null ? (x.no_value_reason ?? NO_VALUE) : fmt(x.median);
@@ -44,8 +44,9 @@ function lines(rows: readonly RankRow[], sweep: BetaSweep | null, run_hash: stri
 }
 
 /** A PDF 1.4 file (US letter, Helvetica 10 pt, 60 lines a page) of the comparison; the xref holds each object's byte offset. */
-export function comparisonPdf(rows: readonly RankRow[], sweep: BetaSweep | null, run_hash: string): Uint8Array<ArrayBuffer> {
-  const all = lines(rows, sweep, run_hash);
+/** scope: the run's place words (content/scope.ts scopeName), null for a statewide run (V23). */
+export function comparisonPdf(rows: readonly RankRow[], sweep: BetaSweep | null, run_hash: string, scope: string | null = null): Uint8Array<ArrayBuffer> {
+  const all = lines(rows, sweep, run_hash, scope);
   const pages: string[][] = [];
   for (let i = 0; i < all.length; i += LINES_PER_PAGE) pages.push(all.slice(i, i + LINES_PER_PAGE));
   // Objects: 1 catalog, 2 pages, 3 font, then a page and its content stream per page.
