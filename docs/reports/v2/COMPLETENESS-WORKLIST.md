@@ -8,11 +8,13 @@ Owner key (project lead's proposal): V20 engine checks; V21 engine numbers and F
 
 ## Class A, sorted by judge impact
 
+Rows 46 to 54 (added 2026-11-23) are limits the app does not show anywhere (final report section 6.1); they are display gaps, after the build rows.
+
 Judge impact: first, what a judge sees on the judged site or in a real Alachua run; then what a reviewer checks in the method or code.
 
 | # | Item | Missing part | Size | Owner | Test that will prove it | Assigned |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | D-1.27 | Parcel columns `available_parking_dist_m` and `in_tod_area` are not built, so a real Live Local run lists rules r008, r095, r009 and r023 as missing columns | M | V21 | A real-Alachua store test: both columns present and non-null for every parcel, and a livelocal run's missing-column list no longer names r008, r095, r009, r023 | V21 |
+| 1 | D-1.27 | Parcel columns `available_parking_dist_m` and `in_tod_area` are not built, so a real Live Local run lists rules r008, r095, r009, r011, r023 and r026 as missing columns (`docs/reports/v2/session-V27a.md`) | M | V21 | A real-Alachua store test: both columns present and non-null for every parcel, and a livelocal run's missing-column list no longer names r008, r095, r009, r011, r023, r026 | V21 |
 | 2 | D-3.18, D-3.4 | Coverage tier is always "not_computed" (`engine/b2p/aggregate.py:67-75`), so no real county shows a tier on the first map panel | M | V21 | Engine test: a county's tier is recomputed from data.lock shares z, f, p with the 0.80 / 0.20 cuts; app test: a real tier renders with its pattern | V21 |
 | 3 | D-3.17 | Every level band is the fallback `parameter_uncertainty_only` (`engine/b2p/figure.py:587`); the count-predictive band (c) is not shown; no FI-6 test that year-k means sum to units x (1 - (1 - P)^5) | M | V21 | `test_figure.py`: band (c) on a level Figure when its inputs exist; FI-6 sum test at 1e-9 | V21 |
 | 4 | D-3.5 | The engine never fills `flip_input`, `proxy_variance_share`, `oos_status`, `beta_source`, `floor_share`, `district_ids` | M | V21 | `test_figure_run.py`: each field filled on a real run's Figures, or set to its labelled NOT FOUND value | V21 |
@@ -57,6 +59,15 @@ Judge impact: first, what a judge sees on the judged site or in a real Alachua r
 | 43 | D-1.23 | Moran's I and the kNN-4 check; a stored shock matrix with a replay test; ANOVA shares are Phase S | M | V21 | A replay test: the stored shock matrix equals the generated one; Moran's I on a planted pattern | V21 |
 | 44 | D-1.19 | The FHFC 16% PROXY source for the builder margin is not used: `builder_margin` is 0.15 `estimate` with ref null (`assumptions/fl-2026q3-v2.yaml:132`), swept 0.10 to 0.20 | S | V20 (source), team lead (value change) | A test that the margin's ref cites the opened FHFC source; any value change is a team-lead decision, not made here | F7: closed as a recorded deviation (lead decision 2026-11-23): `builder_margin` stays `estimate`, rule 67-48.0072(16)(a) F.A.C. noted in `docs/method.md` as not its source |
 | 45 | D-1.20 | TAX_AUTH_CD stacking, the s.163.31801 "reported" path, the LOO table; the state-median fallback is Phase S (`engine/b2p/fees.py:12-14`) | M | V20 | `test_fees.py`: a planted TAX_AUTH_CD stack and the reported path | V20 |
+| 46 | D-2.7 display | The app says nothing about the missing Connecticut test of the method's error | S | V30 | App test: the Utah page or How it works names the missing Connecticut check | V30 |
+| 47 | A2-9 display | The app says nothing about the missing jurisdiction x zoning change table | S | V30 | App test: the why page says the table is not shown until k is set | V30 |
+| 48 | A2-M10 display | The Methods tab does not say the MNL alternative is not available | S | V30 | App test: the Methods tab names the option rule alternative as not registered | V30 |
+| 49 | A2-11 Y12 display | Nothing says the review-hours log is not recorded | S | V30 | App test: the compiler evaluation block says the review hours are not recorded until the team lead's log exists | V30 |
+| 50 | D-4.9 display | The reproduce page does not say the atom tables are withheld | S | V30 | App test: the reproduce page says reproduce-from-atoms needs atom tables that the release withholds | V30 |
+| 51 | D-1.21 display | The utility allowance label (`engine/b2p/setaside.py`, `UTILITY_ALLOWANCE_LABEL`) never reaches a Figure or page | S | V21 (Figure line), V30 (page) | `test_setaside_lines.py`: every Live Local Figure carries the utility allowance NOT FOUND line; app test that it renders | V21, V30 |
+| 52 | R10 display | The run's `git_dirty` flag is not on any page | S | V30 | App test: the reproduce page shows when a run was made from uncommitted code | V30 |
+| 53 | R17 display | Nothing says bills that tighten rules are not modelled | S | V21 (cannot_say), V30 (page) | Engine test: a cannot_say line names restrictive rule types as not modelled; app test that it renders | V21, V30 |
+| 54 | R18 display | The run's missing parcel columns (`run.json` `rule_flags.missing_columns`) are not on any page | S | V30 | App test: the why page lists the rules that did not run for a missing column | V30 |
 
 ## Class B, Phase S or statewide (waits for TL-6)
 

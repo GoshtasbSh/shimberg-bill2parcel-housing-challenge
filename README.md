@@ -3,9 +3,9 @@
 
 # Bill2Parcel
 
-Bill2Parcel reads a Florida state housing bill, turns each clause into a development rule a person approves, and estimates how many homes the bill could add over five years, statewide and by county and place, with an uncertainty range. Florida is the state pack (`states/fl.yaml`); the engine runs per county and sums to the state. Real data covers Alachua County today; the statewide run waits for the team lead's written approval (scope below).
+Bill2Parcel reads a Florida state housing bill, turns each clause into a development rule a person approves, and estimates the change in homes the bill would bring over five years, by county and place and summed to the state, with an uncertainty range. Florida is the state pack (`states/fl.yaml`); the engine runs per county and sums the counties to a state total, and so far it has run on one county (Alachua). Bills that tighten rules (permit caps, moratoria, down-zoning) are not modelled yet. Real data covers Alachua County today; the statewide run waits for the team lead's written approval (scope below).
 
-It implements the challenge's five benchmark scenarios (`rules/adu-benchmark.yaml`, `rules/fees-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/transit-benchmark.yaml`) and the Florida Live Local Act (`rules/livelocal.yaml` and its session-law files).
+It implements the challenge's five benchmark scenarios (`rules/adu-benchmark.yaml`, `rules/fees-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/transit-benchmark.yaml`) and the Florida Live Local Act (`rules/livelocal.yaml` and its session-law files). On real Alachua data, Live Local rules r008, r095, r009, r011, r023 and r026 do not run yet: two parcel columns they need (`available_parking_dist_m`, `in_tod_area`) are not built, and the run lists them as missing.
 
 <!-- make docs: scope begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->
 Bill2Parcel is an open-source tool that turns a state housing bill into development rules, each tied to a verbatim quote and clause of the bill, and tests those rules on Florida parcels. A person approves every rule before it is used.
@@ -132,7 +132,7 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | [docs/hand-written-rules.md](docs/hand-written-rules.md) | Writing a bill's rules by hand (provider none) |
 | [docs/defaults-review.md](docs/defaults-review.md), [docs/glossary.md](docs/glossary.md) | Provisional defaults for review; terms |
 | `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them, and `make release` ships the offline ones in the release folder) |
-| Model and Assumptions Overview, Policy Scenario Comparison, presentation and demo video | Not written yet |
+| [docs/MODEL_AND_ASSUMPTIONS.md](docs/MODEL_AND_ASSUMPTIONS.md), [docs/demo/DEMO-SCRIPT.md](docs/demo/DEMO-SCRIPT.md) | Model and Assumptions Overview (draft for team lead review) and the demo script (draft); the Policy Scenario Comparison, the slides and the demo video are not written yet |
 
 ## Publishing the judged site
 
