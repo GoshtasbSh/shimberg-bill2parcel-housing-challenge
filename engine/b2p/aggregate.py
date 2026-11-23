@@ -751,7 +751,9 @@ def outcome_draws(
     b2p.outcome_draws: per scenario and estimated county, bill minus today and today
     per draw at the horizon end, the state as their per-draw sum over the same
     counties as state_results, and the shared baseline (scenario "today") over the
-    counties estimated in every scenario."""
+    counties estimated in every scenario. On a 2.x run it also keeps each side's
+    uncapped five-year units per draw, per county and summed for the state, the
+    arrays demand_fields bands (audit of run c120eab3, lead 2026-11-23)."""
     counties, scenarios = _counties(flags), _scenarios(flags)
     levels = _yearly(sim, _metric(metric))[:, :, -1]
     sides = _sides(sim, levels, counties, scenarios)
@@ -766,6 +768,18 @@ def outcome_draws(
             bill_sum, today_sum = bill_sum + b, today_sum + t
         out.diff[(s, STATE)] = bill_sum - today_sum
         out.today[(s, STATE)] = today_sum
+    if sim.uncapped is not None:  # 2.x (audit 2026-11-23): demand_fields' inputs
+        raw = _sides(sim, np.asarray(sim.uncapped, dtype=np.float64), counties,
+                     scenarios)  # fmt: skip
+        for s in scenarios:
+            bill_sum, today_sum = np.zeros(n), np.zeros(n)
+            for c in _estimated(flags, s):
+                b, t = raw[(c, s)]
+                out.uncapped_bill[(s, c)] = np.asarray(b, dtype=np.float64)
+                out.uncapped_today[(s, c)] = np.asarray(t, dtype=np.float64)
+                bill_sum, today_sum = bill_sum + b, today_sum + t
+            out.uncapped_bill[(s, STATE)] = bill_sum
+            out.uncapped_today[(s, STATE)] = today_sum
     where = {(g.county_fips, g.scenario, g.side): i for i, g in enumerate(sim.groups)}
     everywhere = [
         c
