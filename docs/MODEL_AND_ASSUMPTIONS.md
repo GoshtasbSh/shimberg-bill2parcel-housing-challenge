@@ -10,7 +10,7 @@ Main sources:
 - the Alachua fitted file, validation/fitted/12001-f3349e13...json ("fitted file");
 - the 2.x assumption set, assumptions/fl-2026q3-v2.yaml (version 2.0.0, 81 keys);
 - the data page, docs/data.md;
-- the reference run `08d346a2` (method §25 and §27), reproduced unchanged on main 594ccd5 as run `5ee27c64` (2.x) and run `bbb4c5d1` (1.x), V20-numbers2, 2026-11-22; the run id changes with the code sha, the values do not.
+- the reference run `08d346a2` (method §25 and §28), reproduced unchanged on main 594ccd5 as run `5ee27c64` (2.x) and run `bbb4c5d1` (1.x), V20-numbers2, 2026-11-22; the run id changes with the code sha, the values do not.
 
 ## 1. Purpose and scope
 
@@ -77,7 +77,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 - beta_cap = 10 / sd(g) = 0.082005 (estimate; protocol `thresholds.beta_cap`, re-measured on the current parcels, FGIO snapshot 2026-11-16; see the erratum in section 3).
 
 **A6. Demand caps supply.**
-- County five-year units are capped by a demand ceiling (D-1.14, method §27): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate), times (1 - group quarters share) / (1 - v), with v the vacant-for-sale-or-rent share (ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
+- County five-year units are capped by a demand ceiling (D-1.14, method §28): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate), times (1 - group quarters share) / (1 - v), with v the vacant-for-sale-or-rent share (ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
 - Where the ceiling binds in at least 50% of draws, the headline is labelled demand-limited (`demand_limited_binding_share` 0.5, estimate; method §23).
 
 **A7. Pro forma values.** The main keys, from the 2.x assumption set:
