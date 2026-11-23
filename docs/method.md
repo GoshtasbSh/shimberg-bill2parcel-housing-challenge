@@ -1133,6 +1133,9 @@ One row per entry of `b2p.methods.REGISTRY`; citations are the `b2p.methods.CITA
 Totals per compiled bill, read from its clause ledger (AMENDMENT-A2 A2-1). A modelled clause still needs a human check that its rules capture the whole clause; the ledger is never a claim that all clauses are covered.
 
 - Clause ledger: Live Local Act, ss. 125.01055(7) and 166.04151(7), F.S. 2026 (`rules/livelocal-clause-ledger.md`): 28 of 76 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 34 not modelled with rules; 14 with no rule proposed (human check).
+- Clause ledger: Live Local Act, ch. 2023-17 (CS/SB 102), ss. 125.01055(7) and 166.04151(7), F.S. 2023 (`rules/livelocal-sb102-2023-clause-ledger.md`): 10 of 18 clauses modelled (6 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 6 not modelled with rules; 2 with no rule proposed (human check).
+- Clause ledger: Live Local Act as amended by ch. 2025-172 (CS/CS/SB 1730), ss. 125.01055(7) and 166.04151(7), F.S. 2025 (`rules/livelocal-sb1730-2025-clause-ledger.md`): 22 of 68 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 6 not modelled with rules; 40 with no rule proposed (human check).
+- Clause ledger: Live Local Act as amended by ch. 2024-188 (CS/CS/SB 328), ss. 125.01055(7) and 166.04151(7), F.S. 2024 (`rules/livelocal-sb328-2024-clause-ledger.md`): 20 of 42 clauses modelled (12 of them with data NOT FOUND for at least one rule: the rule is wired, its input does not exist yet); 6 not modelled with rules; 16 with no rule proposed (human check).
 <!-- make docs: clause-ledgers end -->
 
 <!-- make docs: compiler-confidence begin (generated from code by tools/make_docs.py; run make docs, do not edit) -->

@@ -10,7 +10,7 @@ import io
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -100,6 +100,9 @@ class Ledger:
     verifier: int
     dropped: int
     fallback: str | None
+    # Set by split_ledger (V27): the statute texts the clauses were split from, as
+    # given on the command line; empty for a ledger built from a compile log.
+    statutes: tuple[str, ...] = ()
 
 
 def _ascii(text: str) -> str:
@@ -353,7 +356,9 @@ def ledger_md(ledger: Ledger) -> str:
         + unlisted,
         f"- Clauses: {n} (source: "
         + (
-            "the split step of the compile log)."
+            "the split of the statute texts)."
+            if ledger.statutes
+            else "the split step of the compile log)."
             if not ledger.fallback
             else "the clause total of the review sheet)."
         ),
@@ -367,9 +372,15 @@ def ledger_md(ledger: Ledger) -> str:
         f"- Source: {ledger.source}.",
         "- Input sha256: " + ", ".join(ledger.input_sha256) + ".",
         f"- Rules file content hash: {ledger.rules_sha256}.",
-        f"- Regenerate: `uv run b2p clause-ledger {ledger.rules_name} --log <compile "
-        "log> --force`, with the log of a replay (`b2p compile ... --provider fake "
-        "--recordings ...`, zero live calls).",
+        (
+            f"- Regenerate: from the repo root, `uv run b2p clause-ledger "
+            f"{ledger.rules_name} --statutes {' '.join(ledger.statutes)} "
+            "--subsection 7 --force` (no compile, zero model calls)."
+            if ledger.statutes
+            else f"- Regenerate: `uv run b2p clause-ledger {ledger.rules_name} --log "
+            "<compile log> --force`, with the log of a replay (`b2p compile ... "
+            "--provider fake --recordings ...`, zero live calls)."
+        ),
         "",
         "## Clauses",
         "",
@@ -378,6 +389,63 @@ def ledger_md(ledger: Ledger) -> str:
     ]
     lines += ["| " + " | ".join(_cell(r[c]) for c in COLUMNS) + " |" for r in rows]
     return _ascii("\n".join(lines) + "\n")
+
+
+class SplitRefused(ValueError):
+    """A rules file cites a clause the split of the statute texts does not give."""
+
+
+def split_ledger(
+    rf: RulesFile,
+    texts: Sequence[tuple[str, str, str]],
+    *,
+    rules_name: str,
+    subsection: str | None,
+) -> Ledger:
+    """The ledger of a hand-written rules file from the split of statute texts alone
+    (V27, lead GO 2026-11-22): texts are (shown name, section, text); no compile and
+    no model call, so the log has provider none and no rejections. A rule citing a
+    clause the split lacks raises SplitRefused naming the clause."""
+    import hashlib
+
+    from b2p.compiler.assemble import CompileLog
+    from b2p.compiler.split import split_statute
+
+    clauses: list[Clause] = []
+    shas: list[str] = []
+    for _, section, text in texts:
+        clauses += split_statute(text, section, subsection=subsection)
+        shas.append(hashlib.sha256(text.encode("utf-8")).hexdigest())
+    known = {c.id for c in clauses}
+    missing = sorted({r.citation.clause for r in rf.rules} - known)
+    if missing:
+        raise SplitRefused(
+            "cited but not in the split of the statute texts: " + ", ".join(missing)
+        )
+    # No verifier ran: a rejected rule of a hand-written file is the reviewer's.
+    logged = [
+        c.model_copy(update={"rejected": {}}) for c in logged_clauses(clauses, rf, [])
+    ]
+    log = CompileLog(
+        status="ok",
+        provider="none",
+        model="none",
+        input_sha256=shas,
+        clauses=[c.model_dump() for c in logged],
+    )
+    ledger = build_ledger(log, rf, rules_name=rules_name)
+    named = "; ".join(
+        f"{name} sha256 {sha}" for (name, _, _), sha in zip(texts, shas, strict=True)
+    )
+    source = (
+        f"split of the committed statute texts ({named}), no compile, zero model "
+        f"calls, joined to {rules_name} statuses by rule id"
+    )
+    return replace(
+        ledger,
+        source=_ascii(source),
+        statutes=tuple(name for name, _, _ in texts),
+    )
 
 
 def ledger_paths(draft: Path) -> tuple[Path, Path]:

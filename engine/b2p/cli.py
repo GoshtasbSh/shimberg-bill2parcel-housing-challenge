@@ -44,10 +44,12 @@ from b2p.compiler.extract import PROMPT_VERSION
 from b2p.compiler.ingest import MAX_BYTES, IngestError
 from b2p.compiler.ledger import (
     Ledger,
+    SplitRefused,
     build_ledger,
     ledger_csv,
     ledger_md,
     ledger_paths,
+    split_ledger,
 )
 from b2p.compiler.provider import (
     NAVIGATOR_HOST,
@@ -419,7 +421,18 @@ def _ledger_parser(sub: "SubParsers") -> None:
         help="write the clause ledger of a rules file from its compile log",
     )
     led.add_argument("rules", type=Path, help="rules file whose statuses are counted")
-    led.add_argument("--log", type=Path, required=True, help="compile log (JSON)")
+    src = led.add_mutually_exclusive_group(required=True)
+    src.add_argument("--log", type=Path, help="compile log (JSON)")
+    src.add_argument(
+        "--statutes",
+        type=Path,
+        nargs="+",
+        help="statute texts <section>-<year>.txt to split instead of a compile log "
+        "(a hand-written rules file: no compile, zero model calls)",
+    )
+    led.add_argument(
+        "--subsection", help="with --statutes: split only this subsection, e.g. 7"
+    )
     led.add_argument(
         "--out-prefix",
         type=Path,
@@ -433,14 +446,27 @@ def _ledger_parser(sub: "SubParsers") -> None:
 
 
 def _clause_ledger(args: argparse.Namespace) -> int:
-    """Run b2p clause-ledger: read only the rules file and the log, write two files."""
-    for path in (args.rules, args.log):
+    """Run b2p clause-ledger: read only the rules file and the log (or the statute
+    texts), write two files."""
+    inputs = [args.rules, *(args.statutes or [args.log])]
+    for path in inputs:
         if not _is_file(path):
             return _fail("not_found", f"{path.name} not found")
-    try:
-        log = _read_log(args.log)
-    except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
-        return _fail("log", f"{args.log.name} is not a compile log ({_why(exc)})")
+    log = None
+    texts: list[tuple[str, str, str]] = []
+    if args.statutes is None:
+        try:
+            log = _read_log(args.log)
+        except (OSError, TooLargeError, UnicodeDecodeError, ValidationError) as exc:
+            return _fail("log", f"{args.log.name} is not a compile log ({_why(exc)})")
+    else:
+        for path in args.statutes:
+            try:
+                _check_size(path)
+                text = path.read_text(encoding="utf-8")
+            except (OSError, TooLargeError, UnicodeDecodeError) as exc:
+                return _fail("statutes", f"{path.name}: {_why(exc)}")
+            texts.append((path.as_posix(), path.name.split("-", 1)[0], text))
     try:
         _check_size(args.rules)
         rf = RulesFile.model_validate(read_yaml(args.rules))
@@ -459,11 +485,20 @@ def _clause_ledger(args: argparse.Namespace) -> int:
     for target in (csv_path, md_path):
         if not target.parent.is_dir():
             return _fail("unwritable", f"folder for {target.name} does not exist")
-        if target.resolve() in {args.rules.resolve(), args.log.resolve()}:
+        if target.resolve() in {p.resolve() for p in inputs}:
             return _fail("unwritable", f"{target.name} is an input")
         if target.exists() and not args.force:
             return _fail("unwritable", f"{target.name} already exists (use --force)")
-    ledger = build_ledger(log, rf, rules_name=args.rules.as_posix(), review=review)
+    name = args.rules.as_posix()
+    if log is None:
+        try:
+            ledger = split_ledger(
+                rf, texts, rules_name=name, subsection=args.subsection
+            )
+        except SplitRefused as exc:
+            return _fail("statutes", str(exc))
+    else:
+        ledger = build_ledger(log, rf, rules_name=name, review=review)
     if ledger.fallback:
         print(f"fallback: {ledger.fallback}", file=sys.stderr)
     try:
