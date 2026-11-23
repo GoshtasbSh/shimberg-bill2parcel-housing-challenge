@@ -77,7 +77,7 @@ Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path
 - beta_cap = 10 / sd(g) = 0.082005 (estimate; protocol `thresholds.beta_cap`, re-measured on the current parcels, FGIO snapshot 2026-11-16; see the erratum in section 3).
 
 **A6. Demand caps supply.**
-- County five-year units are capped by a demand ceiling (D-1.14, method §28): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (`ceiling_units_per_year`, estimate), times (1 - group quarters share) / (1 - v), with v the vacant-for-sale-or-rent share (ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
+- County five-year units are capped by a demand ceiling (D-1.14, method §28): households from BEBR growth, (medium 2030 - estimate 2025) / 5 / average household size 2025 (the bebr-projections column `ceiling_units_per_year`, computed from the bulletins, estimate), times (1 - group quarters share) / (1 - v), with v the share of units vacant for rent or sale, including rented or sold but not occupied (B25004 cells 002 to 005; ACS 2020-2024 B25002, B25004, B26001, B01003), and never below the observed BPS permits of the five full years before the run. Alachua: 1,389.2 from BEBR, 1,374.5 with the two terms, 2,329.6 units per year from observed permits 2021-2025 (11,648), so the observed floor sets the ceiling.
 - Where the ceiling binds in at least 50% of draws, the headline is labelled demand-limited (`demand_limited_binding_share` 0.5, estimate; method §23).
 
 **A7. Pro forma values.** The main keys, from the 2.x assumption set:
@@ -140,9 +140,9 @@ Cleaning steps (docs/data.md has each in full):
 2. **Eligibility.** For each parcel and option, decide whether the option is allowed, by right or by review (method §3).
 3. **Envelope.** Find the units that fit: lot area x density / 43,560, the lot-per-unit, coverage, height and the transit bonus, floored (method §4).
 4. **Pro forma.**
-   - Value: V = (u x r x 12 x (1 + rent premium) x (1 - vacancy) x (1 - opex) - insurance) / (cap rate + millage / 1000).
-   - Cost: hard cost, soft cost, fees, parking, review and financing.
-   - Residual: RLV = V - cost.
+   - Value (rental options): V = (u x r x 12 x (1 + rent premium) x (1 - vacancy) x (1 - opex) - insurance) / (cap rate + millage / 1000 x just / market), where a set-aside caps the rent of its share of units; the just / market factor is 1 where it is not known (A1-5a row 5). A for-sale option (townhouse, single_family_detached) with SDF recent-build sales is valued as unit sq ft x price per sq ft, with no cap rate or millage (V14a, D-1.44).
+   - Cost: hard cost, soft cost, fees, parking and review (the cost total C), then financing: the carry and loan closing taxes of a loan of min(loan_to_cost x C, the loan-to-value cap x V).
+   - Residual: RLV = V - (1 + builder margin) x C - carry - loan taxes.
    - Margin: g = RLV / acquisition - 1, with acquisition = just value plus the deed stamp tax plus demolition (method §5).
 5. **Hazard (2.x).** Per draw and atom, apply the smooth rule of A3 to the valid options. Then units_5 = units x (1 - (1 - P)^5), capped by the county demand ceiling.
 6. **ADU class.** ADUs have their own hazard, P_a = logistic(alpha_ADU + beta x g_ADU), never in the option set or the BPS fit. alpha_ADU is solved so that today's eligible lots match the registered annual ADU rate: 9.333 to 19.154 a year in Gainesville, 20,924 eligible lots (protocol `adu_rate`; Gainesville AHAC counts applied countywide as PROXY, estimate).
@@ -150,8 +150,9 @@ Cleaning steps (docs/data.md has each in full):
 8. **Effect.** effect = homes(bill) - homes(today), on the same draws, so shared noise cancels (D-1.1, D-4.5).
 9. **Aggregate.** County results are summed to the state per draw. The median and the 80% interval are taken over the 1,024 draws.
 
-**Uncertainty draws.** Scrambled Sobol points over 64 append-only columns (method §20, 2.x hazard run):
-- columns 0 to 13: the drawn assumption keys;
+**Uncertainty draws.** Scrambled Sobol points over 64 append-only columns (method §21, 2.x hazard run):
+- columns 0 to 13: the drawn assumption keys of protocol `dims` (columns 9 to 12, the take-up and veto keys, are retired in 2.x and stay as reserved columns, append-only);
+- column 14: the developer floor uniform `r_dev_u` (benchmark 4);
 - column 15: e;
 - columns 16 to 26: the state and regional shocks, sd 0.7874, pooled method of moments (fitted file `shock_sd`, estimate);
 - column 27: the ADU rate.
@@ -203,7 +204,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 
   The p10 of the capacity bills is 808.8 and 792.5 at beta 0 and 0.0 above it; the fees p10 rises from 32.3 to 71.2. Read: as builders respond more to the margin, the cost-only bills (fees, parking) gain, and the median of the capacity bills falls (missing-middle 4,345.7 to 3,352.2) because today rises toward the ceiling, while their upper tail stays. The ranking of the bills therefore depends on beta, which the study evidence does not identify (A5). This is why the sweep is shown beside every headline.
 - **Group sensitivity.** Sensitivity bars come from the group Sobol job (V26). They rank the drawn assumption groups by their share of the outcome variance.
-- **Editable values.** Every key in section 2 is editable in the assumption set or the UI settings. A changed value gives a new assumption set version and a new run hash, so two runs are never confused.
+- **Editable values.** Every assumption-set key in section 2 is editable in the assumption set or the UI settings. The pre-registered values (choice_scale, the e prior, beta_cap and the beta point, validation/protocol.yaml) are fixed by the protocol sha, and `ceiling_units_per_year` is a data column, not a key. A changed value gives a new assumption set version and a new run hash, so two runs are never confused.
 
 ## 7. Intended users and appropriate use cases
 
