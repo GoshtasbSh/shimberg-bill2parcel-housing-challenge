@@ -19,11 +19,13 @@ type Chance = {
 /** The resolution of a share from 1,024 simulated futures (D-3.9: an SE below it reads "< 1 in 1,024", never 0). */
 const RESOLUTION = 1 / 1024;
 
-/** The chance's SE in the line's own unit (X in 10), two significant figures; below 1/1024 "SE < 1 in 1,024"; none "SE pending". */
+/** A chance's SE in the line's own unit (lead 2026-11-23): "± 0.2 in 10" (one decimal); below 1/1024 "< 1 in 1,024"; at or above
+ * 1/1024 but rounding to 0.0 "± < 0.1 in 10"; none "SE pending". */
 export function seOfChance(se: number | null | undefined): string {
   if (se === null || se === undefined || !Number.isFinite(se)) return "SE pending";
-  if (se < RESOLUTION) return "SE < 1 in 1,024";
-  return `SE ${String(Number((se * 10).toPrecision(2)))} in 10`;
+  if (se < RESOLUTION) return "< 1 in 1,024";
+  const tenth = Math.round(se * 100) / 10;
+  return tenth === 0 ? "± < 0.1 in 10" : `± ${tenth.toFixed(1)} in 10`;
 }
 
 /** X in 10 from a share: a small positive share reads "under 1", a share just below 1 reads "over 9", never 0 or 10 by rounding. */
@@ -49,10 +51,10 @@ export function chanceLine(f: Chance, scope: "state" | "county"): string | null 
   return `Chance it adds more than about ${about(f.threshold)} homes (T: ${rule}): ${tenths(f.p_meaningful)} in 10 (${seOfChance(f.se_p_meaningful)}).`;
 }
 
-/** The drill line: P(> 0) with its assumption line; null without p_gt0. */
-export function drillLine(f: { p_gt0?: number | null }): string | null {
+/** The drill line: P(> 0) with its own SE (se_p_gt0, seOfChance) and its assumption line; null without p_gt0. */
+export function drillLine(f: { p_gt0?: number | null; se_p_gt0?: number | null }): string | null {
   if (f.p_gt0 === null || f.p_gt0 === undefined) return null;
-  return `Chance it is above zero: ${tenths(f.p_gt0)} in 10. ${ABOVE_ZERO_LINE}`;
+  return `Chance it is above zero: ${tenths(f.p_gt0)} in 10 (${seOfChance(f.se_p_gt0)}). ${ABOVE_ZERO_LINE}`;
 }
 
 /** The flip-input line of a ranking Figure; null without one. */
