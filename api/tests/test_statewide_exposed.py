@@ -1,7 +1,7 @@
 """Tests of the statewide-job refusal on an exposed bind (ARCH-24 (f), gate 5.8, V27
 WP2b): when the bind host is not loopback, a job that would cover any county beyond
 Alachua (CO_NO 11) answers 403 statewide_not_on_exposed_server before anything is
-queued, on every job route of main (run, layer refresh, sensitivity, calibrate). A
+queued, on every job route of main (run, layer refresh, sensitivity, calibrate, variant). A
 loopback statewide server and an exposed Alachua job are not blocked. Session V27
 made them before the code; passwords and hashes are fixture values."""
 
@@ -152,3 +152,27 @@ def test_an_exposed_calibrate_job_on_a_statewide_run_is_refused(
             _no_jobs(c)
         else:
             assert r.status_code == 202  # queued: an Alachua run may calibrate
+
+
+@pytest.mark.parametrize(("counties", "refused"), [([1, 11], True), ([11], False)])
+def test_an_exposed_variant_job_on_a_statewide_run_is_refused(
+    exposed: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    counties: list[int],
+    refused: bool,
+) -> None:
+    """The variants route (V25b) queues a whole new run of the parent's counties, so
+    an exposed bind refuses it for a statewide parent like every other job route."""
+    monkeypatch.setattr(runs, "project_run", lambda *a: (None, tmp_path, None))
+    monkeypatch.setattr(runs, "read_manifest", lambda folder: _run_of(counties))
+    with _client(exposed) as c:
+        _login(c)
+        r = c.post(
+            "/api/projects/p1/runs/r1/variants", json={"layers": "-zoning-verified"}
+        )
+        if refused:
+            assert r.status_code == 403 and r.json()["code"] == CODE
+            _no_jobs(c)
+        else:
+            assert r.status_code == 202  # queued: an Alachua parent may vary
