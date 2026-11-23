@@ -20,6 +20,8 @@ This report covers branch v3/V26-analyses (from main 594ccd5, after F7 and V26-s
 ## Found on main (not fixed here)
 - `reuse.verify_run_folder` refuses the synthetic 2.x run of test_v26_sensitivity on main 594ccd5 with "its numeric fingerprint lists other outputs": the fingerprint has 8 files, the manifest outputs 15 (atoms/12001.parquet, atoms/replay.json, deterministic/..., places.parquet are not fingerprinted). So an identical 2.x run published twice is refused at reuse instead of reused. Owner: the lead decides (numprint or reuse).
 
+- The app's Reproduce page reads the run's analyses from the published run.json (`run.analyses`, app/src/data/source.ts parseRun, absent reads as []), but publish.run_payload writes run_hash, run_id, lock_sha, seed and engine_version only. So a listed analysis never reaches the static site until publish adds `"analyses": manifest.analyses` to bundle["run"] (one line; it changes every published run.json). Not changed here (publish.py scope); for the lead.
+
 ## NOT DONE
 - Full make test lint (lock). Judged numbers: none (no hot path changed; add_analysis runs once per job).
 
@@ -29,5 +31,7 @@ This report covers branch v3/V26-analyses (from main 594ccd5, after F7 and V26-s
 | Lock | exclusive flock on manifest.json, inode re-check | design choice |
 | Notice text | REPUBLISH sentence above | design choice, lead to confirm |
 | BY_CONSTRUCTION label | lead's words 2026-11-22 | lead decision |
+
+graphify: 3 queries. 1: run manifest lock and publish state (schema nodes only, not useful; grep found the locks). 2: callers of run_sensitivity and _sensitivity_work (cli main, publish.run_payload, run_sweep: confirmed the append sits only on the job path). 3: readers of RunManifest.analyses (3 nodes, incomplete; grep then found the app's Reproduce page and the publish gap above).
 
 READY: unblocks the lead's check of v3/V26-analyses (F7 analyses helper)
