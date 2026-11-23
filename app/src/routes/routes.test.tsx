@@ -3,8 +3,8 @@
 // into the static group (the D1/M1 home page), so the static count is 1 and / shows the D1 heading. Session V28 (BN-3) checks routes/app.ts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useNavigate } from "react-router";
 import { describe, expect, it } from "vitest";
 import App from "../App";
 import { HOME } from "../content/home";
@@ -37,6 +37,21 @@ describe("route registries", () => {
   it("keeps / working", async () => {
     render(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>);
     expect(await screen.findByRole("heading", { level: 1, name: HOME.title }, { timeout: 5000 })).toBeInTheDocument();
+  });
+  it("moving between two unknown paths returns focus to the catch-all h1 (F7-9, checker LOW)", async () => {
+    let go: (to: string) => void = () => {};
+    function Nav(): null {
+      const navigate = useNavigate();
+      go = (to) => void navigate(to);
+      return null;
+    }
+    render(<MemoryRouter initialEntries={["/no-such-page"]}><Nav /><App /></MemoryRouter>);
+    const h1 = await screen.findByRole("heading", { level: 1, name: VOCAB.terms.page_not_found.label }, { timeout: 5000 });
+    await waitFor(() => expect(h1).toHaveFocus());
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(h1).not.toHaveFocus();
+    act(() => go("/another-missing-page"));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: VOCAB.terms.page_not_found.label })).toHaveFocus());
   });
   it("the catch-all page's copied link labels equal the shell's (F7-9, first-route bytes)", async () => {
     const { NOT_FOUND_LABELS } = await import("../data/NotFound");

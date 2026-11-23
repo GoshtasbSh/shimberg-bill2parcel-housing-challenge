@@ -4,7 +4,7 @@
 // App.tsx loads it lazily. It imports no module the first route holds alone (not PageState or kit/Card): sharing one made the bundler
 // split them out of the entry chunk, +744 B gzip on the first route (checker, 2026-11-22). Its focus effect matches useFocusH1.
 import { useLayoutEffect, useRef } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { VOCAB } from "../api/vocab";
 
 const NOT_FOUND = VOCAB.terms.page_not_found;
@@ -17,7 +17,9 @@ export const NOT_FOUND_LABELS = { mainNav: "Main", brand: "Bill2Parcel", how: "H
 export default function NotFound(): React.JSX.Element {
   const labels = NOT_FOUND_LABELS;
   const h1 = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => h1.current?.focus(), []);
+  // Re-run on each path: back or forward between two unknown paths keeps this page mounted (checker LOW, 2026-11-22).
+  const { pathname } = useLocation();
+  useLayoutEffect(() => h1.current?.focus(), [pathname]);
   return (
     <main id="main" style={{ padding: 24, maxWidth: 720, margin: "0 auto" }} data-page-state="not_found">
       <nav aria-label={labels.mainNav} className="t-body-small" style={{ display: "flex", flexWrap: "wrap", gap: 16, marginBottom: 16 }}>
