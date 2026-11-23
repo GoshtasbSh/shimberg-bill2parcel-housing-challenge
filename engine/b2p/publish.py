@@ -434,58 +434,209 @@ GRID_NOT_PUBLISHED = "not published: small-cell limit not set"
 # Gate audit 4.6 (D-2.3: name fields dropped; phy_addr1, homestead and state_par_id
 # internal only): what no published file may hold. The site carries Figures, rules and
 # counts, so a hit is a leak. A method id (smooth_max@2.0.0) is not an email: the
-# domain must end in letters. Florida parcel ids are the DOR NAL form 00000-000-000;
-# street addresses are the NAL upper-case form (3609 NW 108TH BLVD).
+# domain must end in letters. Parcel ids are the DOR NAL form 00000-000-000 (or 11
+# digits under a parcel key); street addresses are the NAL upper-case or a mixed-case
+# form. With the parcel store present, its own ids and phy_addr1 values are checked too.
+_NANP = r"[2-9]\d{2}"  # a North American area code or exchange never starts 0 or 1
+_SUFFIX = (
+    "ST|STREET|AVE|AVENUE|RD|ROAD|DR|DRIVE|BLVD|BOULEVARD|LN|LANE|CT|COURT|WAY|TER|"
+    "TERRACE|PL|PLACE|CIR|CIRCLE|HWY|HIGHWAY|PKWY|PARKWAY|LOOP|TRL|TRAIL"
+)
+# Words that open a measure or a phrase, never a street name: "20 PERCENT OF THE AREA
+# ST", "5 MILE WAY", "4 LANE ROAD" are ordinary text (lead checker 2026-11-22).
+_NOT_A_NAME = (
+    "PERCENT|PER|OF|THE|AND|OR|FOR|TO|IN|ON|AT|BY|A|AN|MILE|MILES|FOOT|FEET|ACRE|ACRES|"
+    "STORY|STORIES|UNIT|UNITS|YEAR|YEARS|DAY|DAYS|LANE|LANES|PERSON|PERSONS"
+)
+_WORD = rf"(?!(?i:{_NOT_A_NAME})\b)(?:\d+(?i:st|nd|rd|th)|[A-Z][a-z]+|[A-Z]{{2,}})"
 _PERSONAL_TEXT = {
     "email": re.compile(
         r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w.])"
     ),
-    "phone number": re.compile(r"(?<![\d-])\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\d-])"),
-    "parcel id": re.compile(r"(?<![\w-])\d{5}-\d{3}-\d{3}(?![\w-])"),
+    # 352-555-0147, (352) 555-0147, (352)555-0147, 1-352-..., +1-352-..., and a bare
+    # 3525550147 only when no digit, letter or dash touches it (never inside a hash)
+    "phone number": re.compile(
+        rf"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\({_NANP}\) ?|{_NANP}[ .-]){_NANP}[ .-]\d{{4}}"
+        rf"(?![\w-])|(?<![\w.+-]){_NANP}{_NANP}\d{{4}}(?![\w-])"
+    ),
+    # the DOR NAL form 00000-000-000, with a letter suffix, also after id_ or similar
+    "parcel id": re.compile(r"(?<![A-Za-z0-9-])\d{5}-\d{3}-\d{3}[A-Za-z]?(?![\w-])"),
+    # NAL upper case (3609 NW 108TH BLVD) or mixed case (3609 NW 108th Blvd), with an
+    # abbreviated or full suffix (100 MAIN STREET, 12 OAK DRIVE)
     "street address": re.compile(
-        r"(?<!\w)\d{1,6} (?:[NSEW]{1,2} )?(?:\d+(?:ST|ND|RD|TH)|[A-Z]{2,})"
-        r"(?: [A-Z]{2,})* (?:ST|AVE|RD|DR|BLVD|LN|CT|WAY|TER|PL|CIR|HWY|PKWY|LOOP|TRL)"
-        r"(?!\w)"
+        rf"(?<![\w.,])\d{{1,6}} (?:(?:[NSEW]|NE|NW|SE|SW|North|South|East|West|NORTH|"
+        rf"SOUTH|EAST|WEST) )?{_WORD}(?: {_WORD}){{0,3}} "
+        rf"(?:{_SUFFIX}|{_SUFFIX.title()})\.?(?![\w-])"
     ),
 }
-# b2p.release.PERSONAL_COLUMN, the release's owner, parcel id, situs and mail columns
-_PERSONAL_KEY = re.compile(r"owner|(^|_)own_|parcel_?id|situs|phy_addr|mail")
+# Keys are compared by token (split on _ - . space and case, lead checker 2026-11-22),
+# so a tenure figure (owner_occupied, renter_vs_owner) and mailing or gmail pass. A key
+# is personal when it is one of these columns (DOR NAL OWN_*, PHY_*, PARCEL_ID, situs,
+# mailing address) or an owner/own/phy/situs/mail token followed by a name, address,
+# city, state or zip token.
+_KEY_SPLIT = re.compile(r"[_\-.\s]+|(?<=[a-z])(?=[A-Z])")
+_PERSONAL_KEYS = frozenset(
+    {"owner", "owners", "parcel_id", "parcelid", "parcel_no", "parcel_number", "pin",
+     "folio", "situs", "phyaddr", "phyaddr1", "phyaddr2", "ownaddr", "ownaddr1",
+     "ownaddr2", "ownname", "email", "e_mail", "phone", "telephone", "street_address",
+     "address", "addr"}
+)  # fmt: skip
+_PERSON_HEAD = frozenset({"owner", "owners", "own", "phy", "situs", "mail", "mailing"})
+_PERSON_FIELD = frozenset(
+    {"name", "names", "addr", "addr1", "addr2", "address", "city", "state", "zip",
+     "zipcd", "zipcode", "street", "phone", "email"}
+)  # fmt: skip
+_PARCEL_TOKENS = frozenset({"parcel", "parcels", "pin", "folio"})
+_NODASH_ID = re.compile(r"\d{11}[A-Za-z]?")
 
 
-def _keys(obj: Any) -> set[str]:
-    out: set[str] = set()
+def _key_tokens(key: str) -> list[str]:
+    return [t for t in _KEY_SPLIT.split(key.strip().strip('"')) if t]
+
+
+def _personal_key(key: str) -> bool:
+    tokens = [t.lower() for t in _key_tokens(key)]
+    if "_".join(tokens) in _PERSONAL_KEYS:
+        return True
+    for i, t in enumerate(tokens):
+        if t in _PERSON_HEAD and any(u in _PERSON_FIELD for u in tokens[i + 1 :]):
+            return True
+    return False
+
+
+def _walk(obj: Any) -> tuple[set[str], bool]:
+    """The keys of a parsed JSON value, and whether a parcel-ish key holds an
+    11-digit DOR parcel id written without dashes."""
+    keys: set[str] = set()
+    nodash = False
     stack = [obj]
     while stack:
         o = stack.pop()
         if isinstance(o, dict):
-            out.update(str(k) for k in o)
-            stack.extend(o.values())
+            for k, v in o.items():
+                keys.add(str(k))
+                if isinstance(v, str | int) and not isinstance(v, bool):
+                    tokens = {t.lower() for t in _key_tokens(str(k))}
+                    if tokens & _PARCEL_TOKENS and _NODASH_ID.fullmatch(str(v)):
+                        nodash = True
+                stack.append(v)
         elif isinstance(o, list):
             stack.extend(o)
-    return out
+    return keys, nodash
+
+
+def _parsed(text: str) -> list[Any] | None:
+    """The file as JSON, else as JSON lines, else None."""
+    try:
+        return [json.loads(text)]
+    except ValueError:
+        pass
+    lines = [line for line in text.splitlines() if line.strip()]
+    try:
+        return [json.loads(line) for line in lines] if len(lines) > 1 else None
+    except ValueError:
+        return None
 
 
 def personal_data(data: bytes) -> str | None:
     """What personal data a published file holds (gate audit 4.6), or None: an email,
-    phone number, parcel id or street address in its text, or a JSON key named like an
-    owner, parcel id, situs, physical or mailing address column. The kind and the
-    offset or key class are named, never the value."""
+    phone number, parcel id or street address in its text, or a key (JSON, JSON lines
+    or a CSV header) named like an owner, parcel id, situs, physical or mailing
+    address column. The kind and the offset or key class are named, never the value."""
     text = data.decode("utf-8", errors="replace")
     for kind, pattern in _PERSONAL_TEXT.items():
         found = pattern.search(text)
         if found is not None:
             return f"{kind} at byte offset {found.start()}"
-    try:
-        keys = _keys(json.loads(text))
-    except ValueError:
-        return None
-    if any(_PERSONAL_KEY.search(k.lower()) for k in keys):
+    docs = _parsed(text)
+    keys: set[str] = set()
+    if docs is None:
+        header = text.split("\n", 1)[0]
+        keys = set(header.split(",")) if "," in header else set()
+    for doc in docs or []:
+        found_keys, nodash = _walk(doc)
+        if nodash:
+            return "a parcel id without dashes under a parcel key"
+        keys |= found_keys
+    if any(_personal_key(k) for k in keys):
         return "a key named like an owner, parcel id, situs or mailing column"
     return None
 
 
-def _no_personal_data(name: str, data: bytes, where: str) -> None:
+# The exact check (lead checker 2026-11-22): when the parcel store is present at
+# publish, no published file may hold one of its parcel ids (any table, any form the
+# table stores) or one of its NAL phy_addr1 values; with no store it is skipped.
+_ID_TABLES = ("nal-dor", "sdf-dor", "parcels-fgio", "parcels-fgio-rest",
+              "parcels-mapdata-dor")  # fmt: skip
+_ID_TOKEN = re.compile(r"[0-9][0-9A-Za-z-]{5,}")
+_ADDR_START = re.compile(r"(?<![0-9A-Z])\d{1,6} ")
+
+
+def _store_values(data: Path) -> tuple[frozenset[str], frozenset[str]] | None:
+    """The parcel ids and phy_addr1 values of the store under data, or None when no
+    store table is present. Read once per publish."""
+    files = {
+        t: sorted((data / "current" / t).glob("co_no=*/part.parquet"))
+        for t in _ID_TABLES
+    }
+    if not any(files.values()):
+        return None
+    import duckdb
+
+    con = duckdb.connect()
+    ids: set[str] = set()
+    addrs: set[str] = set()
+    for table, paths in files.items():
+        for path in paths:
+            cols = {r[0] for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?)",
+                                              [str(path)]).fetchall()}  # fmt: skip
+            if "parcel_id" in cols:
+                ids.update(
+                    r[0]
+                    for r in con.execute(
+                        "SELECT DISTINCT CAST(parcel_id AS VARCHAR) FROM "
+                        "read_parquet(?) WHERE parcel_id IS NOT NULL",
+                        [str(path)],
+                    ).fetchall()
+                )
+            if table == "nal-dor" and "phy_addr1" in cols:
+                addrs.update(
+                    " ".join(str(r[0]).upper().split())
+                    for r in con.execute(
+                        "SELECT DISTINCT phy_addr1 FROM read_parquet(?) WHERE "
+                        "phy_addr1 IS NOT NULL",
+                        [str(path)],
+                    ).fetchall()
+                )
+    con.close()
+    # an address needs a house number and a name (a bare "0" or "UNKNOWN" is no one's)
+    keep = {a for a in addrs if _ADDR_START.match(a + " ") and len(a) >= 6}
+    return frozenset(i for i in ids if len(i) >= 6), frozenset(keep)
+
+
+def _store_hit(data: bytes, store: tuple[frozenset[str], frozenset[str]]) -> str | None:
+    ids, addrs = store
+    text = data.decode("utf-8", errors="replace")
+    if any(t in ids for t in _ID_TOKEN.findall(text)):
+        return "a parcel id of the parcel store"
+    up = " ".join(text.upper().split())
+    for m in _ADDR_START.finditer(up):
+        words = up[m.start() : m.start() + 80].split(" ")
+        for n in range(2, min(len(words), 9) + 1):
+            if " ".join(words[:n]).rstrip('",;:.') in addrs:
+                return "a phy_addr1 value of the parcel store"
+    return None
+
+
+def _no_personal_data(
+    name: str,
+    data: bytes,
+    where: str,
+    store: tuple[frozenset[str], frozenset[str]] | None = None,
+) -> None:
     found = personal_data(data)
+    if found is None and store is not None:
+        found = _store_hit(data, store)
     if found is not None:
         raise ExportRefused(
             f"refused: {name} of {where} holds personal data ({found}); the site "
@@ -571,6 +722,9 @@ def publish_site(
         if key in seen:
             raise ExportRefused(f"refused: run id {p.run_id!r} is published twice")
         seen.add(key)
+    from b2p.download import data_dir
+
+    store = _store_values(data_dir())
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".{out.name}.tmp-{secrets.token_hex(6)}"
     try:
@@ -584,13 +738,13 @@ def publish_site(
                 target = (run_dir / name).resolve()
                 if not target.is_relative_to(run_dir.resolve()):
                     raise ExportRefused(f"refused: run file {name!r} leaves its folder")
-                _no_personal_data(name, data, f"run {p.run_id!r}")
+                _no_personal_data(name, data, f"run {p.run_id!r}", store)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 shas[p.run_id][name] = hashlib.sha256(data).hexdigest()
         bills, manifest = _site(chosen, k, shas)
-        _no_personal_data(BILLS_FILE, bills, "the site")
-        _no_personal_data(MANIFEST_FILE, manifest, "the site")
+        _no_personal_data(BILLS_FILE, bills, "the site", store)
+        _no_personal_data(MANIFEST_FILE, manifest, "the site", store)
         (tmp / BILLS_FILE).write_bytes(bills)
         (tmp / MANIFEST_FILE).write_bytes(manifest)  # last: marks a complete site
         swap_dir(tmp, out)  # on a failed swap the previous site is put back

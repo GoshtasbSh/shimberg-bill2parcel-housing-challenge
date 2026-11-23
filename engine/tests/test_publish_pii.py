@@ -103,3 +103,134 @@ def test_ordinary_site_text_is_not_personal_data(text: str) -> None:
 def test_the_report_names_the_kind_never_the_value() -> None:
     found = personal_data(dumps({"note": "jane.doe@example.org"}))
     assert found is not None and "email" in found and "jane" not in found
+
+
+# Lead checker on e372e4a (2026-11-22): the gaps below. Session V27 added these tests
+# before the fixes.
+MORE_PLANTED = {
+    "phone-1-prefix": {"note": "call 1-352-555-0147"},
+    "phone-plus1": {"note": "call +1-352-555-0147"},
+    "phone-no-space": {"note": "call (352)555-0147 today"},
+    "phone-bare": {"note": "call 3525550147 today"},
+    "parcel-suffix": {"note": "lot 06041-001-000A"},
+    "parcel-prefixed": {"note": "see id_06041-001-000"},
+    "parcel-nodash-key": {"rows": [{"parcel": "06041001000"}]},
+    "street-mixed": {"note": "the lot at 3609 NW 108th Blvd"},
+    "street-word": {"note": "send to 100 MAIN STREET"},
+    "street-drive": {"note": "near 12 OAK DRIVE"},
+    "key-dash": {"rows": [{"parcel-id": "x"}]},
+    "key-phyaddr": {"rows": [{"phyaddr": "x"}]},
+    "key-spaced": {"rows": [{"Owner Name": "x"}]},
+    "key-mailing-address": {"mailing_address": "x"},
+}
+
+
+@pytest.mark.parametrize("case", sorted(MORE_PLANTED))
+def test_more_personal_data_forms_are_found(case: str) -> None:
+    assert personal_data(dumps(MORE_PLANTED[case])) is not None, case
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"fips,owner_name,units\n12001,x,3\n",  # a CSV header
+        b'{"units": 1}\n{"parcel_id": "x"}\n',  # JSON lines
+    ],
+)
+def test_keys_of_csv_and_json_lines_are_checked(body: bytes) -> None:
+    assert personal_data(body) is not None
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["owner_occupied", "ownership_share", "renter_vs_owner", "mailing", "gmail",
+     "Owner-Occupied units", "owner_occupied_share"],
+)  # fmt: skip
+def test_a_tenure_or_ordinary_key_is_not_personal_data(key: str) -> None:
+    # ACS owner-occupied tenure is a published figure, never a person
+    assert personal_data(dumps({"rows": [{key: 0.62}]})) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "20 PERCENT OF THE AREA ST",
+        "within a 5 MILE WAY of the stop",
+        "values 352, 555, 0147 and 123 456 7890",
+        "sha256 3525550147a9e1f0c3525550147b",
+        "epoch 1763769600 and fips 12001",
+        "2025-07-01 to 2026-06-30",
+        "smooth_max@2.0.0",
+        "a 4 lane road and 2 story building",
+        "count 06041001000 of nothing",
+    ],
+)
+def test_more_ordinary_text_is_not_personal_data(text: str) -> None:
+    assert personal_data(dumps({"note": text})) is None
+
+
+def test_personal_data_in_publish_json_is_refused(tmp_path: Path) -> None:
+    # publish.json lists each run file by name; a name holding an email is refused
+    def files(project_id: str, folder: Path, k: int | None) -> dict[str, bytes]:
+        del folder, k
+        return {SOURCE_FILE: dumps({"project_id": project_id}),
+                "jane.doe@example.org.json": dumps({"units": 1})}  # fmt: skip
+
+    out = tmp_path / "site"
+    with pytest.raises(
+        ExportRefused, match=r"publish\.json of the site holds personal data"
+    ):
+        publish_site(_ws(tmp_path), out, _config(tmp_path), run_files=files)
+    assert not out.exists()
+
+
+def _store(data: Path, ids: list[str], addrs: list[str]) -> None:
+    import duckdb
+
+    nal = data / "current" / "nal-dor" / "co_no=11"
+    nal.mkdir(parents=True)
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (parcel_id VARCHAR, phy_addr1 VARCHAR)")
+    con.executemany("INSERT INTO t VALUES (?, ?)", list(zip(ids, addrs, strict=True)))
+    con.execute(f"COPY t TO '{nal / 'part.parquet'}' (FORMAT parquet)")
+    con.close()
+
+
+@pytest.mark.parametrize(
+    "note",
+    ["the plot 99887766554 here", "at 77 QUIET HOLLOW, said the note"],
+)
+def test_a_value_of_the_parcel_store_is_refused_when_the_store_is_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, note: str
+) -> None:
+    # neither form matches a pattern (no dash, no street suffix): only the store knows
+    data = tmp_path / "data"
+    _store(data, ["99887766554", "11122233344"], ["77 QUIET HOLLOW", "5 ELM"])
+    monkeypatch.setenv("B2P_DATA_DIR", str(data))
+    assert personal_data(dumps({"note": note})) is None
+
+    def files(project_id: str, folder: Path, k: int | None) -> dict[str, bytes]:
+        del folder, k
+        return {SOURCE_FILE: dumps({"project_id": project_id}),
+                "run.json": dumps({"note": note})}  # fmt: skip
+
+    out = tmp_path / "site"
+    with pytest.raises(ExportRefused, match="parcel store") as err:
+        publish_site(_ws(tmp_path), out, _config(tmp_path), run_files=files)
+    assert "99887766554" not in str(err.value) and "QUIET" not in str(err.value)
+    assert not out.exists()
+
+
+def test_no_store_skips_the_exact_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_DATA_DIR", str(tmp_path / "no-data"))
+
+    def files(project_id: str, folder: Path, k: int | None) -> dict[str, bytes]:
+        del folder, k
+        return {SOURCE_FILE: dumps({"project_id": project_id}),
+                "run.json": dumps({"note": "the plot 99887766554 here"})}  # fmt: skip
+
+    out = tmp_path / "site"
+    publish_site(_ws(tmp_path), out, _config(tmp_path), run_files=files)
+    assert (out / "publish.json").is_file()
