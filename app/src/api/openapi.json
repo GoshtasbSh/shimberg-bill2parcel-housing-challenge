@@ -3156,6 +3156,48 @@
         "title": "Level",
         "type": "object"
       },
+      "LeverOut": {
+        "description": "One lever a W6 slider may move: its exact levels (rising) and its default.",
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "unit",
+          "levels",
+          "default",
+          "source"
+        ],
+        "title": "LeverOut",
+        "type": "object"
+      },
       "Limitation": {
         "additionalProperties": false,
         "properties": {
@@ -10481,6 +10523,89 @@
           }
         },
         "summary": "Get Funnel"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/levers": {
+      "get": {
+        "description": "The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in\nthe registered order; 404 for an unknown run, 409 for an unfinished one.",
+        "operationId": "list_levers_api_projects__project_id__runs__run_id__levers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeverOut"
+                  },
+                  "title": "Response List Levers Api Projects  Project Id  Runs  Run Id  Levers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Levers"
       }
     },
     "/api/projects/{project_id}/runs/{run_id}/parcels": {

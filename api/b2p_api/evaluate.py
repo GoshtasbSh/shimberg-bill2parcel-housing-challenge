@@ -285,6 +285,37 @@ def evaluate_point(
     return _json(data)
 
 
+class LeverOut(BaseModel):
+    """One lever a W6 slider may move: its exact levels (rising) and its default."""
+
+    id: str
+    label: str
+    unit: str
+    levels: list[float]
+    default: float
+    source: str
+
+
+@router.get("/projects/{project_id}/runs/{run_id}/levers")
+def list_levers(project_id: str, run_id: str, s: SettingsDep) -> list[LeverOut]:
+    """The levers of a finished run's sliders (assumptions/levers.yaml, F6 W6), in
+    the registered order; 404 for an unknown run, 409 for an unfinished one."""
+    _run_folder(s, project_id, run_id)
+    table = load_levers()
+    return [
+        LeverOut(
+            id=lid,
+            label=table[lid].label,
+            unit=table[lid].unit,
+            levels=list(table[lid].levels),
+            default=table[lid].default,
+            source=table[lid].source,
+        )
+        for lid in LEVER_IDS
+        if lid in table
+    ]
+
+
 @router.get("/projects/{project_id}/runs/{run_id}/points/{lever}/{level}")
 def read_point(
     project_id: str, run_id: str, lever: str, level: str, s: SettingsDep

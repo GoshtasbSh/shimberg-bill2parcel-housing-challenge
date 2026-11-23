@@ -333,3 +333,32 @@ def test_minus_zero_is_the_zero_level_on_both_routes(
     folder = runs.store.project_dir(settings, pid) / "runs" / rid
     names = sorted(p.name for p in (folder / "levers/points/fee_multiplier").iterdir())
     assert names == ["0.0.json"], names
+
+
+def test_the_levers_of_a_finished_run_list_every_lever_with_its_levels(
+    client: TestClient, done_run: tuple[str, str]
+) -> None:
+    # F6 (W6 sliders): the page reads the levers it may slide and their exact levels
+    from b2p.levers import LEVER_IDS, load_levers
+
+    pid, rid = done_run
+    r = client.get(f"/api/projects/{pid}/runs/{rid}/levers")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    table = load_levers()
+    assert [x["id"] for x in body] == [x for x in LEVER_IDS if x in table]
+    for x in body:
+        lever = table[x["id"]]
+        assert x["levels"] == list(lever.levels)
+        assert x["default"] == lever.default and x["default"] in x["levels"]
+        assert (x["label"], x["unit"]) == (lever.label, lever.unit)
+
+
+def test_the_levers_of_an_unknown_run_are_refused(
+    client: TestClient, done_run: tuple[str, str]
+) -> None:
+    pid, _ = done_run
+    r = client.get(f"/api/projects/{pid}/runs/nope/levers")
+    assert r.status_code == 404 and r.json()["code"] != "not_found", (
+        r.text
+    )  # the API's own refusal, not a missing route

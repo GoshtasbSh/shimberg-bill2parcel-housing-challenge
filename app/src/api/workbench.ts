@@ -28,6 +28,7 @@ export type CountyResult = S["CountyResult"];
 export type FunnelStage = S["FunnelStage"];
 export type InputCheck = S["InputCheck"];
 export type RemovedLayer = S["RemovedLayer"];
+export type LeverOut = S["LeverOut"];
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -134,6 +135,23 @@ export function workbenchApi(t: Transport) {
     runCheck: (id: string, runId: string) => call<InputCheck>("GET", `${P}/runs/{run_id}/check`, { project_id: id, run_id: runId }),
     runCounties: (id: string, runId: string, scenario: string) => call<CountyResult[]>("GET", `${P}/runs/{run_id}/counties`, { project_id: id, run_id: runId }, { query: { scenario } }),
     runFunnel: (id: string, runId: string, scenario: string) => call<FunnelStage[]>("GET", `${P}/runs/{run_id}/funnel`, { project_id: id, run_id: runId }, { query: { scenario } }),
+    // Session V27 (F6 WP1): the W6 sliders over V25's routes. evaluate answers the point at once (200), or the job the server made of a
+    // point too slow for the live lane (202, D-4.6); readPoint reads a saved point back, null while it is not made yet (404 no_point).
+    listLevers: (id: string, runId: string) => call<LeverOut[]>("GET", `${P}/runs/{run_id}/levers`, { project_id: id, run_id: runId }),
+    evaluate: async (id: string, runId: string, lever: string, level: number): Promise<{ kind: "point"; point: unknown } | { kind: "job"; job_id: string }> => {
+      const template = `${P}/runs/{run_id}/evaluate`;
+      const res = await t.send({ method: "POST", path: template.replace("{project_id}", enc(id)).replace("{run_id}", enc(runId)), template, body: { lever, level } });
+      if (res.status >= 400) throw new ApiError(res.status, res.body as Partial<ApiErrorBody> | null);
+      return res.status === 202 ? { kind: "job", job_id: String((res.body as Job).id) } : { kind: "point", point: res.body };
+    },
+    readPoint: async (id: string, runId: string, lever: string, level: number): Promise<unknown> => {
+      try {
+        return await call<unknown>("GET", `${P}/runs/{run_id}/points/{lever}/{level}`, { project_id: id, run_id: runId, lever, level: String(level) });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404 && e.code === "no_point") return null; // an unknown run stays an error
+        throw e;
+      }
+    },
   };
 }
 
