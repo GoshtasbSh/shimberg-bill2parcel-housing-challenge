@@ -29,7 +29,7 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 
-from b2p import figure, io, runs
+from b2p import figure, io, runs, vocab
 from b2p.hazard import Overrides
 from b2p.manifests import CountyResult, StateResult
 from b2p.outcome_draws import outcome_draws_of, outcome_table
@@ -157,7 +157,7 @@ def _point_body(
         "levers_sha": _sha(levers_file),
         "lever": lever_id,
         "level": float(level) + 0.0,  # -0.0 is the 0.0 level (one body)
-        "answers": json.loads(answers.model_dump_json()),
+        "answers": _no_feedback(json.loads(answers.model_dump_json())),
         # the ADU class is published apart from the Figures (D-1.41): the point
         # carries its rows too, as the run's adu.json holds them
         "adu": json.loads(runs.canonical_bytes(files[runs.ADU_FILE])),
@@ -165,6 +165,18 @@ def _point_body(
     if synthetic:
         body["synthetic"] = True
     return body
+
+
+def _no_feedback(answers: dict[str, Any]) -> dict[str, Any]:
+    """Add the no-feedback line (lead decision 2026-11-22, D-3.2, G142) to the
+    cannot_say of every Figure of a point: a point moves one input with rents, land
+    prices and the permit trend held. The words are the vocab term, so they travel
+    with the numbers into saved points, grids and the static export."""
+    line = vocab.label("terms", "no_feedback")
+    for fig in answers["figures"]:
+        if line not in fig["cannot_say"]:
+            fig["cannot_say"].append(line)
+    return answers
 
 
 def _dumps(obj: Mapping[str, Any]) -> bytes:

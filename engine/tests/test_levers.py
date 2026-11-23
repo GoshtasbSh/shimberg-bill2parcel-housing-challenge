@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from b2p import figure, levers, livestore
+from b2p import figure, levers, livestore, vocab
 from test_v21_run_v2 import (  # noqa: F401 (pytest fixtures)
     _class_baseline,
     _fitted_paths,
@@ -49,6 +49,8 @@ def test_the_default_point_is_the_runs_own_figures(
     data: Path,  # noqa: F811
 ) -> None:
     want = json.loads(figure.answers_from_run(run).model_dump_json())
+    for fig in want["figures"]:  # a point adds the no-feedback line (D-3.2, G142)
+        fig["cannot_say"].append(vocab.label("terms", "no_feedback"))
     adu = json.loads((run / "adu.json").read_text(encoding="utf-8"))
     for lever in levers.load_levers().values():
         if lever.id == "r_dev":
@@ -309,3 +311,31 @@ def test_a_saved_point_of_another_data_lock_is_stale(
     manifest["lock_sha"] = "d" * 64
     (mine / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     assert levers.saved_point(mine, "rent_scale", 1.0) is None
+
+
+NO_FEEDBACK = (
+    "holds rents, land prices and the permit trend fixed: no price or demand feedback"
+)
+
+
+def test_every_point_figure_says_it_has_no_price_or_demand_feedback(
+    run: Path,  # noqa: F811
+    data: Path,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Lead decision (2026-11-22, D-3.2, G142): a lever point moves one input and
+    re-runs the model with rents, land prices and the permit trend held, so every
+    Figure of a point, made now or read back saved, says so in its cannot_say. The
+    words are the engine's vocab term, so they travel with the numbers into saved
+    points and the static export."""
+    assert vocab.label("terms", "no_feedback") == NO_FEEDBACK
+    mine = _copy(run, tmp_path)
+    made = json.loads(levers.evaluate_point(mine, "cost_scale", 1.2, data=data))
+    figs = made["answers"]["figures"]
+    assert figs and all(NO_FEEDBACK in f["cannot_say"] for f in figs)
+    levers.bake(mine, data=data, lever_ids=("cost_scale",))
+    for level in levers.load_levers()["cost_scale"].levels:
+        saved = levers.saved_point(mine, "cost_scale", level)
+        assert saved is not None, level
+        figs = json.loads(saved)["answers"]["figures"]
+        assert figs and all(f["cannot_say"].count(NO_FEEDBACK) == 1 for f in figs)
