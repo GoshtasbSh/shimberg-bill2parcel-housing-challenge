@@ -205,11 +205,17 @@ def fold_patterns(found: AtomSet, cap: int = PATTERN_CAP) -> AtomSet:
         a,
         row=row[order],
         n_rows=len(new_of),
-        **{
-            f: np.asarray(getattr(a, f))[order]
-            for f in ("county", "parcels", "millage", "fin", "carry", "cap",
-                      "units", "cls", "group", "for_sale", "valid")
-        },  # fmt: skip
+        county=np.asarray(a.county)[order],
+        parcels=np.asarray(a.parcels)[order],
+        millage=np.asarray(a.millage)[order],
+        fin=np.asarray(a.fin)[order],
+        carry=np.asarray(a.carry)[order],
+        cap=np.asarray(a.cap)[order],
+        units=np.asarray(a.units)[order],
+        cls=np.asarray(a.cls)[order],
+        group=np.asarray(a.group)[order],
+        for_sale=np.asarray(a.for_sale)[order],
+        valid=np.asarray(a.valid)[order],
         adu=None
         if d is None
         else Adu(*(np.asarray(x)[order] for x in (d.fin, d.carry, d.cap, d.valid))),
@@ -224,10 +230,10 @@ def fold_patterns(found: AtomSet, cap: int = PATTERN_CAP) -> AtomSet:
     s0 = np.asarray(split, np.float64)[order]
     s1 = np.asarray(adu_split, np.float64)[order]
     wide = np.concatenate([s0.reshape(len(s0), -1), s1], axis=1)
-    grouped, keep = group_atoms_keep(moved, wide)
+    grouped, first = group_atoms_keep(moved, wide)
     return AtomSet(
         grouped, list(new_of), found.lots, found.missing,
-        split=s0[keep], adu_split=s1[keep],
+        split=s0[first], adu_split=s1[first],
     )  # fmt: skip
 
 
