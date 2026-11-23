@@ -63,3 +63,6 @@ def test_the_app_pages_claim_no_more_than_the_code() -> None:
     repro = (ROOT / "app/src/content/reproduce.ts").read_text(encoding="utf-8")
     assert "No retired formula can be registered" not in how
     assert "downloads nothing" not in repro
+    # the same overclaim in the README command table (lead, 2026-11-22): it downloads
+    # no data, but uv may sync packages
+    assert "downloads nothing" not in README
