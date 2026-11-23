@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 type Rgba4 = [number, number, number, number];
 import { focusAllSelector } from "../../../src/figma/install";
 import { MASK_CAP_PCT, maskCapFor, parseControl, pngSize, specimenViewport, unreachableControls, validateMaskCaps } from "./checks";
-import { MASK_CAP_CEILINGS, maskExemptions } from "./checks";
+import { MASK_CAP_CEILINGS, MASK_CAP_OVERRIDE_MAX, maskExemptions } from "./checks";
 import { allowedOverflow, frameStrokeMisses, ringCornerRects, radiusMisses, strokeMisses, type BuildRadius, overflowMisses, rootSizeMisses, PASS, ringPaintMisses, TEXT_MASK_AA_PX, tileDiffMisses, tileDiffWorst, validateTileBaselines, type TextWidthRun } from "./checks";
 import { iconBoxMisses, inkSpan, maskRects, paintMisses, validateComponentPaints, type ComponentPaints, segColours, TEXT_COLOUR_TOL, textColourMisses, textDecorationError, textMaskRects, textRunMisses, validateComponentIcons, validateTextWidths, type ComponentIcon, type TextRun, type TextWidthEntry } from "./checks";
 import { aaOnlyMisses, allowanceFor, colourMatches, componentVerdict, diffImages, validateAllowancesFile, type AaAllowance, geometryCheck, maskKeyErrors, normaliseGlyphs, opszMisses, skipAxes, gradientMisses, maskArea, maskGateErrors, parseColours, parseShadows, regionsFromMeta, requiredNodes, shadowMisses, validateMasksFile, withinBox, type EffectStyle, type FigmaNode, type MaskEntry, type Rect } from "./checks";
@@ -1026,7 +1026,7 @@ describe("BN-3 geometry band (H3)", () => {
 describe("mask cap override (H4)", () => {
   const big = (frame = "d2b"): MaskEntry => ({ ...ok, frame, rect: [0, 0, 100, 7] }); // 7% of a 100 x 100 frame
   const caps = [{ frame: "d2b", theme: "light" as const, cap_pct: 7.1, reason: "STATUS F3 masks: BN-1/BN-2", approved_by: "project lead 2026-11-09", approved_date: "2026-11-09" }];
-  it("schema: frame, theme, cap_pct over 0 and at most 12.5, reason, approved_by not PENDING, date, one row per frame and theme", () => {
+  it("schema: frame, theme, cap_pct over 0 and at most 10 (or the frame's own ceiling above 10), reason, approved_by not PENDING, date, one row per frame and theme", () => {
     expect(validateMaskCaps({ mask_caps: caps })).toEqual([]);
     expect(validateMaskCaps({})).toEqual([]);
     expect(validateMaskCaps({ mask_caps: [{ ...caps[0], approved_by: "PENDING" }] }).join()).toMatch(/PENDING/);
@@ -1079,6 +1079,15 @@ describe("FU1 (b): per-frame mask cap ceilings (F3 follow-up 2)", () => {
     expect(maskGateErrors([area(12.6)], 100, 10000, undefined, maskCapFor(caps, "w6", "dark")).join()).toMatch(/over the 12.5% cap/);
     expect(validateMaskCaps({ mask_caps: [row("w6", 12.6)] }).join()).toMatch(/cap_pct|ceiling 12.5/);
     expect(maskCapFor([row("w6", 12.6)], "w6", "light")).toBe(MASK_CAP_PCT);
+  });
+  it("the outer bound stays 10: only a frame whose own ceiling is above 10 (w6) may go past it; a non-w6 row at 11 fails", () => {
+    expect(MASK_CAP_OVERRIDE_MAX).toBe(10);
+    for (const frame of ["d1", "d2b"]) {
+      expect(validateMaskCaps({ mask_caps: [row(frame, 11)] }).join()).toMatch(/at most 10|no approved cap ceiling/);
+      expect(maskCapFor([row(frame, 11)], frame, "light")).toBe(MASK_CAP_PCT);
+    }
+    expect(validateMaskCaps({ mask_caps: [row("d2b", 11)] }).join()).toMatch(/cap_pct must be over 0 and at most 10/);
+    expect(maskCapFor([row("w6", 12.5)], "w6", "light")).toBe(12.5);
   });
   it("plant: an override on m3 (no approved ceiling) fails and is never applied", () => {
     expect(validateMaskCaps({ mask_caps: [row("m3", 5.1)] }).join()).toMatch(/no approved cap ceiling for frame m3/);
