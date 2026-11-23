@@ -27,7 +27,14 @@ import threading
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from b2p.public import LEVER_IDS, atomic_write, load_levers, point_file, saved_point
+from b2p.public import (
+    LEVER_IDS,
+    atomic_write,
+    load_levers,
+    point_file,
+    saved_point,
+    saved_refusal,
+)
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -263,6 +270,11 @@ def evaluate_point(
     saved = _fresh(s, folder, body.lever, level)
     if saved is not None:
         return _json(saved)
+    # a lever the bake refused for this run answers its recorded reason, as the live
+    # path would, without a live evaluate (V25: 1,165 ms p95 on real Alachua)
+    refused = saved_refusal(folder, body.lever, synthetic=s.label == SAMPLE_LABEL)
+    if refused is not None:
+        raise Refusal(409, "evaluate_refused", refused)
     try:
         answer = live_worker(request).evaluate(_args(s, folder, body.lever, level))
     except live.LiveError as exc:

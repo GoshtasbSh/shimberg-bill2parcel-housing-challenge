@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from b2p.levers import LEVERS_FILE
+from b2p.levers import LEVERS_FILE, POINT_SCHEMA
 from b2p.runnames import DEFAULT_SCENARIOS
 from b2p_api import evaluate, runs
 from b2p_api.app import RECORDINGS, Settings, create_app
@@ -30,7 +30,8 @@ RUN = {"benchmarks": list(DEFAULT_SCENARIOS), "draws": 16, "seed": 3}
 # A planted evaluate: the point is the request echoed with the worker's pid; SLOW
 # makes it sleep first. It never imports the engine, so it answers in milliseconds.
 # Each body carries the key a saved point is checked on (checker A1: the run_hash,
-# lock_sha, levers file sha and synthetic stamp), as the engine's points do.
+# lock_sha, levers file sha and synthetic stamp) and the point schema, as the engine's
+# points do.
 PLANTED = """
 import hashlib as _h
 import time as _t
@@ -40,7 +41,8 @@ def _key(args):
     with open(@LEVERS@, "rb") as f:
         sha = _h.sha256(f.read()).hexdigest()
     return {"run_hash": m.get("run_hash"), "lock_sha": m.get("lock_sha"),
-            "levers_sha": sha, "synthetic": bool(args["synthetic"])}
+            "levers_sha": sha, "synthetic": bool(args["synthetic"]),
+            "schema": @SCHEMA@}
 def h_evaluate(args):
     if os.environ.get("B2P_TEST_SLOW") or args["level"] == 2.0:
         _t.sleep(1.5)
@@ -56,7 +58,7 @@ def h_bake(args):
             "wall_s": 0.0}
 HANDLERS["evaluate"] = h_evaluate
 HANDLERS["bake"] = h_bake
-""".replace("@LEVERS@", repr(str(LEVERS_FILE)))
+""".replace("@LEVERS@", repr(str(LEVERS_FILE))).replace("@SCHEMA@", repr(POINT_SCHEMA))
 
 
 @pytest.fixture
@@ -333,3 +335,76 @@ def test_minus_zero_is_the_zero_level_on_both_routes(
     folder = runs.store.project_dir(settings, pid) / "runs" / rid
     names = sorted(p.name for p in (folder / "levers/points/fee_multiplier").iterdir())
     assert names == ["0.0.json"], names
+
+
+def _no_live(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(request: Any) -> Any:
+        raise AssertionError("the live worker was asked")
+
+    monkeypatch.setattr(evaluate, "live_worker", refuse)
+
+
+def test_every_baked_registered_level_is_read_never_live_evaluated(
+    client: TestClient,
+    done_run: tuple[str, str],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lead (2026-11-22, after the V25 quiet bench: a live evaluate on real Alachua is
+    1,165 ms p95, over 150 ms): once the levers job has baked a run, a slider at any
+    registered level of any lever reads the saved bytes and the live worker is never
+    asked, so the default slider points never wait. Only an off-grid point (not a
+    registered level, refused 400) or an unbaked one reaches the live path."""
+    from b2p import levers
+    from b2p_api.app import SAMPLE_LABEL
+
+    pid, rid = done_run
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    key = levers._key(folder, LEVERS_FILE, settings.label == SAMPLE_LABEL)
+    table = levers.load_levers()
+    for lever in table.values():
+        for level in lever.levels:
+            path = levers.point_file(folder, lever.id, level)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            body = {"saved": [lever.id, level], **key, "schema": POINT_SCHEMA}
+            path.write_text(json.dumps(body))
+    _no_live(monkeypatch)
+    for lever in table.values():
+        for level in lever.levels:
+            r = client.post(_url(pid, rid), json={"lever": lever.id, "level": level})
+            assert r.status_code == 200, (lever.id, level, r.text)
+            assert r.json()["saved"] == [lever.id, level]
+    state = client.app.state  # type: ignore[attr-defined]
+    assert getattr(state, "live", None) is None, "no live worker was made"
+
+
+def test_a_lever_the_bake_refused_is_refused_without_the_live_worker(
+    client: TestClient,
+    done_run: tuple[str, str],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A lever the bake recorded as refused for this run (r_dev on a run with no
+    developer parking terms, levers/points/refused.json) answers 409 with the recorded
+    reason, as the live path would, without asking the live worker; a stale record
+    (another run key) is not trusted."""
+    from b2p import levers
+    from b2p_api.app import SAMPLE_LABEL
+
+    pid, rid = done_run
+    folder = runs.store.project_dir(settings, pid) / "runs" / rid
+    key = levers._key(folder, LEVERS_FILE, settings.label == SAMPLE_LABEL)
+    reason = "refused: lever r_dev: the run has no developer parking terms"
+    path = folder / levers.POINTS_DIR / levers.REFUSED_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**key, "refused": {"r_dev": reason}}))
+    _no_live(monkeypatch)
+    level = levers.load_levers()["r_dev"].default
+    r = client.post(_url(pid, rid), json={"lever": "r_dev", "level": level})
+    assert r.status_code == 409, r.text
+    assert r.json()["code"] == "evaluate_refused" and r.json()["reason"] == reason
+    path.write_text(
+        json.dumps({**key, "run_hash": "0" * 64, "refused": {"r_dev": reason}})
+    )
+    with pytest.raises(AssertionError, match="live worker was asked"):
+        client.post(_url(pid, rid), json={"lever": "r_dev", "level": level})
