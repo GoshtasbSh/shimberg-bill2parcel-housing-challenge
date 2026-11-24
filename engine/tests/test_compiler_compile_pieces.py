@@ -181,3 +181,28 @@ def test_a_reader_may_hand_over_the_bill_with_its_pieces(
     log, _ = _compile(tmp_path, _asker(ids, {}), inputs=[reader])
     assert log.pieces == 88
     assert (log.error or "").startswith("no_rules")  # asked, nothing found
+
+
+def test_parking_cut_with_its_distance_reaches_the_draft(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    """Step 5: the model names what the distance is measured to; code picks the
+    distance column and converts the stated quarter mile to meters."""
+    piece = "Section 1, 125.01055(7)(f)1.a."
+    cut = _rule(
+        "one-quarter mile",
+        field="parking_cut_transit_m",
+        op="set",
+        value=0.25,
+        unit="mi",
+        distance_to="transit stop",
+    )
+    log, out = _compile(tmp_path, _asker(ids, {piece: ("parking", [cut])}))
+    assert log.status == "ok", (log.error, log.rejected)
+    (rule,) = load_rules(out).rules
+    assert (rule.value, rule.unit, rule.distance_column, rule.status) == (
+        402.336,
+        "m",
+        "walk_dist_m",
+        "pending",
+    )

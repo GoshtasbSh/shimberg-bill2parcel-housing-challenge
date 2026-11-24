@@ -76,7 +76,7 @@ def test_request_asks_every_question_and_the_catch_all(
     req = answer.build_request(_piece(ledger, B), book, TARGET)
     schema = req.response_format["json_schema"]["schema"]  # type: ignore[index]
     item = schema["properties"]["answers"]["items"]
-    assert item["properties"]["question"]["enum"] == _ids(book)
+    assert [v["properties"]["question"]["const"] for v in item["anyOf"]] == _ids(book)
     for q in book.questions:
         assert f"[{q.id}]" in req.system
     assert f"[{answer.CATCH_ALL}]" in req.system
@@ -139,15 +139,17 @@ def test_found_without_a_rule_is_not_answered(
     assert errors
 
 
-def test_reference_op_without_a_table_is_skipped_and_logged(
+def test_reference_op_on_a_field_without_a_table_is_skipped_and_logged(
     book: questions.QuestionBook, ledger: pieces.Ledger
 ) -> None:
+    """Only a field with a local reference table may take a reference op."""
+    rule = _rule(field="lot_coverage_max", unit="ratio", reference=None)
     found, row, errors = answer.parse_answer(
-        _with(book, "density", _rule(reference=None)), _piece(ledger, B), book
+        _with(book, "floor_area_and_coverage", rule), _piece(ledger, B), book
     )
     assert found == []
-    assert row["density"] == "not answered"
-    assert any("reference" in e for e in errors)
+    assert row["floor_area_and_coverage"] == "not answered"
+    assert any("no local reference table" in e for e in errors)
 
 
 def test_field_of_another_question_is_kept_with_a_note(
@@ -304,3 +306,151 @@ def test_rule_conflicts_are_found_in_the_draft_and_need_a_person() -> None:
         _draft_rule("r002", d3, 10, "edited"),
     ]
     assert [c.resolved for c in answer.rule_conflicts(both)] == [True]
+
+
+def test_the_table_of_a_reference_op_comes_from_the_field_not_the_model(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    rule = _rule(reference="highest-currently-allowed-density")
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "density", rule), _piece(ledger, B), book
+    )
+    assert (p.reference, p.lookup_table) == ("livelocal-max-density",) * 2
+
+
+def _num(field: str, value: object, unit: str, **over: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "kind": "parameter",
+        "field": field,
+        "op": "set",
+        "value": value,
+        "unit": unit,
+        "reference": None,
+    }
+    return _rule(**{**base, **over})
+
+
+def test_stated_units_are_converted_by_code(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """A quarter mile stays as stated in the quote; code converts it to the field's
+    unit (1 mile = 1,609.344 m exactly) and says so in the note."""
+    cut = _num("parking_cut_transit_m", 0.25, "mi", distance_to="transit stop")
+    share = _num("parking_reduction_share", 15, "percent")
+    found, _, errors = answer.parse_answer(
+        _with(book, "parking", cut, share), _piece(ledger, B), book
+    )
+    assert errors == []
+    by = {p.field: p for p in found}
+    assert (by["parking_cut_transit_m"].value, by["parking_cut_transit_m"].unit) == (
+        402.336,
+        "m",
+    )
+    assert "stated 0.25 mi" in (by["parking_cut_transit_m"].note or "")
+    assert by["parking_cut_transit_m"].distance_column == "walk_dist_m"
+    assert (
+        by["parking_reduction_share"].value,
+        by["parking_reduction_share"].unit,
+    ) == (
+        0.15,
+        "ratio",
+    )
+
+
+def test_hub_distance_picks_the_hub_column(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    cut = _num(
+        "parking_cut_transit_m", 0.5, "mi", distance_to="major transportation hub"
+    )
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "parking", cut), _piece(ledger, B), book
+    )
+    assert (p.value, p.distance_column) == (804.672, "hub_dist_m")
+
+
+def test_schema_locks_field_unit_type_and_op_per_question(
+    book: questions.QuestionBook,
+) -> None:
+    fmt = answer.response_format(book)
+    items = fmt["json_schema"]["schema"]["properties"]["answers"]["items"]
+    by_q = {v["properties"]["question"]["const"]: v for v in items["anyOf"]}
+    assert set(by_q) == set(_ids(book))
+    rules = by_q["density"]["properties"]["rules"]["items"]["anyOf"]
+    (density,) = [
+        r
+        for r in rules
+        if r["properties"]["field"]["const"] == "max_density_du_per_acre"
+    ]
+    props = density["properties"]
+    assert "reference" not in props
+    assert "reference" in props["op"]["enum"]
+    assert props["value"]["type"] == ["number", "null"]
+    assert props["unit"]["enum"][0] == "du per acre"
+    height = by_q["height"]["properties"]["rules"]["items"]["anyOf"]
+    stories = next(
+        r for r in height if r["properties"]["field"]["const"] == "height_max_stories"
+    )
+    assert stories["properties"]["value"]["type"] == ["integer", "null"]
+    bools = by_q["approval_pathway"]["properties"]["rules"]["items"]["anyOf"]
+    by_right = next(
+        r for r in bools if r["properties"]["field"]["const"] == "approval_by_right"
+    )
+    assert by_right["properties"]["op"]["enum"] == ["set"]
+    assert by_right["properties"]["value"]["type"] == "boolean"
+    parking = by_q["parking"]["properties"]["rules"]["items"]["anyOf"]
+    cut = next(
+        r
+        for r in parking
+        if r["properties"]["field"]["const"] == "parking_cut_transit_m"
+    )
+    assert "distance_to" in cut["required"]
+    catch = by_q[answer.CATCH_ALL]["properties"]["rules"]["items"]
+    assert catch["properties"]["field"]["pattern"] == "^[a-z][a-z0-9_]*$"
+
+
+def test_a_number_op_on_a_true_false_field_is_skipped(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    rule = _num("approval_by_right", True, "none", op="at_least")
+    found, _, errors = answer.parse_answer(
+        _with(book, "approval_pathway", rule), _piece(ledger, B), book
+    )
+    assert found == []
+    assert any("op at_least" in e for e in errors)
+
+
+def test_floor_and_cap_only_for_fields_with_a_value_today() -> None:
+    """at_least and at_most bound a parcel's value today (b2p.scenario); a field
+    without one (a distance, share or term the bill sets) is set, never bounded."""
+    from b2p import scenario
+    from b2p.fields import REGISTRY
+
+    today = (
+        set(scenario.BASELINE_FIELD.values())
+        | set(scenario.TODAY_COPIES)
+        | {"max_density_du_per_acre"}
+    )
+    numbers = {n for n, s in REGISTRY.items() if s.value_type in ("number", "int")}
+    assert numbers & today == answer.LIMIT_FIELDS
+    assert answer.field_ops("parking_cut_transit_m", ["set", "at_most"]) == ["set"]
+    assert answer.field_ops("affordability_share", ["set", "at_least"]) == ["set"]
+    assert answer.field_ops("height_max_stories", list(answer._OPS)) == list(
+        answer._OPS
+    )
+
+
+def test_floor_without_a_number_is_skipped_and_stop_and_hub_do_not_conflict(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    rule = _rule(op="at_least", reference=None)
+    found, _, errors = answer.parse_answer(
+        _with(book, "density", rule), _piece(ledger, B), book
+    )
+    assert found == []
+    assert any("needs a number value" in e for e in errors)
+    stop = _prop(
+        B, 402.336, field="parking_cut_transit_m", distance_column="walk_dist_m"
+    )
+    hub = _prop(B, 804.672, field="parking_cut_transit_m", distance_column="hub_dist_m")
+    assert answer.conflicts([stop, hub]) == []

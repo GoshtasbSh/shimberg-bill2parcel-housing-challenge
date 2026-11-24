@@ -35,11 +35,60 @@ from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
-PROMPT_VERSION = "pieces-v1"
+PROMPT_VERSION = "pieces-v2"  # v2 (step 5): one locked answer shape per field
 CATCH_ALL = "no_question_fits"
 Status = Literal["rules", "none", "not answered"]
 _OPS = list(get_args(Op))
 _SECTION = re.compile(r"\d+\.\d+")
+_SNAKE = "^[a-z][a-z0-9_]*$"
+_REF_OPS = ("reference", "scale_of_reference")
+
+# Step 5 of the extraction proof plan (2026-11-23): the model never names a table. A
+# reference op reads the local table of its field: the highest value the local code
+# allows, per jurisdiction (b2p.reftables, rules/<table>.yaml). A field without a
+# table cannot take a reference op. The names are the ones the hand-checked Live Local
+# rules files use; a table without a file is listed as a lookup rule, not applied.
+REFERENCE_TABLES: dict[str, str] = {
+    "max_density_du_per_acre": "livelocal-max-density",
+    "height_max_stories": "livelocal-max-height",
+}
+# A floor or cap (at_least, at_most) combines with a parcel's value today, so only a
+# number field the engine holds a value today for may take one (b2p.scenario _today;
+# a test pins this set to it). Any other number (a distance, share, term or fee in the
+# bill) is the bill's own condition and is set.
+LIMIT_FIELDS = frozenset(
+    {
+        "adu_parking_spaces",
+        "height_max_stories",
+        "lot_coverage_max",
+        "max_density_du_per_acre",
+        "min_lot_per_unit_sqft",
+        "mm_max_stories",
+        "mm_max_units",
+        "parking_min_per_unit",
+        "transit_max_stories",
+        "transit_max_units",
+    }
+)
+# Unit conversions done by code, never by the model: the international foot is
+# exactly 0.3048 m and the mile 5,280 ft (NIST Special Publication 811, 2008, Appendix
+# B.8, https://www.nist.gov/pml/special-publication-811); a percent is 0.01.
+CONVERSIONS: dict[tuple[str, str], float] = {
+    ("mi", "m"): 1609.344,
+    ("ft", "m"): 0.3048,
+    ("mi", "ft"): 5280.0,
+    ("m", "ft"): 1 / 0.3048,
+    ("percent", "ratio"): 0.01,
+}
+# The parking cut's distance names the parcel distance column it reads
+# (b2p.transit_classes): a transit stop (s. 166.04151(7)(f)1.a.) or a major
+# transportation hub ((7)(f)1.b.). "other" leaves the rule for a reviewer to place.
+DISTANCE_TO: dict[str, str | None] = {
+    "transit stop": "walk_dist_m",
+    "major transportation hub": "hub_dist_m",
+    "other": None,
+}
+_DISTANCE_FIELDS = ("parking_cut_transit_m",)
 
 _TEMPLATE = """\
 You read one piece of a {{STATE_NAME}} housing bill and answer a fixed list of \
@@ -58,18 +107,21 @@ Each rule is an object with these keys, all required:
 - "kind": "parameter" (a number, limit or permission), "exemption" (parcels, uses or \
 areas the rule does not apply to), "principle" (a value taken from what local code \
 already allows), "scope" (who or where the rule applies) or "date".
-- "field": one of the question's fields when one fits, written exactly. Otherwise a \
-clear snake_case name of your own.
+- "field": one of the question's fields, written exactly (the catch-all and a \
+question with no fields take a clear snake_case name of your own).
 - "op": how the rule combines with today's local value. "set": the value replaces it. \
 "at_least": the value is a floor. "at_most": the value is a cap. "reference": the \
 highest value local code allows (optionally with a number floor, "or 3 stories, \
 whichever is higher"). "scale_of_reference": a multiple of that local value ("150 \
-percent of the highest allowed").
+percent of the highest allowed"). Only the ops listed for the field.
 - "value": the stated value as a JSON bool, number, ISO date "YYYY-MM-DD" or short \
 string; null only for a reference op with no number.
-- "unit": the field's unit exactly as listed, or a short plain unit, or "none".
-- "reference": null, or for a reference or scale_of_reference op a short lowercase \
-hyphenated name of the local table it reads (for example "livelocal-max-density").
+- "unit": the field's unit as listed, or the unit the text states when it is one of \
+the stated units listed for the field (for example "mi" for "one-quarter mile", \
+"percent" for "15 percent"); the value is then the number as stated, never \
+converted. Code converts it.
+- "distance_to" (parking_cut_transit_m only): "transit stop", "major \
+transportation hub" or "other", whichever the distance is measured to.
 - "threshold": true only for a numeric condition that decides whether the law \
 applies to a project (a minimum share of units, a minimum site size).
 - "narrowing": null, or {"use_codes": [...], "zoning_classes": [...]} when the piece \
@@ -81,10 +133,11 @@ states the value.
 - "note": null, or one short sentence on an ambiguity or condition.
 
 Never invent, compute, convert or infer a number; never use outside knowledge. \
-Percentages: a decimal ratio only when the unit is "ratio". Number words become \
-digits. A date needs year, month and day stated.
+Number words become digits ("one-quarter" -> 0.25, "three" -> 3). A date needs \
+year, month and day stated.
 
-Questions (id, question, fields as name | type | unit, allowed ops):
+Questions (id, question; each field as name | type | unit | stated units | ops | \
+meaning):
 {{QUESTIONS}}\
 """
 
@@ -96,6 +149,7 @@ class PieceProposal(Proposal):
     question: str
     op: Op = "set"
     reference: str | None = None
+    distance_column: str | None = None
 
 
 class Value(BaseModel):
@@ -126,14 +180,39 @@ class Answers(BaseModel):
     conflicts: list[Conflict]
 
 
-def _field_line(name: str) -> str:
+def stated_units(unit: str) -> list[str]:
+    """The units a text may state for a field of this unit; code converts them."""
+    return [a for (a, b) in CONVERSIONS if b == unit]
+
+
+def field_ops(name: str, allowed: Sequence[str]) -> list[str]:
+    """The ops a registry field may take under a question: a field with a value
+    today may be floored or capped, and read from its local table when it has one;
+    anything else (a condition number, true or false, a date, text) is only set."""
+    ops = ["set"]
+    if name in LIMIT_FIELDS:
+        ops += ["at_least", "at_most"]
+        if name in REFERENCE_TABLES:
+            ops += list(_REF_OPS)
+    return [o for o in ops if o in allowed] or ["set"]
+
+
+def _field_line(name: str, allowed: Sequence[str]) -> str:
     spec = REGISTRY[name]
-    return f"{name} | {spec.value_type} | {spec.unit}"
+    stated = ", ".join(stated_units(spec.unit)) or "none"
+    ops = ", ".join(field_ops(name, allowed))
+    return (
+        f"  {name} | {spec.value_type} | {spec.unit} | stated: {stated} | ops: {ops} "
+        f"| {spec.description}"
+    )
 
 
 def _question_block(q: Question) -> str:
-    fields = "; ".join(_field_line(f) for f in q.fields) or "(none; own snake_case)"
-    return f"[{q.id}] {q.ask}\n  fields: {fields}\n  ops: {', '.join(q.ops)}"
+    if not q.fields:
+        free = ", ".join(o for o in q.ops if o not in _REF_OPS) or "set"
+        return f"[{q.id}] {q.ask}\n  any snake_case name | ops: {free}"
+    lines = "\n".join(_field_line(f, q.ops) for f in q.fields)
+    return f"[{q.id}] {q.ask}\n{lines}"
 
 
 def _catch_all(book: QuestionBook) -> CatchAll:
@@ -146,10 +225,8 @@ def build_system_prompt(book: QuestionBook) -> str:
     """The prompt with every question and, last, the catch-all."""
     catch_all = _catch_all(book)
     blocks = [_question_block(q) for q in book.questions]
-    blocks.append(
-        f"[{CATCH_ALL}] {catch_all.ask}\n  fields: any snake_case name\n"
-        f"  ops: {', '.join(catch_all.ops)}"
-    )
+    free = ", ".join(o for o in catch_all.ops if o not in _REF_OPS)
+    blocks.append(f"[{CATCH_ALL}] {catch_all.ask}\n  any snake_case name | ops: {free}")
     return _TEMPLATE.replace("{{STATE_NAME}}", states.active().name).replace(
         "{{QUESTIONS}}", "\n".join(blocks)
     )
@@ -160,48 +237,102 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 _NAMES: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
-_RULE: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "kind": {
-            "type": "string",
-            "enum": ["parameter", "exemption", "principle", "scope", "date"],
+_NARROWING: dict[str, Any] = {
+    "anyOf": [
+        {
+            "type": "object",
+            "properties": {"use_codes": _NAMES, "zoning_classes": _NAMES},
+            "required": ["use_codes", "zoning_classes"],
+            "additionalProperties": False,
         },
-        "field": {"type": "string"},
-        "op": {"type": "string", "enum": _OPS},
-        "value": {"type": ["boolean", "number", "string", "null"]},
-        "unit": {"type": "string"},
-        "reference": _nullable({"type": "string"}),
+        {"type": "null"},
+    ]
+}
+_KINDS = ["parameter", "exemption", "principle", "scope", "date"]
+_JSON_TYPE = {"int": "integer", "number": "number", "bool": "boolean"}
+_DATE = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+
+
+def _shape(props: dict[str, Any]) -> dict[str, Any]:
+    full = {
+        "kind": {"type": "string", "enum": _KINDS},
+        **props,
         "threshold": {"type": "boolean"},
-        "narrowing": _nullable(
-            {
-                "type": "object",
-                "properties": {"use_codes": _NAMES, "zoning_classes": _NAMES},
-                "required": ["use_codes", "zoning_classes"],
-                "additionalProperties": False,
-            }
-        ),
+        "narrowing": _NARROWING,
         "evidence_quote": {"type": "string"},
         "confidence": {"type": "number"},
-        "note": _nullable({"type": "string"}),
-    },
-    "additionalProperties": False,
-}
-_RULE["required"] = list(_RULE["properties"])
+        "note": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    }
+    return {
+        "type": "object",
+        "properties": full,
+        "required": list(full),
+        "additionalProperties": False,
+    }
 
 
-def response_format(book: QuestionBook) -> dict[str, Any]:
-    ids = [q.id for q in book.questions] + [CATCH_ALL]
-    item = {
+def _field_shape(name: str, allowed: Sequence[str]) -> dict[str, Any]:
+    """One registry field's locked answer: its name, ops, value type and units."""
+    spec = REGISTRY[name]
+    ops = field_ops(name, allowed)
+    if spec.value_type == "date":
+        value: dict[str, Any] = {"type": "string", "pattern": _DATE}
+    elif spec.value_type in _JSON_TYPE:
+        kind = _JSON_TYPE[spec.value_type]
+        refs = any(o in _REF_OPS for o in ops)
+        value = {"type": [kind, "null"] if refs else kind}
+    else:
+        value = {"type": "string"}
+    props: dict[str, Any] = {
+        "field": {"type": "string", "const": name},
+        "op": {"type": "string", "enum": ops},
+        "value": value,
+        "unit": {"type": "string", "enum": [spec.unit, *stated_units(spec.unit)]},
+    }
+    if name in _DISTANCE_FIELDS:
+        props["distance_to"] = {"type": "string", "enum": list(DISTANCE_TO)}
+    return _shape(props)
+
+
+def _free_shape(allowed: Sequence[str]) -> dict[str, Any]:
+    """The catch-all's and a field-less question's answer: a name of the model's own,
+    no reference op (no local table is known for it)."""
+    ops = [o for o in allowed if o not in _REF_OPS] or ["set"]
+    return _shape(
+        {
+            "field": {"type": "string", "pattern": _SNAKE},
+            "op": {"type": "string", "enum": ops},
+            "value": {"type": ["boolean", "number", "string", "null"]},
+            "unit": {"type": "string"},
+        }
+    )
+
+
+def _question_shape(qid: str, rules: dict[str, Any]) -> dict[str, Any]:
+    return {
         "type": "object",
         "properties": {
-            "question": {"type": "string", "enum": ids},
+            "question": {"type": "string", "const": qid},
             "found": {"type": "boolean"},
-            "rules": {"type": "array", "items": _RULE},
+            "rules": {"type": "array", "items": rules},
         },
         "required": ["question", "found", "rules"],
         "additionalProperties": False,
     }
+
+
+def response_format(book: QuestionBook) -> dict[str, Any]:
+    """The answer schema: one item per question, each locked to its own fields."""
+    shapes = []
+    for q in book.questions:
+        rules = (
+            {"anyOf": [_field_shape(f, q.ops) for f in q.fields]}
+            if q.fields
+            else _free_shape(q.ops)
+        )
+        shapes.append(_question_shape(q.id, rules))
+    shapes.append(_question_shape(CATCH_ALL, _free_shape(_catch_all(book).ops)))
+    count = len(shapes)
     return {
         "type": "json_schema",
         "json_schema": {
@@ -211,9 +342,9 @@ def response_format(book: QuestionBook) -> dict[str, Any]:
                 "properties": {
                     "answers": {
                         "type": "array",
-                        "items": item,
-                        "minItems": len(ids),
-                        "maxItems": len(ids),
+                        "items": {"anyOf": shapes},
+                        "minItems": count,
+                        "maxItems": count,
                     }
                 },
                 "required": ["answers"],
@@ -290,18 +421,38 @@ def as_clauses(ledger: Ledger) -> list[Clause]:
     return [_clause(p) for p in ledger.pieces]
 
 
-def _op_problem(item: dict[str, object], allowed: list[str]) -> str | None:
-    op, ref = item.get("op"), item.get("reference")
+def _op_problem(
+    field: str, op: object, allowed: Sequence[str], value: object = 0
+) -> str | None:
+    """Check the op against the field: a reference op needs the field's local table,
+    and a registry field takes only the ops its type allows."""
     if not isinstance(op, str) or op not in _OPS:
         return "op is not one of the five ops"
-    if op not in allowed:
-        return f"op {op} is not allowed for this question"
-    if op in ("reference", "scale_of_reference"):
-        if not isinstance(ref, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", ref):
-            return f"op {op} needs a reference table name"
-    elif ref is not None:
-        return "a reference table needs a reference op"
+    if op in _REF_OPS and field not in REFERENCE_TABLES:
+        return f"op {op}: no local reference table for {field}"
+    ops = field_ops(field, allowed) if field in REGISTRY else list(allowed)
+    if op not in ops:
+        return f"op {op} is not allowed for {field} under this question"
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if op in ("at_least", "at_most", "scale_of_reference") and not number:
+        return f"op {op} needs a number value"
     return None
+
+
+def _converted(rule: dict[str, object]) -> tuple[dict[str, object], str | None]:
+    """Convert a stated unit to the field's unit in code; say so in the note."""
+    spec = REGISTRY.get(str(rule.get("field")))
+    unit, value = rule.get("unit"), rule.get("value")
+    if spec is None or unit == spec.unit or not isinstance(unit, str):
+        return rule, None
+    factor = CONVERSIONS.get((unit, spec.unit))
+    if factor is None or isinstance(value, bool) or not isinstance(value, int | float):
+        return rule, None
+    new = round(value * factor, 9)
+    if spec.value_type == "int" and new == int(new):
+        new = int(new)
+    note = f"stated {value} {unit}; converted by code to {new} {spec.unit}"
+    return {**rule, "value": new, "unit": spec.unit}, note
 
 
 def _rules(
@@ -316,29 +467,36 @@ def _rules(
     errors: list[str] = []
     clause = _clause(piece)
     rules = item.get("rules")
-    for n, rule in enumerate(rules if isinstance(rules, list) else [], start=1):
+    for n, raw in enumerate(rules if isinstance(rules, list) else [], start=1):
         where = f"{piece.id}: {qid} rule {n} skipped"
-        if not isinstance(rule, dict):
+        if not isinstance(raw, dict):
             errors.append(f"{where}: rule is not an object")
             continue
-        if (problem := _op_problem(rule, allowed)) is not None:
+        field = str(raw.get("field"))
+        problem = _op_problem(field, raw.get("op"), allowed, raw.get("value"))
+        if problem is not None:
             errors.append(f"{where}: {problem}")
             continue
-        ref = cast(str | None, rule.get("reference"))
+        op = cast(Op, raw["op"])
+        ref = REFERENCE_TABLES.get(field) if op in _REF_OPS else None
+        rule, converted = _converted(raw)
         base, error = make_proposal({**rule, "lookup_table": ref}, clause)
         if base is None:
             errors.append(f"{where}: {error}")
             continue
-        note = base.note
+        notes = [x for x in (base.note, converted) if x]
         if q is not None and q.fields and base.field not in q.fields:
-            extra = f"{base.field} is not a field of question {qid}"
-            note = f"{note}; {extra}" if note else extra
+            notes.append(f"{base.field} is not a field of question {qid}")
+        column = None
+        if field in _DISTANCE_FIELDS:
+            column = DISTANCE_TO.get(str(raw.get("distance_to")))
         found.append(
             PieceProposal(
-                **{**base.model_dump(), "note": note},
+                **{**base.model_dump(), "note": "; ".join(notes) or None},
                 question=qid,
-                op=cast(Op, rule["op"]),
+                op=op,
                 reference=ref,
+                distance_column=column,
             )
         )
     return found, errors
@@ -404,6 +562,7 @@ def conflicts(proposals: list[PieceProposal]) -> list[Conflict]:
     groups: dict[tuple[str | None, str, str], list[PieceProposal]] = {}
     for p in proposals:
         narrow = p.narrowing.model_dump_json() if p.narrowing else ""
+        narrow += f"|{p.distance_column or ''}"
         groups.setdefault((_section(p.clause_id), p.field, narrow), []).append(p)
     out: list[Conflict] = []
     for (section, field, _), group in groups.items():
@@ -489,6 +648,7 @@ def rule_conflicts(rules: Sequence[Rule]) -> list[RuleConflict]:
         if r.status == "rejected":
             continue
         narrow = r.narrowing.model_dump_json() if r.narrowing else ""
+        narrow += f"|{r.distance_column or ''}"  # a stop and a hub distance differ
         groups.setdefault((_section(r.citation.clause), r.field, narrow), []).append(r)
     out: list[RuleConflict] = []
     for (section, field, _), group in groups.items():

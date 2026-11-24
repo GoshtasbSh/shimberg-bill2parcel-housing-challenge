@@ -158,6 +158,7 @@ def _rule(number: int, verdict: Verdict, clause: Clause | None) -> Rule:
         # with today's local value and the table a reference op reads.
         op=getattr(p, "op", "set"),
         reference=getattr(p, "reference", None),
+        distance_column=getattr(p, "distance_column", None),
     )
 
 
