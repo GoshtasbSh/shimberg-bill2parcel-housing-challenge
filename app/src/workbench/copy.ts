@@ -125,6 +125,13 @@ export const NEW_COPY = {
   rejected: "Rejected",
   totalEdited: "edited",
   reviewerLine: (name: string) => `Reviewer: ${name}. Each rule was decided one at a time; no bulk approval exists.`,
+  // Team lead 2026-11-23: rules the reviewer does not reject or edit are approved by default at commit, marked as such.
+  defaultShort: "Rules you do not reject or edit are approved by default at commit",
+  defaultLong: "Every rule is approved by default unless you reject or edit it. At commit you see the counts and confirm; each default approval is marked \"approved by default at commit (no reviewer action)\".",
+  notReviewed: (ids: string[]) => `${ids.length} rules not acted on: approved by default when you commit`,
+  defaultTotal: "approved by default (no action taken)",
+  defaultLine: (pending: number, approved: number, edited: number, rejected: number, name: string) =>
+    `Reviewer: ${name}. You approved ${approved}, edited ${edited} and rejected ${rejected}. The other ${pending} rules were approved by default because you took no action on them; each is marked "approved by default at commit (no reviewer action)".`,
   committed: (v: string) => `Committed rules v${v}.`,
   rejectSaved: "Your reason is saved with the rule.",
   otherNote: "Note for Other",

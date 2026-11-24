@@ -19,7 +19,8 @@ import { vocabGloss } from "../api/vocab";
 import { approveBody, commitBody, QUEUE_ORDER_NOTE, editBody, fieldErrors, nextMinor, OTHER, parseValue, pendingRuleIds, queueOrder, REJECT_REASONS, rejectBody, rejectReason, reviewerOk, valueText } from "./review";
 import { Shell, SideMenu, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
-import { citedBy, quotePieces } from "./billReader";
+import { BillReader } from "./BillReader";
+import { ScrollReview } from "./ScrollReview";
 import "./workbench.css";
 
 type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null };
@@ -122,54 +123,6 @@ const F0 = `${C}/Frame[0]`;
 const CT = `${F0}/Clause text[0]`;
 const Q = `${F0}/Rule queue[0]`;
 const FR = `${Q}/Focused rule[0]`;
-
-/** Lead walk 2026-11-23: the whole bill on the left, every line with its printed number. Lines a rule cites carry a soft mark and a tag
- * naming the rules (a tag focuses that rule); the focused rule's lines are marked strongly, its exact quote highlighted, and the reader
- * scrolls there, so the reviewer reads the quote in its full context above and below. Falls back to the quote alone if the bill cannot
- * be read. */
-function BillReader({ projectId, rules, rule, bill, onFocus }: { projectId: string; rules: Rule[]; rule: Rule | null; bill: string; onFocus: (id: string) => void }): React.JSX.Element {
-  const api = useApi();
-  const text = useLoad(() => api.billLines(projectId), [api, projectId]);
-  const box = useRef<HTMLDivElement>(null);
-  const c = rule?.citation;
-  const from = c?.line_start ?? -1;
-  const to = c?.line_end ?? from;
-  const lines = text.state === "ready" ? text.data.lines : [];
-  const marks = useMemo(() => (rule?.evidence_quote && from > 0 ? quotePieces(lines, from, to, rule.evidence_quote) : new Map()), [lines, from, to, rule?.evidence_quote]);
-  const by = useMemo(() => citedBy(rules), [rules]);
-  useEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>(`[data-line="${from}"]`);
-    if (box.current && el) box.current.scrollTop = Math.max(0, el.offsetTop - box.current.offsetTop - box.current.clientHeight / 4);
-  }, [from, lines.length, rule?.id]);
-  const head = c ? `§ ${c.clause}` : NAV.review;
-  if (text.state === "error") return <ClausePanel frame="w3" k={() => undefined} rule={rule} bill={bill} />;
-  const found = [...marks.values()].flat().some((p) => p.mark);
-  return (
-    <section className="wb-clause wb-reader" aria-label={head}>
-      <p className="wb-reader-head">
-        <strong>{head}</strong> <span>{bill}{c?.line_start ? `, lines ${c.line_start} to ${c.line_end ?? c.line_start}` : ""}</span>
-      </p>
-      {rule?.evidence_quote ? <p className="wb-reader-quote">{found ? "Highlighted below: " : "Quote (not found in the cited lines): "}“{rule.evidence_quote}”</p> : null}
-      <div className="wb-reader-box" ref={box} tabIndex={0} aria-label={`Full text of ${bill}`}>
-        {text.state !== "ready" ? <p className="wb-readnote">Loading the bill…</p> : lines.map((l) => {
-          const on = l.number >= from && l.number <= to;
-          const ids: string[] = by.get(l.number) ?? [];
-          const starts = ids.filter((id) => !(by.get(l.number - 1) ?? []).includes(id));
-          const pieces = marks.get(l.number) ?? [{ text: l.text, mark: false }];
-          return (
-            <div key={l.number} data-line={l.number} className={`wb-bl${on ? " on" : ids.length ? " cited" : ""}`}>
-              <span className="wb-bln" aria-hidden="true">{l.number}</span>
-              <span className="wb-blt">
-                {pieces.map((p: { text: string; mark: boolean }, i: number) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
-                {starts.map((id) => <button key={id} type="button" className={`wb-bltag${id === rule?.id ? " cur" : ""}`} onClick={() => onFocus(id)} aria-label={`Review ${id}`}>{id}</button>)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
 
 /** Figma mode: the clause text the frame draws (no API serves the bill text by line; TEAM NOTE). Live: the focused rule's quote. */
 function ClausePanel({ frame, k, rule, bill }: { frame: string; k: K; rule: Rule | null; bill: string }): React.JSX.Element {
@@ -281,11 +234,14 @@ function FocusedRule({ frame, k, rule, acts, anchor = true }: { frame: string; k
         <Alert size={16} {...fk(k(`${FR}/Frame[3]/Icon/alert[0]`))} />
         <span {...fk(k(`${FR}/Frame[3]/${rating}[0]`))}>{rating}</span>
       </p>
-      <ReadCheck k={k} base={`${FR}/Frame[4]`} label={REVIEW.read} note={REVIEW.readNote} checked={acts.read} onChange={acts.setRead} />
+      {/* Team lead 2026-11-23: live, a rule is approved by default unless rejected or edited, so no Read box and no Approve button. */}
+      {FIGMA ? <ReadCheck k={k} base={`${FR}/Frame[4]`} label={REVIEW.read} note={REVIEW.readNote} checked={acts.read} onChange={acts.setRead} /> : null}
       <div className="wb-facts" {...fk(k(`${FR}/Frame[5]`))}>
-        <Button kind="primary" size="m" disabled={!FIGMA && (!acts.canAct || !acts.read || acts.busy)} aria-describedby={why} onClick={acts.approve} figmaKey={k(`${FR}/Frame[5]/Button[0]`)}>
-          <span className="wb-pre" {...fk(k(`${FR}/Frame[5]/Button[0]/Label[0]`))}>{label(0, COPY.approve)}</span>
-        </Button>
+        {FIGMA ? (
+          <Button kind="primary" size="m" disabled={false} aria-describedby={why} onClick={acts.approve} figmaKey={k(`${FR}/Frame[5]/Button[0]`)}>
+            <span className="wb-pre" {...fk(k(`${FR}/Frame[5]/Button[0]/Label[0]`))}>{label(0, COPY.approve)}</span>
+          </Button>
+        ) : null}
         <Button kind="secondary" size="m" disabled={!FIGMA && (!acts.canAct || acts.busy)} aria-describedby={why} onClick={() => acts.open("edit")} figmaKey={k(`${FR}/Frame[5]/Button[1]`)}>
           <span className="wb-pre" {...fk(k(`${FR}/Frame[5]/Button[1]/Label[0]`))}>{label(1, COPY.edit)}</span>
         </Button>
@@ -379,9 +335,14 @@ function CommitDialog({ frame, k, busy, error, onClose, onPending, ruleIds, draf
     [String(counts.approved ?? 0), REVIEW.totals[0]],
     [String(counts.edited ?? 0), FIGMA ? REVIEW.totals[1] : NEW_COPY.totalEdited],
     [String(counts.rejected ?? 0), REVIEW.totals[2]],
-    [String(counts.pending ?? 0), REVIEW.totals[3]],
+    [String(counts.pending ?? 0), FIGMA ? REVIEW.totals[3] : NEW_COPY.defaultTotal],
   ];
-  const line = FIGMA ? FIGMA_COPY.reviewerLine : NEW_COPY.reviewerLine(reviewer.trim());
+  const pending = counts.pending ?? 0;
+  const line = FIGMA
+    ? FIGMA_COPY.reviewerLine
+    : pending
+      ? NEW_COPY.defaultLine(pending, counts.approved ?? 0, counts.edited ?? 0, counts.rejected ?? 0, reviewer.trim())
+      : NEW_COPY.reviewerLine(reviewer.trim());
   const noteErr = fieldErrors(error).note ?? [];
   const ok = designOr(frame, "Dialog[0]/Frame[2]/Button[1]", REVIEW.commitV(version));
   return (
@@ -538,13 +499,13 @@ function PhoneRule({ rule, bill, k, acts, reader }: { rule: Rule; bill: string; 
           <span {...fk(k(`Scroll[0]/Frame[1]/Frame[0]/${rating}[0]`))}>{rating}</span>
         </p>
         <p className="wbp-value" {...fk(k(`Scroll[0]/Frame[1]/${value}[0]`))}><GlyphText text={value} /></p>
-        <ReadCheck k={k} base="Scroll[0]/Frame[1]/Frame[1]" label={COPY.readClause} checked={acts.read} onChange={acts.setRead} />
+        {FIGMA ? <ReadCheck k={k} base="Scroll[0]/Frame[1]/Frame[1]" label={COPY.readClause} checked={acts.read} onChange={acts.setRead} /> : null}
       </article>
     </>
   );
 }
 
-function Phone({ d, draft, rule, k, acts, reviewer, version, review, reader }: { d: Data; draft: DraftView; rule: Rule | null; k: K; acts: Acts; reviewer: React.ReactNode; version: string; review: React.ReactNode; reader?: React.ReactNode }): React.JSX.Element {
+function Phone({ d, draft, rule, k, acts, reviewer, version, review, reader, live }: { d: Data; draft: DraftView; rule: Rule | null; k: K; acts: Acts; reviewer: React.ReactNode; version: string; review: React.ReactNode; reader?: React.ReactNode; live?: React.ReactNode }): React.JSX.Element {
   const base = `/workbench/projects/${encodeURIComponent(d.project.id)}`;
   const bill = d.project.bill?.metadata?.bill_number ?? d.project.title;
   const n = total(draft);
@@ -587,7 +548,8 @@ function Phone({ d, draft, rule, k, acts, reviewer, version, review, reader }: {
           </div>
         ) : null}
       </header>
-      <main className="wbp-body" {...fk(k("Scroll[0]"))}>
+      <main className={`wbp-body${live ? " wbp-live" : ""}`} {...fk(k("Scroll[0]"))}>
+        {live ?? (<>
         <div onKeyDown={onPanelKey}>
           <div className="wbp-head" {...fk(k("Scroll[0]/Frame[0]"))}>
             <h1>
@@ -610,9 +572,12 @@ function Phone({ d, draft, rule, k, acts, reviewer, version, review, reader }: {
           <div className="wbp-bar" {...fk(k("Decision bar[0]"))}>
             <Button kind="secondary" disabled={!FIGMA && (!acts.canAct || acts.busy)} aria-describedby={why} onClick={() => acts.open("reject")} figmaKey={k("Decision bar[0]/Button[0]")}><span {...fk(k("Decision bar[0]/Button[0]/Label[0]"))}>{COPY.reject}</span></Button>
             <Button kind="secondary" disabled={!FIGMA && (!acts.canAct || acts.busy)} aria-describedby={why} onClick={() => acts.open("edit")} figmaKey={k("Decision bar[0]/Button[1]")}><span {...fk(k("Decision bar[0]/Button[1]/Label[0]"))}>{COPY.edit}</span></Button>
-            <Button kind="primary" disabled={FIGMA ? !acts.read : !acts.canAct || !acts.read || acts.busy} aria-describedby={why} onClick={acts.approve} figmaKey={k("Decision bar[0]/Button[2]")}><span {...fk(k("Decision bar[0]/Button[2]/Label[0]"))}>{COPY.approve}</span></Button>
+            {FIGMA ? (
+              <Button kind="primary" disabled={!acts.read} aria-describedby={why} onClick={acts.approve} figmaKey={k("Decision bar[0]/Button[2]")}><span {...fk(k("Decision bar[0]/Button[2]/Label[0]"))}>{COPY.approve}</span></Button>
+            ) : null}
           </div>
         ) : null}
+        </>)}
       </main>
       <nav className="wbp-nav" aria-label={NEW_COPY.sections} {...fk(k("Bottom nav[0]"))}>
         {PHONE_NAV.map((nv, i) => {
@@ -741,7 +706,7 @@ export default function ReviewPage(): React.JSX.Element {
     setBusy(true);
     setDlgError(null);
     try {
-      const v = await api.commitRules(id, commitBody(version, note, reviewer, draft.hash));
+      const v = await api.commitRules(id, commitBody(version, note, reviewer, draft.hash, (draft.counts.pending ?? 0) > 0));
       setDialog(null);
       if (FIGMA) setFigmaState(null);
       await refresh();
@@ -781,13 +746,38 @@ export default function ReviewPage(): React.JSX.Element {
     notice.error ? <div className="wb-notice"><ErrorBox error={notice.error} compact /></div> : <p className="wb-notice ok" role="status">{notice.ok}</p>
   ) : null;
 
+  // Team lead 2026-11-23: the live page is one scroll through the whole bill and every rule; a rule is approved by default unless edited
+  // or rejected. The figma-mode W3/M8 frames keep the one-rule layout below.
+  const scroll =
+    draft && !FIGMA ? (
+      <ScrollReview
+        projectId={id}
+        bill={bill}
+        draft={draft}
+        canAct={canAct}
+        busy={busy}
+        whyId={whyId}
+        reviewerField={reviewerField}
+        notice={noticeEl}
+        commit={
+          <Button kind="primary" disabled={!canAct || busy || total(draft) === 0} aria-describedby={!canAct ? whyId : undefined} onClick={() => open("commit")}>
+            {REVIEW.commitRules(version)}
+          </Button>
+        }
+        onAct={(ruleId, kind) => {
+          open(kind);
+          setFocusId(ruleId); // after open, which pins the old focus
+        }}
+        onRestore={(ruleId) => void patch(ruleId, approveBody(draft.hash, reviewer), false)}
+      />
+    ) : null;
+
   if (phone) {
     if (!draft) return <main className="wbp wbp-body"><Empty text={NEW_COPY.emptyDraft} /></main>;
     // The M8 review disclosure (F5r WP-C run 3): the W3 review bar's reviewer field (figma mode, where M8 draws none) and Commit, then
     // the W3 rule queue with the focused rule, built by the desktop parts on the W3 design texts, so each control keeps its W3 name.
     const pn = total(draft);
-    const pPending = ordered.filter((r) => r.status === "pending").length;
-    const pCanCommit = canAct && pPending === 0 && pn > 0 && !busy;
+    const pCanCommit = canAct && pn > 0 && !busy; // pending rules are approved by default at commit (team lead 2026-11-23)
     const pCommit = designOr("w3", `${RB}/Frame[4]/Button[0]`, REVIEW.commitRules(version));
     const bodyCommit = !focused && !FIGMA && pn > 0; // the phone body already offers Commit then
     const none = (): undefined => undefined;
@@ -805,7 +795,7 @@ export default function ReviewPage(): React.JSX.Element {
     );
     return (
       <>
-        <Phone d={d} draft={draft} rule={focused} k={k} acts={acts} version={version} review={review} reader={FIGMA ? undefined : <BillReader projectId={id} rules={ordered} rule={focused} bill={d.project.bill?.metadata?.bill_number ?? d.project.title} onFocus={setFocusId} />} reviewer={FIGMA ? null : <div className="wbp-rev">{reviewerField}{noticeEl}</div>} />
+        <Phone d={d} draft={draft} rule={focused} k={k} acts={acts} version={version} review={review} live={scroll ?? undefined} reader={FIGMA ? undefined : <BillReader projectId={id} rules={ordered} rule={focused} bill={d.project.bill?.metadata?.bill_number ?? d.project.title} onFocus={setFocusId} />} reviewer={FIGMA ? null : <div className="wbp-rev">{reviewerField}{noticeEl}</div>} />
         {dialogs}
       </>
     );
@@ -820,17 +810,18 @@ export default function ReviewPage(): React.JSX.Element {
     </Shell>
   );
   if (!draft) return shell(<Empty text={NEW_COPY.emptyDraft} />);
+  if (scroll) return shell(<>{scroll}{dialogs}</>);
 
   const n = total(draft);
   const pendingIds = ordered.filter((r) => r.status === "pending").map((r) => r.id);
   const decided = n - pendingIds.length;
-  const canCommit = canAct && pendingIds.length === 0 && n > 0 && !busy;
+  const canCommit = canAct && n > 0 && !busy; // pending rules are approved by default at commit (team lead 2026-11-23)
   const others = ordered.filter((r) => r !== focused);
   const chips = FIGMA ? [0, 1, 2, 3].map((j) => designTexts(frame, `${RB}/Frame[1]/Frame[${j}]`)[0]?.value).filter((t): t is string => !!t) : [REVIEW.chip(REVIEW.pending, draft.counts.pending ?? 0), REVIEW.chip(NEW_COPY.edited, draft.counts.edited ?? 0)];
   const progress = designOr(frame, `${RB}/Frame[0]`, NEW_COPY.decidedOf(decided, n));
   const barTexts = designTexts(frame, `${RB}/Frame[4]`).map((t) => t.value);
-  const reason = FIGMA ? (barTexts[0] ?? "") : pendingIds.length ? REVIEW.undecided(pendingIds) : REVIEW.allDecided(n);
-  const noBulk = REVIEW.noBulkShort;
+  const reason = FIGMA ? (barTexts[0] ?? "") : pendingIds.length ? NEW_COPY.notReviewed(pendingIds) : REVIEW.allDecided(n);
+  const noBulk = FIGMA ? REVIEW.noBulkShort : NEW_COPY.defaultShort;
   const commitLabel = designOr(frame, `${RB}/Frame[4]/Button[0]`, REVIEW.commitRules(version));
   const shortcuts = FIGMA ? FIGMA_COPY.shortcuts : undefined;
   const Info = FIGMA_ICONS.info;
@@ -875,7 +866,7 @@ export default function ReviewPage(): React.JSX.Element {
           </ul>
           <p className="wb-qinfo" {...fk(k(`${Q}/Frame[${others.length}]`))}>
             <Info size={16} {...fk(k(`${Q}/Frame[${others.length}]/Icon/info[0]`))} />
-            <span {...fk(k(`${Q}/Frame[${others.length}]/${REVIEW.noBulk}[0]`))}>{REVIEW.noBulk}</span>
+            <span {...fk(k(`${Q}/Frame[${others.length}]/${REVIEW.noBulk}[0]`))}>{FIGMA ? REVIEW.noBulk : NEW_COPY.defaultLong}</span>
           </p>
         </div>
       </div>

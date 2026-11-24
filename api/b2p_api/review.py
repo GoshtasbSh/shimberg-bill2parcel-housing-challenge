@@ -115,6 +115,10 @@ class CommitRequest(BaseModel):
     note: str
     reviewer: str
     base_hash: str = Field(max_length=128)
+    # Team lead 2026-11-23: approve every rule still pending at commit, each marked
+    # "approved by default at commit (no reviewer action)"; the page asks first and
+    # shows the counts. False keeps the old rule: a pending rule blocks the commit.
+    approve_pending: bool = False
 
     @field_validator("note")
     @classmethod
@@ -337,6 +341,27 @@ def _create_once(path: Path, text: str) -> None:
     write_once(path, text, mode=0o444)
 
 
+STATUSES = ("pending", "approved", "edited", "rejected")
+DEFAULT_NOTE = "approved by default at commit (no reviewer action)"
+
+
+def _approve_pending(rf: RulesFile, reviewer: str) -> tuple[RulesFile, int]:
+    """Approve each pending rule whose quote was found, marked DEFAULT_NOTE; a rule
+    that cannot be approved (its quote is missing) stays pending and blocks."""
+    rules, done = [], 0
+    for rule in rf.rules:
+        if rule.status == "pending" and not quote_missing(rule):
+            data = rule.model_dump()
+            note = f"{rule.note}; {DEFAULT_NOTE}" if rule.note else DEFAULT_NOTE
+            data.update(
+                status="approved", reviewer=reviewer, reviewed_at=_now(), note=note
+            )
+            rule = Rule.model_validate(data)
+            done += 1
+        rules.append(rule)
+    return _replace(rf, rules), done
+
+
 @router.post("/projects/{project_id}/rules/commit", status_code=201)
 def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesVersion:
     """Commit the reviewed draft as rules/<rules_id>-<version>.yaml."""
@@ -344,6 +369,10 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
     exists = f"Version {body.version} is already committed; pick a higher version."
     with store.project_lock(project_id):
         project, rf = _checked(s, project_id, body.base_hash)
+        counts = {k: sum(1 for r in rf.rules if r.status == k) for k in STATUSES}
+        defaulted = 0
+        if body.approve_pending and counts["pending"]:
+            rf, defaulted = _approve_pending(rf, body.reviewer)
         problems = runnable_problems(rf)
         if problems:
             pending = sum(1 for rule in rf.rules if rule.status == "pending")
@@ -368,7 +397,14 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
             raise Refusal(409, "draft_unreadable", "The draft record is not valid.")
         data = rf.model_dump(mode="json")
         today = _now().date()
-        entry = ChangelogEntry(version=body.version, date=today, note=body.note)
+        note = body.note
+        if body.approve_pending:
+            note = (
+                f"{note} (approved by the reviewer {counts['approved']}, approved by "
+                f"default {defaulted}, edited {counts['edited']}, rejected "
+                f"{counts['rejected']})"
+            )
+        entry = ChangelogEntry(version=body.version, date=today, note=note)
         data["version"] = body.version
         data["changelog"].append(entry.model_dump(mode="json"))
         committed = RulesFile.model_validate(data)
@@ -378,6 +414,8 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
             _create_once(folder / "rules" / name, serialize_draft(committed))
         except FileExistsError:
             raise Refusal(409, "version_exists", exists) from None
+        if defaulted:  # the draft shows them approved too, only once the commit holds
+            save_draft(s, project, rf)
         record = RulesVersion(
             version=body.version,
             hash=rules_hash(committed),

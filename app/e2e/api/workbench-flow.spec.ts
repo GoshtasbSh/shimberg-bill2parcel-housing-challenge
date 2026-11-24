@@ -57,20 +57,14 @@ test("new project -> fixture bill -> fake compile -> review -> commit -> check -
   await page.goto(`/workbench/projects/${id}`);
   await expect(page.getByText(/^\d+ drafted by fake replay · /)).toBeVisible();
 
-  // Review: one rule at a time under a named reviewer, then commit v1.0.0.
+  // Review (team lead 2026-11-23): every rule is approved by default; the reviewer rejects or edits only where needed, then commits.
   await page.goto(`/workbench/projects/${id}/review`);
   await page.getByLabel("Reviewer name").fill("E2E Reviewer");
-  for (let i = 0; i < 40; i++) {
-    if (await page.getByText("Every rule is decided.").isVisible()) break;
-    const read = page.getByRole("checkbox", { name: /Read/ }).first();
-    await read.check();
-    await page.getByRole("button", { name: "Approve" }).first().click();
-    await expect(page.getByText(new RegExp(`^${i + 1} of \\d+ decided$`))).toBeVisible();
-  }
-  await expect(page.getByText("Every rule is decided.")).toBeVisible();
+  await expect(page.getByLabel("Rules, in bill order").getByRole("article").first()).toBeVisible();
   await page.getByRole("button", { name: "Commit rules v1.0.0" }).click();
   const dialog = page.getByRole("dialog", { name: "Commit rules v1.0.0" });
-  await dialog.getByLabel("Changelog note").fill("E2E flow: every rule approved one at a time.");
+  await expect(dialog.getByText(/approved by default because you took no action on them/)).toBeVisible();
+  await dialog.getByLabel("Changelog note").fill("E2E flow: rules approved by default, none rejected.");
   await dialog.getByRole("button", { name: "Commit v1.0.0" }).click();
   await expect(page.getByText("Committed rules v1.0.0.")).toBeVisible();
 

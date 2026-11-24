@@ -272,6 +272,33 @@ def test_commit_is_refused_with_the_pending_count_and_the_list_of_pending_rules(
     assert not (store.project_dir(client.app.state.settings, pid) / "rules").exists()  # type: ignore[attr-defined]
 
 
+def test_approve_pending_approves_each_untouched_rule_by_default_and_says_so(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    """Team lead 2026-11-23: rules the reviewer neither rejects nor edits are approved
+    by default at commit, each marked as such, and the changelog gives the counts."""
+    assert patch(client, pid, "r001", action="approve").status_code == 200
+    rejected = patch(client, pid, "r002", action="reject", reason="wrong")
+    assert rejected.status_code == 200
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 201, response.text
+    rf = load_rules(store.project_dir(settings, pid) / response.json()["file"])
+    by_id = {r.id: r for r in rf.rules}
+    assert by_id["r001"].status == "approved"
+    assert "approved by default" not in (by_id["r001"].note or "")
+    assert by_id["r002"].status == "rejected"
+    for n in range(3, 7):
+        rule = by_id[f"r00{n}"]
+        assert rule.status == "approved" and rule.reviewer == WHO
+        assert (rule.note or "").endswith(
+            "approved by default at commit (no reviewer action)"
+        )
+    assert rf.changelog[-1].note == (
+        "first review (approved by the reviewer 1, approved by default 4, "
+        "edited 0, rejected 1)"
+    )
+
+
 def test_commit_after_all_rules_are_reviewed_writes_an_immutable_version_file(
     client: TestClient, settings: Settings, pid: str
 ) -> None:

@@ -1,6 +1,6 @@
 // The bill reader's quote marking (lead walk 2026-11-23), on the real SB 1730 lines 99 to 104 (enrolled text, public law).
 import { describe, expect, it } from "vitest";
-import { citedBy, quotePieces } from "./billReader";
+import { citedBy, quotePieces } from "./billLines";
 
 const LINES = [
   { number: 99, text: "(7)(a) A county must authorize multifamily and mixed-" },

@@ -76,6 +76,14 @@ async function signIn(name = "Ana Reviewer") {
   fireEvent.change(await screen.findByLabelText("Reviewer name"), { target: { value: name } });
 }
 const btn = (name: string | RegExp) => screen.getByRole("button", { name });
+// Team lead 2026-11-23: no Approve button live; a rule is approved by default unless rejected or edited, so these tests decide by Reject.
+async function rejectFocused(id = "S-3"): Promise<void> {
+  fireEvent.click(btn(`Reject ${id}`));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Wrong value" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: /^Reject S-/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
 
 let consoleSpies: Array<ReturnType<typeof vi.spyOn>> = [];
 beforeEach(() => {
@@ -87,64 +95,41 @@ afterEach(() => {
 });
 
 describe("W3 review rules (desktop)", () => {
-  it("focuses the pending rule the model rated lowest, lists every rule one at a time, and offers no bulk approval", async () => {
-    mount(fake(base()));
-    const card = await screen.findByRole("region", { name: /S-3/ });
-    expect(within(card).getByText("Synthetic rule S-3")).toBeInTheDocument();
-    expect(within(card).getByText(/AI's own rating: 0\.2 \(the model's own rating, not measured accuracy/)).toBeInTheDocument();
-    expect(screen.getByText("2 of 4 decided")).toBeInTheDocument();
-    const queue = screen.getByRole("list", { name: "Rule queue" });
-    expect(within(queue).getAllByRole("listitem").map((li) => li.querySelector("[data-rule-id]")?.getAttribute("data-rule-id"))).toEqual(["S-3", "S-2", "S-1", "S-4"]);
-    expect(screen.queryByRole("button", { name: /approve all|bulk/i })).toBeNull();
-    expect(screen.queryByText(/\b(low|medium|high)\b/)).toBeNull();
-  });
-
-  it("ticks the queue box of an approved or edited rule only; a rejected rule keeps an empty box (W3c R-22, F5r)", async () => {
-    mount(fake(base({}, [rule("S-1", "approved"), rule("S-2", "pending"), rule("S-3", "rejected"), rule("S-4", "edited")])));
-    const queue = await screen.findByRole("list", { name: "Rule queue" });
-    const box = (id: string) => queue.querySelector(`[data-rule-id="${id}"] .wb-qbox`);
-    expect(box("S-1")?.querySelector("svg")).not.toBeNull();
-    expect(box("S-4")?.querySelector("svg")).not.toBeNull();
-    expect(box("S-3")?.querySelector("svg")).toBeNull();
-  });
-  it("keeps Approve, Edit, Reject and Commit disabled until a valid reviewer is entered, says why, and never stores, logs or links the name", async () => {
+  it("keeps Edit, Reject and Commit disabled until a valid reviewer is entered, has no Read box or Approve button, and never stores the name", async () => {
     const t = fake(base());
     mount(t);
-    await screen.findByRole("region", { name: /S-3/ });
-    for (const n of ["Approve", "Edit", "Reject"]) expect(btn(n)).toBeDisabled();
+    await screen.findByRole("article", { name: /S-3/ });
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Read/ })).toBeNull();
+    for (const n of ["Edit S-3", "Reject S-3"]) expect(btn(n)).toBeDisabled();
     expect(btn(/Commit rules v1\.0\.0/)).toBeDisabled();
     const why = screen.getAllByText("Enter your name as reviewer to decide rules.")[0];
-    expect(btn("Approve").getAttribute("aria-describedby") ?? "").toContain(why.id);
+    expect(btn("Reject S-3").getAttribute("aria-describedby") ?? "").toContain(why.id);
     await signIn("  Ana  ");
-    expect(btn("Edit")).toBeEnabled();
-    expect(btn("Reject")).toBeEnabled();
-    expect(btn("Approve")).toBeDisabled(); // the drawn Read check comes first
-    fireEvent.click(screen.getByRole("checkbox", { name: /Read/ }));
-    expect(btn("Approve")).toBeEnabled();
-    expect(btn(/Commit rules/)).toBeDisabled(); // 2 rules still pending
-    expect(screen.getByText("2 rules undecided: S-3, S-2")).toBeInTheDocument();
+    expect(btn("Edit S-3")).toBeEnabled();
+    expect(btn("Reject S-3")).toBeEnabled();
+    expect(btn(/Commit rules/)).toBeEnabled(); // the 2 pending rules are approved by default at commit
+    expect(screen.getByText("approved by default").textContent).toBe("2 approved by default");
     fireEvent.change(screen.getByLabelText("Reviewer name"), { target: { value: "x".repeat(81) } });
-    expect(btn("Edit")).toBeDisabled();
+    expect(btn("Edit S-3")).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Reviewer name"), { target: { value: "Ana" } });
     const blob = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie + screen.getByTestId("where").textContent;
     expect(blob).not.toContain("Ana");
     for (const s of consoleSpies) expect(s).not.toHaveBeenCalled();
   });
 
-  it("approves one rule with base_hash from GET /draft, then uses the hash of the DraftView the PATCH returned", async () => {
-    const after = draft([rule("S-1", "approved"), rule("S-2", "pending", { confidence: 0.7 }), rule("S-3", "approved", { confidence: 0.2, evidence_quote: null }), rule("S-4", "edited")], H2);
+  it("rejects one rule with base_hash from GET /draft, then uses the hash of the DraftView the PATCH returned", async () => {
+    const after = draft([rule("S-1", "approved"), rule("S-2", "pending", { confidence: 0.7 }), rule("S-3", "rejected", { confidence: 0.2, evidence_quote: null }), rule("S-4", "edited")], H2);
     const t = fake(base({ [`PATCH ${RULE}`]: ok(after) }));
     mount(t);
     await signIn("Ana");
-    fireEvent.click(screen.getByRole("checkbox", { name: /Read/ }));
-    fireEvent.click(btn("Approve"));
-    await screen.findByRole("region", { name: /S-2/ });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Read/ }));
-    fireEvent.click(btn("Approve"));
+    await rejectFocused();
+    await screen.findByRole("article", { name: /S-2/ });
+    await rejectFocused("S-2");
     await waitFor(() => expect(writes(t)).toHaveLength(2));
     expect(writes(t).map((c) => [c.path, c.body])).toEqual([
-      ["/api/projects/p1/draft/rules/S-3", { action: "approve", base_hash: H1, reviewer: "Ana" }],
-      ["/api/projects/p1/draft/rules/S-2", { action: "approve", base_hash: H2, reviewer: "Ana" }],
+      ["/api/projects/p1/draft/rules/S-3", { action: "reject", base_hash: H1, reviewer: "Ana", reason: "Wrong value" }],
+      ["/api/projects/p1/draft/rules/S-2", { action: "reject", base_hash: H2, reviewer: "Ana", reason: "Wrong value" }],
     ]);
   });
 
@@ -152,9 +137,11 @@ describe("W3 review rules (desktop)", () => {
     const t = fake(base({ [`PATCH ${RULE}`]: { status: 409, body: { code: "draft_changed", reason: "Someone changed the draft since you loaded it; reload and try again.", items: [] } } }));
     mount(t);
     await signIn();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Read/ }));
     const before = gets(t, `${P}/draft`);
-    fireEvent.click(btn("Approve"));
+    fireEvent.click(btn("Reject S-3"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Wrong value" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Reject S-/ }));
     expect(await screen.findByText("Someone changed the draft since you loaded it; reload and try again.")).toBeInTheDocument();
     await waitFor(() => expect(gets(t, `${P}/draft`)).toBe(before + 1));
   });
@@ -163,7 +150,7 @@ describe("W3 review rules (desktop)", () => {
     const t = fake(base({ [`PATCH ${RULE}`]: ok(draft(RULES, H2)) }));
     mount(t);
     await signIn("Ana");
-    const opener = btn("Reject");
+    const opener = btn("Reject S-3");
     opener.focus();
     fireEvent.click(opener);
     const dialog = await screen.findByRole("dialog", { name: "Reject S-3?" });
@@ -184,7 +171,7 @@ describe("W3 review rules (desktop)", () => {
   it("dialogs trap focus, close on Escape and return focus to the opener", async () => {
     mount(fake(base()));
     await signIn();
-    const opener = btn("Reject");
+    const opener = btn("Reject S-3");
     opener.focus();
     fireEvent.click(opener);
     const dialog = await screen.findByRole("dialog");
@@ -204,7 +191,7 @@ describe("W3 review rules (desktop)", () => {
     const t = fake(base({ [`PATCH ${RULE}`]: ok(draft(RULES.map((r) => (r.id === "S-3" ? { ...r, status: "edited", value: 3 } : r)), H2)) }));
     mount(t);
     await signIn("Ana");
-    fireEvent.click(btn("Edit"));
+    fireEvent.click(btn("Edit S-3"));
     const dialog = await screen.findByRole("dialog", { name: "Edit S-3 · field_s_3" });
     const field = within(dialog).getByLabelText("Field");
     expect(field).toHaveAttribute("readonly");
@@ -224,7 +211,7 @@ describe("W3 review rules (desktop)", () => {
   it("shows a 422 from an edit inline in the dialog", async () => {
     mount(fake(base({ [`PATCH ${RULE}`]: { status: 422, body: { code: "wrong_type", reason: "Rule S-3 does not fit field field_s_3.", items: ["value: must be a number"] } } })));
     await signIn();
-    fireEvent.click(btn("Edit"));
+    fireEvent.click(btn("Edit S-3"));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "tall" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save edit" }));
@@ -238,7 +225,7 @@ describe("422 field errors inline", () => {
     const t = fake(base({ [`PATCH ${RULE}`]: { status: 422, body: { code: "bad_request", reason: "The request is not valid.", items: ["body.reviewer: Value error, may not hold control characters", "body.value: Input should be a valid number"] } } }));
     mount(t);
     await signIn("Ana");
-    fireEvent.click(btn("Edit"));
+    fireEvent.click(btn("Edit S-3"));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save edit" }));
     const valueErr = await within(dialog).findByText("Input should be a valid number");
@@ -263,13 +250,13 @@ describe("W3c commit rules version", () => {
     const t = fake(base({ [`POST ${P}/rules/commit`]: { status: 201, body: version("1.0.0") } }, decided));
     const dialog = await openCommit(t, "1.0.0");
     const totals = within(dialog).getByRole("list", { name: "Decisions" });
-    expect(within(totals).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["2approved", "1edited", "1rejected", "0undecided"]);
+    expect(within(totals).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["2approved", "1edited", "1rejected", "0approved by default (no action taken)"]);
     const commit = within(dialog).getByRole("button", { name: "Commit v1.0.0" });
     expect(commit).toBeDisabled(); // the note is required (1 to 500)
     fireEvent.change(within(dialog).getByLabelText("Changelog note"), { target: { value: "First reviewed version." } });
     fireEvent.click(commit);
     await waitFor(() => expect(writes(t)).toHaveLength(1));
-    expect(writes(t)[0].body).toEqual({ version: "1.0.0", note: "First reviewed version.", reviewer: "Ana", base_hash: H1 });
+    expect(writes(t)[0].body).toEqual({ version: "1.0.0", note: "First reviewed version.", reviewer: "Ana", base_hash: H1, approve_pending: false });
     expect(await screen.findByText("Committed rules v1.0.0.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -305,7 +292,7 @@ describe("W3c commit rules version", () => {
     expect(await screen.findByText("1 rules are still pending review.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "S-2" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByRole("region", { name: /S-2/ })).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: /S-2/ })).toBeInTheDocument();
   });
 
   it("reloads GET /draft and shows the API message on 409 draft_changed at commit", async () => {
@@ -340,7 +327,7 @@ describe("review states without a frame", () => {
     mount(t);
     expect(document.querySelector("[aria-busy='true']")).not.toBeNull();
     await act(async () => release());
-    await screen.findByRole("region", { name: /S-3/ });
+    await screen.findByRole("article", { name: /S-3/ });
   });
   it("empty draft: the vocab string when there is no draft yet", async () => {
     mount(fake(base({ [`GET ${P}/draft`]: { status: 404, body: { code: "no_draft", reason: "This project has no draft yet.", items: [] } } })));
@@ -348,7 +335,8 @@ describe("review states without a frame", () => {
   });
   it("every rule decided: the empty string in place of the focused card, Commit offered", async () => {
     mount(fake(base({}, [rule("S-1", "approved")])));
-    expect(await screen.findByText("Every rule is decided.")).toBeInTheDocument();
+    expect(await screen.findByRole("article", { name: /S-1/ })).toBeInTheDocument();
+    expect(screen.getByText("approved by default").textContent).toBe("0 approved by default");
     expect(screen.getByRole("button", { name: /Commit rules v1\.0\.0/ })).toBeInTheDocument();
   });
   it("500 on load: the error state with the API detail", async () => {
@@ -357,35 +345,6 @@ describe("review states without a frame", () => {
   });
 });
 
-describe("M8 review one rule (phone)", () => {
-  it("offers Commit on the phone once every rule is decided (1.4.10: same action as the desktop bar)", async () => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
-    mount(fake(base({}, [rule("S-1", "approved")])));
-    expect(await screen.findByText("Every rule is decided.")).toBeInTheDocument();
-    expect(btn("Commit rules v1.0.0")).toBeDisabled();
-    await signIn("Ana");
-    fireEvent.click(btn("Commit rules v1.0.0"));
-    expect(await screen.findByRole("dialog", { name: "Commit rules v1.0.0" })).toBeInTheDocument();
-  });
-  beforeEach(() => {
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
-  });
-  it("shows the clause, the rule, the numeric rating with its gloss, and approves one rule after the reviewer and Read", async () => {
-    const two = [rule("S-1", "approved"), rule("S-2", "pending", { confidence: 0.2 })];
-    const t = fake(base({ [`PATCH ${RULE}`]: ok(draft(two, H2)) }, two));
-    mount(t);
-    expect(await screen.findByText("S-2 · field_s_2")).toBeInTheDocument();
-    expect(screen.getByText("SB 7, lines 3 to 4")).toBeInTheDocument();
-    expect(screen.getByText(/AI's own rating: 0\.2 \(the model's own rating, not measured accuracy/)).toBeInTheDocument();
-    expect(screen.getByText("1 of 2")).toBeInTheDocument();
-    expect(btn("Approve")).toBeDisabled();
-    await signIn("Ana");
-    fireEvent.click(screen.getByRole("checkbox", { name: /I have read the clause/ }));
-    fireEvent.click(btn("Approve"));
-    await waitFor(() => expect(writes(t)).toHaveLength(1));
-    expect(writes(t)[0].body).toEqual({ action: "approve", base_hash: H1, reviewer: "Ana" });
-  });
-});
 
 // F5r WP-C (WCAG 1.4.10, decision "1.4.10 menus" 2026-11-08): the phone review keeps the Figma top bar, and its bill chip is the
 // disclosure button of the workbench sidebar, so the project switcher and the section links the desktop sidebar offers stay reachable
@@ -432,62 +391,6 @@ describe("M8 phone sidebar disclosure (1.4.10)", () => {
 // F5r WP-C run 3 (WCAG 1.4.10, ruling "F5 w3 on phone" option (a), 2026-11-08): the M8 page heading "Review rules" is the disclosure
 // button of the desktop review controls (review bar commit, the rule queue with the focused rule's Read, Approve, Edit, Reject), so at
 // 320 px every W3 control stays reachable by keyboard under the same role and name. Closed it draws nothing new; Escape returns focus.
-describe("M8 phone review disclosure (1.4.10)", () => {
-  const phoneMedia = (on: boolean) => vi.stubGlobal("matchMedia", (q: string) => ({ matches: on && q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
-  const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
-  const nameOf = (el: HTMLElement): string => {
-    const role = el instanceof HTMLInputElement ? (el.type === "checkbox" ? "checkbox" : "textbox") : "button";
-    const label = el.getAttribute("aria-label") ?? (el instanceof HTMLInputElement ? el.labels?.[0]?.textContent : el.textContent);
-    return `${role} ${norm(label)}`;
-  };
-  const controls = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>("button, input")].map(nameOf).sort();
-
-  it("opens with Enter on the heading button, offers the desktop review controls under the same names, and closes on Escape", async () => {
-    phoneMedia(false);
-    const desk = mount(fake(base()));
-    const queue = await screen.findByRole("list", { name: "Rule queue" });
-    const bar = screen.getByRole("region", { name: "Review rules" });
-    const want = [...controls(queue), ...controls(bar).filter((n) => n.startsWith("button Commit"))].sort();
-    expect(want).toContain("button Commit rules v1.0.0");
-    // jsdom joins the label's two boxes without a space (Chromium: "Read · clears ..."): \s* between them.
-    expect(want.some((n) => /^checkbox Read\s*· clears if the bill text or this rule changes$/.test(n))).toBe(true);
-    desk.unmount();
-
-    phoneMedia(true);
-    mount(fake(base()));
-    const head = await screen.findByRole("button", { name: "Review rules" });
-    expect(head.closest("h1")).not.toBeNull();
-    expect(head).toHaveAttribute("aria-expanded", "false");
-    const panelId = head.getAttribute("aria-controls");
-    expect(panelId).toBeTruthy();
-    expect(document.getElementById(panelId!)).toBeNull();
-    head.focus();
-    fireEvent.keyDown(head, { key: "Enter" });
-    fireEvent.click(head); // a native button turns Enter into a click
-    expect(head).toHaveAttribute("aria-expanded", "true");
-    const panel = document.getElementById(panelId!)!;
-    expect(controls(panel)).toEqual(want);
-    // No id twice while both the phone card and the panel's focused rule show the same rule.
-    const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
-    expect(ids.filter((x, i) => ids.indexOf(x) !== i)).toEqual([]);
-
-    within(panel).getByRole("button", { name: /^Commit rules/ }).focus();
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(head).toHaveAttribute("aria-expanded", "false");
-    expect(document.getElementById(panelId!)).toBeNull();
-    expect(head).toHaveFocus();
-  });
-
-  it("acts on the same state: a queue row in the panel focuses that rule on the phone card", async () => {
-    phoneMedia(true);
-    mount(fake(base()));
-    expect(await screen.findByText("S-3 · field_s_3")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Review rules" }));
-    const panel = document.getElementById(screen.getByRole("button", { name: "Review rules" }).getAttribute("aria-controls")!)!;
-    fireEvent.click(within(panel).getByRole("button", { name: /^S-2\s*Synthetic rule S-2/ }));
-    expect(await screen.findByText("S-2 · field_s_2")).toBeInTheDocument();
-  });
-});
 
 // Session F5 (WP3): the WP2 checker's test gaps A to D. Each test was proved red on its planted defect, then the plant was reverted.
 describe("WP2 checker gaps (WP3)", () => {
@@ -495,7 +398,7 @@ describe("WP2 checker gaps (WP3)", () => {
   async function saveEdit(t: Transport & { calls: WbRequest[] }) {
     mount(t);
     await signIn("Ana");
-    fireEvent.click(btn("Edit"));
+    fireEvent.click(btn("Edit S-3"));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "3" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save edit" }));
@@ -514,7 +417,7 @@ describe("WP2 checker gaps (WP3)", () => {
     const t = fake(base({ [`PATCH ${RULE}`]: ok(editedS3()) }));
     await saveEdit(t);
     const row = await waitFor(() => {
-      const el = screen.getByRole("list", { name: "Rule queue" }).querySelector<HTMLElement>('[data-rule-id="S-3"]');
+      const el = screen.getByRole("article", { name: /S-3/ });
       if (!el) throw new Error("no S-3 row");
       return el;
     });
@@ -535,16 +438,15 @@ describe("WP2 checker gaps (WP3)", () => {
     async function approveFirst(t: Transport & { calls: WbRequest[] }) {
       mount(t);
       await signIn("Ana");
-      fireEvent.click(screen.getByRole("checkbox", { name: /Read/ }));
-      fireEvent.click(btn("Approve"));
-      await screen.findByRole("region", { name: /S-2/ });
-      await waitFor(() => expect(btn("Reject")).toBeEnabled());
+      await rejectFocused();
+      await screen.findByRole("article", { name: /S-2/ });
+      await waitFor(() => expect(btn("Reject S-2")).toBeEnabled());
     }
 
     it("reject", async () => {
-      const t = fake(base({ [`PATCH ${RULE}`]: (req) => ok((req.body as { action: string }).action === "approve" ? afterApprove : draft(RULES, H1)) }));
+      const t = fake(base({ [`PATCH ${RULE}`]: (() => { let n = 0; return () => ok(n++ === 0 ? afterApprove : draft(RULES, H1)); })() }));
       await approveFirst(t);
-      fireEvent.click(btn("Reject"));
+      fireEvent.click(btn("Reject S-2"));
       const dialog = await screen.findByRole("dialog");
       fireEvent.click(within(dialog).getByRole("radio", { name: "Wrong value" }));
       fireEvent.click(within(dialog).getByRole("button", { name: /^Reject S-2/ }));
@@ -553,9 +455,9 @@ describe("WP2 checker gaps (WP3)", () => {
     });
 
     it("edit", async () => {
-      const t = fake(base({ [`PATCH ${RULE}`]: (req) => ok((req.body as { action: string }).action === "approve" ? afterApprove : draft(RULES, H1)) }));
+      const t = fake(base({ [`PATCH ${RULE}`]: (() => { let n = 0; return () => ok(n++ === 0 ? afterApprove : draft(RULES, H1)); })() }));
       await approveFirst(t);
-      fireEvent.click(btn("Edit"));
+      fireEvent.click(btn("Edit S-2"));
       const dialog = await screen.findByRole("dialog");
       fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "4" } });
       fireEvent.click(within(dialog).getByRole("button", { name: "Save edit" }));
@@ -569,8 +471,7 @@ describe("WP2 checker gaps (WP3)", () => {
       const t = fake(base({ [`PATCH ${RULE}`]: ok(done), [`POST ${P}/rules/commit`]: { status: 201, body: version("1.0.0") } }, one));
       mount(t);
       await signIn("Ana");
-      fireEvent.click(screen.getByRole("checkbox", { name: /Read/ }));
-      fireEvent.click(btn("Approve"));
+      await rejectFocused("S-2");
       const open = await screen.findByRole("button", { name: "Commit rules v1.0.0" });
       await waitFor(() => expect(open).toBeEnabled());
       fireEvent.click(open);
@@ -583,26 +484,86 @@ describe("WP2 checker gaps (WP3)", () => {
   });
 });
 
-describe("lead walk 2026-11-23: the whole bill beside the queue", () => {
-  const LINES = { sha256: H1, lines: [{ number: 1, text: "Synthetic line one." }, { number: 2, text: "Synthetic line two." }, { number: 3, text: "The rule says a synthetic" }, { number: 4, text: "quote here." }, { number: 5, text: "Synthetic line five." }] };
 
-  it("shows every bill line, marks the focused rule's lines and its exact quote, and a rule tag focuses that rule", async () => {
-    mount(fake(base({ [`GET ${P}/bill/lines`]: ok(LINES) })));
-    const reader = await screen.findByLabelText(/^Full text of /);
-    expect(await within(reader).findByText("Synthetic line one.")).toBeInTheDocument();
-    expect(within(reader).getByText("Synthetic line five.")).toBeInTheDocument();
-    // A tag at the cited lines focuses that rule (S-2 carries a quote; the queue may open on another rule).
-    fireEvent.click(within(reader).getByRole("button", { name: "Review S-2" }));
-    await waitFor(() => expect(within(reader).getByRole("button", { name: "Review S-2" }).className).toContain("cur"));
-    await waitFor(() => expect([...reader.querySelectorAll("mark")].map((m) => m.textContent).join(" ")).toBe("a synthetic quote"));
-    expect(reader.querySelector('[data-line="3"]')?.className).toContain(" on");
-    expect(reader.querySelector('[data-line="1"]')?.className).not.toContain(" on");
+describe("team lead 2026-11-23: one scroll through the bill and every rule, approved by default", () => {
+  const LINES = { sha256: H1, lines: [{ number: 1, text: "Synthetic line one." }, { number: 3, text: "The rule says a synthetic" }, { number: 4, text: "quote here." }, { number: 9, text: "Synthetic line nine." }] };
+  const ordered = [rule("S-9", "pending", { citation: { clause: "1(c)", line_start: 9, line_end: 9 }, evidence_quote: "Synthetic line nine" }), rule("S-1", "pending"), rule("S-2", "rejected", { note: "reviewer rejected: Wrong value" }), rule("S-3", "edited")];
+
+  it("shows every rule as a card in bill order with its status, value and quote; no Approve and no Read box", async () => {
+    mount(fake(base({ [`GET ${P}/bill/lines`]: ok(LINES) }, ordered)));
+    const list = await screen.findByLabelText("Rules, in bill order");
+    expect([...list.querySelectorAll("article")].map((a) => a.getAttribute("data-rule"))).toEqual(["S-1", "S-2", "S-3", "S-9"]);
+    expect(within(screen.getByRole("article", { name: /S-1/ })).getByText("Approved by default")).toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: /S-2/ })).getByText("Rejected: Wrong value")).toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: /S-3/ })).getByText("Edited")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("falls back to the quote alone when the bill lines cannot be read", async () => {
-    mount(fake(base()));
-    expect(await screen.findByLabelText("§ 1(a)")).toBeInTheDocument();
+  it("filters to the rules that change the numbers and to the rejected or edited ones", async () => {
+    const draftNc = { ...draft(ordered), not_consumed: ["field_s_9"] };
+    mount(fake(base({ [`GET ${P}/draft`]: ok(draftNc), [`GET ${P}/bill/lines`]: ok(LINES) }, ordered)));
+    const list = await screen.findByLabelText("Rules, in bill order");
+    const ids = () => [...list.querySelectorAll("article")].map((a) => a.getAttribute("data-rule"));
+    fireEvent.click(screen.getByRole("button", { name: /^Changes the numbers/ }));
+    expect(ids()).toEqual(["S-1", "S-2", "S-3"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Rejected or edited/ }));
+    expect(ids()).toEqual(["S-2", "S-3"]);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(ids()).toHaveLength(4);
+  });
+
+  it("Restore on a rejected rule sends an approve with the draft hash", async () => {
+    const t = fake(base({ [`PATCH ${RULE}`]: ok(draft(ordered, H2)), [`GET ${P}/bill/lines`]: ok(LINES) }, ordered));
+    mount(t);
+    await signIn("Ana");
+    fireEvent.click(await screen.findByRole("button", { name: "Restore S-2" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(1));
+    expect(writes(t)[0].path).toBe("/api/projects/p1/draft/rules/S-2");
+    expect(writes(t)[0].body).toEqual({ action: "approve", base_hash: H1, reviewer: "Ana" });
+  });
+
+  it("keys: J moves to the next card and the bill marks its quote; R opens Reject for the current card", async () => {
+    mount(fake(base({ [`GET ${P}/bill/lines`]: ok(LINES) }, ordered)));
+    await signIn("Ana");
+    const list = await screen.findByLabelText("Rules, in bill order");
+    const reader = await screen.findByLabelText(/^Full text of /);
+    await waitFor(() => expect([...reader.querySelectorAll("mark")].map((m) => m.textContent).join(" ")).toBe("a synthetic quote"));
+    expect(screen.getByRole("article", { name: /S-1/ })).toHaveAttribute("aria-current", "true");
+    fireEvent.keyDown(list, { key: "j" });
+    expect(screen.getByRole("article", { name: /S-2/ })).toHaveAttribute("aria-current", "true");
+    fireEvent.keyDown(list, { key: "j" });
+    fireEvent.keyDown(list, { key: "r" });
+    expect(await screen.findByRole("dialog", { name: "Reject S-3?" })).toBeInTheDocument();
+  });
+
+  it("a rule tag in the bill brings its card up and marks its lines", async () => {
+    mount(fake(base({ [`GET ${P}/bill/lines`]: ok(LINES) }, ordered)));
+    const reader = await screen.findByLabelText(/^Full text of /);
+    fireEvent.click(await within(reader).findByRole("button", { name: "Review S-9" }));
+    expect(screen.getByRole("article", { name: /S-9/ })).toHaveAttribute("aria-current", "true");
+    await waitFor(() => expect(reader.querySelector('[data-line="9"]')?.className).toContain(" on"));
+    expect([...reader.querySelectorAll("mark")].map((m) => m.textContent).join(" ")).toBe("Synthetic line nine");
+  });
+
+  it("the commit dialog counts the untouched rules as approved by default and sends approve_pending", async () => {
+    const t = fake(base({ [`POST ${P}/rules/commit`]: { status: 201, body: version("1.0.0") } }, ordered));
+    mount(t);
+    await signIn("Ana");
+    fireEvent.click(await screen.findByRole("button", { name: "Commit rules v1.0.0" }));
+    const dialog = await screen.findByRole("dialog", { name: "Commit rules v1.0.0" });
+    expect(within(dialog).getByText(/The other 2 rules were approved by default because you took no action on them/)).toBeInTheDocument();
+    expect(within(within(dialog).getByRole("list", { name: "Decisions" })).getAllByRole("listitem").at(-1)?.textContent).toBe("2approved by default (no action taken)");
+    fireEvent.change(within(dialog).getByLabelText("Changelog note"), { target: { value: "Reviewed." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Commit v1.0.0" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(1));
+    expect(writes(t)[0].body).toEqual({ version: "1.0.0", note: "Reviewed.", reviewer: "Ana", base_hash: H1, approve_pending: true });
+  });
+
+  it("shows the quote alone when the bill lines cannot be read", async () => {
+    mount(fake(base({}, ordered)));
+    await screen.findByLabelText("Rules, in bill order");
     await waitFor(() => expect(screen.queryByLabelText(/^Full text of /)).toBeNull());
-    expect(screen.getByLabelText("§ 1(a)")).toBeInTheDocument();
+    expect(screen.getAllByText(/a synthetic quote/).length).toBeGreaterThan(0);
   });
 });

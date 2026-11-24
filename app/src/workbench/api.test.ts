@@ -66,7 +66,7 @@ describe("workbench API module", () => {
   it("sends x-b2p-client: app on PATCH /draft/rules, POST /rules/commit, POST /runs and POST /jobs/{id}/cancel", async () => {
     const { calls, api } = recorder(200, {});
     await api.patchRule("p1", "R-1", { action: "approve", base_hash: "0".repeat(64), reviewer: "A" });
-    await api.commitRules("p1", { version: "1.0.0", note: "n", reviewer: "A", base_hash: "0".repeat(64) });
+    await api.commitRules("p1", { version: "1.0.0", note: "n", reviewer: "A", base_hash: "0".repeat(64), approve_pending: false });
     await api.startRun("p1", {});
     await api.cancelJob("j1");
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([

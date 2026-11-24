@@ -1548,6 +1548,11 @@ export interface components {
          * @description The body of POST /rules/commit.
          */
         CommitRequest: {
+            /**
+             * Approve Pending
+             * @default false
+             */
+            approve_pending: boolean;
             /** Base Hash */
             base_hash: string;
             /** Note */

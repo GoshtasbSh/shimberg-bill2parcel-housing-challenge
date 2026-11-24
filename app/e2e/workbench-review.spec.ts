@@ -1,7 +1,7 @@
 // Playwright checks for the review route (W3, W3c, W3d, W3e and M8) with a mocked API (page.route, synthetic bodies): axe (V31: zero
 // violations of any impact under the V31 tags) in light and dark with each dialog open, a clean console, no page-level horizontal scroll at 1280, 390 and 320 px, and the
-// decisions by keyboard alone (reviewer field, Read, Approve, the reject and commit dialogs: focus trap, Escape, focus back to the
-// opener). Session F5 made it (WP2); it runs in both projects of playwright.config.ts.
+// decisions by keyboard alone (reviewer field, J/E keys on the rule list, the reject and commit dialogs: focus trap, Escape, focus back
+// to the opener). Team lead 2026-11-23: rules are approved by default, so no Read box or Approve button exists live. Session F5 made it (WP2); it runs in both projects of playwright.config.ts.
 import AxeBuilder from "@axe-core/playwright";
 import { AXE_TAGS } from "./a11y-checks";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -76,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await axeBad(page)).toEqual([]);
       expect(await noHScroll(page)).toBe(true);
       await page.getByLabel("Reviewer name").fill("Synthetic Reviewer");
-      for (const name of ["Reject", "Edit"]) {
+      for (const name of ["Reject S-2", "Edit S-2"]) {
         await page.getByRole("button", { name, exact: true }).click();
         await expect(page.getByRole("dialog")).toBeVisible();
         expect(await axeBad(page)).toEqual([]);
@@ -91,19 +91,21 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("keyboard: reviewer, Read, Approve one rule; the PATCH carries the reviewer and base_hash", async ({ page }) => {
-  const writes: Array<{ key: string; body: unknown; client: string | null }> = [];
-  await mockApi(page, { ...base(PENDING), "PATCH /api/projects/syn1/draft/rules/S-2": draft([rule("S-1", "approved", 0.5), rule("S-2", "approved", 0.2), rule("S-3", "pending", 0.6)], H2) }, writes);
+test("keyboard: reviewer by Tab, J moves the current rule, E opens Edit for it; no Approve or Read exists (approved by default)", async ({ page }) => {
+  await mockApi(page, base(PENDING));
   await page.goto("/workbench/projects/syn1/review");
   await expect(page.getByLabel("Reviewer name")).toBeVisible();
   await tabTo(page, (e) => e.label === "Reviewer name");
   await page.keyboard.type("Keyboard Reviewer");
-  await tabTo(page, (e) => e.type === "checkbox");
-  await page.keyboard.press("Space");
-  await tabTo(page, (e) => e.tag === "BUTTON" && e.name === "Approve");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toEqual({ key: "PATCH /api/projects/syn1/draft/rules/S-2", body: { action: "approve", base_hash: H1, reviewer: "Keyboard Reviewer" }, client: "app" });
+  await expect(page.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await page.getByLabel("Rules, in bill order").focus();
+  await page.keyboard.press("j");
+  await expect(page.getByRole("article", { name: /S-2/ })).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("e");
+  await expect(page.getByRole("dialog", { name: /^Edit S-2/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("keyboard: the reject dialog traps focus, needs a reason, closes on Escape and returns focus to Reject", async ({ page }) => {
@@ -111,7 +113,7 @@ test("keyboard: the reject dialog traps focus, needs a reason, closes on Escape 
   await mockApi(page, { ...base(PENDING), "PATCH /api/projects/syn1/draft/rules/S-2": draft([rule("S-1", "approved", 0.5), rule("S-2", "rejected", 0.2), rule("S-3", "pending", 0.6)], H2) }, writes);
   await page.goto("/workbench/projects/syn1/review");
   await page.getByLabel("Reviewer name").fill("Keyboard Reviewer");
-  const opener = page.getByRole("button", { name: "Reject", exact: true });
+  const opener = page.getByRole("button", { name: "Reject S-2", exact: true });
   await opener.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Reject S-2?" });
@@ -134,7 +136,7 @@ test("keyboard: the reject dialog traps focus, needs a reason, closes on Escape 
 });
 
 test("keyboard: the commit dialog proposes 1.0.0 and posts the exact body", async ({ page }, info) => {
-  test.skip(info.project.name.startsWith("phone"), "Commit is in the desktop review bar; the phone card (M8) decides one rule");
+  void info; // team lead 2026-11-23: the live phone page shows the same review bar with Commit
   const writes: Array<{ key: string; body: unknown; client: string | null }> = [];
   await mockApi(page, { ...base(DECIDED), "POST /api/projects/syn1/rules/commit": { version: "1.0.0", hash: H1, file: "rules/syn1-1.0.0.yaml", note: "n", committed_at: "2000-01-05T00:00:00Z", reviewer: "Keyboard Reviewer" } }, writes);
   await page.goto("/workbench/projects/syn1/review");
@@ -148,5 +150,5 @@ test("keyboard: the commit dialog proposes 1.0.0 and posts the exact body", asyn
   await dialog.getByRole("button", { name: "Commit v1.0.0" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Committed rules v1.0.0." })).toBeVisible();
-  expect(writes).toEqual([{ key: "POST /api/projects/syn1/rules/commit", body: { version: "1.0.0", note: "Synthetic first version.", reviewer: "Keyboard Reviewer", base_hash: H1 }, client: "app" }]);
+  expect(writes).toEqual([{ key: "POST /api/projects/syn1/rules/commit", body: { version: "1.0.0", note: "Synthetic first version.", reviewer: "Keyboard Reviewer", base_hash: H1, approve_pending: false }, client: "app" }]);
 });

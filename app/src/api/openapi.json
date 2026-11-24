@@ -1396,6 +1396,11 @@
         "additionalProperties": false,
         "description": "The body of POST /rules/commit.",
         "properties": {
+          "approve_pending": {
+            "default": false,
+            "title": "Approve Pending",
+            "type": "boolean"
+          },
           "base_hash": {
             "maxLength": 128,
             "title": "Base Hash",

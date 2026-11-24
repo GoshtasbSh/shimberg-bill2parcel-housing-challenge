@@ -17,7 +17,14 @@ export function editBody(base_hash: string, reviewer: string, value: string, uni
 }
 export const rejectBody = (base_hash: string, reviewer: string, reason: string): RulePatch => ({ action: "reject", base_hash, reviewer, reason });
 /** Body of POST /rules/commit. */
-export const commitBody = (version: string, note: string, reviewer: string, base_hash: string): CommitRequest => ({ version, note, reviewer, base_hash });
+/** Body of POST /rules/commit; approvePending (team lead 2026-11-23) approves the untouched rules by default, marked as such. */
+export const commitBody = (version: string, note: string, reviewer: string, base_hash: string, approvePending = false): CommitRequest => ({
+  version,
+  note,
+  reviewer,
+  base_hash,
+  approve_pending: approvePending,
+});
 
 const semver = (v: string): number[] | null => {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);

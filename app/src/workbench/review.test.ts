@@ -35,7 +35,7 @@ describe("review writes (PATCH /draft/rules/{rule_id}, POST /rules/commit)", () 
       { action: "approve", base_hash: H, reviewer: "Ana" },
       { action: "edit", base_hash: H, reviewer: "Ana", value: 3, unit: "stories" },
       { action: "reject", base_hash: H, reviewer: "Ana", reason: "Wrong value" },
-      { version: "1.3.0", note: "A note", reviewer: "Ana", base_hash: H },
+      { version: "1.3.0", note: "A note", reviewer: "Ana", base_hash: H, approve_pending: false },
     ]);
   });
 
