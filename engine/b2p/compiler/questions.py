@@ -7,6 +7,7 @@ index, codebook, federal form or statute. The lead made it for step 3 of the ext
 proof plan (2026-11-23), so the question list a judge sees is traceable item by item.
 """
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -34,6 +35,17 @@ class Cite(BaseModel):
     locator: str
 
 
+class Condition(BaseModel):
+    """A side condition the model does not read (a site minimum, a mixed-use share,
+    an excluded area): its name, type, unit and meaning, filled by the AI under its
+    question instead of a name the AI invents (2026-11-24, raise side conditions)."""
+
+    name: str
+    value_type: Literal["number", "int", "bool", "date", "text"]
+    unit: str
+    meaning: str
+
+
 class Question(BaseModel):
     id: str
     dimension: str
@@ -41,6 +53,7 @@ class Question(BaseModel):
     fields: list[str]
     ops: list[Op]
     cites: list[Cite]
+    conditions: list[Condition] = []
 
 
 class CatchAll(BaseModel):
@@ -79,6 +92,7 @@ def load(path: Path = DEFAULT_PATH, *, require_all_fields: bool = True) -> Quest
         if not source.url.startswith("https://"):
             raise QuestionsError(f"source {sid} has no https URL")
     seen: set[str] = {book.catch_all.id}
+    conditions: set[str] = set()
     for q in book.questions:
         if q.id in seen:
             raise QuestionsError(f"question {q.id} appears twice")
@@ -92,6 +106,20 @@ def load(path: Path = DEFAULT_PATH, *, require_all_fields: bool = True) -> Quest
                 )
             if not cite.item.strip():
                 raise QuestionsError(f"question {q.id} cites an empty item")
+        for c in q.conditions:
+            if c.name in REGISTRY:
+                raise QuestionsError(
+                    f"question {q.id}: condition {c.name} is a registry field"
+                )
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", c.name) or c.name in conditions:
+                raise QuestionsError(
+                    f"question {q.id}: condition {c.name} is not a new name"
+                )
+            if c.value_type in ("bool", "date", "text") and c.unit != "none":
+                raise QuestionsError(
+                    f"question {q.id}: condition {c.name} needs unit none"
+                )
+            conditions.add(c.name)
         for field in q.fields:
             if field not in REGISTRY:
                 raise QuestionsError(

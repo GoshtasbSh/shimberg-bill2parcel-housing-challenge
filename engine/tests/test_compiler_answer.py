@@ -464,7 +464,6 @@ def test_every_question_also_takes_an_own_name_that_is_not_a_registry_field(
 ) -> None:
     """A fact no field means exactly (an airport exemption, a register date) gets a
     name of the model's own, so it is never forced into the nearest field."""
-    from b2p.fields import REGISTRY
 
     fmt = answer.response_format(book)
     items = fmt["json_schema"]["schema"]["properties"]["answers"]["items"]["anyOf"]
@@ -472,7 +471,7 @@ def test_every_question_also_takes_an_own_name_that_is_not_a_registry_field(
     shapes = by_q["exclusions"]["properties"]["rules"]["items"]["anyOf"]
     free = [s for s in shapes if "pattern" in s["properties"]["field"]]
     assert len(free) == 1
-    assert set(free[0]["properties"]["field"]["not"]["enum"]) == set(REGISTRY)
+    assert free[0]["properties"]["field"]["pattern"] == "^[a-z][a-z0-9_]*$"
     assert "reference" not in free[0]["properties"]["op"]["enum"]
 
 
@@ -492,7 +491,7 @@ def test_prompt_limits_registry_fields_and_law_dates() -> None:
     text = answer.build_system_prompt(questions.load())
     assert "only when its meaning is exactly" in text
     assert "never a reference date" in text
-    assert answer.PROMPT_VERSION == "pieces-v3"
+    assert answer.PROMPT_VERSION == "pieces-v4"
 
 
 def test_a_floor_on_a_condition_number_is_read_as_the_condition(
@@ -696,3 +695,31 @@ def test_a_passing_server_error_is_retried_then_stops_the_job(
 
     with pytest.raises(ProviderError):
         answer.answer_all(ledger, book, down, TARGET)
+
+
+def test_condition_fields_are_locked_in_the_schema_and_kept(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    fmt = answer.response_format(book)
+    items = fmt["json_schema"]["schema"]["properties"]["answers"]["items"]["anyOf"]
+    by_q = {v["properties"]["question"]["const"]: v for v in items}
+    shapes = by_q["mixed_use_composition"]["properties"]["rules"]["items"]["anyOf"]
+    share = next(
+        s
+        for s in shapes
+        if s["properties"]["field"].get("const") == "mixed_use_min_residential_share"
+    )
+    assert share["properties"]["unit"]["enum"][0] == "ratio"
+    assert share["properties"]["op"]["enum"] == ["set"]
+    rule = _num("mixed_use_min_residential_share", 65, "percent", op="at_least")
+    (p,), _, errors = answer.parse_answer(
+        _with(book, "mixed_use_composition", rule), _piece(ledger, B), book
+    )
+    assert errors == []
+    assert (p.field, p.op, p.value, p.unit) == (
+        "mixed_use_min_residential_share",
+        "set",
+        0.65,
+        "ratio",
+    )
+    assert "mixed_use_min_residential_share" in answer.build_system_prompt(book)

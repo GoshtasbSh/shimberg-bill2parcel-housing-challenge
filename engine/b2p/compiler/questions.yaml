@@ -68,6 +68,10 @@ questions:
       - {source: nza_dictionary, item: "Type of Zoning District", locator: "Basic variables, pp. 3-8"}
       - {source: terner_urban, item: "Public land", locator: "Figure 2, Market Segment"}
       - {source: bgm, item: "Conversion To Multifamily", locator: "Table A1"}
+    conditions:
+      - {name: min_site_acres, value_type: number, unit: "acres", meaning: "Smallest site (parcel) size in acres for land to be eligible."}
+      - {name: eligible_land_type, value_type: text, unit: "none", meaning: "A kind of land made eligible (for example land owned by a religious institution, public land), as written."}
+      - {name: min_years_in_operation, value_type: int, unit: "years", meaning: "Fewest years an owner or use must have existed on the land for it to be eligible."}
   - id: allowed_uses
     dimension: Allowed housing types and uses
     ask: Which housing types or uses must be allowed (single family, multifamily, mixed-use residential, townhouses, conversions)?
@@ -84,6 +88,9 @@ questions:
     ops: [set, at_least, at_most]
     cites:
       - {source: fs_166_04151, item: "(7)(a): at least 65 percent of the total square footage must be used for residential purposes", locator: "s. 166.04151(7)(a)"}
+    conditions:
+      - {name: mixed_use_min_residential_share, value_type: number, unit: "ratio", meaning: "Smallest share of a mixed-use project's floor area that must be residential."}
+      - {name: mixed_use_max_nonresidential_share, value_type: number, unit: "ratio", meaning: "Largest share of non-residential floor area a local government may require in a mixed-use project."}
   - id: approval_pathway
     dimension: Permission pathway
     ask: Must qualifying projects be approved administratively (by right), and which approvals (rezoning, variance, hearing) does the bill waive?
@@ -95,6 +102,8 @@ questions:
       - {source: tcrlus, item: "brd_allow", locator: "codebook"}
       - {source: terner_urban, item: "Allowing housing type by-right", locator: "Figure 2, State Standards"}
       - {source: hud27300, item: "Part A, question 20 (public review or special hearings for compliant affordable projects)", locator: "p. 3"}
+    conditions:
+      - {name: admin_approval_distance_limit_mi, value_type: number, unit: "mi", meaning: "Distance from a named site (for example a military installation) within which administrative approval does not apply."}
   - id: density
     dimension: Density floor or cap
     ask: Does the bill set a minimum or maximum residential density, as a number or by reference to what local rules allow elsewhere?
@@ -113,6 +122,8 @@ questions:
       - {source: nza_dictionary, item: "4+-Family Floor to Area Ratio", locator: "pp. 8-26"}
       - {source: nza_dictionary, item: "4+-Family Max. Lot Coverage – Buildings (%)", locator: "pp. 8-26"}
       - {source: tcrlus, item: "zon_mfmaxfar", locator: "codebook"}
+    conditions:
+      - {name: floor_area_ratio_multiplier, value_type: number, unit: "ratio", meaning: "Multiple of the highest floor area ratio local code allows (150 percent is 1.5)."}
   - id: height
     dimension: Height
     ask: Does the bill set a height limit or floor, in stories or feet, including conditional limits (next to single-family homes, historic districts)?
@@ -122,6 +133,13 @@ questions:
       - {source: nza_dictionary, item: "4+-Family Max. Height (# of stories)", locator: "pp. 8-26"}
       - {source: nza_dictionary, item: "4+-Family Max. Height (# of feet)", locator: "pp. 8-26"}
       - {source: tcrlus, item: "zon_sfheightlimit", locator: "codebook"}
+    conditions:
+      - {name: height_lookup_radius_mi, value_type: number, unit: "mi", meaning: "Radius in miles within which the highest currently allowed height is looked up."}
+      - {name: height_cap_next_to_single_family_stories, value_type: int, unit: "stories", meaning: "Most stories a local government may allow next to single-family homes."}
+      - {name: height_next_to_single_family_multiplier, value_type: number, unit: "ratio", meaning: "Multiple of the tallest building on adjacent property a local government may cap height at."}
+      - {name: single_family_development_min_homes, value_type: int, unit: "homes", meaning: "Fewest contiguous single-family homes that make a single-family development for the adjacency rule."}
+      - {name: historic_height_lookup_radius_mi, value_type: number, unit: "mi", meaning: "Radius in miles for the height look-up on a historic parcel."}
+      - {name: historic_district_listed_before_date, value_type: date, unit: "none", meaning: "Date before which a historic district must have been listed for its rule to apply."}
   - id: lot_size
     dimension: Minimum lot size and frontage
     ask: Does the bill set or cap a minimum lot size, lot area per unit, or frontage?
@@ -201,6 +219,8 @@ questions:
     cites:
       - {source: nza_dictionary, item: "AH – Definition", locator: "pp. 26-29"}
       - {source: tcrlus, item: "inc_pctlow", locator: "codebook"}
+    conditions:
+      - {name: affordability_definition_ref, value_type: text, unit: "none", meaning: "The statute section that defines affordable housing for the rule (for example s. 420.0004)."}
   - id: affordability_term
     dimension: Affordability term
     ask: For how many years must the units stay affordable?
@@ -259,6 +279,9 @@ questions:
     cites:
       - {source: terner_urban, item: "Exemption based on municipal type or goal achievement", locator: "Figure 2, Escape Hatches"}
       - {source: fs_166_04151, item: "(7)(o): This subsection does not apply to", locator: "s. 166.04151(7)(o)"}
+    conditions:
+      - {name: excluded_area, value_type: text, unit: "none", meaning: "An area or kind of land the rule does not apply to, named as written (one rule per area)."}
+      - {name: excluded_area_cutoff_date, value_type: date, unit: "none", meaning: "Date an exclusion depends on (for example regulations in existence before a date)."}
   - id: demolition
     dimension: Demolition and displacement
     ask: Does the bill govern demolition of existing structures or protect current residents from displacement?
@@ -331,6 +354,9 @@ questions:
     ops: [set]
     cites:
       - {source: fs_166_04151, item: "(7)(k): may allow an adjacent parcel of land to be included within a proposed multifamily development", locator: "s. 166.04151(7)(k)"}
+    conditions:
+      - {name: lot_assembly_max_separation_ft, value_type: number, unit: "ft", meaning: "Largest gap in feet between parcels that may be assembled into one project."}
+      - {name: lot_assembly_rule_expiration_date, value_type: date, unit: "none", meaning: "Date the lot assembly provision itself expires."}
   - id: status_after_expiry
     dimension: Legal status after the law expires
     ask: What is a project's legal status after the rule expires or if its conditions are broken (conforming or nonconforming use, cure period)?
@@ -345,6 +371,8 @@ questions:
     ops: [set]
     cites:
       - {source: fs_166_04151, item: "(7)(n): As used in this subsection, the term", locator: "s. 166.04151(7)(n)"}
+    conditions:
+      - {name: use_definition_excludes, value_type: text, unit: "none", meaning: "What a defined use (commercial, industrial, mixed use) does not include, as written (one rule per exclusion)."}
   - id: dates
     dimension: Effective date, deadlines, sunset and retroactivity
     ask: When does the rule take effect, expire, or apply retroactively, and what deadlines does it set?

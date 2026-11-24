@@ -32,14 +32,21 @@ from b2p.compiler.provider import (
     canonical_json,
     recording_key,
 )
-from b2p.compiler.questions import CatchAll, Op, Question, QuestionBook, QuestionsError
+from b2p.compiler.questions import (
+    CatchAll,
+    Condition,
+    Op,
+    Question,
+    QuestionBook,
+    QuestionsError,
+)
 from b2p.compiler.split import Clause
 from b2p.fields import REGISTRY
 from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
-PROMPT_VERSION = "pieces-v3"  # v3: own names beside the locked fields (held-out test)
+PROMPT_VERSION = "pieces-v4"  # v4: condition fields for side conditions
 CATCH_ALL = "no_question_fits"
 Status = Literal["rules", "none", "not answered"]
 _OPS = list(get_args(Op))
@@ -83,6 +90,7 @@ CONVERSIONS: dict[tuple[str, str], float] = {
     ("mi", "ft"): 5280.0,
     ("m", "ft"): 1 / 0.3048,
     ("percent", "ratio"): 0.01,
+    ("ft", "mi"): 1 / 5280,
 }
 # The parking cut's distance names the parcel distance column it reads
 # (b2p.transit_classes): a transit stop (s. 166.04151(7)(f)1.a.) or a major
@@ -233,12 +241,25 @@ def _field_line(name: str, allowed: Sequence[str]) -> str:
     )
 
 
+def _condition_line(c: Condition) -> str:
+    stated = ", ".join(stated_units(c.unit)) or "none"
+    return (
+        f"  {c.name} | {c.value_type} | {c.unit} | stated: {stated} | ops: set "
+        f"| condition: {c.meaning}"
+    )
+
+
 def _question_block(q: Question) -> str:
-    if not q.fields:
-        free = ", ".join(o for o in q.ops if o not in _REF_OPS) or "set"
-        return f"[{q.id}] {q.ask}\n  any snake_case name | ops: {free}"
-    lines = "\n".join(_field_line(f, q.ops) for f in q.fields)
-    return f"[{q.id}] {q.ask}\n{lines}"
+    free = ", ".join(o for o in q.ops if o not in _REF_OPS) or "set"
+    lines = [_field_line(f, q.ops) for f in q.fields]
+    lines += [_condition_line(c) for c in q.conditions]
+    lines.append(f"  otherwise any snake_case name | ops: {free}")
+    return f"[{q.id}] {q.ask}\n" + "\n".join(lines)
+
+
+def conditions_of(book: QuestionBook) -> dict[str, Condition]:
+    """Every condition field of the question file by name."""
+    return {c.name: c for q in book.questions for c in q.conditions}
 
 
 def _catch_all(book: QuestionBook) -> CatchAll:
@@ -320,18 +341,34 @@ def _field_shape(name: str, allowed: Sequence[str]) -> dict[str, Any]:
     return _shape(props)
 
 
+def _condition_shape(c: Condition) -> dict[str, Any]:
+    """One condition field's locked answer: its name, set only, its type and units."""
+    if c.value_type == "date":
+        value: dict[str, Any] = {"type": "string", "pattern": _DATE}
+    elif c.value_type == "text":
+        value = {"type": "string"}
+    else:
+        value = {"type": _JSON_TYPE[c.value_type]}
+    return _shape(
+        {
+            "field": {"type": "string", "const": c.name},
+            "op": {"type": "string", "enum": ["set"]},
+            "value": value,
+            "unit": {"type": "string", "enum": [c.unit, *stated_units(c.unit)]},
+        }
+    )
+
+
 def _free_shape(allowed: Sequence[str]) -> dict[str, Any]:
     """A fact no listed field means exactly: a name of the model's own, never a
-    registry name (that would bypass the field's lock), and no reference op (no
+    registry or condition name (that would bypass its lock), and no reference op (no
     local table is known for it)."""
     ops = [o for o in allowed if o not in _REF_OPS] or ["set"]
     return _shape(
         {
-            "field": {
-                "type": "string",
-                "pattern": _SNAKE,
-                "not": {"enum": sorted(REGISTRY)},
-            },
+            # A registry or condition name given here is still checked by the parser
+            # and verifier; listing them all in every slot made the schema 141 KB.
+            "field": {"type": "string", "pattern": _SNAKE},
             "op": {"type": "string", "enum": ops},
             "value": {"type": ["boolean", "number", "string", "null"]},
             "unit": {"type": "string"},
@@ -356,13 +393,15 @@ def response_format(book: QuestionBook) -> dict[str, Any]:
     """The answer schema: one item per question, each locked to its own fields."""
     shapes = []
     for q in book.questions:
-        rules = (
-            {"anyOf": [*(_field_shape(f, q.ops) for f in q.fields), _free_shape(q.ops)]}
-            if q.fields
-            else _free_shape(q.ops)
-        )
+        locked = [
+            *(_field_shape(f, q.ops) for f in q.fields),
+            *(_condition_shape(c) for c in q.conditions),
+        ]
+        free = _free_shape(q.ops)
+        rules = {"anyOf": [*locked, free]} if locked else free
         shapes.append(_question_shape(q.id, rules))
-    shapes.append(_question_shape(CATCH_ALL, _free_shape(_catch_all(book).ops)))
+    catch = _free_shape(_catch_all(book).ops)
+    shapes.append(_question_shape(CATCH_ALL, catch))
     count = len(shapes)
     return {
         "type": "json_schema",
@@ -470,9 +509,13 @@ def _op_problem(
     return None
 
 
-def _converted(rule: dict[str, object]) -> tuple[dict[str, object], str | None]:
-    """Convert a stated unit to the field's unit in code; say so in the note."""
-    spec = REGISTRY.get(str(rule.get("field")))
+def _converted(
+    rule: dict[str, object], conds: dict[str, Condition] | None = None
+) -> tuple[dict[str, object], str | None]:
+    """Convert a stated unit to the field's (or condition's) unit in code; say so in
+    the note."""
+    name = str(rule.get("field"))
+    spec: Any = REGISTRY.get(name) or (conds or {}).get(name)
     unit, value = rule.get("unit"), rule.get("value")
     if spec is None or unit == spec.unit or not isinstance(unit, str):
         return rule, None
@@ -500,7 +543,7 @@ _EXCLUDES = re.compile(
 
 
 def _normalized(
-    raw: dict[str, object], piece: Piece
+    raw: dict[str, object], piece: Piece, conds: dict[str, Condition] | None = None
 ) -> tuple[dict[str, object], list[str]]:
     """Fixed readings, each noted: a floor or cap on a condition number (a share,
     term or distance the bill sets, no value today) is that number, set; a law date
@@ -508,8 +551,9 @@ def _normalized(
     rule, notes = dict(raw), []
     field, op, value = str(rule.get("field")), rule.get("op"), rule.get("value")
     number = isinstance(value, int | float) and not isinstance(value, bool)
+    condition = field in (conds or {})
     if (
-        field in REGISTRY
+        (field in REGISTRY or condition)
         and field not in LIMIT_FIELDS
         and op in ("at_least", "at_most")
         and number
@@ -552,6 +596,7 @@ def _rules(
 ) -> tuple[list[PieceProposal], list[str]]:
     qid = str(item["question"])
     allowed: list[str] = list(q.ops if q else _catch_all(book).ops)
+    conds = conditions_of(book)
     found: list[PieceProposal] = []
     errors: list[str] = []
     clause = _clause(piece)
@@ -561,15 +606,16 @@ def _rules(
         if not isinstance(raw, dict):
             errors.append(f"{where}: rule is not an object")
             continue
-        raw, fixes = _normalized(raw, piece)
+        raw, fixes = _normalized(raw, piece, conds)
         field = str(raw.get("field"))
-        problem = _op_problem(field, raw.get("op"), allowed, raw.get("value"))
+        ops = ["set"] if field in conds else allowed
+        problem = _op_problem(field, raw.get("op"), ops, raw.get("value"))
         if problem is not None:
             errors.append(f"{where}: {problem}")
             continue
         op = cast(Op, raw["op"])
         ref = REFERENCE_TABLES.get(field) if op in _REF_OPS else None
-        rule, converted = _converted(raw)
+        rule, converted = _converted(raw, conds)
         base, error = make_proposal({**rule, "lookup_table": ref}, clause)
         if base is None:
             errors.append(f"{where}: {error}")

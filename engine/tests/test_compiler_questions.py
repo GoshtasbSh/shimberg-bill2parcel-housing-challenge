@@ -140,3 +140,33 @@ def test_a_file_without_the_catch_all_is_refused(tmp_path: Path) -> None:
     del raw["catch_all"]
     with pytest.raises(questions.QuestionsError, match="catch_all"):
         questions.load(_write(tmp_path, raw), require_all_fields=False)
+
+
+def test_condition_fields_are_named_typed_and_never_model_fields(
+    book: questions.QuestionBook,
+) -> None:
+    """Raise side conditions (2026-11-24): a question may list condition fields the
+    model does not read (a site minimum, a mixed-use share, an excluded area), each
+    with a type, a unit and a meaning, so the AI fills them instead of inventing
+    names. No condition is a registry field and no name repeats."""
+    names = [c.name for q in book.questions for c in q.conditions]
+    assert len(names) >= 15
+    assert len(names) == len(set(names))
+    assert not set(names) & set(REGISTRY)
+    by_q = {q.id: [c.name for c in q.conditions] for q in book.questions}
+    assert "mixed_use_min_residential_share" in by_q["mixed_use_composition"]
+    assert "excluded_area" in by_q["exclusions"]
+
+
+def test_a_condition_with_a_registry_name_is_refused(tmp_path: Path) -> None:
+    raw = _minimal()
+    raw["questions"][0]["conditions"] = [
+        {
+            "name": "height_max_stories",
+            "value_type": "int",
+            "unit": "stories",
+            "meaning": "x",
+        }
+    ]
+    with pytest.raises(questions.QuestionsError, match="registry"):
+        questions.load(_write(tmp_path, raw), require_all_fields=False)
