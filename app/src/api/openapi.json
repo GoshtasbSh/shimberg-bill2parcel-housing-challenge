@@ -2696,6 +2696,35 @@
         "title": "DraftView",
         "type": "object"
       },
+      "Equation": {
+        "description": "One model equation as How it works states it.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "formula",
+          "body",
+          "source"
+        ],
+        "title": "Equation",
+        "type": "object"
+      },
       "EvaluateRequest": {
         "additionalProperties": false,
         "description": "One slider point: a lever id and a level (b2p level_ok).",
@@ -3380,6 +3409,17 @@
       "LayerOut": {
         "description": "One layer as the layer screen shows it.",
         "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection"
+          },
           "coverage": {
             "anyOf": [
               {
@@ -3391,6 +3431,17 @@
             ],
             "title": "Coverage"
           },
+          "fetch_command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch Command"
+          },
           "has_data": {
             "title": "Has Data",
             "type": "boolean"
@@ -3398,6 +3449,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "join_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join Key"
           },
           "known_limits": {
             "items": {
@@ -3432,6 +3494,17 @@
             ],
             "title": "Problem"
           },
+          "refresh_cadence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh Cadence"
+          },
           "snapshot": {
             "anyOf": [
               {
@@ -3441,6 +3514,13 @@
                 "type": "null"
               }
             ]
+          },
+          "source_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Files",
+            "type": "array"
           },
           "source_url": {
             "anyOf": [
@@ -4020,6 +4100,61 @@
         "title": "MeasuredScore",
         "type": "object"
       },
+      "MethodRow": {
+        "description": "One registered method: its slot, version, default flag, formula, plain gloss,\nsources (citation text or the design-choice label) and the tests that pin it.",
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "gloss": {
+            "title": "Gloss",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "tests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tests",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "id",
+          "version",
+          "default",
+          "formula",
+          "gloss",
+          "sources",
+          "tests"
+        ],
+        "title": "MethodRow",
+        "type": "object"
+      },
       "MethodVariant": {
         "additionalProperties": false,
         "description": "A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent\nit was made from (None for a run started with a methods map directly), the slots\noff the pre-registered defaults with their \"id@version\", and the stamps every\nFigure of the run carries.",
@@ -4058,6 +4193,31 @@
           "labels"
         ],
         "title": "MethodVariant",
+        "type": "object"
+      },
+      "MethodsView": {
+        "description": "The methods catalogue of the Data and methods page.",
+        "properties": {
+          "equations": {
+            "items": {
+              "$ref": "#/components/schemas/Equation"
+            },
+            "title": "Equations",
+            "type": "array"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/MethodRow"
+            },
+            "title": "Methods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "equations",
+          "methods"
+        ],
+        "title": "MethodsView",
         "type": "object"
       },
       "Narrowing": {
@@ -9120,6 +9280,65 @@
           }
         },
         "summary": "List Providers"
+      }
+    },
+    "/api/methods": {
+      "get": {
+        "description": "Return the model equations and every registered method with its sources\n(team lead live check 2026-11-23: the Methods tab listed nothing).",
+        "operationId": "get_methods_api_methods_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MethodsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Methods"
       }
     },
     "/api/projects": {

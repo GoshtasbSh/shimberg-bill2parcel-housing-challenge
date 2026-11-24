@@ -88,6 +88,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
     ),
     # Lead walk 2026-11-23: the bill's numbered lines for the review page's reader.
     "b2p.compiler.split": ("numbered_lines",),
+    # Team lead live check 2026-11-23: the methods catalogue of the Data page.
+    "b2p.methods": ("method_catalog",),
     "b2p.compiler.provider": (
         "MIN_KEY_CHARS",  # V05d: the shortest model key any path accepts
         "NAVIGATOR_HOST",
@@ -350,6 +352,7 @@ if TYPE_CHECKING:
         load_layer,
         ships,
     )
+    from b2p.methods import method_catalog
     from b2p.neighbours import BoxIndex
     from b2p.numprint import Comparison, compare_runs, load_rule
     from b2p.outcome_draws import OUTCOME_DRAWS_FILE, paired_band, read_outcome_draws
@@ -568,6 +571,7 @@ __all__ = [
     "move_dir",
     "move_file",
     "navigator_provider",
+    "method_catalog",
     "numbered_lines",
     "pdf",
     "priors_payload",

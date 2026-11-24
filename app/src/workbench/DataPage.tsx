@@ -3,7 +3,7 @@
 // word with its problem and known limits. The switches show state only: variant runs exist (CLI and API, V25b), with no button here.
 // Session V28b made it (WP2a; lead Q5 and W4-1 to W4-4, 2026-11-22); figma mode draws the frame's texts, rows and the pending variant
 // card from the design fixture, and live mode never shows a Create variant run or Add a layer button.
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import type { LayerOut } from "../api/workbench";
 import { Button } from "../kit/Controls";
@@ -38,7 +38,7 @@ const LIVE_KIND: Record<string, StampKind> = {
 const ACTIVE = new Set(["connected", "partial", "stale"]);
 
 type Text = { value: string; key?: string };
-type Row = { id: string; key?: string; on: boolean; name: Text; source: Text; version: Text; usedBy: Text; status: string; kind: StampKind; problem: string | null; limits: string[] };
+type Row = { id: string; key?: string; on: boolean; name: Text; source: Text; version: Text; usedBy: Text; status: string; kind: StampKind; problem: string | null; limits: string[]; layer?: LayerOut };
 
 function host(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -65,6 +65,7 @@ function liveRow(l: LayerOut): Row {
     kind: LIVE_KIND[l.status] ?? "not-passed",
     problem: l.problem ?? null,
     limits: l.known_limits,
+    layer: l,
   };
 }
 
@@ -161,7 +162,7 @@ function Data({ k }: { k: K }): React.JSX.Element {
           ) : null}
         </div>
         <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-${tab}`} className="wdl-panel">
-          {tab === "methods" ? <p className="wdl-later" role="note">{DATA.methodsLater}</p> : <Layers k={k} />}
+          {tab === "methods" ? (FIGMA ? <p className="wdl-later" role="note">{DATA.methodsLater}</p> : <Methods />) : <Layers k={k} />}
         </div>
       </div>
       <aside className="wdl-side" aria-label={DATA.licence} {...fk(k(SIDE))}>
@@ -175,6 +176,8 @@ function Data({ k }: { k: K }): React.JSX.Element {
 function Layers({ k }: { k: K }): React.JSX.Element {
   const api = useApi();
   const live = useLoad(async () => (FIGMA ? [] : (await api.listLayers()).map(liveRow)), [api]);
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const toggle = (rid: string): void => setOpenIds((o) => { const n = new Set(o); if (n.has(rid)) n.delete(rid); else n.add(rid); return n; });
   if (!FIGMA && live.state === "pending") return <Pending />;
   if (!FIGMA && live.state === "error") return <ErrorBox error={live.error} />;
   const rows = FIGMA ? figmaRows() : live.state === "ready" ? live.data : [];
@@ -196,7 +199,8 @@ function Layers({ k }: { k: K }): React.JSX.Element {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.id} {...fk(k(r.key))}>
+            <Fragment key={r.id}>
+            <tr {...fk(k(r.key))}>
               <td>
                 <span className={`wdl-switch${r.on ? " on" : ""}`} role="img" aria-label={r.on ? DATA.inUse : DATA.notInUse} {...fk(k(r.key ? `${r.key}/Frame[0]` : undefined))}>
                   <span />
@@ -204,11 +208,15 @@ function Layers({ k }: { k: K }): React.JSX.Element {
               </td>
               <th scope="row" className="wdl-name">
                 <span {...fk(k(r.name.key))}>{r.name.value}</span>
-                {r.limits.length ? (
-                  <Limits items={r.limits} />
-                ) : null}
+                {r.layer ? (
+                  <button type="button" className="wdl-more" aria-expanded={openIds.has(r.id)} aria-controls={`layer-${r.id}`} onClick={() => toggle(r.id)}>
+                    {openIds.has(r.id) ? "Hide details" : "Details: how it was collected, source, licence"}
+                  </button>
+                ) : r.limits.length ? <Limits items={r.limits} /> : null}
               </th>
-              <td className="wdl-src"><span {...fk(k(r.source.key))}>{r.source.value}</span></td>
+              <td className="wdl-src">
+                {r.layer?.source_url ? <a href={r.layer.source_url} target="_blank" rel="noreferrer">{r.source.value}</a> : <span {...fk(k(r.source.key))}>{r.source.value}</span>}
+              </td>
               <td className="wdl-ver"><span {...fk(k(r.version.key))}>{r.version.value}</span></td>
               <td className="wdl-use"><span {...fk(k(r.usedBy.key))}>{r.usedBy.value}</span></td>
               <td className="wdl-st">
@@ -216,6 +224,12 @@ function Layers({ k }: { k: K }): React.JSX.Element {
                 {r.problem ? <span className="wdl-problem">{r.problem}</span> : null}
               </td>
             </tr>
+            {r.layer && openIds.has(r.id) ? (
+              <tr className="wdl-drow" id={`layer-${r.id}`}>
+                <td colSpan={6}><LayerDetails l={r.layer} /></td>
+              </tr>
+            ) : null}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -223,6 +237,101 @@ function Layers({ k }: { k: K }): React.JSX.Element {
       {!FIGMA && !rows.length ? <p className="wdl-later" role="status">{DATA.none}</p> : null}
       {!FIGMA ? <p className="wdl-later" role="note">{DATA.variantLater}</p> : null}
     </>
+  );
+}
+
+/** Team lead live check 2026-11-23: everything about one layer, opened on demand: how the data was collected (the fetch script's own
+ *  description), the full source link and every other source file, the licence, how to fetch it again, the join to parcels, the refresh
+ *  cadence, the snapshot held and its known limits. Rendered only while open (as Limits, WCAG 1.4.12). */
+function LayerDetails({ l }: { l: LayerOut }): React.JSX.Element {
+  return (
+        <dl className="wdl-dl">
+          <dt>How it was collected</dt>
+          <dd>{l.collection ?? "Not described (no fetch script)."}</dd>
+          <dt>Source</dt>
+          <dd>{l.source_url ? <a href={l.source_url} target="_blank" rel="noreferrer">{l.source_url}</a> : DATA.noSource}</dd>
+          {l.source_files?.length ? (
+            <>
+              <dt>Other source files</dt>
+              <dd><ul>{l.source_files.filter((u) => u !== l.source_url).map((u) => <li key={u}><a href={u} target="_blank" rel="noreferrer">{u}</a></li>)}</ul></dd>
+            </>
+          ) : null}
+          <dt>Fetch it again</dt>
+          <dd><code>{l.fetch_command ?? "No fetch command (hand-collected or proposed)."}</code></dd>
+          <dt>Joined to parcels by</dt>
+          <dd>{l.join_key ?? "not stated"}</dd>
+          <dt>Refresh</dt>
+          <dd>{l.refresh_cadence ?? "not stated"}</dd>
+          <dt>Snapshot held</dt>
+          <dd>{l.snapshot ? `${l.snapshot.date} · ${l.snapshot.rows ?? "?"} rows · sha256 ${l.snapshot.sha256.slice(0, 12)}…` : DATA.notFetched}</dd>
+          <dt>Coverage</dt>
+          <dd>{l.coverage ?? "not stated"}</dd>
+          <dt>Licence</dt>
+          <dd>{l.license ?? "not stated"}</dd>
+          {l.known_limits.length ? (
+            <>
+              <dt>Known limits</dt>
+              <dd><ul>{l.known_limits.map((x) => <li key={x}>{x}</li>)}</ul></dd>
+            </>
+          ) : null}
+        </dl>
+  );
+}
+
+const SLOT_WORDS: Record<string, string> = { option_rule: "Option rule (how a lot picks what to build)", demand_ceiling: "Demand ceiling (cap on county homes)" };
+
+/** Team lead live check 2026-11-23: the Methods tab lists the model equations and every registered method (GET /api/methods), with
+ *  the one each run uses marked, its formula, a plain gloss, its sources and the tests that pin it. */
+function Methods(): React.JSX.Element {
+  const api = useApi();
+  const m = useLoad(() => api.methods(), [api]);
+  if (m.state === "pending") return <Pending />;
+  if (m.state === "error") return <ErrorBox error={m.error} />;
+  const { equations, methods } = m.data;
+  return (
+    <div className="wdl-methods">
+      <h2 className="wdl-h2">The model in {equations.length} equations</h2>
+      <div className="wdl-scroll" role="region" aria-label="Model equations" tabIndex={0}>
+        <table className="wdl-table wdl-mtable">
+          <caption className="sr">Model equations, in the order the engine applies them</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Formula</th><th scope="col">What it means</th><th scope="col">Source</th></tr></thead>
+          <tbody>
+            {equations.map((e, i) => (
+              <tr key={e.title}>
+                <td>{i + 1}</td>
+                <th scope="row">{e.title}</th>
+                <td><code>{e.formula}</code></td>
+                <td>{e.body}</td>
+                <td className="wdl-msrc">{e.source}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h2 className="wdl-h2">Registered methods</h2>
+      <p className="wdl-later">Each run records the methods it used in its manifest. The marked one is the default; a variant run (b2p run variant) swaps one.</p>
+      <div className="wdl-scroll" role="region" aria-label="Registered methods" tabIndex={0}>
+        <table className="wdl-table wdl-mtable">
+          <caption className="sr">Registered methods with their formula, meaning, sources and tests</caption>
+          <thead><tr><th scope="col">Part of the model</th><th scope="col">Method id</th><th scope="col">Formula</th><th scope="col">What it means</th><th scope="col">Sources</th><th scope="col">Tests</th></tr></thead>
+          <tbody>
+            {methods.map((r) => (
+              <tr key={`${r.slot}/${r.id}`}>
+                <td>{SLOT_WORDS[r.slot] ?? stepName(r.slot)}</td>
+                <th scope="row">
+                  <code>{r.id}@{r.version}</code>
+                  {r.default ? <> <Stamp kind="passed">used by default</Stamp></> : null}
+                </th>
+                <td><code>{r.formula}</code></td>
+                <td>{r.gloss}</td>
+                <td className="wdl-msrc">{r.sources.join("; ")}</td>
+                <td className="wdl-msrc">{r.tests.join(", ") || "none listed"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

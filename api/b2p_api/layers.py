@@ -7,6 +7,7 @@ each removal so runs can name what is gone, and refuses statewide or other count
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import datetime as dt
 import functools
@@ -29,7 +30,7 @@ from b2p.public import (
     registry,
 )
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from b2p_api import store
 from b2p_api.app import ApiError, Refusal, Settings, refuse_statewide, settings_of
@@ -69,6 +70,13 @@ class LayerOut(BaseModel):
     # column (its host; no publisher name is invented); None without a manifest.
     source_url: str | None = None
     license: str | None = None
+    # Team lead live check 2026-11-23: how the data is collected (the first paragraph
+    # of the layer's fetch.py docstring) and how to fetch it again.
+    collection: str | None = None
+    fetch_command: str | None = None
+    join_key: str | None = None
+    refresh_cadence: str | None = None
+    source_files: list[str] = Field(default_factory=list)
 
 
 class RemovedLayer(BaseModel):
@@ -128,7 +136,26 @@ def _scan(s: Settings) -> list[registry.LayerState]:
         raise Refusal(409, "layers_unreadable", reason, items) from None
 
 
-def _out(state: registry.LayerState) -> LayerOut:
+@functools.lru_cache(maxsize=128)
+def _doc(path: str, mtime_ns: int) -> str | None:
+    """The first paragraph of a fetch.py docstring, on one line; None without one."""
+    del mtime_ns  # part of the cache key only
+    try:
+        doc = ast.get_docstring(ast.parse(Path(path).read_text(encoding="utf-8")))
+    except (OSError, SyntaxError, ValueError):
+        return None
+    return " ".join(doc.split("\n\n")[0].split()) if doc else None
+
+
+def _collection(folder: Path) -> str | None:
+    path = folder / "fetch.py"
+    try:
+        return _doc(str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return None
+
+
+def _out(state: registry.LayerState, layers_dir: Path) -> LayerOut:
     m = state.manifest
     return LayerOut(
         id=state.id,
@@ -142,6 +169,11 @@ def _out(state: registry.LayerState) -> LayerOut:
         known_limits=list(m.known_limits) if m else [],
         source_url=str(m.source_url) if m and m.source_url else None,
         license=m.license if m else None,
+        collection=_collection(layers_dir / state.id),
+        fetch_command=m.fetch_command if m else None,
+        join_key=m.join_key if m else None,
+        refresh_cadence=m.refresh_cadence if m else None,
+        source_files=[str(u) for u in m.source_files] if m else [],
     )
 
 
@@ -242,7 +274,7 @@ def layer_blockers(s: Settings) -> list[str]:
 @router.get("/layers")
 def list_layers(s: SettingsDep) -> list[LayerOut]:
     """Return every layer in index order with its status, snapshot and steps."""
-    return [_out(state) for state in _scan(s)]
+    return [_out(state, s.layers_dir) for state in _scan(s)]
 
 
 @router.get("/layers/removed")
@@ -272,7 +304,7 @@ def add_layer(form: LayerForm, s: SettingsDep) -> LayerOut:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(name)
         _clear_record(s, form.id)
-    return _out(state)
+    return _out(state, s.layers_dir)
 
 
 def _busy(runner: JobRunner, key: tuple[Path, str]) -> bool:

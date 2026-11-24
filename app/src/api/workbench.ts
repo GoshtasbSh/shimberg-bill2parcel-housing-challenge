@@ -13,6 +13,7 @@ export type Project = S["Project"];
 export type ProjectSummary = S["ProjectSummary"];
 export type DraftView = S["DraftView"];
 export type BillLines = S["BillLines"];
+export type MethodsView = S["MethodsView"];
 export type Rule = S["Rule"];
 export type RulesVersion = S["RulesVersion"];
 export type RunSummary = S["RunSummary"];
@@ -126,6 +127,8 @@ export function workbenchApi(t: Transport) {
     getDraft: (id: string) => call<DraftView>("GET", `${P}/draft`, { project_id: id }),
     // Lead walk 2026-11-23: the whole bill as numbered lines for the review page's reader.
     billLines: (id: string) => call<BillLines>("GET", `${P}/bill/lines`, { project_id: id }),
+    // Team lead live check 2026-11-23: the model equations and every registered method with its sources.
+    methods: () => call<MethodsView>("GET", "/api/methods"),
     listRules: (id: string) => call<RulesVersion[]>("GET", `${P}/rules`, { project_id: id }),
     listRuns: (id: string) => call<RunSummary[]>("GET", `${P}/runs`, { project_id: id }),
     listJobs: (id: string) => call<Job[]>("GET", "/api/jobs", {}, { query: { project_id: id } }),

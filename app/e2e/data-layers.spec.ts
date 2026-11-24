@@ -16,6 +16,10 @@ const API: Record<string, unknown> = {
   "GET /api/projects/syn1/rules": [],
   "GET /api/projects/syn1/runs": [],
   "GET /api/jobs": [],
+  "GET /api/methods": {
+    equations: [{ title: "Synthetic step one", formula: "g = a / b - 1", body: "A synthetic meaning.", source: "Synthetic source 1" }],
+    methods: [{ slot: "option_rule", id: "syn_rule", version: "1.0.0", default: true, formula: "pick = f(g)", gloss: "A synthetic gloss.", sources: ["Synthetic citation"], tests: [] }],
+  },
   "GET /api/layers": [
     layer({}),
     layer({ id: "syn-b", name: "Synthetic B", status: "proposed", snapshot: null, has_data: false, steps: ["costs"], source_url: null, known_limits: ["a synthetic limit"] }),
@@ -48,7 +52,7 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("W4: the Methods tab by arrow key says variant runs are started from the CLI or the API", async ({ page }) => {
+test("W4: the Methods tab by arrow key lists the model equations and the registered methods (variant runs from the CLI or the API)", async ({ page }) => {
   await mockApi(page);
   await page.goto("/workbench/projects/syn1/data");
   const layers = page.getByRole("tab", { name: "Layers" });

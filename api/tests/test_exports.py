@@ -251,3 +251,15 @@ def test_calibrating_a_folder_without_simulation_results_is_refused_plainly(
     assert job["state"] == "failed", job
     assert job["error"]["code"] == "calibrate_refused"
     assert "has no counties.json" in job["error"]["reason"]
+
+
+def test_the_methods_route_lists_the_equations_and_every_registered_method(
+    client: Any,
+) -> None:
+    """Team lead live check 2026-11-23: the Methods tab was empty; GET /api/methods
+    serves the engine's catalogue (equations and the method registry with sources)."""
+    from b2p.public import method_catalog
+
+    body = client.get("/api/methods").json()
+    assert body == method_catalog()
+    assert any(m["default"] and m["slot"] == "option_rule" for m in body["methods"])

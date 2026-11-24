@@ -27,6 +27,7 @@ from b2p.public import (
     calibrate,
     load_assumptions,
     load_evidence,
+    method_catalog,
     priors_payload,
     read_compiler_accuracy,
     require_sweep,
@@ -130,6 +131,43 @@ def _evidence_bytes(evidence: Path, assumptions: Path) -> bytes:
     except ValueError as exc:
         raise Refusal(409, "evidence_unreadable", sentence(str(exc))) from None
     return EvidenceView(library=lib, priors=priors).model_dump_json().encode()
+
+
+class Equation(BaseModel):
+    """One model equation as How it works states it."""
+
+    title: str
+    formula: str
+    body: str
+    source: str
+
+
+class MethodRow(BaseModel):
+    """One registered method: its slot, version, default flag, formula, plain gloss,
+    sources (citation text or the design-choice label) and the tests that pin it."""
+
+    slot: str
+    id: str
+    version: str
+    default: bool
+    formula: str
+    gloss: str
+    sources: list[str]
+    tests: list[str]
+
+
+class MethodsView(BaseModel):
+    """The methods catalogue of the Data and methods page."""
+
+    equations: list[Equation]
+    methods: list[MethodRow]
+
+
+@router.get("/methods")
+def get_methods() -> MethodsView:
+    """Return the model equations and every registered method with its sources
+    (team lead live check 2026-11-23: the Methods tab listed nothing)."""
+    return MethodsView.model_validate(method_catalog())
 
 
 @router.get("/evidence", response_model=EvidenceView)

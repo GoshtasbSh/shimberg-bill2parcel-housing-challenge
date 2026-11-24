@@ -834,3 +834,37 @@ def variant_labels(methods: Mapping[str, str]) -> list[str]:
         NOT_BACKTESTED,
         *(f"{s}={m} in place of the pre-registered {base[s]}" for s, m in changed),
     ]
+
+
+def method_catalog() -> dict[str, Any]:
+    """The methods the Data and methods page lists (team lead live check 2026-11-23):
+    the model equations as the default option rule states them (its own equations 2
+    to 4 when it has them, as How it works shows) and every registered method with its
+    slot, version, whether it is the default, formula, plain gloss, sources (citation
+    text, or DESIGN_CHOICE) and the tests that pin it."""
+    from b2p.hazard import EQUATIONS  # lazy: hazard imports this module
+
+    default_rule = REGISTRY["option_rule"][DEFAULTS["option_rule"]]
+    eqs = [dict(e) for e in EQUATIONS]
+    if len(default_rule.how) == 3:
+        eqs = [eqs[0], *(dict(h) for h in default_rule.how), eqs[-1]]
+    rows = []
+    for slot in sorted(REGISTRY):
+        for mid, spec in REGISTRY[slot].items():
+            ids = spec.citation_ids
+            sources = (
+                [ids] if isinstance(ids, str) else [CITATIONS.get(c, c) for c in ids]
+            )
+            rows.append(
+                {
+                    "slot": slot,
+                    "id": mid,
+                    "version": spec.version,
+                    "default": DEFAULTS[slot] == mid,
+                    "formula": spec.formula,
+                    "gloss": spec.gloss,
+                    "sources": sources,
+                    "tests": list(spec.test_ids),
+                }
+            )
+    return {"equations": eqs, "methods": rows}

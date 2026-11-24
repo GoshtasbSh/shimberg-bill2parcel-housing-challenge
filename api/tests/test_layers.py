@@ -129,6 +129,35 @@ def test_each_listed_layer_carries_its_source_url_and_licence(
         assert row["license"] == m.get("license"), lid
 
 
+def test_each_layer_says_how_its_data_is_collected_and_how_to_fetch_it_again(
+    client: TestClient, settings: Settings
+) -> None:
+    """Team lead live check 2026-11-23: the Data page tells how each layer's data was
+    collected (the first paragraph of its fetch.py docstring) and how to fetch it again
+    (fetch command, join key, refresh cadence, every source file)."""
+    import yaml
+
+    fetch = settings.layers_dir / FAKE / "fetch.py"
+    fetch.write_text(
+        '"""Fetches the fake points\nfrom a synthetic file.\n\nMore detail."""\n'
+        + fetch.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    rows = listed(client)
+    assert rows[FAKE]["collection"] == "Fetches the fake points from a synthetic file."
+    for lid, row in rows.items():
+        path = settings.layers_dir / lid / "manifest.yaml"
+        if not path.is_file() or row["status"] in ("missing", "invalid"):
+            continue
+        m = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert row["fetch_command"] == m.get("fetch_command"), lid
+        assert row["join_key"] == m.get("join_key"), lid
+        assert row["refresh_cadence"] == m.get("refresh_cadence"), lid
+        assert row["source_files"] == m.get("source_files", []), lid
+        if not (settings.layers_dir / lid / "fetch.py").is_file():
+            assert row["collection"] is None, lid
+
+
 def test_a_layer_folder_deleted_by_hand_shows_status_missing(
     client: TestClient, layers_copy: Path
 ) -> None:

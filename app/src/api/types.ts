@@ -250,6 +250,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Methods
+         * @description Return the model equations and every registered method with its sources
+         *     (team lead live check 2026-11-23: the Methods tab listed nothing).
+         */
+        get: operations["get_methods_api_methods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -1946,6 +1967,20 @@ export interface components {
             runnable: boolean;
         };
         /**
+         * Equation
+         * @description One model equation as How it works states it.
+         */
+        Equation: {
+            /** Body */
+            body: string;
+            /** Formula */
+            formula: string;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * EvaluateRequest
          * @description One slider point: a lever id and a level (b2p level_ok).
          */
@@ -2180,12 +2215,18 @@ export interface components {
          * @description One layer as the layer screen shows it.
          */
         LayerOut: {
+            /** Collection */
+            collection?: string | null;
             /** Coverage */
             coverage: string | null;
+            /** Fetch Command */
+            fetch_command?: string | null;
             /** Has Data */
             has_data: boolean;
             /** Id */
             id: string;
+            /** Join Key */
+            join_key?: string | null;
             /** Known Limits */
             known_limits: string[];
             /** License */
@@ -2194,7 +2235,11 @@ export interface components {
             name: string;
             /** Problem */
             problem: string | null;
+            /** Refresh Cadence */
+            refresh_cadence?: string | null;
             snapshot: components["schemas"]["Snapshot"] | null;
+            /** Source Files */
+            source_files?: string[];
             /** Source Url */
             source_url?: string | null;
             /** Status */
@@ -2408,6 +2453,29 @@ export interface components {
             recall: number;
         };
         /**
+         * MethodRow
+         * @description One registered method: its slot, version, default flag, formula, plain gloss,
+         *     sources (citation text or the design-choice label) and the tests that pin it.
+         */
+        MethodRow: {
+            /** Default */
+            default: boolean;
+            /** Formula */
+            formula: string;
+            /** Gloss */
+            gloss: string;
+            /** Id */
+            id: string;
+            /** Slot */
+            slot: string;
+            /** Sources */
+            sources: string[];
+            /** Tests */
+            tests: string[];
+            /** Version */
+            version: string;
+        };
+        /**
          * MethodVariant
          * @description A method-variant run's record (AMENDMENT-A2 A2-M5, session V25b WP2): the parent
          *     it was made from (None for a run started with a methods map directly), the slots
@@ -2423,6 +2491,16 @@ export interface components {
             };
             /** Parent */
             parent: string | null;
+        };
+        /**
+         * MethodsView
+         * @description The methods catalogue of the Data and methods page.
+         */
+        MethodsView: {
+            /** Equations */
+            equations: components["schemas"]["Equation"][];
+            /** Methods */
+            methods: components["schemas"]["MethodRow"][];
         };
         /** Narrowing */
         Narrowing: {
@@ -4435,6 +4513,62 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_methods_api_methods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MethodsView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
