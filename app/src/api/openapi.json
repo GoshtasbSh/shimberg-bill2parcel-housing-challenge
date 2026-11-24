@@ -1440,6 +1440,17 @@
             "title": "Coverage",
             "type": "object"
           },
+          "coverage_table": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "default": {},
+            "title": "Coverage Table",
+            "type": "object"
+          },
           "disputed": {
             "default": [],
             "items": {
@@ -1527,6 +1538,14 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "questions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/QuestionRef"
+            },
+            "title": "Questions",
+            "type": "array"
           },
           "readers": {
             "additionalProperties": {
@@ -2720,6 +2739,24 @@
         "title": "DeveloperParking",
         "type": "object"
       },
+      "DistanceOption": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "meaning"
+        ],
+        "title": "DistanceOption",
+        "type": "object"
+      },
       "DraftInfo": {
         "description": "The current rule draft of a project, at drafts/<rules_id>.yaml.",
         "properties": {
@@ -2913,6 +2950,54 @@
           "priors"
         ],
         "title": "EvidenceView",
+        "type": "object"
+      },
+      "FieldOption": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ops": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ops",
+            "type": "array"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value_type": {
+            "title": "Value Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value_type",
+          "unit",
+          "description",
+          "ops",
+          "reference"
+        ],
+        "title": "FieldOption",
         "type": "object"
       },
       "Figure": {
@@ -5219,6 +5304,25 @@
         "title": "Providers",
         "type": "object"
       },
+      "QuestionRef": {
+        "description": "One question of the cited question file, as the coverage grid heads it.",
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "dimension"
+        ],
+        "title": "QuestionRef",
+        "type": "object"
+      },
       "ReaderScore": {
         "description": "One model's measured score as a reader (step 6): over the answer-key bills,\nmodel-field rules found exactly and model-field rules written wrong.",
         "properties": {
@@ -5677,6 +5781,39 @@
         "title": "RuleConflict",
         "type": "object"
       },
+      "RuleOptions": {
+        "description": "GET /rules/options: every choice the edit panel offers (step 7).",
+        "properties": {
+          "distance_columns": {
+            "items": {
+              "$ref": "#/components/schemas/DistanceOption"
+            },
+            "title": "Distance Columns",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "zoning_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Zoning Classes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields",
+          "zoning_classes",
+          "distance_columns"
+        ],
+        "title": "RuleOptions",
+        "type": "object"
+      },
       "RulePatch": {
         "additionalProperties": false,
         "description": "The body of PATCH /draft/rules/{rule_id}.",
@@ -5694,6 +5831,54 @@
             "maxLength": 128,
             "title": "Base Hash",
             "type": "string"
+          },
+          "distance_column": {
+            "anyOf": [
+              {
+                "enum": [
+                  "walk_dist_m",
+                  "hub_dist_m",
+                  "hub_listed_dist_m",
+                  "tod_major_dist_m"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Column"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "op": {
+            "anyOf": [
+              {
+                "enum": [
+                  "set",
+                  "at_least",
+                  "at_most",
+                  "reference",
+                  "scale_of_reference"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Op"
           },
           "reason": {
             "anyOf": [
@@ -5742,6 +5927,22 @@
               }
             ],
             "title": "Value"
+          },
+          "zoning_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoning Classes"
           }
         },
         "required": [
@@ -13358,6 +13559,75 @@
           }
         },
         "summary": "Patch Settings"
+      }
+    },
+    "/api/rules/options": {
+      "get": {
+        "description": "The fields the model reads with their type, unit, meaning, allowed ops and\nlocal table; the zoning classes and groups the engine knows; the parcel distance\ncolumns a parking cut may read.",
+        "operationId": "rule_options_api_rules_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Rule Options"
       }
     }
   }

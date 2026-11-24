@@ -94,3 +94,26 @@ describe("ExtractionCheck: readers disagree (step 6)", () => {
     expect(screen.queryByRole("button", { name: /Keep both/ })).toBeNull();
   });
 });
+
+describe("ExtractionCheck: coverage by question (step 7)", () => {
+  it("lists each question's pieces with rules and the questions no piece answered with a rule", () => {
+    const table = {
+      ...log,
+      questions: [
+        { id: "height", dimension: "Height" },
+        { id: "parking", dimension: "Parking" },
+      ],
+      coverage_table: {
+        "Section 1, 125.01055(7)(d)1.": { height: "rules", parking: "none" },
+        "Section 1, 125.01055(7)(f)1.": { height: "none", parking: "none" },
+      },
+    } as unknown as CompileLog;
+    render(<ExtractionCheck draft={draft()} log={table} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByText("Show coverage by question"));
+    const grid = screen.getByRole("table", { name: "Coverage by question" });
+    const rows = within(grid).getAllByRole("row");
+    expect(rows[1].textContent).toMatch(/Height.*1/);
+    expect(rows[2].textContent).toMatch(/Parking.*0.*no piece/);
+    expect(screen.getByText(/1 piece has no rule for any question/)).toBeTruthy();
+  });
+});

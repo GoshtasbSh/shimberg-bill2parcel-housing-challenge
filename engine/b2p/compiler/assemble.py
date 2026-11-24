@@ -295,6 +295,13 @@ class StepLog(BaseModel):
     warnings: list[str] = []
 
 
+class QuestionRef(BaseModel):
+    """One question of the cited question file, as the coverage grid heads it."""
+
+    id: str
+    dimension: str
+
+
 class CompileLog(BaseModel):
     """What one compile did; written even when the job fails, never with a key."""
 
@@ -333,6 +340,10 @@ class CompileLog(BaseModel):
     # disputed (a person decides each; never approved by default).
     readers: dict[str, int] = {}
     disputed: list[str] = []
+    # Step 7: the questions in order (the catch-all last) and, per piece, each
+    # question's status (rules, none, not answered) for the review coverage grid.
+    questions: list[QuestionRef] = []
+    coverage_table: dict[str, dict[str, str]] = {}
 
 
 class JobError(Exception):
@@ -735,6 +746,10 @@ def _answer_pieces(
     )
     result.coverage = answers.counts
     result.readers = answers.readers
+    result.questions = [
+        QuestionRef(id=q.id, dimension=q.dimension) for q in book.questions
+    ] + [QuestionRef(id=piece_answer.CATCH_ALL, dimension="No question fits")]
+    result.coverage_table = {pid: dict(row) for pid, row in answers.coverage.items()}
     result.not_answered = [
         f"{pid}: {qid}"
         for pid, row in answers.coverage.items()

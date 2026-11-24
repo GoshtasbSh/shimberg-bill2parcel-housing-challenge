@@ -4,7 +4,7 @@
 // and POST /rules/commit with base_hash from the last DraftView. One rule at a time by a named reviewer: there is no bulk approval.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, type CompileLog, type DraftView, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
+import { ApiError, type CompileLog, type DraftView, type RuleOptions, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { ClauseQuote } from "../kit/Evidence";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -16,15 +16,16 @@ import { COPY, FIGMA_COPY, NAV, NEW_COPY, ratingLine, REVIEW } from "./copy";
 import { Modal } from "./Modal";
 import { sideState } from "./ProjectPage";
 import { vocabGloss } from "../api/vocab";
-import { approveBody, commitBody, QUEUE_ORDER_NOTE, editBody, fieldErrors, nextMinor, OTHER, parseValue, pendingRuleIds, queueOrder, REJECT_REASONS, rejectBody, rejectReason, reviewerOk, valueText } from "./review";
+import { type Meaning, approveBody, commitBody, QUEUE_ORDER_NOTE, editBody, fieldErrors, nextMinor, OTHER, parseValue, pendingRuleIds, queueOrder, REJECT_REASONS, rejectBody, rejectReason, reviewerOk, valueText } from "./review";
 import { Shell, SideMenu, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
 import { BillReader } from "./BillReader";
 import { ScrollReview } from "./ScrollReview";
 import { ExtractionCheck } from "./ExtractionCheck";
+import { MeaningFields } from "./MeaningFields";
 import "./workbench.css";
 
-type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null; log: CompileLog | null };
+type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null; log: CompileLog | null; options: RuleOptions | null };
 type K = (p?: string) => string | undefined;
 type DialogKind = "commit" | "reject" | "edit";
 /** The figma frame and state_id each dialog is (routes.json, links.json W3 -> W3c / W3d / W3e). */
@@ -412,7 +413,7 @@ function RejectDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule
   );
 }
 
-function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, onSave }: DlgProps & { rule: Rule; onSave: (value: string, unit: string | null) => void }): React.JSX.Element {
+function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, options, onSave }: DlgProps & { rule: Rule; options: RuleOptions | null; onSave: (value: string, unit: string | null, meaning: Meaning) => void }): React.JSX.Element {
   const fieldId = useId();
   const valueId = useId();
   const unitId = useId();
@@ -420,6 +421,7 @@ function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, 
   const sentId = useId();
   const [value, setValue] = useState(rule.value === null ? "" : String(rule.value));
   const [unit, setUnit] = useState(rule.unit);
+  const [meaning, setMeaning] = useState<Meaning>({});
   const [why, setWhy] = useState(FIGMA ? FIGMA_COPY.why : "");
   const title = designOr(frame, "Dialog[0]", REVIEW.editTitle(rule.id, rule.field));
   const diffTop = FIGMA ? [...FIGMA_COPY.diffField, ...designTexts(frame, "Dialog[0]/Frame[0]/Frame[0]").map((t) => t.value)] : [`− value: ${valueText(rule)}`];
@@ -435,12 +437,23 @@ function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, 
         <div className="wb-diffg" {...fk(k("Dialog[0]/Frame[0]/Frame[0]"))}>{diffTop.map((t) => line(t, "Dialog[0]/Frame[0]/Frame[0]"))}</div>
         {line(diffLast, "Dialog[0]/Frame[0]")}
       </div>
-      <label className="wb-dlglabel" htmlFor={fieldId} {...fk(k(`Dialog[0]/${REVIEW.field}[0]`))}>{REVIEW.field}</label>
+      {FIGMA || !options ? <label className="wb-dlglabel" htmlFor={fieldId} {...fk(k(`Dialog[0]/${REVIEW.field}[0]`))}>{REVIEW.field}</label> : null}
       {FIGMA ? (
         <div className="wb-ta mono" id={fieldId} {...fk(k("Dialog[0]/Frame[1]"))}><span {...fk(k(`Dialog[0]/Frame[1]/${field}[0]`))}>{field}</span></div>
-      ) : (
+      ) : options ? null : (
         <input id={fieldId} className="wb-ta mono" type="text" readOnly value={field} />
       )}
+      {/* Step 7 of the extraction proof plan: field, op, zoning limit and distance column (live only, with the options loaded). */}
+      {!FIGMA && options ? (
+        <MeaningFields
+          rule={rule}
+          options={options}
+          onChange={(m, u) => {
+            setMeaning(m);
+            if (u !== null) setUnit(u);
+          }}
+        />
+      ) : null}
       {!FIGMA ? (
         <div className="wb-dlgrow">
           <div>
@@ -466,7 +479,7 @@ function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, 
       )}
       <p className="wb-dlgsmall warn" {...fk(k(`Dialog[0]/${saveNote}[0]`))}>{saveNote}</p>
       <DialogError error={error} ruleIds={ruleIds} onPending={onPending} inline={["value", "unit"]} />
-      <Actions k={k} at="Dialog[0]/Frame[3]" cancel={REVIEW.cancel} okLabel={ok} okDisabled={!FIGMA && busy} onOk={() => onSave(value, unit === "" ? null : unit)} onCancel={onClose} />
+      <Actions k={k} at="Dialog[0]/Frame[3]" cancel={REVIEW.cancel} okLabel={ok} okDisabled={!FIGMA && busy} onOk={() => onSave(value, unit === "" ? null : unit, meaning)} onCancel={onClose} />
     </Modal>
   );
 }
@@ -613,8 +626,8 @@ export default function ReviewPage(): React.JSX.Element {
   const phone = usePhone();
   const load = useLoad<Data>(async () => {
     const project = await api.getProject(id);
-    const [draft, rules, runs, jobs, layers, log] = await Promise.all([absent(api.getDraft(id)), api.listRules(id), api.listRuns(id), api.listJobs(id), absent(api.listLayers()), absent(api.compileLog(id))]);
-    return { project, draft, rules, runs, jobs, layers, log };
+    const [draft, rules, runs, jobs, layers, log, options] = await Promise.all([absent(api.getDraft(id)), api.listRules(id), api.listRuns(id), api.listJobs(id), absent(api.listLayers()), absent(api.compileLog(id)), absent(api.ruleOptions())]);
+    return { project, draft, rules, runs, jobs, layers, log, options };
   }, [api, id]);
   const [patched, setPatched] = useState<DraftView | null>(null);
   const [reviewer, setReviewer] = useState("");
@@ -761,7 +774,7 @@ export default function ReviewPage(): React.JSX.Element {
         dialog === "reject" ? (
           <RejectDialog {...dlg} rule={focused} onReject={(reason) => void patch(focused.id, rejectBody(draft.hash, reviewer, reason), true).then(afterDialogWrite)} />
         ) : (
-          <EditDialog {...dlg} rule={focused} onSave={(value, unit) => void patch(focused.id, editBody(draft.hash, reviewer, value, unit), true).then(afterDialogWrite)} />
+          <EditDialog {...dlg} rule={focused} options={d.options} onSave={(value, unit, meaning) => void patch(focused.id, editBody(draft.hash, reviewer, value, unit, meaning), true).then(afterDialogWrite)} />
         )
       ) : null
     ) : null;

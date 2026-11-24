@@ -12,8 +12,10 @@ export function reviewerOk(name: string): boolean {
 
 /** Bodies of PATCH /draft/rules/{rule_id}: base_hash from the last GET /draft (or the DraftView a PATCH returned). */
 export const approveBody = (base_hash: string, reviewer: string): RulePatch => ({ action: "approve", base_hash, reviewer });
-export function editBody(base_hash: string, reviewer: string, value: string, unit: string | null): RulePatch {
-  return { action: "edit", base_hash, reviewer, value: parseValue(value), unit };
+/** Step 7: what an edit changes beyond value and unit; only the parts the reviewer changed are sent. */
+export type Meaning = Pick<RulePatch, "field" | "op" | "zoning_classes" | "distance_column">;
+export function editBody(base_hash: string, reviewer: string, value: string, unit: string | null, meaning: Meaning = {}): RulePatch {
+  return { action: "edit", base_hash, reviewer, value: parseValue(value), unit, ...meaning };
 }
 export const rejectBody = (base_hash: string, reviewer: string, reason: string): RulePatch => ({ action: "reject", base_hash, reviewer, reason });
 /** Body of POST /rules/commit. */

@@ -827,3 +827,13 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wbs-role select{min-height:36px;max-width:100%;padding:0 8px;border:1px solid var(--line-default);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font:inherit}
 .wbs-rolewhat{font-size:13px;line-height:18px}
 .wb-xacts{display:flex;flex-wrap:wrap;gap:8px}
+/* The edit panel's meaning controls (lead, step 7 of the extraction proof plan, 2026-11-24). */
+.wb-meaning{display:flex;flex-direction:column;gap:6px}
+.wb-meaning select{min-height:36px;max-width:100%}
+.wb-zones{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 0;padding:8px 10px;border:1px solid var(--line-default);border-radius:8px}
+.wb-zone{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:14px}
+.wb-xtable{width:100%;border-collapse:collapse;font-size:13px;line-height:18px}
+.wb-xtable th,.wb-xtable td{padding:4px 6px;border-bottom:1px solid var(--line-default);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.wb-xtable tr.none th{color:var(--status-warn-text)}
+.wb-xnone{color:var(--status-warn-text)}
+.wb-xbyq .wb-xlink{margin-left:6px}

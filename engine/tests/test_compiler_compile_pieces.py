@@ -251,3 +251,17 @@ def test_two_readers_log_votes_and_the_disputed_rule_ids(
     assert rules[rid].field == "height_max_stories"
     assert "readers disagree" in (rules[rid].note or "")
     del first
+
+
+def test_the_log_holds_the_full_coverage_table_for_the_review_grid(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    """Step 7: every piece by every question (rules, none, not answered) and the
+    questions in order with their dimension, for the coverage panel."""
+    quote = "below the highest currently allowed"
+    log, _ = _compile(tmp_path, _asker(ids, {B: ("height", [_rule(quote)])}))
+    assert [q.id for q in log.questions] == ids
+    assert log.questions[0].dimension
+    assert len(log.coverage_table) == 88
+    assert log.coverage_table[B]["height"] == "rules"
+    assert log.coverage_table[B]["density"] == "none"

@@ -18,12 +18,17 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from b2p.public import (
+    CLASS_GROUPS,
     MAX_YAML_BYTES,
+    REFERENCE_TABLES,
+    REGISTRY,
+    ZONING_CLASSES,
     ChangelogEntry,
     Rule,
     RuleConflict,
     RulesFile,
     YamlError,
+    field_ops,
     field_spec,
     read_yaml,
     rule_conflicts,
@@ -92,6 +97,22 @@ class RulePatch(BaseModel):
     unit: str | None = Field(default=None, max_length=60)
     reason: str | None = None
     reviewer: str
+    # Step 7 of the extraction proof plan (2026-11-24): an edit may also change what
+    # the rule means. The reference table comes from the field (never typed); a
+    # zoning class must be one the engine knows (GET /rules/options lists them).
+    field: str | None = Field(
+        default=None, pattern=r"^[a-z][a-z0-9_]*$", max_length=100
+    )
+    op: (
+        Literal["set", "at_least", "at_most", "reference", "scale_of_reference"] | None
+    ) = None
+    zoning_classes: list[Annotated[str, Field(max_length=40)]] | None = Field(
+        default=None, max_length=20
+    )
+    distance_column: (
+        Literal["walk_dist_m", "hub_dist_m", "hub_listed_dist_m", "tod_major_dist_m"]
+        | None
+    ) = None
 
     @field_validator("reviewer")
     @classmethod
@@ -298,6 +319,126 @@ def _rule_name(rule_id: str) -> str:
     return rule_id if RULE_ID_RE.fullmatch(rule_id) else "with that id"
 
 
+REF_OPS = ("reference", "scale_of_reference")
+
+
+def _op(data: dict[str, object], field: str, op: str) -> None:
+    """Set the op and the reference table its field reads, or refuse it."""
+    if field in REGISTRY:
+        allowed = field_ops(field, list(OPS))
+    else:
+        allowed = [o for o in OPS if o not in REF_OPS]
+    if op in REF_OPS and field not in REFERENCE_TABLES:
+        raise Refusal(
+            422, "bad_request", f"Op {op}: no local reference table for {field}."
+        )
+    if op not in allowed:
+        raise Refusal(
+            422,
+            "bad_request",
+            f"Op {op} is not allowed for {field} ({', '.join(allowed)}).",
+        )
+    data["op"] = op
+    data["reference"] = REFERENCE_TABLES[field] if op in REF_OPS else None
+    if op not in REF_OPS:
+        data["reference_vintage"] = "higher_of_both"
+
+
+def _meaning(data: dict[str, object], body: RulePatch, rule: Rule) -> None:
+    """Step 7: apply an edit of field, op, zoning limit and distance column; refuse a
+    reference op without the field's table and a zoning class the engine does not
+    know (422 bad_request, naming it)."""
+    field = body.field or rule.field
+    if body.field is not None and body.field != rule.field:
+        data["field"] = field
+        spec = REGISTRY.get(field)
+        if body.unit is None and spec is not None:
+            data["unit"] = spec.unit
+        if body.distance_column is None:
+            data["distance_column"] = None
+    if body.op is not None or body.field is not None:
+        _op(data, field, body.op or rule.op)
+    if body.zoning_classes is not None:
+        known = set(ZONING_CLASSES) | set(CLASS_GROUPS)
+        bad = [z for z in body.zoning_classes if z not in known]
+        if bad:
+            raise Refusal(
+                422,
+                "bad_request",
+                f"Unknown zoning class {', '.join(bad)}; one of "
+                f"{', '.join(sorted(known))}.",
+            )
+        codes = rule.narrowing.use_codes if rule.narrowing else []
+        zones = list(dict.fromkeys(body.zoning_classes))
+        data["narrowing"] = (
+            {"use_codes": codes, "zoning_classes": zones} if zones or codes else None
+        )
+    if body.distance_column is not None:
+        data["distance_column"] = body.distance_column
+
+
+OPS = ("set", "at_least", "at_most", "reference", "scale_of_reference")
+
+
+class FieldOption(BaseModel):
+    name: str
+    value_type: str
+    unit: str
+    description: str
+    ops: list[str]
+    reference: str | None
+
+
+class DistanceOption(BaseModel):
+    column: str
+    meaning: str
+
+
+class RuleOptions(BaseModel):
+    """GET /rules/options: every choice the edit panel offers (step 7)."""
+
+    fields: list[FieldOption]
+    zoning_classes: list[str]
+    distance_columns: list[DistanceOption]
+
+
+DISTANCES = [
+    DistanceOption(column="walk_dist_m", meaning="walking distance to a transit stop"),
+    DistanceOption(
+        column="hub_dist_m", meaning="walking distance to a major transportation hub"
+    ),
+    DistanceOption(
+        column="hub_listed_dist_m",
+        meaning="distance to a listed bus hub (sensitivity of the hub rule)",
+    ),
+    DistanceOption(
+        column="tod_major_dist_m", meaning="distance to a major transit-oriented stop"
+    ),
+]
+
+
+@router.get("/rules/options")
+def rule_options() -> RuleOptions:
+    """The fields the model reads with their type, unit, meaning, allowed ops and
+    local table; the zoning classes and groups the engine knows; the parcel distance
+    columns a parking cut may read."""
+    return RuleOptions(
+        fields=[
+            FieldOption(
+                name=n,
+                value_type=spec.value_type,
+                unit=spec.unit,
+                description=spec.description,
+                ops=field_ops(n, list(OPS)),
+                reference=REFERENCE_TABLES.get(n),
+            )
+            for n, spec in REGISTRY.items()
+        ],
+        zoning_classes=[*ZONING_CLASSES, *CLASS_GROUPS],
+        distance_columns=DISTANCES,
+    )
+
+
 def _patched(rule: Rule, body: RulePatch) -> Rule:
     """Return the rule after one review action; refuse a value that does not fit."""
     if body.action != "reject" and quote_missing(rule):
@@ -322,6 +463,7 @@ def _patched(rule: Rule, body: RulePatch) -> Rule:
             data["value"] = body.value
         if body.unit is not None:
             data["unit"] = body.unit
+        _meaning(data, body, rule)
     try:
         new = Rule.model_validate(data)
     except ValidationError as exc:

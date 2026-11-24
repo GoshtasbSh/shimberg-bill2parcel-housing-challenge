@@ -1094,6 +1094,28 @@ export interface paths {
         patch: operations["patch_settings_api_projects__project_id__settings_patch"];
         trace?: never;
     };
+    "/api/rules/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rule Options
+         * @description The fields the model reads with their type, unit, meaning, allowed ops and
+         *     local table; the zoning classes and groups the engine knows; the parcel distance
+         *     columns a parking cut may read.
+         */
+        get: operations["rule_options_api_rules_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1619,6 +1641,15 @@ export interface components {
                 [key: string]: number;
             };
             /**
+             * Coverage Table
+             * @default {}
+             */
+            coverage_table: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /**
              * Disputed
              * @default []
              */
@@ -1665,6 +1696,11 @@ export interface components {
             prompt_version: string;
             /** Provider */
             provider: string;
+            /**
+             * Questions
+             * @default []
+             */
+            questions: components["schemas"]["QuestionRef"][];
             /**
              * Readers
              * @default {}
@@ -2000,6 +2036,13 @@ export interface components {
              */
             unit: "spaces per unit";
         };
+        /** DistanceOption */
+        DistanceOption: {
+            /** Column */
+            column: string;
+            /** Meaning */
+            meaning: string;
+        };
         /**
          * DraftInfo
          * @description The current rule draft of a project, at drafts/<rules_id>.yaml.
@@ -2086,6 +2129,21 @@ export interface components {
             priors: {
                 [key: string]: unknown;
             }[];
+        };
+        /** FieldOption */
+        FieldOption: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Ops */
+            ops: string[];
+            /** Reference */
+            reference: string | null;
+            /** Unit */
+            unit: string;
+            /** Value Type */
+            value_type: string;
         };
         /**
          * Figure
@@ -2894,6 +2952,16 @@ export interface components {
             scores: components["schemas"]["MeasuredScore"][];
         };
         /**
+         * QuestionRef
+         * @description One question of the cited question file, as the coverage grid heads it.
+         */
+        QuestionRef: {
+            /** Dimension */
+            dimension: string;
+            /** Id */
+            id: string;
+        };
+        /**
          * ReaderScore
          * @description One model's measured score as a reader (step 6): over the answer-key bills,
          *     model-field rules found exactly and model-field rules written wrong.
@@ -3062,6 +3130,18 @@ export interface components {
             section: string | null;
         };
         /**
+         * RuleOptions
+         * @description GET /rules/options: every choice the edit panel offers (step 7).
+         */
+        RuleOptions: {
+            /** Distance Columns */
+            distance_columns: components["schemas"]["DistanceOption"][];
+            /** Fields */
+            fields: components["schemas"]["FieldOption"][];
+            /** Zoning Classes */
+            zoning_classes: string[];
+        };
+        /**
          * RulePatch
          * @description The body of PATCH /draft/rules/{rule_id}.
          */
@@ -3073,6 +3153,12 @@ export interface components {
             action: "approve" | "edit" | "reject";
             /** Base Hash */
             base_hash: string;
+            /** Distance Column */
+            distance_column?: ("walk_dist_m" | "hub_dist_m" | "hub_listed_dist_m" | "tod_major_dist_m") | null;
+            /** Field */
+            field?: string | null;
+            /** Op */
+            op?: ("set" | "at_least" | "at_most" | "reference" | "scale_of_reference") | null;
             /** Reason */
             reason?: string | null;
             /** Reviewer */
@@ -3081,6 +3167,8 @@ export interface components {
             unit?: string | null;
             /** Value */
             value?: boolean | number | string | null;
+            /** Zoning Classes */
+            zoning_classes?: string[] | null;
         };
         /** RulesFile */
         RulesFile: {
@@ -7480,6 +7568,71 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rule_options_api_rules_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOptions"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

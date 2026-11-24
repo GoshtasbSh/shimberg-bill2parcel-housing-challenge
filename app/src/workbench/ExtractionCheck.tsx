@@ -104,6 +104,59 @@ function ReadersCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict;
   );
 }
 
+/** Step 7: per question, the pieces whose answer held rules; a question no piece answered with a rule is marked, and the pieces with
+ * no rule for any question are counted. Read from the compile log's coverage table. */
+function ByQuestion({ log }: { log: CompileLog }): React.JSX.Element | null {
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  const table = log.coverage_table ?? {};
+  const questions = log.questions ?? [];
+  const pieces = Object.keys(table);
+  if (!questions.length || !pieces.length) return null;
+  const empty = pieces.filter((p) => !Object.values(table[p]).includes("rules"));
+  return (
+    <div className="wb-xbyq">
+      <button type="button" className="wb-xlink" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide coverage by question" : "Show coverage by question"}
+      </button>
+      {open ? (
+        <>
+          <table className="wb-xtable" aria-label="Coverage by question">
+            <thead>
+              <tr>
+                <th scope="col">Question</th>
+                <th scope="col">Pieces with rules</th>
+              </tr>
+            </thead>
+            <tbody>
+              {questions.map((q) => {
+                const hits = pieces.filter((p) => table[p][q.id] === "rules");
+                return (
+                  <tr key={q.id} className={hits.length ? "" : "none"}>
+                    <th scope="row">{q.dimension}</th>
+                    <td>
+                      {hits.length}
+                      {hits.length ? (
+                        <button type="button" className="wb-xlink" aria-expanded={shown === q.id} onClick={() => setShown(shown === q.id ? null : q.id)}>
+                          {shown === q.id ? "hide" : "which"}
+                        </button>
+                      ) : (
+                        <span className="wb-xnone"> no piece: check the bill does not cover it</span>
+                      )}
+                      {shown === q.id ? <span className="wb-xclause">{hits.join("; ")}</span> : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="wb-xnote">{`${empty.length} ${empty.length === 1 ? "piece has" : "pieces have"} no rule for any question (headings, definitions or text with no rule): ${empty.join("; ")}`}</p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function ConflictCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict; rules: Rule[]; canAct: boolean; busy: boolean; whyId: string; onDecide: Props["onDecide"] }): React.JSX.Element {
   const headId = useId();
   const of = rules.filter((r) => c.rule_ids.includes(r.id));
@@ -151,6 +204,7 @@ export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide }: P
     <section className="wb-xcheck" aria-labelledby={headId}>
       <h2 id={headId}>AI extraction check</h2>
       {pieces ? <Coverage log={pieces} /> : null}
+      {pieces ? <ByQuestion log={pieces} /> : null}
       {conflicts.length ? (
         <>
           <p className={open ? "warn" : "ok"}>

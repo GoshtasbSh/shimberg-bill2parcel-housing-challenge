@@ -71,10 +71,12 @@ _NAMES: dict[str, tuple[str, ...]] = {
     ),
     "b2p.cli": ("PASTE_CODES",),
     "b2p.compiler.answer": (
+        "REFERENCE_TABLES",
         "ROLE_TIMEOUT_S",
         "Reader",
         "ReaderScore",
         "RuleConflict",
+        "field_ops",
         "reader_scores",
         "rule_conflicts",
     ),
@@ -136,7 +138,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "b2p.download": ("ManualStepsNeeded",),
     "b2p.draws": ("DrawFrame", "draw_frame", "draws_max"),
     "b2p.evidence": ("EVIDENCE", "EvidenceLibrary", "load_evidence", "priors_payload"),
-    "b2p.fields": ("field_spec",),
+    "b2p.fields": ("REGISTRY", "field_spec"),
+    "b2p.scenario": ("CLASS_GROUPS", "ZONING_CLASSES"),
     # V09 (ARCH-17): the Figure schema the API registers as its Figure component.
     "b2p.figure": ("Figure", "figure_schema"),
     # V14b (D-1.17): the run's loan terms, so the inspector reads financed rows.
@@ -285,10 +288,12 @@ if TYPE_CHECKING:
     from b2p.compiler import ingest as ingest
     from b2p.compiler import pdf as pdf
     from b2p.compiler.answer import (
+        REFERENCE_TABLES,
         ROLE_TIMEOUT_S,
         Reader,
         ReaderScore,
         RuleConflict,
+        field_ops,
         reader_scores,
         rule_conflicts,
     )
@@ -346,7 +351,7 @@ if TYPE_CHECKING:
     from b2p.download import ManualStepsNeeded
     from b2p.draws import DrawFrame, draw_frame, draws_max
     from b2p.evidence import EVIDENCE, EvidenceLibrary, load_evidence, priors_payload
-    from b2p.fields import field_spec
+    from b2p.fields import REGISTRY, field_spec
     from b2p.figure import Figure, figure_schema
     from b2p.hazard import inspect_lot
     from b2p.histograms import FinanceTerms
@@ -431,6 +436,7 @@ if TYPE_CHECKING:
         run_variant,
         sweep_of,
     )
+    from b2p.scenario import CLASS_GROUPS, ZONING_CLASSES
     from b2p.sensitivity import (
         SensitivityRecord,
         read_record,
@@ -470,6 +476,7 @@ __all__ = [
     "BETA_SWEEP_FILE",
     "BYTES_PER_PARCEL",
     "CHUNK_BLOCK",
+    "CLASS_GROUPS",
     "COUNTY_FIPS",
     "DEFAULT_PARCELS_PER_CHUNK",
     "DEFAULT_SCENARIOS",
@@ -491,12 +498,16 @@ __all__ = [
     "PASTE_CODES",
     "PLACE_UNIT_FILE",  # V30 A2-10 UI: the place rollup unit (b2p.places)
     "RECORDED_TARGET",
+    "REFERENCE_TABLES",
+    "REGISTRY",
     "RESULT_FILES",
+    "ROLE_TIMEOUT_S",
     "RUN_FIXED_BYTES",
     "RUN_OPTIONS",
     "RUN_SHARE_BYTES",
     "STORE",
     "UNCAPPED_LABEL",
+    "ZONING_CLASSES",
     "AduResult",
     "AmendedFigure",  # V25 WP3: the amended Figure of one clause level (b2p.clauses)
     "AnswerError",
@@ -531,7 +542,6 @@ __all__ = [
     "ParcelResult",
     "ProviderConfig",
     "ProviderError",
-    "ROLE_TIMEOUT_S",
     "Reader",
     "ReaderScore",
     "Rule",
@@ -576,6 +586,7 @@ __all__ = [
     "evaluate_point",
     "fake_provider",
     "fetch_url",
+    "field_ops",
     "field_spec",
     "figure_schema",
     "footer_line",

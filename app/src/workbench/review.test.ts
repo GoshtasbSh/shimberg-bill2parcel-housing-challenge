@@ -56,7 +56,7 @@ describe("review writes (PATCH /draft/rules/{rule_id}, POST /rules/commit)", () 
   });
 
   it("the closed request schema refuses an extra field (the API answers such a body with 422)", () => {
-    const bad = { method: "PATCH", path: "", template: "/api/projects/{project_id}/draft/rules/{rule_id}", body: { ...editBody(H, "Ana", "3", "stories"), field: "height_min_floor_stories" } } as WbRequest;
+    const bad = { method: "PATCH", path: "", template: "/api/projects/{project_id}/draft/rules/{rule_id}", body: { ...editBody(H, "Ana", "3", "stories"), lookup_table: "any-table" } } as WbRequest;
     expect(requestErrors(bad).join("\n")).toMatch(/additional properties/);
     const commit = { method: "POST", path: "", template: "/api/projects/{project_id}/rules/commit", body: { ...commitBody("1.0.0", "n", "A", H), reason: "x" } } as WbRequest;
     expect(requestErrors(commit).join("\n")).toMatch(/additional properties/);

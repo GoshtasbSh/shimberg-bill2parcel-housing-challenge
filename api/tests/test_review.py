@@ -444,3 +444,138 @@ def test_the_draft_of_a_project_never_compiled_is_refused_with_no_draft(
     project_id = client.post("/api/projects", json={"title": "Empty"}).json()["id"]
     response = client.get(f"/api/projects/{project_id}/draft")
     assert (response.status_code, response.json()["code"]) == (404, "no_draft")
+
+
+# Step 7 of the extraction proof plan (2026-11-24): editing what a rule means (field,
+# op, zoning limit, distance column) besides its value and unit. The reference table
+# comes from the field, never typed; a zoning class must be one the engine knows.
+
+Q = "a quote"
+
+
+def _first(client: TestClient, pid: str) -> str:
+    rid: str = draft(client, pid)["rules_file"]["rules"][0]["id"]
+    return rid
+
+
+def test_options_list_fields_ops_tables_zoning_and_distances(
+    client: TestClient,
+) -> None:
+    response = client.get("/api/rules/options")
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    fields = {f["name"]: f for f in body["fields"]}
+    assert fields["height_max_stories"]["ops"] == [
+        "set",
+        "at_least",
+        "at_most",
+        "reference",
+        "scale_of_reference",
+    ]
+    assert fields["height_max_stories"]["reference"] == "livelocal-max-height"
+    assert fields["parking_cut_transit_m"]["ops"] == ["set"]
+    assert "commercial" in body["zoning_classes"]
+    assert "residential" in body["zoning_classes"]
+    assert {d["column"] for d in body["distance_columns"]} >= {
+        "walk_dist_m",
+        "hub_dist_m",
+    }
+
+
+def test_editing_field_op_and_zoning_limit(
+    client: TestClient, pid: str, settings: Any
+) -> None:
+    rid = _first(client, pid)
+    change_draft(
+        settings,
+        pid,
+        **{
+            rid: {
+                "field": "max_density_du_per_acre",
+                "unit": "du per acre",
+                "value": 10,
+                "evidence_quote": Q,
+            }
+        },
+    )
+    response = patch(
+        client,
+        pid,
+        rid,
+        action="edit",
+        field="height_max_stories",
+        op="reference",
+        value=None,
+        zoning_classes=["commercial", "industrial", "mixed"],
+    )
+    assert response.status_code == 200, response.text
+    rule = rule_of(response.json(), rid)
+    assert (rule["field"], rule["unit"], rule["op"], rule["reference"]) == (
+        "height_max_stories",
+        "stories",
+        "reference",
+        "livelocal-max-height",
+    )
+    assert rule["narrowing"]["zoning_classes"] == ["commercial", "industrial", "mixed"]
+    assert rule["status"] == "edited"
+
+
+def test_an_unknown_zoning_class_is_refused(client: TestClient, pid: str) -> None:
+    rid = _first(client, pid)
+    response = patch(client, pid, rid, action="edit", zoning_classes=["downtown"])
+    assert response.status_code == 422
+    assert "downtown" in response.text
+
+
+def test_a_reference_op_on_a_field_without_a_table_is_refused(
+    client: TestClient, pid: str, settings: Any
+) -> None:
+    rid = _first(client, pid)
+    change_draft(
+        settings,
+        pid,
+        **{
+            rid: {
+                "field": "lot_coverage_max",
+                "unit": "ratio",
+                "value": 0.5,
+                "evidence_quote": Q,
+            }
+        },
+    )
+    response = patch(client, pid, rid, action="edit", op="reference", value=None)
+    assert response.status_code == 422
+    assert "no local reference table" in response.text
+
+
+def test_the_parking_cut_takes_its_distance_column(
+    client: TestClient, pid: str, settings: Any
+) -> None:
+    rid = _first(client, pid)
+    change_draft(
+        settings,
+        pid,
+        **{
+            rid: {
+                "field": "transit_distance_m",
+                "unit": "m",
+                "value": 402.336,
+                "evidence_quote": Q,
+            }
+        },
+    )
+    response = patch(
+        client,
+        pid,
+        rid,
+        action="edit",
+        field="parking_cut_transit_m",
+        distance_column="walk_dist_m",
+    )
+    assert response.status_code == 200, response.text
+    rule = rule_of(response.json(), rid)
+    assert (rule["field"], rule["distance_column"], rule["value"]) == (
+        "parking_cut_transit_m",
+        "walk_dist_m",
+        402.336,
+    )

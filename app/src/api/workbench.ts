@@ -38,6 +38,7 @@ export type ParcelHit = S["ParcelHit"];
 export type ParcelPayload = S["ParcelPayload"];
 export type ProviderChoice = S["ProviderChoice"];
 export type ModelList = S["ModelList"];
+export type RuleOptions = S["RuleOptions"];
 export type ModelOut = S["ModelOut"];
 /** Step 6: what a compile sends besides the first reader: the second reader and tie-breaker, or one reader only. */
 export type Roles = { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean };
@@ -151,6 +152,8 @@ export function workbenchApi(t: Transport) {
     // Step 6: a host's live model list for the AI roles; the user's key only in this request's header.
     listModels: (host: string, key?: string) => call<ModelList>("GET", "/api/llm/models", {}, { query: { host }, ...(key !== undefined ? { key } : {}) }),
     listProviders: () => call<Providers>("GET", "/api/llm/providers"),
+    // Step 7: every valid field, op, zoning class and distance column for the edit panel.
+    ruleOptions: () => call<RuleOptions>("GET", "/api/rules/options"),
     // V28b (WP3, A1-7): parcel search by id or site address, and one parcel's card (summary off; Q2 adds the chosen provider).
     findParcels: (id: string, runId: string, q: string) => call<ParcelHit[]>("GET", `${P}/runs/{run_id}/parcels`, { project_id: id, run_id: runId }, { query: { q } }),
     // V28b (Q2): with summary, the held provider choice rides in the query (base_url, model) and its key only in the header.
