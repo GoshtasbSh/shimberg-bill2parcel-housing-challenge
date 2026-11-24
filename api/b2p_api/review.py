@@ -19,10 +19,12 @@ from b2p.public import (
     MAX_YAML_BYTES,
     ChangelogEntry,
     Rule,
+    RuleConflict,
     RulesFile,
     YamlError,
     field_spec,
     read_yaml,
+    rule_conflicts,
     rules_hash,
     runnable_problems,
     serialize_draft,
@@ -140,6 +142,10 @@ class DraftView(BaseModel):
     problems: list[str]
     not_consumed: list[str]
     counts: dict[str, int]
+    # Step 4 of the extraction proof plan (2026-11-23): in a pieces-mode draft, rules
+    # of one section giving one field different values. One not resolved is never
+    # approved by default and blocks the commit until a person keeps one or both.
+    conflicts: list[RuleConflict] = []
 
 
 def _now() -> dt.datetime:
@@ -218,6 +224,16 @@ def committed_path(s: Settings, project: Project, version: str | None = None) ->
     return store.project_dir(s, project.id) / "rules" / name
 
 
+PIECES_NOTE = "with prompt pieces-"
+
+
+def conflicts_of(rf: RulesFile) -> list[RuleConflict]:
+    """The rule conflicts of a pieces-mode draft; none for any other rules file."""
+    if not any(PIECES_NOTE in entry.note for entry in rf.changelog):
+        return []
+    return rule_conflicts(rf.rules)
+
+
 def view(rf: RulesFile) -> DraftView:
     """Build the DraftView of a rules file."""
     problems = runnable_problems(rf)
@@ -229,6 +245,7 @@ def view(rf: RulesFile) -> DraftView:
         problems=problems,
         not_consumed=unconsumed_fields(rf),
         counts={status: counts[status] for status in STATUSES},
+        conflicts=conflicts_of(rf),
     )
 
 
@@ -347,10 +364,12 @@ DEFAULT_NOTE = "approved by default at commit (no reviewer action)"
 
 def _approve_pending(rf: RulesFile, reviewer: str) -> tuple[RulesFile, int]:
     """Approve each pending rule whose quote was found, marked DEFAULT_NOTE; a rule
-    that cannot be approved (its quote is missing) stays pending and blocks."""
+    that cannot be approved (its quote is missing, or it is in a conflict no person
+    resolved) stays pending and blocks."""
+    held = {i for c in conflicts_of(rf) if not c.resolved for i in c.rule_ids}
     rules, done = [], 0
     for rule in rf.rules:
-        if rule.status == "pending" and not quote_missing(rule):
+        if rule.status == "pending" and not quote_missing(rule) and rule.id not in held:
             data = rule.model_dump()
             note = f"{rule.note}; {DEFAULT_NOTE}" if rule.note else DEFAULT_NOTE
             data.update(
@@ -373,6 +392,19 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
         defaulted = 0
         if body.approve_pending and counts["pending"]:
             rf, defaulted = _approve_pending(rf, body.reviewer)
+        open_conflicts = [c for c in conflicts_of(rf) if not c.resolved]
+        if open_conflicts:
+            raise Refusal(
+                409,
+                "rules_conflict",
+                f"{len(open_conflicts)} conflicts need a reviewer: keep one value "
+                "(reject the others) or keep both (approve each).",
+                [
+                    f"{c.field} in {c.section or 'the bill'}: rules "
+                    + ", ".join(c.rule_ids)
+                    for c in open_conflicts
+                ],
+            )
         problems = runnable_problems(rf)
         if problems:
             pending = sum(1 for rule in rf.rules if rule.status == "pending")

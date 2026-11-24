@@ -1,0 +1,75 @@
+// Tests for the AI extraction check on the review page: the coverage counts of a pieces-mode compile, the questions the model did not
+// answer, and conflict cards that a person must decide (keep one value, or keep both); never approved by default. Written first by
+// the lead for step 4 of the extraction proof plan (2026-11-23).
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { CompileLog, DraftView } from "../api/workbench";
+import { ExtractionCheck } from "./ExtractionCheck";
+
+const rule = (id: string, value: number, clause: string, status = "pending") => ({
+  id, kind: "parameter", field: "height_max_stories", value, unit: "stories", op: "at_least", citation: { clause }, confidence: 0.9, status, evidence_quote: `quote ${id}`,
+});
+const D1 = "Section 1, 125.01055(7)(d)1.";
+const D3 = "Section 1, 125.01055(7)(d)3.";
+function draft(resolved = false): DraftView {
+  const rules = [rule("r001", 3, D1), rule("r002", 10, D3)];
+  return {
+    rules_file: { id: "p", title: "t", version: "0.1.0", changelog: [], source: { kind: "bill", status: "filed" }, scope: { applies_to: "state", jurisdictions: ["12"] }, scenario_type: "bill", rules },
+    hash: "h", runnable: false, problems: [], not_consumed: [], counts: { pending: 2, approved: 0, edited: 0, rejected: 0 },
+    conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001", "r002"], resolved }],
+  } as unknown as DraftView;
+}
+const log = {
+  status: "ok", provider: "navigator", model: "m", prompt_version: "pieces-v1", pieces: 88,
+  coverage: { rules: 225, none: 3029, "not answered": 2 }, not_answered: ["Section 2, 166.04151(6): definitions", "Section 2, 166.04151(7)(a): income_limit"],
+} as unknown as CompileLog;
+
+describe("ExtractionCheck", () => {
+  it("shows how many pieces and questions were read and lists every question not answered", () => {
+    render(<ExtractionCheck draft={draft()} log={log} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    const box = screen.getByRole("region", { name: /AI extraction check/ });
+    expect(box.textContent).toMatch(/88 pieces/);
+    expect(box.textContent).toMatch(/37 questions/);
+    expect(box.textContent).toMatch(/2 not answered/);
+    fireEvent.click(within(box).getByText(/Show the 2 not answered/));
+    expect(within(box).getByText("Section 2, 166.04151(7)(a): income_limit")).toBeTruthy();
+  });
+
+  it("a conflict card keeps one value: approve it, reject the others", () => {
+    const onDecide = vi.fn();
+    render(<ExtractionCheck draft={draft()} log={log} canAct busy={false} whyId="w" onDecide={onDecide} />);
+    const card = screen.getByRole("group", { name: /height_max_stories/ });
+    expect(card.textContent).toMatch(/needs your decision/);
+    expect(card.textContent).toMatch(/quote r002/);
+    fireEvent.click(within(card).getAllByRole("button", { name: /Keep this value/ })[1]);
+    expect(onDecide).toHaveBeenCalledWith(["r002"], ["r001"]);
+  });
+
+  it("keep both approves every rule of the conflict", () => {
+    const onDecide = vi.fn();
+    render(<ExtractionCheck draft={draft()} log={log} canAct busy={false} whyId="w" onDecide={onDecide} />);
+    fireEvent.click(screen.getByRole("button", { name: /Keep both/ }));
+    expect(onDecide).toHaveBeenCalledWith(["r001", "r002"], []);
+  });
+
+  it("a conflict of three or more values offers Keep all N", () => {
+    const d = draft();
+    const three = { ...d, conflicts: [{ ...d.conflicts[0], rule_ids: ["r001", "r002", "r003"] }] } as unknown as DraftView;
+    render(<ExtractionCheck draft={three} log={log} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /Keep all 3/ })).toBeTruthy();
+  });
+
+  it("buttons wait for a reviewer name, and a resolved conflict shows no buttons", () => {
+    const { rerender } = render(<ExtractionCheck draft={draft()} log={log} canAct={false} busy={false} whyId="w" onDecide={vi.fn()} />);
+    expect((screen.getByRole("button", { name: /Keep both/ }) as HTMLButtonElement).disabled).toBe(true);
+    rerender(<ExtractionCheck draft={draft(true)} log={log} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /Keep both/ })).toBeNull();
+    expect(screen.getByText(/decided by a reviewer/)).toBeTruthy();
+  });
+
+  it("draws nothing for a clause-mode draft with no log coverage and no conflicts", () => {
+    const d = { ...draft(), conflicts: [] } as unknown as DraftView;
+    const { container } = render(<ExtractionCheck draft={d} log={null} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    expect(container.textContent).toBe("");
+  });
+});

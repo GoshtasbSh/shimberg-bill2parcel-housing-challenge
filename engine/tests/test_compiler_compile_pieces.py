@@ -171,3 +171,13 @@ def test_reference_rule_without_a_number_passes_and_held_reason_is_plain(
     (held,) = [r for r in log.rejected if r["field"] == "parking_cut_transit_m"]
     assert "distance_column" in held["codes"]
     assert "pydantic" not in held["codes"]
+
+
+def test_a_reader_may_hand_over_the_bill_with_its_pieces(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    """The API reads markup in a child process and passes bill and pieces in."""
+    reader = lambda: assemble.read_pieces(BILL.read_bytes(), str(BILL))  # noqa: E731
+    log, _ = _compile(tmp_path, _asker(ids, {}), inputs=[reader])
+    assert log.pieces == 88
+    assert (log.error or "").startswith("no_rules")  # asked, nothing found

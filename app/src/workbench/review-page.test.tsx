@@ -567,3 +567,30 @@ describe("team lead 2026-11-23: one scroll through the bill and every rule, appr
     expect(screen.getAllByText(/a synthetic quote/).length).toBeGreaterThan(0);
   });
 });
+
+// Lead, step 4 of the extraction proof plan (2026-11-23): the AI extraction check reads GET /compile/log and the draft's conflicts; a
+// conflict card's "Keep this value" approves that rule and rejects the other, each PATCH on the hash the previous one returned.
+describe("AI extraction check", () => {
+  it("shows coverage and keeps one value of a conflict by approve then reject", async () => {
+    const rules = [rule("r001", "pending", { field: "height_max_stories", value: 3 }), rule("r002", "pending", { field: "height_max_stories", value: 10 })];
+    const conflicted = { ...draft(rules), conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001", "r002"], resolved: false }] };
+    const log = { status: "ok", provider: "navigator", model: "m", prompt_version: "pieces-v1", pieces: 2, coverage: { rules: 2, none: 72, "not answered": 0 }, not_answered: [] };
+    let n = 0;
+    const t = fake(
+      base({
+        [`GET ${P}/draft`]: ok(conflicted),
+        [`GET ${P}/compile/log`]: ok(log),
+        [`PATCH ${RULE}`]: () => ok({ ...conflicted, hash: (++n === 1 ? H2 : "3".repeat(64)) }),
+      }, rules),
+    );
+    mount(t);
+    const box = await screen.findByRole("region", { name: "AI extraction check" });
+    expect(box.textContent).toMatch(/2 pieces/);
+    await signIn();
+    fireEvent.click(within(box).getByRole("button", { name: "Keep this value (r002)" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(2));
+    const [a, b] = writes(t);
+    expect([a.path.split("/").pop(), (a.body as { action: string }).action, (a.body as { base_hash: string }).base_hash]).toEqual(["r002", "approve", H1]);
+    expect([b.path.split("/").pop(), (b.body as { action: string }).action, (b.body as { base_hash: string }).base_hash]).toEqual(["r001", "reject", H2]);
+  });
+});

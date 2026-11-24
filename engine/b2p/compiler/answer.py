@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 from collections import Counter
+from collections.abc import Sequence
 from typing import Any, Literal, cast, get_args
 
 from pydantic import BaseModel
@@ -30,7 +31,7 @@ from b2p.compiler.provider import (
 from b2p.compiler.questions import CatchAll, Op, Question, QuestionBook, QuestionsError
 from b2p.compiler.split import Clause
 from b2p.fields import REGISTRY
-from b2p.rules import Narrowing
+from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
@@ -384,7 +385,7 @@ def parse_answer(
 
 
 def _section(piece_id: str) -> str | None:
-    unit = piece_id.split(", ", 1)[1] if ", " in piece_id else ""
+    unit = piece_id.split(", ", 1)[1] if ", " in piece_id else piece_id
     match = _SECTION.match(unit)
     return match.group(0) if match else None
 
@@ -466,3 +467,41 @@ def answer_all(
         errors=errors,
         conflicts=conflicts(proposals),
     )
+
+
+class RuleConflict(BaseModel):
+    """Draft rules of one statute section giving one field, under one narrowing,
+    different values, ops or tables. resolved: a person approved or edited every one
+    of them (keep both); rejecting a side or editing the values to agree removes the
+    conflict. An unresolved conflict is never approved by default at commit."""
+
+    section: str | None
+    field: str
+    narrowing: Narrowing | None
+    rule_ids: list[str]
+    resolved: bool
+
+
+def rule_conflicts(rules: Sequence[Rule]) -> list[RuleConflict]:
+    """The conflicts among a draft's rules that are not rejected, in rule order."""
+    groups: dict[tuple[str | None, str, str], list[Rule]] = {}
+    for r in rules:
+        if r.status == "rejected":
+            continue
+        narrow = r.narrowing.model_dump_json() if r.narrowing else ""
+        groups.setdefault((_section(r.citation.clause), r.field, narrow), []).append(r)
+    out: list[RuleConflict] = []
+    for (section, field, _), group in groups.items():
+        shapes = {(json.dumps(r.value, default=str), r.op, r.reference) for r in group}
+        if len(shapes) < 2:
+            continue
+        out.append(
+            RuleConflict(
+                section=section,
+                field=field,
+                narrowing=group[0].narrowing,
+                rule_ids=[r.id for r in group],
+                resolved=all(r.status in ("approved", "edited") for r in group),
+            )
+        )
+    return out

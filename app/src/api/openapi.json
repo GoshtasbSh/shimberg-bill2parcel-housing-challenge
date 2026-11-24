@@ -1498,6 +1498,14 @@
             ],
             "title": "Model Id"
           },
+          "not_answered": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Answered",
+            "type": "array"
+          },
           "pieces": {
             "default": 0,
             "title": "Pieces",
@@ -1560,6 +1568,17 @@
         "additionalProperties": false,
         "description": "The body of POST /compile; subsection limits a statute compile to one part.\nprovider (V05c) picks the model host and id; without it the env file's\nNaviGator settings or the fixture replay are used, as before.",
         "properties": {
+          "pieces": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces"
+          },
           "provider": {
             "anyOf": [
               {
@@ -2665,6 +2684,14 @@
       "DraftView": {
         "description": "The draft with its hash, whether it can run, why not, and counts by status.",
         "properties": {
+          "conflicts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RuleConflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -5413,6 +5440,56 @@
           "quote"
         ],
         "title": "RuleCiteOut",
+        "type": "object"
+      },
+      "RuleConflict": {
+        "description": "Draft rules of one statute section giving one field, under one narrowing,\ndifferent values, ops or tables. resolved: a person approved or edited every one\nof them (keep both); rejecting a side or editing the values to agree removes the\nconflict. An unresolved conflict is never approved by default at commit.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "narrowing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Narrowing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "boolean"
+          },
+          "rule_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rule Ids",
+            "type": "array"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          }
+        },
+        "required": [
+          "section",
+          "field",
+          "narrowing",
+          "rule_ids",
+          "resolved"
+        ],
+        "title": "RuleConflict",
         "type": "object"
       },
       "RulePatch": {

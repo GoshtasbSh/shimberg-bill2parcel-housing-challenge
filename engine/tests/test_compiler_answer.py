@@ -266,3 +266,41 @@ def test_recording_key_changes_with_the_question_file(
     k2 = answer.build_request(piece, other, TARGET).key
     assert k1 != k2
     assert json.loads(json.dumps(answer.build_request(piece, book, TARGET).sampling))
+
+
+def _draft_rule(rid: str, clause: str, value: object, status: str = "pending") -> Any:
+    from b2p.rules import Citation, Rule
+
+    return Rule(
+        id=rid,
+        kind="parameter",
+        field="height_max_stories",
+        value=value,
+        unit="stories",
+        citation=Citation(clause=clause),
+        evidence_quote="q",
+        confidence=0.9,
+        status=status,  # type: ignore[arg-type]
+        op="at_least",
+    )
+
+
+def test_rule_conflicts_are_found_in_the_draft_and_need_a_person() -> None:
+    d1 = "Section 1, 125.01055(7)(d)1."
+    d3 = "Section 1, 125.01055(7)(d)3."
+    rules = [_draft_rule("r001", d1, 3), _draft_rule("r002", d3, 10)]
+    (c,) = answer.rule_conflicts(rules)
+    assert (c.field, c.section, c.rule_ids, c.resolved) == (
+        "height_max_stories",
+        "125.01055",
+        ["r001", "r002"],
+        False,
+    )
+    # Rejecting one side, or a person approving both, resolves it.
+    rejected = [rules[0], _draft_rule("r002", d3, 10, "rejected")]
+    assert answer.rule_conflicts(rejected) == []
+    both = [
+        _draft_rule("r001", d1, 3, "approved"),
+        _draft_rule("r002", d3, 10, "edited"),
+    ]
+    assert [c.resolved for c in answer.rule_conflicts(both)] == [True]

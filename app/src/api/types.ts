@@ -1621,6 +1621,11 @@ export interface components {
             /** Model Id */
             model_id?: string | null;
             /**
+             * Not Answered
+             * @default []
+             */
+            not_answered: string[];
+            /**
              * Pieces
              * @default 0
              */
@@ -1663,6 +1668,8 @@ export interface components {
          *     NaviGator settings or the fixture replay are used, as before.
          */
         CompileRequest: {
+            /** Pieces */
+            pieces?: boolean | null;
             provider?: components["schemas"]["ProviderChoice"] | null;
             /** Subsection */
             subsection?: string | null;
@@ -1964,6 +1971,11 @@ export interface components {
          * @description The draft with its hash, whether it can run, why not, and counts by status.
          */
         DraftView: {
+            /**
+             * Conflicts
+             * @default []
+             */
+            conflicts: components["schemas"]["RuleConflict"][];
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -2924,6 +2936,24 @@ export interface components {
             quote: string | null;
             /** Rule Id */
             rule_id: string;
+        };
+        /**
+         * RuleConflict
+         * @description Draft rules of one statute section giving one field, under one narrowing,
+         *     different values, ops or tables. resolved: a person approved or edited every one
+         *     of them (keep both); rejecting a side or editing the values to agree removes the
+         *     conflict. An unresolved conflict is never approved by default at commit.
+         */
+        RuleConflict: {
+            /** Field */
+            field: string;
+            narrowing: components["schemas"]["Narrowing"] | null;
+            /** Resolved */
+            resolved: boolean;
+            /** Rule Ids */
+            rule_ids: string[];
+            /** Section */
+            section: string | null;
         };
         /**
          * RulePatch

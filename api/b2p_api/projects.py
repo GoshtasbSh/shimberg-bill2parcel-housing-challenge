@@ -24,7 +24,7 @@ import urllib.request
 from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal, NoReturn
+from typing import Annotated, Any, Literal, NoReturn
 
 from b2p.public import (
     EVAL_INPUTS,
@@ -38,6 +38,7 @@ from b2p.public import (
     ChatRequest,
     CompileLog,
     IngestError,
+    Ledger,
     ProviderConfig,
     ProviderError,
     RulesFile,
@@ -157,6 +158,29 @@ out = sys.stdout.buffer
 out.write(json.dumps(head).encode() + b"\\n" + text.encode("utf-8", "surrogatepass"))
 out.flush()
 """
+
+# Step 4 of the extraction proof plan (2026-11-23): the same child reads the bill's
+# underline and strike markup into pieces for a pieces-mode compile. It writes the
+# bill head line, then one JSON object with the text and the pieces.
+PIECES_CHILD = """\
+import json, sys
+try:
+    from b2p.public import IngestError, read_pieces
+    data = sys.stdin.buffer.read()
+    try:
+        bill, ledger = read_pieces(data, sys.argv[1])
+    except IngestError as exc:
+        head, body = {"code": exc.code, "message": exc.message}, {}
+    else:
+        head = {"bill": bill.model_dump(mode="json", exclude={"text"})}
+        body = {"text": bill.text, "ledger": ledger.model_dump(mode="json")}
+except BaseException as exc:
+    head, body = {"crash": type(exc).__name__}, {}
+out = sys.stdout.buffer
+out.write(json.dumps(head).encode() + b"\\n" + json.dumps(body).encode())
+out.flush()
+"""
+PIECES_SUFFIXES = (".html", ".htm", ".pdf")
 
 router = APIRouter(
     responses={
@@ -284,6 +308,10 @@ class CompileRequest(BaseModel):
 
     subsection: str | None = Field(default=None, pattern=r"^\(?[0-9A-Za-z]{1,8}\)?$")
     provider: ProviderChoice | None = None
+    # Step 4 of the extraction proof plan: ask every piece of the bill every cited
+    # question. None: on for a real model and an HTML or PDF bill, off for the
+    # fixture replay (its recordings are per clause) and for plain text.
+    pieces: bool | None = None
 
 
 def _sentence(text: str) -> str:
@@ -355,9 +383,34 @@ def read_bill(
     is_pdf = data.startswith(b"%PDF-")
     if not is_pdf and len(data) <= INLINE_INGEST_MAX:
         return ingest.ingest_bytes(data, source)
+    head, text = _ingest_child(
+        INGEST_CHILD, data, [source, str(int(with_text))], settings
+    )
+    return BillText(text=text.decode("utf-8", "surrogatepass"), **head["bill"])
+
+
+def read_bill_pieces(
+    path: Path, settings: Settings | None = None
+) -> tuple[BillText, Ledger]:
+    """The bill and its pieces, read from its own markup in the child process (step 4
+    of the extraction proof plan); the same limits as read_bill."""
+    head, rest = _ingest_child(
+        PIECES_CHILD, ingest.read_file(path), [str(path)], settings
+    )
+    body = json.loads(rest)
+    bill = BillText(text=body["text"], **head["bill"])
+    return bill, Ledger.model_validate(body["ledger"])
+
+
+def _ingest_child(
+    script: str, data: bytes, argv: list[str], settings: Settings | None
+) -> tuple[dict[str, Any], bytes]:
+    """Run a bill reader child; return its head line and the rest of its output."""
+    source = argv[0]
+    is_pdf = data.startswith(b"%PDF-")
     timeout = PDF_INGEST_TIMEOUT_S if is_pdf else TEXT_INGEST_TIMEOUT_S
     cap = INGEST_MEM_MB if settings is None else settings.ingest_mem_mb
-    code = supervisor.child_code(INGEST_CHILD, cap)
+    code = supervisor.child_code(script, cap)
     env = (
         supervisor.child_env()
         if settings is None
@@ -365,7 +418,7 @@ def read_bill(
     )
     try:
         done = supervisor.run_capture(
-            ["-I", "-c", code, source, str(int(with_text))],
+            ["-I", "-c", code, *argv],
             env=env,
             stdin=data,
             timeout_s=timeout,
@@ -392,7 +445,8 @@ def read_bill(
         )
     if "bill" not in head:
         raise RuntimeError(f"the bill reader failed ({head.get('crash')})")
-    return BillText(text=text.decode("utf-8", "surrogatepass"), **head["bill"])
+    del source
+    return head, text
 
 
 def read_bill_file(path: Path, settings: Settings | None = None) -> BillText:
@@ -806,6 +860,7 @@ def _compile_work(
     subsection: str | None,
     host: str | None = None,
     secret: SecretStr | None = None,
+    pieces: bool | None = None,
 ) -> dict[str, str]:
     """The compile job: compile into temp files, then rename them under the lock. A
     per-request key (secret) is redacted from every log record while the job runs."""
@@ -824,6 +879,7 @@ def _compile_work(
                 model=model,
                 subsection=subsection,
                 host=host,
+                pieces=pieces,
             )
         except (Refusal, JobCancelled):
             raise  # their text is built here and never holds a key
@@ -849,8 +905,17 @@ def _compile_steps(
     model: str,
     subsection: str | None,
     host: str | None,
+    pieces: bool | None = None,
 ) -> dict[str, str]:
     pid, sha = project.id, bill.sha256
+    bill_path = store.project_dir(s, pid) / "bill" / bill.stored_name
+    if pieces is None:
+        pieces = provider != "fake" and bill_path.suffix.lower() in PIECES_SUFFIXES
+    reader: Any = (
+        functools.partial(read_bill_pieces, bill_path, s)
+        if pieces
+        else functools.partial(read_bill_file, bill_path, s)
+    )
     folder = store.project_dir(s, pid)
     drafts = folder / "drafts"
     drafts.mkdir(exist_ok=True)
@@ -864,11 +929,7 @@ def _compile_steps(
         counted, calls = _counting(ask, ctx)
         with ctx.step("extract"):
             log = compile_bill(
-                [
-                    functools.partial(
-                        read_bill_file, folder / "bill" / bill.stored_name, s
-                    )
-                ],
+                [reader],
                 counted,
                 provider=provider,
                 model=model,
@@ -880,8 +941,10 @@ def _compile_steps(
                 subsection=subsection,
                 statute_cache=s.statute_cache,
                 handlers=offline_handlers() if provider == "fake" else (),
+                pieces=pieces,
             )
-            ctx.update(count=calls(), detail=f"{calls()} clauses asked")
+            asked = "pieces" if pieces else "clauses"
+            ctx.update(count=calls(), detail=f"{calls()} {asked} asked")
         ctx.set_steps(
             [
                 JobStep(
@@ -962,6 +1025,7 @@ def compile_project(
             (ask, provider, model, subsection),
             host=host,
             secret=secret,
+            pieces=None if body is None else body.pieces,
         )
 
 
@@ -973,6 +1037,7 @@ def submit_compile(
     *,
     host: str | None = None,
     secret: SecretStr | None = None,
+    pieces: bool | None = None,
 ) -> Job:
     """Queue the compile job of a project with a bill and a provider tuple; host
     names a per-request provider (None: NaviGator or the fixture replay) and secret
@@ -991,6 +1056,7 @@ def submit_compile(
         subsection=subsection,
         host=host,
         secret=secret,
+        pieces=pieces,
     )
     return runner.submit("compile", project.id, work)
 

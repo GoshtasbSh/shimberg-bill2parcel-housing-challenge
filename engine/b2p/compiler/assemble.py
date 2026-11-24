@@ -78,7 +78,10 @@ _QUOTE_REASONS = frozenset({"empty_quote", "quote_not_found", "clause_not_found"
 Handlers = Sequence[urllib.request.BaseHandler]
 # An input is a path or URL, or a reader that returns the bill (the API reads a large
 # bill in a child process); a reader's IngestError is logged like one from a path.
-Input = str | Path | Callable[[], BillText]
+# In pieces mode a reader may return the bill with its pieces already built (the API
+# reads a bill's markup in a child process too).
+PiecesReader = Callable[[], "tuple[BillText, Ledger]"]
+Input = str | Path | Callable[[], BillText] | PiecesReader
 Step = Literal["split", "resolve_statute", "extract", "attach_quotes", "score", "flag"]
 
 
@@ -317,7 +320,7 @@ class CompileLog(BaseModel):
     # must approve. Empty in clause mode.
     pieces: int = 0
     coverage: dict[str, int] = {}
-    not_answered: SkipJsonSchema[list[str]] = []
+    not_answered: list[str] = []
     conflicts: SkipJsonSchema[list[dict[str, Any]]] = []
 
 
@@ -412,7 +415,10 @@ def _prepare(
     bills: list[BillText] = []
     per_bill: list[list[Clause]] = []
     for source in inputs:
-        bill = source() if callable(source) else ingest(source, handlers=handlers)
+        got = source() if callable(source) else ingest(source, handlers=handlers)
+        if not isinstance(got, BillText):
+            raise JobError("clause_input: a pieces reader needs pieces mode")
+        bill = got
         log.input_sha256.append(bill.sha256)
         bills.append(bill)
         per_bill.append(split(bill, subsection=subsection))
@@ -466,13 +472,29 @@ def _verify_steps(verdicts: list[Verdict], start: float) -> list[StepLog]:
     ]
 
 
-def _read_raw(source: Input, handlers: Handlers) -> tuple[bytes, str]:
-    """The bill's own bytes, so its underline and strike markup can be read."""
+def _name(source: str) -> str:
+    return source if "://" in source else Path(source).name
+
+
+def read_pieces(data: bytes, name: str) -> "tuple[BillText, Ledger]":
+    """Read a bill's text and its underline and strike markup into pieces."""
+    bill = ingest_bytes(data, name)
+    if data.startswith(b"%PDF-"):
+        return bill, build_pieces(pdf_marked_lines(data), source="pdf")
+    text = data.decode("utf-8-sig", "replace")
+    return bill, build_pieces(html_marked_lines(text), source="html")
+
+
+def _read_pieces(source: Input, handlers: Handlers) -> "tuple[BillText, Ledger]":
+    """A reader's result, or the bill's own bytes read here."""
     if callable(source):
-        raise JobError("pieces_input: pieces mode reads a bill file or URL")
+        got = source()
+        if not isinstance(got, tuple):
+            raise JobError("pieces_input: pieces mode needs the bill's own markup")
+        return got
     if isinstance(source, str) and "://" in source and not Path(source).exists():
-        return fetch_url(source, handlers=handlers), source
-    return read_file(Path(source)), str(source)
+        return read_pieces(fetch_url(source, handlers=handlers), source)
+    return read_pieces(read_file(Path(source)), str(source))
 
 
 def _outside(
@@ -508,16 +530,12 @@ def _prepare_pieces(
     found: list[Any] = []
     kinds: list[str] = []
     for source in inputs:
-        data, name = _read_raw(source, handlers)
-        bill = ingest_bytes(data, name)
+        bill, built = _read_pieces(source, handlers)
         if bill.format != "bill":
-            raise JobError(f"pieces_input: {Path(name).name} is not a bill")
+            raise JobError(f"pieces_input: {_name(bill.source)} is not a bill")
         log.input_sha256.append(bill.sha256)
         bills.append(bill)
-        is_pdf = data.startswith(b"%PDF-")
-        lines = pdf_marked_lines(data) if is_pdf else html_marked_lines(data.decode())
-        kinds.append("pdf" if is_pdf else "html")
-        built = build_pieces(lines, source=kinds[-1])
+        kinds.append(built.source)
         if built.uncovered:
             log.warnings.append(f"{len(built.uncovered)} printed lines in no piece")
         log.warnings += built.warnings

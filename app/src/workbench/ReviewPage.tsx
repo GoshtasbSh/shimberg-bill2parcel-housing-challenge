@@ -4,7 +4,7 @@
 // and POST /rules/commit with base_hash from the last DraftView. One rule at a time by a named reviewer: there is no bulk approval.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, type DraftView, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
+import { ApiError, type CompileLog, type DraftView, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { ClauseQuote } from "../kit/Evidence";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -21,9 +21,10 @@ import { Shell, SideMenu, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
 import { BillReader } from "./BillReader";
 import { ScrollReview } from "./ScrollReview";
+import { ExtractionCheck } from "./ExtractionCheck";
 import "./workbench.css";
 
-type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null };
+type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null; log: CompileLog | null };
 type K = (p?: string) => string | undefined;
 type DialogKind = "commit" | "reject" | "edit";
 /** The figma frame and state_id each dialog is (routes.json, links.json W3 -> W3c / W3d / W3e). */
@@ -338,6 +339,7 @@ function CommitDialog({ frame, k, busy, error, onClose, onPending, ruleIds, draf
     [String(counts.pending ?? 0), FIGMA ? REVIEW.totals[3] : NEW_COPY.defaultTotal],
   ];
   const pending = counts.pending ?? 0;
+  const openConflicts = (draft.conflicts ?? []).filter((c) => !c.resolved).length;
   const line = FIGMA
     ? FIGMA_COPY.reviewerLine
     : pending
@@ -363,6 +365,8 @@ function CommitDialog({ frame, k, busy, error, onClose, onPending, ruleIds, draf
       )}
       {noteErr.length ? <p className="wb-why bad" id={errId}>{noteErr.join(" ")}</p> : null}
       <p className="wb-dlgsmall" {...fk(k(`Dialog[0]/${line}[0]`))}>{line}</p>
+      {/* Step 4 of the extraction proof plan: rules in an open conflict are never approved by default; the commit waits for them. */}
+      {!FIGMA && openConflicts ? <p className="wb-why bad">{`${openConflicts} conflicts are not decided yet; their rules are not approved by default, so the commit will be refused until you decide them in the AI extraction check.`}</p> : null}
       <DialogError error={error} ruleIds={ruleIds} onPending={onPending} inline={["note"]} />
       <Actions k={k} at="Dialog[0]/Frame[2]" cancel={REVIEW.cancel} okLabel={ok} okDisabled={!FIGMA && (busy || note.length === 0)} onOk={() => onCommit(note)} onCancel={onClose} />
     </Modal>
@@ -609,8 +613,8 @@ export default function ReviewPage(): React.JSX.Element {
   const phone = usePhone();
   const load = useLoad<Data>(async () => {
     const project = await api.getProject(id);
-    const [draft, rules, runs, jobs, layers] = await Promise.all([absent(api.getDraft(id)), api.listRules(id), api.listRuns(id), api.listJobs(id), absent(api.listLayers())]);
-    return { project, draft, rules, runs, jobs, layers };
+    const [draft, rules, runs, jobs, layers, log] = await Promise.all([absent(api.getDraft(id)), api.listRules(id), api.listRuns(id), api.listJobs(id), absent(api.listLayers()), absent(api.compileLog(id))]);
+    return { project, draft, rules, runs, jobs, layers, log };
   }, [api, id]);
   const [patched, setPatched] = useState<DraftView | null>(null);
   const [reviewer, setReviewer] = useState("");
@@ -718,6 +722,30 @@ export default function ReviewPage(): React.JSX.Element {
       setBusy(false);
     }
   };
+  /** A conflict card's decision (step 4 of the extraction proof plan): approve the kept rules, reject the others, one PATCH at a time,
+   * each on the hash the last one returned. */
+  const decide = async (keep: string[], drop: string[]): Promise<void> => {
+    if (!draft) return;
+    setBusy(true);
+    setNotice(null);
+    let hash = draft.hash;
+    try {
+      for (const ruleId of keep) {
+        const v = await api.patchRule(id, ruleId, approveBody(hash, reviewer));
+        hash = v.hash;
+        setPatched(v);
+      }
+      for (const ruleId of drop) {
+        const v = await api.patchRule(id, ruleId, rejectBody(hash, reviewer, `conflict: kept ${keep.join(", ")}`));
+        hash = v.hash;
+        setPatched(v);
+      }
+    } catch (e) {
+      await refused(e, false);
+    } finally {
+      setBusy(false);
+    }
+  };
   const goPending = (ruleId: string): void => {
     setDialog(null);
     setDlgError(null);
@@ -759,7 +787,12 @@ export default function ReviewPage(): React.JSX.Element {
         busy={busy}
         whyId={whyId}
         reviewerField={reviewerField}
-        notice={noticeEl}
+        notice={
+          <>
+            {noticeEl}
+            <ExtractionCheck draft={draft} log={d.log} canAct={canAct} busy={busy} whyId={whyId} onDecide={(keep, drop) => void decide(keep, drop)} />
+          </>
+        }
         commit={
           <Button kind="primary" disabled={!canAct || busy || total(draft) === 0} aria-describedby={!canAct ? whyId : undefined} onClick={() => open("commit")}>
             {REVIEW.commitRules(version)}

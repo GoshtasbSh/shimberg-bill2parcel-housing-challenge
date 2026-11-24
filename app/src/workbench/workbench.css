@@ -800,3 +800,21 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wdl-msrc{overflow-wrap:anywhere;word-break:break-word}
 .wdl-more{display:block;margin-top:4px;padding:0;border:0;background:none;font:500 12px/16px inherit;color:var(--accent-text);text-align:left;cursor:pointer;text-decoration:underline}
 .wdl-drow td{padding:4px 18px 14px !important;background:var(--bg-canvas)}
+/* The AI extraction check on the review page (lead, step 4 of the extraction proof plan, 2026-11-23). */
+.wb-xcheck{display:flex;flex-direction:column;gap:10px;margin:12px 0;padding:14px 16px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface);font-size:14px;line-height:20px;color:var(--text-primary)}
+.wb-xcheck h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
+.wb-xcheck p{margin:0}
+.wb-xcheck .warn{color:var(--status-warn-text)}
+.wb-xcheck .ok{color:var(--status-good-text)}
+.wb-xnote{font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wb-xlink{align-self:flex-start;min-height:32px;padding:0;border:0;background:none;color:var(--accent-text);font:inherit;text-decoration:underline;cursor:pointer}
+.wb-xmiss{margin:0;padding-left:18px;font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wb-xcard{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--status-warn-text);border-radius:8px;background:var(--status-warn-bg)}
+.wb-xcard.done{border-color:var(--line-default);background:var(--bg-surface-2)}
+.wb-xcard h3{margin:0;font-size:14px;line-height:20px;font-weight:600;overflow-wrap:anywhere}
+.wb-xcard ul{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.wb-xcard li{display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:6px;background:var(--bg-surface)}
+.wb-xval{font-weight:600}
+.wb-xclause{font-size:12px;line-height:16px;color:var(--text-tertiary);overflow-wrap:anywhere}
+.wb-xcard q{font-size:13px;line-height:18px;color:var(--text-secondary);overflow-wrap:anywhere}
+.wb-xcard .btn{align-self:flex-start}
