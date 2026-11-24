@@ -751,6 +751,7 @@ export default function ReviewPage(): React.JSX.Element {
   const scroll =
     draft && !FIGMA ? (
       <ScrollReview
+        pageHeading={phone}
         projectId={id}
         bill={bill}
         draft={draft}

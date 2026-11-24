@@ -272,13 +272,14 @@ button.wbp-sel{margin:0;font-family:inherit;text-align:left}
 /* lead walk 2026-11-23: the whole bill on the left of the review queue, the focused rule's lines and quote highlighted */
 .wb-reader{display:flex;flex-direction:column;gap:10px;position:sticky;top:16px}
 .wb-reader-head{margin:0;font-size:14px;line-height:20px;color:var(--text-secondary)}
-.wb-reader-head strong{color:var(--text-primary);font-family:var(--font-mono,monospace)}
+.wb-reader-head strong{display:block;color:var(--text-primary);font-family:var(--font-mono,monospace)}
+.wb-reader-head span{display:block}
 .wb-reader-quote{margin:0;font-size:13px;line-height:18px;color:var(--text-secondary)}
 .wb-reader-box{max-height:max(360px,calc(100vh - 260px));min-height:240px;overflow:auto;border:1px solid var(--line-default);border-radius:10px;padding:8px 0;background:var(--bg-canvas)}
 .wb-bl{display:flex;gap:10px;padding:1px 12px;font-size:14px;line-height:22px;color:var(--text-primary)}
 .wb-bl.cited{background:color-mix(in srgb,var(--accent-default) 7%,transparent)}
 .wb-bl.on{background:color-mix(in srgb,var(--accent-default) 22%,transparent);box-shadow:inset 3px 0 0 var(--accent-default)}
-.wb-bln{flex:none;width:34px;text-align:right;font-family:var(--font-mono,monospace);font-size:12px;color:var(--text-tertiary);user-select:none}
+.wb-bln{flex:none;width:34px;text-align:right;font-family:var(--font-mono,monospace);font-size:12px;color:var(--text-secondary);user-select:none}
 .wb-blt{min-width:0;overflow-wrap:anywhere}
 .wb-bl mark{background:var(--status-warn-bg);color:var(--text-primary);box-shadow:0 0 0 1px var(--status-warn-text);border-radius:3px;padding:0 1px}
 .wb-bltag{margin-left:6px;font:500 11px/16px var(--font-mono,monospace);padding:0 5px;border:1px solid var(--line-default);border-radius:5px;background:var(--bg-surface);color:var(--text-secondary);cursor:pointer;vertical-align:1px}
@@ -732,6 +733,7 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wrv-sum{flex:1 1 320px;min-width:0}
 .wrv-title{margin:0 0 4px;font-size:20px;line-height:28px;font-weight:600}
 .wrv-counts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;font-size:14px;line-height:20px;color:var(--text-secondary)}
+.wrv-counts>span{white-space:nowrap}
 .wrv-counts strong{color:var(--text-primary);font-variant-numeric:tabular-nums}
 .wrv-help{margin:4px 0 0;font-size:12px;line-height:16px;color:var(--text-tertiary)}
 .wrv-who{flex:0 1 260px}
@@ -748,15 +750,15 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wrv-list:focus-visible,.wrv-card:focus-visible,.wrv-btn:focus-visible,.wrv-filter button:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
 .wrv-card{content-visibility:auto;contain-intrinsic-size:auto 128px;display:flex;flex-direction:column;gap:6px;padding:10px 12px 10px 14px;border:1px solid var(--line-default);border-left:4px solid var(--accent-soft);border-radius:10px;background:var(--bg-surface);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .wrv-card.on{border-color:var(--accent-default);border-left-color:var(--accent-default);box-shadow:0 0 0 1px var(--accent-default)}
-.wrv-card.rejected{border-left-color:var(--status-bad-text);opacity:.82}
+.wrv-card.rejected{border-left-color:var(--status-bad-text);background:color-mix(in srgb,var(--status-bad-bg) 45%,var(--bg-surface))}
 .wrv-card.edited{border-left-color:var(--status-warn-text)}
 .wrv-head{display:flex;align-items:baseline;gap:8px;min-width:0}
-.wrv-id{flex:none;font:500 12px/16px var(--font-mono,monospace);color:var(--text-tertiary)}
+.wrv-id{flex:none;font:500 12px/16px var(--font-mono,monospace);color:var(--text-secondary)}
 .wrv-field{flex:1;min-width:0;font-size:14px;line-height:20px;font-weight:600;color:var(--text-primary);overflow-wrap:anywhere}
 .wrv-value{flex:none;max-width:45%;font-size:14px;line-height:20px;font-weight:600;color:var(--accent-text);text-align:right;overflow-wrap:anywhere}
 .wrv-quote{margin:0;font-size:13px;line-height:19px;color:var(--text-secondary);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .wrv-card.on .wrv-quote{-webkit-line-clamp:unset;display:block}
-.wrv-sec{font:500 11px/16px var(--font-mono,monospace);color:var(--text-tertiary);margin-right:6px}
+.wrv-sec{display:block;font:500 11px/16px var(--font-mono,monospace);color:var(--text-secondary)}
 .wrv-quote q{color:var(--text-primary)}
 .wrv-chips{display:flex;flex-wrap:wrap;gap:4px;margin:0}
 .wrv-chip{font-size:11px;line-height:16px;padding:1px 7px;border-radius:999px;border:1px solid var(--line-default);color:var(--text-secondary)}

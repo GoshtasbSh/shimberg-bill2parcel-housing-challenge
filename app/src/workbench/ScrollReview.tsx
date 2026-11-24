@@ -46,9 +46,11 @@ type Props = {
   notice: React.ReactNode;
   onAct: (ruleId: string, act: Act) => void;
   onRestore: (ruleId: string) => void;
+  /** The phone page has no other heading, so there the title is the page's h1; the desktop shell already gives one. */
+  pageHeading?: boolean;
 };
 
-export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, reviewerField, commit, notice, onAct, onRestore }: Props): React.JSX.Element {
+export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, reviewerField, commit, notice, onAct, onRestore, pageHeading = false }: Props): React.JSX.Element {
   const notUsed = useMemo(() => new Set(draft.not_consumed ?? []), [draft.not_consumed]);
   const all = useMemo(() => billOrder(draft.rules_file.rules), [draft.rules_file.rules]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -123,7 +125,7 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
     <div className="wrv" onKeyDown={onKey}>
       <section className="wrv-bar" aria-label="Review rules">
         <div className="wrv-sum">
-          <h1 className="wrv-title">Review rules</h1>
+          {pageHeading ? <h1 className="wrv-title" tabIndex={-1}>Review rules</h1> : <h2 className="wrv-title">Review rules</h2>}
           <p className="wrv-counts" role="status">
             <span><strong>{counts.byDefault}</strong> approved by default</span>
             <span><strong>{counts.approved}</strong> approved</span>

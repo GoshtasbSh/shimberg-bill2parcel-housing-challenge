@@ -1,7 +1,7 @@
 // The bill reader of the review page (lead walk 2026-11-23): the whole bill, each line with its printed number, the lines each rule
 // cites marked with tags that bring that rule up, the current rule's lines and exact quote highlighted, scrolled into view (smoothly
 // unless the user asks for reduced motion). Falls back to the quote alone when the bill cannot be read.
-import { useEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 import type { Rule } from "../api/workbench";
 import { ClauseQuote } from "../kit/Evidence";
 import { citedBy, quotePieces } from "./billLines";
@@ -55,7 +55,7 @@ export function BillReader({ projectId, rules, rule, bill, onFocus, smooth = fal
             <div key={l.number} data-line={l.number} className={`wb-bl${on ? " on" : ids.length ? " cited" : ""}`}>
               <span className="wb-bln" aria-hidden="true">{l.number}</span>
               <span className="wb-blt">
-                {pieces.map((p: { text: string; mark: boolean }, i: number) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+                {pieces.map((p: { text: string; mark: boolean }, i: number) => (p.mark ? <mark key={i}>{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}
                 {starts.map((id) => <button key={id} type="button" className={`wb-bltag${id === rule?.id ? " cur" : ""}`} onClick={() => onFocus(id)} aria-label={`Review ${id}`}>{id}</button>)}
               </span>
             </div>
