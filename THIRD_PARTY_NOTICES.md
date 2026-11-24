@@ -1,6 +1,6 @@
 # Third-party notices (draft for the release)
 
-This file lists every runtime dependency of Bill2Parcel with its licence, and says exactly what the five flagged runtime dependencies bundle, from each package's own metadata and licence files. Session F7 drafted it at the project lead's request on 2026-11-22 from the offline licence scan (`make sbom-local`, `tools/sbom_local.py`) on main 80c4f4c. It is a list of facts for the team lead's review, not legal advice.
+This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five new dependencies added by the lead on 2026-11-23 for the bill piece reader) with its licence, and says exactly what the five flagged runtime dependencies bundle, from each package's own metadata and licence files. Session F7 drafted it at the project lead's request on 2026-11-22 from the offline licence scan (`make sbom-local`, `tools/sbom_local.py`) on main 80c4f4c. It is a list of facts for the team lead's review, not legal advice.
 
 ## 1. What this covers and how it was read
 
@@ -13,7 +13,7 @@ This file lists every runtime dependency of Bill2Parcel with its licence, and sa
 
 ## 2. Runtime dependencies
 
-### 2.1 Python (37)
+### 2.1 Python (43)
 
 | Dependency | Version | Licence | Where the licence was read | Flag |
 | --- | --- | --- | --- | --- |
@@ -26,7 +26,9 @@ This file lists every runtime dependency of Bill2Parcel with its licence, and sa
 | b2p-api | 0.0.0 | Apache-2.0 | first-party: repository LICENSE | - |
 | certifi | 2026.7.22 | MPL-2.0 | License field | see section 3 |
 | cffi | 2.1.1 | MIT-0 | License-Expression | - |
+| charset-normalizer | 3.5.3 | MIT | License field | - |
 | click | 8.5.0 | BSD-3-Clause | License-Expression | - |
+| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | License-Expression | - |
 | duckdb | 1.5.6 | MIT | classifier | - |
 | et-xmlfile | 2.0.0 | MIT | License field | - |
 | fastapi | 0.141.1 | MIT | License-Expression | - |
@@ -35,6 +37,9 @@ This file lists every runtime dependency of Bill2Parcel with its licence, and sa
 | numpy | 2.5.3 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | License-Expression | see section 3 |
 | openpyxl | 3.1.5 | MIT | License field | - |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | License-Expression | - |
+| pdfminer-six | 20260107 | MIT | License-Expression | - |
+| pdfplumber | 0.11.11 | MIT | classifier | - |
+| pillow | 13.0.0 | MIT-CMU | License-Expression | - |
 | protobuf | 7.36.2 | BSD-3-Clause | License field | - |
 | psutil | 7.2.2 | BSD-3-Clause | License field | - |
 | pyarrow | 25.0.1 | Apache-2.0 | License-Expression | - |
@@ -43,6 +48,7 @@ This file lists every runtime dependency of Bill2Parcel with its licence, and sa
 | pydantic-core | 2.46.5 | MIT | License-Expression | - |
 | pyogrio | 0.13.0 | MIT | classifier | - |
 | pypdf | 6.19.0 | BSD-3-Clause | License-Expression | - |
+| pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0 | License field (also bundles the PDFium binary; its dependency licences ship in the wheel's dist-info) | review |
 | pyproj | 3.8.0 | MIT | License-Expression | - |
 | python-multipart | 0.0.32 | Apache-2.0 | License-Expression | - |
 | pyyaml | 6.0.3 | MIT | License field | - |
