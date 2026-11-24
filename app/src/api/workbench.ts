@@ -12,6 +12,7 @@ type S = components["schemas"];
 export type Project = S["Project"];
 export type ProjectSummary = S["ProjectSummary"];
 export type DraftView = S["DraftView"];
+export type BillLines = S["BillLines"];
 export type Rule = S["Rule"];
 export type RulesVersion = S["RulesVersion"];
 export type RunSummary = S["RunSummary"];
@@ -123,6 +124,8 @@ export function workbenchApi(t: Transport) {
     createProject: (title: string) => call<Project>("POST", "/api/projects", {}, { body: { title } }),
     getProject: (id: string) => call<Project>("GET", P, { project_id: id }),
     getDraft: (id: string) => call<DraftView>("GET", `${P}/draft`, { project_id: id }),
+    // Lead walk 2026-11-23: the whole bill as numbered lines for the review page's reader.
+    billLines: (id: string) => call<BillLines>("GET", `${P}/bill/lines`, { project_id: id }),
     listRules: (id: string) => call<RulesVersion[]>("GET", `${P}/rules`, { project_id: id }),
     listRuns: (id: string) => call<RunSummary[]>("GET", `${P}/runs`, { project_id: id }),
     listJobs: (id: string) => call<Job[]>("GET", "/api/jobs", {}, { query: { project_id: id } }),

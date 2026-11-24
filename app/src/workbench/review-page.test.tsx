@@ -582,3 +582,27 @@ describe("WP2 checker gaps (WP3)", () => {
     });
   });
 });
+
+describe("lead walk 2026-11-23: the whole bill beside the queue", () => {
+  const LINES = { sha256: H1, lines: [{ number: 1, text: "Synthetic line one." }, { number: 2, text: "Synthetic line two." }, { number: 3, text: "The rule says a synthetic" }, { number: 4, text: "quote here." }, { number: 5, text: "Synthetic line five." }] };
+
+  it("shows every bill line, marks the focused rule's lines and its exact quote, and a rule tag focuses that rule", async () => {
+    mount(fake(base({ [`GET ${P}/bill/lines`]: ok(LINES) })));
+    const reader = await screen.findByLabelText(/^Full text of /);
+    expect(await within(reader).findByText("Synthetic line one.")).toBeInTheDocument();
+    expect(within(reader).getByText("Synthetic line five.")).toBeInTheDocument();
+    // A tag at the cited lines focuses that rule (S-2 carries a quote; the queue may open on another rule).
+    fireEvent.click(within(reader).getByRole("button", { name: "Review S-2" }));
+    await waitFor(() => expect(within(reader).getByRole("button", { name: "Review S-2" }).className).toContain("cur"));
+    await waitFor(() => expect([...reader.querySelectorAll("mark")].map((m) => m.textContent).join(" ")).toBe("a synthetic quote"));
+    expect(reader.querySelector('[data-line="3"]')?.className).toContain(" on");
+    expect(reader.querySelector('[data-line="1"]')?.className).not.toContain(" on");
+  });
+
+  it("falls back to the quote alone when the bill lines cannot be read", async () => {
+    mount(fake(base()));
+    expect(await screen.findByLabelText("§ 1(a)")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByLabelText(/^Full text of /)).toBeNull());
+    expect(screen.getByLabelText("§ 1(a)")).toBeInTheDocument();
+  });
+});

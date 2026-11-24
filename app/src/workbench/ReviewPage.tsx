@@ -19,6 +19,7 @@ import { vocabGloss } from "../api/vocab";
 import { approveBody, commitBody, QUEUE_ORDER_NOTE, editBody, fieldErrors, nextMinor, OTHER, parseValue, pendingRuleIds, queueOrder, REJECT_REASONS, rejectBody, rejectReason, reviewerOk, valueText } from "./review";
 import { Shell, SideMenu, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
+import { citedBy, quotePieces } from "./billReader";
 import "./workbench.css";
 
 type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null };
@@ -121,6 +122,54 @@ const F0 = `${C}/Frame[0]`;
 const CT = `${F0}/Clause text[0]`;
 const Q = `${F0}/Rule queue[0]`;
 const FR = `${Q}/Focused rule[0]`;
+
+/** Lead walk 2026-11-23: the whole bill on the left, every line with its printed number. Lines a rule cites carry a soft mark and a tag
+ * naming the rules (a tag focuses that rule); the focused rule's lines are marked strongly, its exact quote highlighted, and the reader
+ * scrolls there, so the reviewer reads the quote in its full context above and below. Falls back to the quote alone if the bill cannot
+ * be read. */
+function BillReader({ projectId, rules, rule, bill, onFocus }: { projectId: string; rules: Rule[]; rule: Rule | null; bill: string; onFocus: (id: string) => void }): React.JSX.Element {
+  const api = useApi();
+  const text = useLoad(() => api.billLines(projectId), [api, projectId]);
+  const box = useRef<HTMLDivElement>(null);
+  const c = rule?.citation;
+  const from = c?.line_start ?? -1;
+  const to = c?.line_end ?? from;
+  const lines = text.state === "ready" ? text.data.lines : [];
+  const marks = useMemo(() => (rule?.evidence_quote && from > 0 ? quotePieces(lines, from, to, rule.evidence_quote) : new Map()), [lines, from, to, rule?.evidence_quote]);
+  const by = useMemo(() => citedBy(rules), [rules]);
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>(`[data-line="${from}"]`);
+    if (box.current && el) box.current.scrollTop = Math.max(0, el.offsetTop - box.current.offsetTop - box.current.clientHeight / 4);
+  }, [from, lines.length, rule?.id]);
+  const head = c ? `§ ${c.clause}` : NAV.review;
+  if (text.state === "error") return <ClausePanel frame="w3" k={() => undefined} rule={rule} bill={bill} />;
+  const found = [...marks.values()].flat().some((p) => p.mark);
+  return (
+    <section className="wb-clause wb-reader" aria-label={head}>
+      <p className="wb-reader-head">
+        <strong>{head}</strong> <span>{bill}{c?.line_start ? `, lines ${c.line_start} to ${c.line_end ?? c.line_start}` : ""}</span>
+      </p>
+      {rule?.evidence_quote ? <p className="wb-reader-quote">{found ? "Highlighted below: " : "Quote (not found in the cited lines): "}“{rule.evidence_quote}”</p> : null}
+      <div className="wb-reader-box" ref={box} tabIndex={0} aria-label={`Full text of ${bill}`}>
+        {text.state !== "ready" ? <p className="wb-readnote">Loading the bill…</p> : lines.map((l) => {
+          const on = l.number >= from && l.number <= to;
+          const ids: string[] = by.get(l.number) ?? [];
+          const starts = ids.filter((id) => !(by.get(l.number - 1) ?? []).includes(id));
+          const pieces = marks.get(l.number) ?? [{ text: l.text, mark: false }];
+          return (
+            <div key={l.number} data-line={l.number} className={`wb-bl${on ? " on" : ids.length ? " cited" : ""}`}>
+              <span className="wb-bln" aria-hidden="true">{l.number}</span>
+              <span className="wb-blt">
+                {pieces.map((p: { text: string; mark: boolean }, i: number) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+                {starts.map((id) => <button key={id} type="button" className={`wb-bltag${id === rule?.id ? " cur" : ""}`} onClick={() => onFocus(id)} aria-label={`Review ${id}`}>{id}</button>)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 /** Figma mode: the clause text the frame draws (no API serves the bill text by line; TEAM NOTE). Live: the focused rule's quote. */
 function ClausePanel({ frame, k, rule, bill }: { frame: string; k: K; rule: Rule | null; bill: string }): React.JSX.Element {
@@ -466,7 +515,7 @@ const PHONE_NAV: Array<{ label: string; icon: keyof typeof FIGMA_ICONS; to: stri
   { label: COPY.phoneNav[3], icon: "menu", to: null },
 ];
 
-function PhoneRule({ rule, bill, k, acts }: { rule: Rule; bill: string; k: K; acts: Acts }): React.JSX.Element {
+function PhoneRule({ rule, bill, k, acts, reader }: { rule: Rule; bill: string; k: K; acts: Acts; reader?: React.ReactNode }): React.JSX.Element {
   const c = rule.citation;
   const source = c.line_start && c.line_end ? `${bill}, lines ${c.line_start} to ${c.line_end}` : bill;
   const head = `${rule.id} · ${rule.field}`;
@@ -476,7 +525,7 @@ function PhoneRule({ rule, bill, k, acts }: { rule: Rule; bill: string; k: K; ac
   const Alert = FIGMA_ICONS.alert;
   return (
     <>
-      {rule.evidence_quote ? (
+      {reader ? <div className="wbp-gap">{reader}</div> : rule.evidence_quote ? (
         <div className="wbp-gap">
           <ClauseQuote figmaKey={k("Scroll[0]/Clause quote[0]")} section={`§ ${c.clause}`} source={source} quote={`“${rule.evidence_quote}”`} review={COPY.quoteFound} />
         </div>
@@ -495,7 +544,7 @@ function PhoneRule({ rule, bill, k, acts }: { rule: Rule; bill: string; k: K; ac
   );
 }
 
-function Phone({ d, draft, rule, k, acts, reviewer, version, review }: { d: Data; draft: DraftView; rule: Rule | null; k: K; acts: Acts; reviewer: React.ReactNode; version: string; review: React.ReactNode }): React.JSX.Element {
+function Phone({ d, draft, rule, k, acts, reviewer, version, review, reader }: { d: Data; draft: DraftView; rule: Rule | null; k: K; acts: Acts; reviewer: React.ReactNode; version: string; review: React.ReactNode; reader?: React.ReactNode }): React.JSX.Element {
   const base = `/workbench/projects/${encodeURIComponent(d.project.id)}`;
   const bill = d.project.bill?.metadata?.bill_number ?? d.project.title;
   const n = total(draft);
@@ -551,7 +600,7 @@ function Phone({ d, draft, rule, k, acts, reviewer, version, review }: { d: Data
           </div>
           {panel ? <div className="wbp-panel" id={panelId}>{review}</div> : null}
         </div>
-        {rule ? <PhoneRule rule={rule} bill={bill} k={k} acts={acts} /> : <Empty text={NEW_COPY.emptyReview} />}
+        {rule ? <PhoneRule rule={rule} bill={bill} k={k} acts={acts} reader={reader} /> : <Empty text={NEW_COPY.emptyReview} />}
         {reviewer}
         {/* 1.4.10 (WP2): once every rule is decided the phone offers the same commit as the desktop review bar (no frame draws it). */}
         {!rule && !FIGMA && n > 0 ? (
@@ -756,7 +805,7 @@ export default function ReviewPage(): React.JSX.Element {
     );
     return (
       <>
-        <Phone d={d} draft={draft} rule={focused} k={k} acts={acts} version={version} review={review} reviewer={FIGMA ? null : <div className="wbp-rev">{reviewerField}{noticeEl}</div>} />
+        <Phone d={d} draft={draft} rule={focused} k={k} acts={acts} version={version} review={review} reader={FIGMA ? undefined : <BillReader projectId={id} rules={ordered} rule={focused} bill={d.project.bill?.metadata?.bill_number ?? d.project.title} onFocus={setFocusId} />} reviewer={FIGMA ? null : <div className="wbp-rev">{reviewerField}{noticeEl}</div>} />
         {dialogs}
       </>
     );
@@ -818,7 +867,7 @@ export default function ReviewPage(): React.JSX.Element {
       </section>
       {noticeEl}
       <div className="wb-rmain" {...fk(k(F0))}>
-        <ClausePanel frame={frame} k={k} rule={focused} bill={bill} />
+        {FIGMA ? <ClausePanel frame={frame} k={k} rule={focused} bill={bill} /> : <BillReader projectId={id} rules={ordered} rule={focused} bill={bill} onFocus={setFocusId} />}
         <div className="wb-queue" {...fk(k(Q))}>
           <ul className="wb-qlist" aria-label={NEW_COPY.ruleQueue} title={QUEUE_ORDER_NOTE}>
             <li>{focused ? <FocusedRule frame={frame} k={k} rule={focused} acts={acts} /> : <Empty text={NEW_COPY.emptyReview} />}</li>

@@ -958,6 +958,47 @@
         "title": "BillInfo",
         "type": "object"
       },
+      "BillLine": {
+        "description": "One bill line with the printed number that rule citations use.",
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text"
+        ],
+        "title": "BillLine",
+        "type": "object"
+      },
+      "BillLines": {
+        "description": "The project's bill as numbered lines, for the review page's reader.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BillLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256",
+          "lines"
+        ],
+        "title": "BillLines",
+        "type": "object"
+      },
       "BillMetadata": {
         "description": "What a bill or statute says about itself; fields not found stay None or empty.",
         "properties": {
@@ -9474,6 +9515,86 @@
           }
         },
         "summary": "Upload Bill"
+      }
+    },
+    "/api/projects/{project_id}/bill/lines": {
+      "get": {
+        "description": "Return every line of the project's bill with its printed line number (the\nnumbering of rule citations), so the review page can show the whole bill and\nhighlight the focused rule's lines. 409 no_bill when there is none.",
+        "operationId": "bill_lines_api_projects__project_id__bill_lines_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillLines"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Bill Lines"
       }
     },
     "/api/projects/{project_id}/bill/text": {

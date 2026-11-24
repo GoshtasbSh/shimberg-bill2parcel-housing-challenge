@@ -336,6 +336,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/bill/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bill Lines
+         * @description Return every line of the project's bill with its printed line number (the
+         *     numbering of rule citations), so the review page can show the whole bill and
+         *     highlight the focused rule's lines. 409 no_bill when there is none.
+         */
+        get: operations["bill_lines_api_projects__project_id__bill_lines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/bill/text": {
         parameters: {
             query?: never;
@@ -1368,6 +1390,26 @@ export interface components {
             url: string | null;
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * BillLine
+         * @description One bill line with the printed number that rule citations use.
+         */
+        BillLine: {
+            /** Number */
+            number: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * BillLines
+         * @description The project's bill as numbered lines, for the review page's reader.
+         */
+        BillLines: {
+            /** Lines */
+            lines: components["schemas"]["BillLine"][];
+            /** Sha256 */
+            sha256: string;
         };
         /**
          * BillMetadata
@@ -4691,6 +4733,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillInfo"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    bill_lines_api_projects__project_id__bill_lines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillLines"];
                 };
             };
             /** @description Not Found */

@@ -353,6 +353,13 @@ def _bill_section(
     return [_whole(catchline, section, number)]
 
 
+def numbered_lines(text: str) -> list[tuple[int, str]]:
+    """Each kept bill line as (printed line number, text): the numbering that clause
+    citations use, so the review page can show the whole bill and highlight a rule's
+    lines (lead walk 2026-11-23)."""
+    return [(ln.number, ln.text) for ln in _bill_lines(text)[0]]
+
+
 def split_bill(text: str, warnings: list[str] | None = None) -> list[Clause]:
     """Split line-numbered Florida bill text into clauses, section by section.
 

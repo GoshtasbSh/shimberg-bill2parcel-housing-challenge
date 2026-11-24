@@ -269,6 +269,20 @@ button.wbp-sel{margin:0;font-family:inherit;text-align:left}
 .wb-clchip{flex:none;padding:2px 6px;border-radius:4px;background:var(--bg-surface-2);font-family:var(--font-mono);font-size:12px;line-height:16px;font-weight:500;color:var(--text-secondary)}
 .wb-clchip.focus{background:var(--accent-default);color:var(--accent-on)}
 .wb-clause .clause{margin:0}
+/* lead walk 2026-11-23: the whole bill on the left of the review queue, the focused rule's lines and quote highlighted */
+.wb-reader{display:flex;flex-direction:column;gap:10px;position:sticky;top:16px}
+.wb-reader-head{margin:0;font-size:14px;line-height:20px;color:var(--text-secondary)}
+.wb-reader-head strong{color:var(--text-primary);font-family:var(--font-mono,monospace)}
+.wb-reader-quote{margin:0;font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wb-reader-box{max-height:max(360px,calc(100vh - 260px));min-height:240px;overflow:auto;border:1px solid var(--line-default);border-radius:10px;padding:8px 0;background:var(--bg-canvas)}
+.wb-bl{display:flex;gap:10px;padding:1px 12px;font-size:14px;line-height:22px;color:var(--text-primary)}
+.wb-bl.cited{background:color-mix(in srgb,var(--accent-default) 7%,transparent)}
+.wb-bl.on{background:color-mix(in srgb,var(--accent-default) 22%,transparent);box-shadow:inset 3px 0 0 var(--accent-default)}
+.wb-bln{flex:none;width:34px;text-align:right;font-family:var(--font-mono,monospace);font-size:12px;color:var(--text-tertiary);user-select:none}
+.wb-blt{min-width:0;overflow-wrap:anywhere}
+.wb-bl mark{background:var(--status-warn-bg);color:var(--text-primary);box-shadow:0 0 0 1px var(--status-warn-text);border-radius:3px;padding:0 1px}
+.wb-bltag{margin-left:6px;font:500 11px/16px var(--font-mono,monospace);padding:0 5px;border:1px solid var(--line-default);border-radius:5px;background:var(--bg-surface);color:var(--text-secondary);cursor:pointer;vertical-align:1px}
+.wb-bltag.cur{border-color:var(--accent-default);color:var(--accent-text)}
 .wb-clause.drawn{min-height:766px}
 
 .wb-queue{display:flex;flex-direction:column;gap:12px;flex:1;min-width:0}

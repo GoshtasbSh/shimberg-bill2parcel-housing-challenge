@@ -21,6 +21,7 @@ import threading
 import unicodedata
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal, NoReturn
@@ -55,6 +56,7 @@ from b2p.public import (
     local_mode,
     move_file,
     navigator_provider,
+    numbered_lines,
     pdf,
     read_yaml,
     rules_hash,
@@ -495,6 +497,55 @@ def url_bill(project_id: str, body: BillUrl, s: SettingsDep) -> BillInfo:
     except IngestError as exc:
         raise _ingest_refusal(exc) from None
     return store_bill(s, project_id, data, original=body.url, url=body.url)
+
+
+class BillLine(BaseModel):
+    """One bill line with the printed number that rule citations use."""
+
+    number: int
+    text: str
+
+
+class BillLines(BaseModel):
+    """The project's bill as numbered lines, for the review page's reader."""
+
+    sha256: str
+    lines: list[BillLine]
+
+
+# Lead walk 2026-11-23: read once per bill (a PDF read runs in a child, about a second).
+_LINES_LOCK = threading.Lock()
+_LINES: OrderedDict[str, BillLines] = OrderedDict()
+LINES_CACHE_MAX = 8
+
+
+@router.get("/projects/{project_id}/bill/lines")
+def bill_lines(project_id: str, s: SettingsDep) -> BillLines:
+    """Return every line of the project's bill with its printed line number (the
+    numbering of rule citations), so the review page can show the whole bill and
+    highlight the focused rule's lines. 409 no_bill when there is none."""
+    project = store.read_project(s, project_id)
+    bill = project.bill
+    if bill is None or not STORED_RE.fullmatch(bill.stored_name):
+        raise Refusal(409, "no_bill", NO_BILL)
+    with _LINES_LOCK:
+        hit = _LINES.get(bill.sha256)
+    if hit is not None:
+        return hit
+    path = store.project_dir(s, project_id) / "bill" / bill.stored_name
+    try:
+        text = read_bill_file(path, s).text
+    except IngestError as exc:
+        raise _ingest_refusal(exc) from None
+    found = BillLines(
+        sha256=bill.sha256,
+        lines=[BillLine(number=n, text=t) for n, t in numbered_lines(text)],
+    )
+    with _LINES_LOCK:
+        _LINES[bill.sha256] = found
+        while len(_LINES) > LINES_CACHE_MAX:
+            _LINES.popitem(last=False)
+    return found
 
 
 @functools.lru_cache(maxsize=4)

@@ -86,6 +86,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "fetch_url",
         "ingest_bytes",
     ),
+    # Lead walk 2026-11-23: the bill's numbered lines for the review page's reader.
+    "b2p.compiler.split": ("numbered_lines",),
     "b2p.compiler.provider": (
         "MIN_KEY_CHARS",  # V05d: the shortest model key any path accepts
         "NAVIGATOR_HOST",
@@ -297,6 +299,7 @@ if TYPE_CHECKING:
         navigator_provider,
         read_env_file,
     )
+    from b2p.compiler.split import numbered_lines
     from b2p.datalock import LockError, layer_dir, pinned, verify_lock
     from b2p.download import ManualStepsNeeded
     from b2p.draws import DrawFrame, draw_frame, draws_max
@@ -565,6 +568,7 @@ __all__ = [
     "move_dir",
     "move_file",
     "navigator_provider",
+    "numbered_lines",
     "pdf",
     "priors_payload",
     "read_compiler_accuracy",

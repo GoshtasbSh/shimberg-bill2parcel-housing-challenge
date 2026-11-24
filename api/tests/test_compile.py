@@ -535,3 +535,22 @@ def test_a_compile_that_reads_its_bill_in_a_child_process_writes_the_same_draft(
     assert compile_and_wait(client, child)["state"] == "done"
     got = (drafts(settings, child) / f"{child}.yaml").read_text("utf-8")
     assert got.replace(child, inline) == expected
+
+
+def test_the_bill_lines_route_serves_every_numbered_line_for_the_review_reader(
+    client: TestClient,
+) -> None:
+    """Lead walk 2026-11-23: the review page shows the whole bill and highlights the
+    focused rule's lines, so the API serves each line with the number citations use."""
+    assert (
+        client.get(f"/api/projects/{new_project(client, None)}/bill/lines").json()[
+            "code"
+        ]
+        == "no_bill"
+    )
+    pid = new_project(client, (BILLS / "sb1730-2025-er.pdf").read_bytes())
+    body = client.get(f"/api/projects/{pid}/bill/lines").json()
+    by_number = {row["number"]: row["text"] for row in body["lines"]}
+    assert by_number[99] == "(7)(a) A county must authorize multifamily and mixed-use"
+    assert len(body["lines"]) > 700
+    assert body["sha256"].startswith("4d05df896d574c47")
