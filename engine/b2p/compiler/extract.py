@@ -377,6 +377,12 @@ def _proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None
     return proposal, None
 
 
+def make_proposal(item: object, clause: Clause) -> tuple[Proposal | None, str | None]:
+    """Turn one answer rule into a proposal for clause, or say why it was skipped;
+    the piece answerer (answer.py) reads rules in the same shape."""
+    return _proposal(item, clause)
+
+
 def parse_answer(
     answer: dict[str, object], clause: Clause
 ) -> tuple[list[Proposal], list[str]]:
