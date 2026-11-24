@@ -172,6 +172,11 @@ def _join(lines: Sequence[_Line]) -> str:
     return " ".join("".join(pieces).split())
 
 
+_WRAPPED_REFERENCE = re.compile(
+    r"\b(?:(?:sub-)*sub)?(?:paragraph|section)s?\s*$|\bss?\.\s*$", re.IGNORECASE
+)
+
+
 def _units(
     lines: list[_Line],
     section: str | None,
@@ -195,8 +200,14 @@ def _units(
     bare: tuple[_Line, list[_Open]] | None = None
     # Deliberate: each clause is made empty, then its text and line_end are set
     # in place as its lines arrive, so the stack can hold it as a parent.
+    prev = ""
     for line in lines:
-        found = _marker(line, stack)
+        # A line that opens with a number right after "... sub-subparagraph" or
+        # "... s." is a cross-reference wrapped to the line start, not a marker.
+        found = (
+            ([], line.text) if _WRAPPED_REFERENCE.search(prev) else _marker(line, stack)
+        )
+        prev = line.text
         if found is None and warnings is not None:
             warnings.append(f"skipped_level_marker {line.number}")
         tokens, rest = found or ([], "")

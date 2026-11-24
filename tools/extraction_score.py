@@ -1,13 +1,14 @@
 """Score one pieces-mode draft against an answer key: model rules found exactly, side
 conditions found, and model rules written wrong (each marked flagged when the compile
-log lists it as disputed by the AI readers).
+log lists it as disputed by the AI readers, or when it sits in a conflict the review
+screen shows: rules giving one fact different values, never approved by default).
 
 Only key rules in paragraphs the bill prints count. A model rule (a registry field)
 matches by field, paragraph and value, or by its reference table. A side condition
 (any other key rule) matches by value in the same paragraph: the same number, date or
-words in a kept rule's value or quote; a true/false one by every word of its name
-(wekiva, farms, airport) in a rule of that paragraph. The lead wrote it on 2026-11-24 to
-measure side conditions; the numbers are for bills seen while building, not held out.
+words in a kept rule's value or quote, or for a text value an overlapping quote; a
+true/false one by every word of its name (wekiva, farms, airport) in a rule of that
+paragraph. The lead wrote it on 2026-11-24 to measure side conditions.
 
 Usage: uv run python -I tools/extraction_score.py BILL DRAFT LOG KEY
 KEY is a hand-checked rules file or a gold file (tests/fixtures/compiler/gold).
@@ -18,9 +19,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import yaml
 from b2p.compiler import pieces
+from b2p.compiler.answer import rule_conflicts
 from b2p.fields import REGISTRY
+from b2p.rules import load_rules, read_yaml
 
 
 def unit(clause: str) -> str:
@@ -40,7 +42,7 @@ def same(a: object, b: object) -> bool:
 
 
 def key_rules(path: Path) -> list[dict[str, Any]]:
-    rules = yaml.safe_load(path.read_text("utf-8"))["rules"]
+    rules: list[dict[str, Any]] = read_yaml(path)["rules"]  # type: ignore[assignment]
     if rules and "citation" in rules[0]:
         return [
             {
@@ -48,6 +50,8 @@ def key_rules(path: Path) -> list[dict[str, Any]]:
                 "field": r["field"],
                 "value": None if r.get("op") == "reference" else r.get("value"),
                 "table": r.get("reference") or r.get("lookup_table"),
+                "evidence_quote": r.get("evidence_quote")
+                or r["citation"].get("quote", ""),
             }
             for r in rules
         ]
@@ -94,6 +98,16 @@ def text_of(d: dict[str, Any]) -> str:
     return f"{d['field']} {d.get('value')} {d.get('evidence_quote', '')}".lower()
 
 
+def overlap(qa: str, qb: str) -> bool:
+    """Two quotes cover the same words: one holds the other, or at least half their
+    words are shared (Jaccard). The same rule as tools/gold_agree.py."""
+    qa, qb = qa.lower(), qb.lower()
+    if qa and qb and (qa in qb or qb in qa):
+        return True
+    wa, wb = set(qa.split()), set(qb.split())
+    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= 0.5
+
+
 def side_match(near: list[dict[str, Any]], k: dict[str, Any]) -> bool:
     v = k["value"]
     if isinstance(v, bool):
@@ -102,15 +116,19 @@ def side_match(near: list[dict[str, Any]], k: dict[str, Any]) -> bool:
         need = words(k)
         return any(all(w in text_of(d) for w in need) for d in near)
     text = str(v).lower()
+    quote = str(k.get("evidence_quote") or "")
+    wordy = v is None or (isinstance(v, str) and not v[:1].isdigit())
     return any(
         same(d.get("value"), v)
         or text in str(d.get("value")).lower()
         or (str(v) in str(d.get("evidence_quote", "")) and d["kind"] != "scope")
+        # A text or null value is worded differently by each reader: the quote decides.
+        or (wordy and overlap(quote, str(d.get("evidence_quote", ""))))
         for d in near
     )
 
 
-def main(bill: str, draft: str, log: str, key: str) -> None:
+def main(bill: str, draft: str, log: str, key: str) -> dict[str, int]:
     data = Path(bill).read_bytes()
     lines = (
         pieces.pdf_marked_lines(data)
@@ -120,10 +138,13 @@ def main(bill: str, draft: str, log: str, key: str) -> None:
     printed = [unit(p.id) for p in pieces.build_pieces(lines, source="x").pieces]
     kept = [
         r
-        for r in yaml.safe_load(Path(draft).read_text("utf-8"))["rules"]
+        for r in read_yaml(Path(draft))["rules"]  # type: ignore[attr-defined]
         if r["status"] != "rejected"
     ]
     disputed = set(json.loads(Path(log).read_text("utf-8")).get("disputed", []))
+    conflicted = {
+        rid for c in rule_conflicts(load_rules(Path(draft)).rules) for rid in c.rule_ids
+    }
     keyed = [
         k
         for k in key_rules(Path(key))
@@ -131,8 +152,16 @@ def main(bill: str, draft: str, log: str, key: str) -> None:
     ]
     model = [k for k in keyed if k["field"] in REGISTRY]
     side = [k for k in keyed if k["field"] not in REGISTRY]
-    found = sum(1 for k in model if any(model_match(d, k) for d in kept))
-    side_found, side_bool = 0, 0
+    found = 0
+    for k in model:
+        if any(model_match(d, k) for d in kept):
+            found += 1
+        else:
+            print(
+                f"model rule missed: {k['clause']} {k['field']} {k['value']}"
+                f" {k.get('table')}"
+            )
+    side_found, side_bool, captured = 0, 0, 0
     for k in side:
         near = [
             d
@@ -141,6 +170,12 @@ def main(bill: str, draft: str, log: str, key: str) -> None:
         ]
         hit = side_match(near, k)
         side_found += hit
+        # Looser count: an AI rule in that paragraph quotes the same words, so the
+        # reviewer sees the fact, even if its name, unit or value differs.
+        quote = str(k.get("evidence_quote") or "")
+        captured += hit or any(
+            overlap(quote, str(d.get("evidence_quote", ""))) for d in near
+        )
         side_bool += isinstance(k["value"], bool)
         if not hit:
             print(f"side condition missed: {k['clause']} {k['field']} {k['value']}")
@@ -152,20 +187,54 @@ def main(bill: str, draft: str, log: str, key: str) -> None:
         and any(related(unit(d["citation"]["clause"]), c) for c in clauses)
         and not any(model_match(d, k) for k in keyed)
     ]
+    by_readers = sum(1 for d in wrong if d["id"] in disputed)
+    by_conflict = sum(
+        1 for d in wrong if d["id"] in conflicted and d["id"] not in disputed
+    )
     for d in wrong:
-        mark = "flagged" if d["id"] in disputed else "silent"
+        mark = (
+            "flagged by readers"
+            if d["id"] in disputed
+            else "flagged by conflict"
+            if d["id"] in conflicted
+            else "silent"
+        )
         where = unit(d["citation"]["clause"])
         print(f"wrong ({mark}): {where} {d['field']} {d.get('op')} {d.get('value')}")
-    flagged = sum(1 for d in wrong if d["id"] in disputed)
+    flagged = by_readers + by_conflict
     print(
         f"model rules: {found} of {len(model)} exact; wrong {len(wrong)} "
-        f"({flagged} flagged by readers, {len(wrong) - flagged} not)"
+        f"({by_readers} flagged by readers, {by_conflict} by conflict, "
+        f"{len(wrong) - flagged} silent)"
     )
     print(
         f"side conditions: {side_found} of {len(side)} found "
         f"({side_bool} are true/false, matched by every word of their name)"
     )
     print(f"all key rules: {found + side_found} of {len(keyed)}")
+    print(
+        "side conditions captured (same paragraph, overlapping quote): "
+        f"{captured} of {len(side)}"
+    )
+    return {
+        "captured": captured,
+        "model": found,
+        "model_n": len(model),
+        "side": side_found,
+        "side_n": len(side),
+        "wrong": len(wrong),
+        "flagged": flagged,
+    }
+
+
+def lower_bound(found: int, n: int) -> float:
+    """One-sided 95% lower bound on recall (Clopper and Pearson 1934): the lowest
+    rate that still gives a 5% chance of finding this many or more of n."""
+    if n == 0:
+        return 0.0
+    from scipy.stats import beta  # type: ignore[import-untyped]
+
+    return float(beta.ppf(0.05, found, n - found + 1)) if found else 0.0
 
 
 if __name__ == "__main__":

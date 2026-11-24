@@ -18,7 +18,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import yaml
 from b2p.compiler import assemble, pieces
 from b2p.compiler.answer import READER_SCORES
 from b2p.compiler.provider import (
@@ -28,6 +27,7 @@ from b2p.compiler.provider import (
     fake_provider,
 )
 from b2p.fields import REGISTRY
+from b2p.rules import read_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTE = (
@@ -69,7 +69,7 @@ def same(a: object, b: object) -> bool:
 
 
 def key_rules(path: Path) -> list[dict[str, object]]:
-    rules = yaml.safe_load(path.read_text("utf-8"))["rules"]
+    rules: Any = read_yaml(path)["rules"]
     if rules and "citation" in rules[0]:
         return [
             {
@@ -127,7 +127,7 @@ def score(bill: Path, rec: Path, key: Path, model: str) -> tuple[int, int, int]:
             raise SystemExit(f"{bill.name} {model}: {log.error}")
         kept = [
             r
-            for r in yaml.safe_load(out.read_text("utf-8"))["rules"]
+            for r in read_yaml(out)["rules"]  # type: ignore[attr-defined]
             if r["status"] != "rejected"
         ]
     exact = sum(1 for k in model_keys if any(matches(d, k) for d in kept))

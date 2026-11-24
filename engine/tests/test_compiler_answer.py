@@ -358,6 +358,65 @@ def test_stated_units_are_converted_by_code(
     )
 
 
+def test_a_percent_income_cap_is_percent_of_ami(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """ "120 percent of the median income" stated in percent is the field's percent of
+    AMI, kept as 120, not rejected as a wrong unit (step 8, SB 102 2023, 2026-11-24)."""
+    cap = _num("income_cap_ami_pct", 120, "percent")
+    (p,), _, errors = answer.parse_answer(
+        _with(book, "income_limit", cap), _piece(ledger, B), book
+    )
+    assert errors == []
+    assert (p.value, p.unit) == (120, "percent of AMI")
+
+
+def test_an_elided_quote_becomes_the_passage_it_spans(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """A quote joined with "..." whose parts appear in order in the piece is replaced
+    by the contiguous passage from the first part to the last, so it verifies; 48
+    rules were rejected for this on the step 8 bills (2026-11-24)."""
+    rule = _rule(
+        evidence_quote="A county may not restrict the density ... below the highest "
+        "currently allowed"
+    )
+    (p,), _, errors = answer.parse_answer(
+        _with(book, "density", rule), _piece(ledger, B), book
+    )
+    assert errors == []
+    assert p.evidence_quote == (
+        "A county may not restrict the density of a proposed development authorized "
+        "under this subsection below the highest currently allowed"
+    )
+    assert "elided" in (p.note or "")
+    (v,) = verify_all([p], answer.as_clauses(ledger))
+    assert "quote_not_found" not in v.reasons
+
+
+def test_an_elided_quote_out_of_order_is_left_for_the_verifier(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    quote = "below the highest currently allowed ... A county may not restrict"
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "density", _rule(evidence_quote=quote)), _piece(ledger, B), book
+    )
+    assert p.evidence_quote == quote
+
+
+def test_a_free_named_percent_becomes_a_ratio(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """A name of the model's own stated in percent is kept as a ratio, the unit every
+    share field uses (step 8: 20 percent written as 20, key 0.2)."""
+    share = _num("bonus_share_of_units", 20, "percent")
+    (p,), _, errors = answer.parse_answer(
+        _with(book, answer.CATCH_ALL, share), _piece(ledger, B), book
+    )
+    assert errors == []
+    assert (p.value, p.unit) == (0.2, "ratio")
+
+
 def test_hub_distance_picks_the_hub_column(
     book: questions.QuestionBook, ledger: pieces.Ledger
 ) -> None:
@@ -723,3 +782,157 @@ def test_condition_fields_are_locked_in_the_schema_and_kept(
         "ratio",
     )
     assert "mixed_use_min_residential_share" in answer.build_system_prompt(book)
+
+
+# Step 8b (2026-11-24): silent wrong rules on unseen bills, fixed by code checks on
+# what the bill's words mean. Each piece below is the enrolled text the model read.
+
+
+def _text_piece(pid: str, text: str) -> pieces.Piece:
+    return pieces.Piece(
+        id=pid,
+        section=None,
+        line_start=1,
+        line_end=2,
+        pages=[1],
+        text=text,
+        parent_context="",
+        before=text,
+        after=text,
+        changed=False,
+        inserted=[],
+        deleted=[],
+    )
+
+
+def test_a_right_the_local_government_may_grant_is_a_local_option(
+    book: questions.QuestionBook,
+) -> None:
+    """HB 1339 (2020) 163.31771(3): "may adopt an ordinance to allow" ADUs lets the
+    local government choose; it is not an ADU right on every parcel."""
+    text = (
+        "(3) A local government may adopt an ordinance to allow accessory dwelling "
+        "units in any area zoned for single-family residential use."
+    )
+    piece = _text_piece("Section 6, 163.31771(3)", text)
+    rule = _num(
+        "adu_allowed_by_right",
+        True,
+        "none",
+        evidence_quote="A local government may adopt an ordinance to allow accessory "
+        "dwelling units",
+    )
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "accessory_dwellings", rule), piece, book
+    )
+    assert p.field == "adu_allowed_by_right_local_option"
+    assert "may grant" in (p.note or "")
+
+
+def test_a_right_the_bill_requires_stays_a_model_rule(
+    book: questions.QuestionBook,
+) -> None:
+    """ "must be administratively approved" and "may not require" are mandates."""
+    for quote in (
+        "must be administratively approved",
+        "a county may not require a proposed multifamily development to obtain a "
+        "zoning or land use change",
+    ):
+        piece = _text_piece("Section 1, 125.01055(7)(a)", quote)
+        rule = _num("approval_by_right", True, "none", evidence_quote=quote)
+        (p,), _, _ = answer.parse_answer(
+            _with(book, "approval_pathway", rule), piece, book
+        )
+        assert p.field == "approval_by_right"
+
+
+@pytest.mark.parametrize(
+    ("pid", "text", "quote"),
+    [
+        (
+            "Section 3, 129.03(3)(d)7.",
+            "7. A report on the use of the funds, with submission due by October 15, "
+            "2020.",
+            "submission due by October 15, 2020",
+        ),
+        (
+            "Section 2, 125.379(1)",
+            "(1) By October 1, 2023, and every 3 years thereafter, each county shall "
+            "prepare an inventory list.",
+            "By October 1, 2023",
+        ),
+        (
+            "Section 19, 420.9076(2)",
+            "(2) The governing board shall appoint the members. Effective October 1, "
+            "2020, the committee must consist of one locally elected official.",
+            "Effective October 1, 2020",
+        ),
+    ],
+)
+def test_a_deadline_or_a_date_inside_statute_text_is_not_the_law_date(
+    book: questions.QuestionBook, pid: str, text: str, quote: str
+) -> None:
+    rule = _num(
+        "effective_date", "2020-10-01", "none", kind="date", evidence_quote=quote
+    )
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "dates", rule), _text_piece(pid, text), book
+    )
+    assert p.field in ("deadline_date", "provision_effective_date")
+    assert "not the law" in (p.note or "")
+
+
+def test_the_law_date_in_a_bill_section_stays_a_model_rule(
+    book: questions.QuestionBook,
+) -> None:
+    for pid, quote in (
+        ("Section 36", "This act shall take effect July 1, 2020"),
+        ("Section 4", "Effective January 1, 2026, paragraphs (g) and (h) are amended"),
+        (
+            "Section 8, 212.08(5)(v)7.",
+            "applies to sales of building materials that occur on or after July 1, "
+            "2023",
+        ),
+    ):
+        rule = _num(
+            "effective_date", "2020-07-01", "none", kind="date", evidence_quote=quote
+        )
+        (p,), _, _ = answer.parse_answer(
+            _with(book, "dates", rule), _text_piece(pid, quote), book
+        )
+        assert p.field == "effective_date", quote
+
+
+def test_a_reference_without_a_highest_level_is_not_the_jurisdiction_table(
+    book: questions.QuestionBook,
+) -> None:
+    """HB 1339 723.041(5): rebuild "at the same density as was approved, permitted,
+    and built before the park was damaged" is the park's own density, not the
+    highest density allowed in the jurisdiction."""
+    text = (
+        "(5) A mobile home park that is damaged or destroyed may be rebuilt with the "
+        "same density as was approved, permitted, and built before the park was "
+        "damaged or destroyed."
+    )
+    rule = _rule(
+        evidence_quote="with the same density as was approved, permitted, and built "
+        "before the park was damaged or destroyed"
+    )
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "density", rule),
+        _text_piece("Section 30, 723.041(5)", text),
+        book,
+    )
+    assert p.field == "max_density_du_per_acre_other_reference"
+    assert p.reference is None
+    assert "highest" in (p.note or "")
+    # Kept for the reviewer as the bill's own words, never rejected as a bad type.
+    assert (p.value, p.unit) == (rule["evidence_quote"], "none")
+    ledger = pieces.Ledger(
+        source="x",
+        pieces=[_text_piece("Section 30, 723.041(5)", text)],
+        uncovered=[],
+        warnings=[],
+    )
+    (v,) = verify_all([p], answer.as_clauses(ledger))
+    assert "wrong_type" not in v.reasons

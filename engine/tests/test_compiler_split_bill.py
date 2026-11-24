@@ -255,3 +255,26 @@ def test_a_bare_number_followed_by_its_own_child_stays_a_marker() -> None:
     )
     ids = [c.id for c in split_bill(text)]
     assert ids == ["Section 1, 163.9901(1)(a)", "Section 1, 163.9901(1)(a)1.a."]
+
+
+def test_a_cross_reference_wrapped_to_a_line_start_is_not_a_marker() -> None:
+    # SB 102 (2023) lines 1501 to 1502: "... pursuant to sub-subparagraph" then
+    # "2.e. The department shall ..." is a reference, not a new sub-subparagraph
+    # (step 8 found it as a duplicate piece id, 2026-11-24).
+    text = (
+        "    1  Section 4. Intro text.\n"
+        "    2  (2)(a) First.\n"
+        "    3  1. One.\n"
+        "    4  a. Item.\n"
+        "    5  2. Two, as determined pursuant to sub-subparagraph\n"
+        "    6  1.a. The department shall act."
+    )
+    clauses = split_bill(text)
+    assert [c.id for c in clauses] == [
+        "Section 4",
+        "Section 4(2)(a)",
+        "Section 4(2)(a)1.",
+        "Section 4(2)(a)1.a.",
+        "Section 4(2)(a)2.",
+    ]
+    assert clauses[-1].text.endswith("sub-subparagraph 1.a. The department shall act.")

@@ -41,6 +41,7 @@ from b2p.compiler.questions import (
     QuestionsError,
 )
 from b2p.compiler.split import Clause
+from b2p.compiler.verify import normalize_ws, quote_in_clause
 from b2p.fields import REGISTRY
 from b2p.rules import Narrowing, Rule
 
@@ -90,6 +91,8 @@ CONVERSIONS: dict[tuple[str, str], float] = {
     ("mi", "ft"): 5280.0,
     ("m", "ft"): 1 / 0.3048,
     ("percent", "ratio"): 0.01,
+    # "120 percent of the median income" is the income cap's own unit (step 8).
+    ("percent", "percent of AMI"): 1.0,
     ("ft", "mi"): 1 / 5280,
 }
 # The parking cut's distance names the parcel distance column it reads
@@ -529,12 +532,84 @@ def _converted(
     return {**rule, "value": new, "unit": spec.unit}, note
 
 
+# Step 8 (2026-11-24): 48 rules quoted two passages joined with "...". When every
+# part appears in the piece in order, code keeps the one contiguous passage they span
+# (real bill text, so the verifier still checks it); a long span is left to fail.
+_ELLIPSIS = re.compile(r"\s*(?:\.\s?\.\s?\.|\u2026)\s*")
+_MAX_SPAN_WORDS = 120
+
+
+def _unelided(
+    rule: dict[str, object], text: str
+) -> tuple[dict[str, object], str | None]:
+    quote = str(rule.get("evidence_quote") or "")
+    if not _ELLIPSIS.search(quote) or quote_in_clause(quote, text):
+        return rule, None
+    parts = [p for p in (normalize_ws(x) for x in _ELLIPSIS.split(quote)) if p]
+    hay = normalize_ws(text)
+    start, pos = -1, 0
+    for part in parts:
+        i = hay.find(part, pos)
+        if i < 0:
+            return rule, None
+        start = i if start < 0 else start
+        pos = i + len(part)
+    span = hay[start:pos]
+    if not parts or len(span.split()) > _MAX_SPAN_WORDS:
+        return rule, None
+    note = "quote elided with '...'; code kept the passage it spans"
+    return {**rule, "evidence_quote": span}, note
+
+
+# A name of the model's own has no unit spec: a percent is kept as a ratio and a
+# "_m" name's miles or feet as meters, the units every listed share and distance use.
+def _free_unit(
+    rule: dict[str, object], conds: dict[str, Condition]
+) -> tuple[dict[str, object], str | None]:
+    name, unit, value = str(rule.get("field")), rule.get("unit"), rule.get("value")
+    if name in REGISTRY or name in conds or not isinstance(unit, str):
+        return rule, None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return rule, None
+    to = "ratio" if unit in ("percent", "%") else "m" if name.endswith("_m") else None
+    factor = CONVERSIONS.get(("percent" if unit == "%" else unit, to or ""))
+    if to is None or factor is None:
+        return rule, None
+    new = round(value * factor, 9)
+    return {**rule, "value": new, "unit": to}, (
+        f"stated {value} {unit}; converted by code to {new} {to}"
+    )
+
+
 # Held-out test (HB 1389, 2026-11-24): fixed checks on what the model's words mean.
 _PROVISION = re.compile(r"\bthis\s+(?:sub)?paragraph\b", re.IGNORECASE)
 _LAW_DATES = ("effective_date", "sunset_date")
 # "may restrict" (never "may not restrict"): the bill lets the local government apply
 # the limit in a named case; the model does not apply it to every parcel.
 _LOCAL_OPTION = re.compile(r"\bmay\s+(?:restrict|limit)\b", re.IGNORECASE)
+# Step 8b (HB 1339 and SB 1080, 2026-11-24): silent wrong model rules on unseen bills.
+_MONTH = (
+    r"(?:January|February|March|April|May|June|July|August|September|October|"
+    r"November|December)"
+)
+# "submission due by October 15", "By October 1, 2023, each county shall": a deadline.
+_DEADLINE = re.compile(
+    rf"\b(?:by|before|no later than|not later than)\s+{_MONTH}\b", re.IGNORECASE
+)
+# "Effective October 1, 2020, the committee must ..." inside a statute paragraph dates
+# that provision; the bill's own section lines ("Effective January 1, 2026,
+# paragraphs ... are amended") are pieces without a statute number.
+_STATUTE_EFFECTIVE = re.compile(rf"\s*Effective\s+{_MONTH}\b", re.IGNORECASE)
+# "may adopt an ordinance to allow": the local government may grant it (never "may
+# not", and never with "must" or "shall" in the same quote).
+_MAY_GRANT = re.compile(
+    r"\bmay\s+(?!not\b)(?:adopt|allow|approve|authorize|permit|grant|establish|"
+    r"create|provide)\b",
+    re.IGNORECASE,
+)
+_MANDATE = re.compile(r"\b(?:must|shall|may\s+not)\b", re.IGNORECASE)
+# Every reference table holds the highest level allowed in the jurisdiction.
+_HIGHEST = re.compile(r"\bhighest\b", re.IGNORECASE)
 _EXCLUDES = re.compile(
     r"does not apply|do not apply|not apply|exempt|excluded|exclud|except\b|"
     r"may not be|is not subject|are not subject",
@@ -572,6 +647,43 @@ def _normalized(
     if field in _LAW_DATES and _PROVISION.search(quote):
         rule["field"] = f"provision_{field}"
         notes.append(f"the quote dates one provision, not the law: {field} not used")
+    elif field == "effective_date" and _DEADLINE.search(quote):
+        rule["field"] = "deadline_date"
+        notes.append("a deadline the bill sets, not the law's effective date")
+    elif (
+        field == "effective_date"
+        and _section(piece.id) is not None
+        and _STATUTE_EFFECTIVE.match(quote)
+    ):
+        rule["field"] = "provision_effective_date"
+        notes.append(
+            "a date inside statute text dates one provision, not the law: "
+            "effective_date not used"
+        )
+    if (
+        field in REGISTRY
+        and value is True
+        and _MAY_GRANT.search(quote)
+        and not _MANDATE.search(quote)
+    ):
+        rule["field"] = f"{field}_local_option"
+        notes.append(
+            f"the local government may grant this; it is not a right on every "
+            f"parcel: {field} not used"
+        )
+    if (
+        op in _REF_OPS
+        and field in REFERENCE_TABLES
+        and not _HIGHEST.search(f"{quote} {piece.after}")
+    ):
+        rule["field"], rule["op"] = f"{field}_other_reference", "set"
+        # No table holds this level: the bill's own words are the value, so the
+        # reviewer sees the rule instead of a type rejection of a null value.
+        rule["value"], rule["unit"] = quote, "none"
+        notes.append(
+            "the bill names no highest level allowed in the jurisdiction: the "
+            f"reference table and {field} not used"
+        )
     return rule, notes
 
 
@@ -616,11 +728,13 @@ def _rules(
         op = cast(Op, raw["op"])
         ref = REFERENCE_TABLES.get(field) if op in _REF_OPS else None
         rule, converted = _converted(raw, conds)
+        rule, freed = _free_unit(rule, conds)
+        rule, unelided = _unelided(rule, piece.after)
         base, error = make_proposal({**rule, "lookup_table": ref}, clause)
         if base is None:
             errors.append(f"{where}: {error}")
             continue
-        notes = [x for x in (base.note, *fixes, converted) if x]
+        notes = [x for x in (base.note, *fixes, converted, freed, unelided) if x]
         if (
             q is not None
             and q.fields

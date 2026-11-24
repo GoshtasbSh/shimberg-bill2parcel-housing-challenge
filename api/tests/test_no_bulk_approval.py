@@ -67,4 +67,7 @@ def test_the_review_payload_carries_no_measured_score_beside_the_confidence() ->
         "problems",
         "not_consumed",
         "counts",
+        # Extraction step 6 (2026-11-24): rules that disagree on one fact, for the
+        # reviewer to settle; a list of rules, not a score.
+        "conflicts",
     }

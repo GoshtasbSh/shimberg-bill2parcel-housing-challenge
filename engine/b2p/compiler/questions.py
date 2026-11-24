@@ -11,10 +11,10 @@ import re
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from pydantic import BaseModel, ValidationError
 
 from b2p.fields import NOT_READ, REGISTRY
+from b2p.rules import YamlError, read_yaml
 
 DEFAULT_PATH = Path(__file__).with_name("questions.yaml")
 Op = Literal["set", "at_least", "at_most", "reference", "scale_of_reference"]
@@ -83,8 +83,8 @@ def load(path: Path = DEFAULT_PATH, *, require_all_fields: bool = True) -> Quest
     require_all_fields) any field the model reads that no question asks for.
     """
     try:
-        book = QuestionBook.model_validate(yaml.safe_load(path.read_text("utf-8")))
-    except (OSError, yaml.YAMLError, ValidationError) as exc:
+        book = QuestionBook.model_validate(read_yaml(path))
+    except (OSError, YamlError, ValidationError) as exc:
         raise QuestionsError(f"{path.name} cannot be read: {exc}") from exc
     if book.catch_all is None:
         raise QuestionsError("catch_all is missing: rules no question covers")
