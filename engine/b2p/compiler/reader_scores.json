@@ -1,0 +1,28 @@
+[
+  {
+    "host": "api.ai.it.ufl.edu",
+    "model": "gemma-4-31b-it",
+    "bills": [
+      "SB 1730 (2025)",
+      "HB 1389 (2026)"
+    ],
+    "model_rules": 32,
+    "exact": 32,
+    "wrong": 8,
+    "measured_on": "2026-11-24",
+    "note": "Reader alone, pieces prompt; answer keys: SB 1730 hand-checked rules file (team), HB 1389 independent gold file. Both bills were seen while the format was built, so this ranks models; it is not a held-out accuracy."
+  },
+  {
+    "host": "api.ai.it.ufl.edu",
+    "model": "gpt-oss-120b",
+    "bills": [
+      "SB 1730 (2025)",
+      "HB 1389 (2026)"
+    ],
+    "model_rules": 32,
+    "exact": 14,
+    "wrong": 3,
+    "measured_on": "2026-11-24",
+    "note": "Reader alone, pieces prompt; answer keys: SB 1730 hand-checked rules file (team), HB 1389 independent gold file. Both bills were seen while the format was built, so this ranks models; it is not a held-out accuracy."
+  }
+]

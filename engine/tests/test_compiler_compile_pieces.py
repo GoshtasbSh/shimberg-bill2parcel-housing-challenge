@@ -205,3 +205,49 @@ def test_parking_cut_with_its_distance_reaches_the_draft(
         "walk_dist_m",
         "pending",
     )
+
+
+def test_two_readers_log_votes_and_the_disputed_rule_ids(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    """Step 6: the second reader agrees on the density reference but not on the
+    3-story floor; with no tie-breaker that floor is disputed, its rule id logged."""
+    from b2p.compiler.provider import Target
+
+    quote = "below the highest currently allowed"
+    density = _rule(
+        quote,
+        kind="principle",
+        field="max_density_du_per_acre",
+        op="reference",
+        value=None,
+        unit="du per acre",
+        reference=None,
+    )
+    floor = _rule(quote, value=3)
+    first = _asker(ids, {B: ("density", [density])})
+    both = _asker(ids, {B: ("density", [dict(density)])})
+    first_with_floor = _asker(ids, {B: ("density", [density, floor])})
+    target = Target(host="test.invalid", model="second", sampling={"temperature": 0})
+    out = tmp_path / "draft.yaml"
+    log = assemble.compile_bill(
+        [BILL],
+        first_with_floor,
+        provider="fake",
+        model="fake",
+        target=RECORDED_TARGET,
+        rules_id="sb1730-two",
+        title="two readers",
+        out=out,
+        statute_cache=tmp_path / "cache",
+        handlers=[Blocked()],
+        pieces=True,
+        second=answer.Reader("second", both, target),
+    )
+    assert log.status == "ok", (log.error, log.rejected)
+    assert log.readers == {"agreed": 1, "tie-broken": 0, "disputed": 1}
+    rules = {r.id: r for r in load_rules(out).rules}
+    (rid,) = log.disputed
+    assert rules[rid].field == "height_max_stories"
+    assert "readers disagree" in (rules[rid].note or "")
+    del first

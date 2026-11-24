@@ -73,3 +73,24 @@ describe("ExtractionCheck", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+describe("ExtractionCheck: readers disagree (step 6)", () => {
+  it("a rule only one AI reader found is kept or rejected by a person", () => {
+    const d = draft();
+    const one = {
+      ...d,
+      rules_file: { ...d.rules_file, rules: [{ ...d.rules_file.rules[0], note: "readers disagree: only gpt-oss-120b found it" }] },
+      conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001"], resolved: false, kind: "readers" }],
+    } as unknown as DraftView;
+    const onDecide = vi.fn();
+    render(<ExtractionCheck draft={one} log={log} canAct busy={false} whyId="w" onDecide={onDecide} />);
+    const card = screen.getByRole("group", { name: /height_max_stories/ });
+    expect(card.textContent).toMatch(/Only one AI reader found this rule/);
+    expect(card.textContent).toMatch(/only gpt-oss-120b found it/);
+    fireEvent.click(within(card).getByRole("button", { name: "Keep this rule (r001)" }));
+    expect(onDecide).toHaveBeenLastCalledWith(["r001"], []);
+    fireEvent.click(within(card).getByRole("button", { name: "Reject it (r001)" }));
+    expect(onDecide).toHaveBeenLastCalledWith([], ["r001"]);
+    expect(screen.queryByRole("button", { name: /Keep both/ })).toBeNull();
+  });
+});

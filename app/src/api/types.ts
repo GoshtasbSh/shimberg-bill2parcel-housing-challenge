@@ -228,6 +228,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/llm/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Host Models
+         * @description Step 6 of the extraction proof plan: the models an allowlisted host lists
+         *     (GET /v1/models), for the Settings AI roles. The env file's host is asked with the
+         *     env file's key unless the request brings one; any other host only with the
+         *     request's X-B2P-LLM-Key header, used for this call only. Never returns a key.
+         */
+        get: operations["list_host_models_api_llm_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/llm/providers": {
         parameters: {
             query?: never;
@@ -1596,6 +1619,11 @@ export interface components {
                 [key: string]: number;
             };
             /**
+             * Disputed
+             * @default []
+             */
+            disputed: string[];
+            /**
              * Elapsed S
              * @default 0
              */
@@ -1638,6 +1666,13 @@ export interface components {
             /** Provider */
             provider: string;
             /**
+             * Readers
+             * @default {}
+             */
+            readers: {
+                [key: string]: number;
+            };
+            /**
              * Rejected
              * @default []
              */
@@ -1668,11 +1703,18 @@ export interface components {
          *     NaviGator settings or the fixture replay are used, as before.
          */
         CompileRequest: {
+            /**
+             * One Reader
+             * @default false
+             */
+            one_reader: boolean;
             /** Pieces */
             pieces?: boolean | null;
             provider?: components["schemas"]["ProviderChoice"] | null;
+            second?: components["schemas"]["ProviderChoice"] | null;
             /** Subsection */
             subsection?: string | null;
+            tiebreak?: components["schemas"]["ProviderChoice"] | null;
         };
         /**
          * CountyDelta
@@ -1854,6 +1896,17 @@ export interface components {
             model: string | null;
             /** Server Key */
             server_key: boolean;
+        };
+        /**
+         * DefaultRoles
+         * @description Step 6: the second reader and tie-breaker a pieces compile uses when the user
+         *     sets none (models on the server's NaviGator); None without a NaviGator env.
+         */
+        DefaultRoles: {
+            /** Second */
+            second: string | null;
+            /** Tiebreak */
+            tiebreak: string | null;
         };
         /**
          * DeltaRow
@@ -2526,6 +2579,25 @@ export interface components {
             /** Methods */
             methods: components["schemas"]["MethodRow"][];
         };
+        /**
+         * ModelList
+         * @description GET /llm/models: the host's live model list, measured models first.
+         */
+        ModelList: {
+            /** Host */
+            host: string;
+            /** Models */
+            models: components["schemas"]["ModelOut"][];
+        };
+        /**
+         * ModelOut
+         * @description One model a host lists, with its measured reader score when there is one.
+         */
+        ModelOut: {
+            /** Id */
+            id: string;
+            score?: components["schemas"]["ReaderScore"] | null;
+        };
         /** Narrowing */
         Narrowing: {
             /** Use Codes */
@@ -2816,8 +2888,36 @@ export interface components {
             hosts: components["schemas"]["LlmHostOut"][];
             /** Local Mode */
             local_mode: boolean;
+            /** @default {} */
+            roles: components["schemas"]["DefaultRoles"];
             /** Scores */
             scores: components["schemas"]["MeasuredScore"][];
+        };
+        /**
+         * ReaderScore
+         * @description One model's measured score as a reader (step 6): over the answer-key bills,
+         *     model-field rules found exactly and model-field rules written wrong.
+         */
+        ReaderScore: {
+            /** Bills */
+            bills: string[];
+            /** Exact */
+            exact: number;
+            /** Host */
+            host: string;
+            /** Measured On */
+            measured_on: string;
+            /** Model */
+            model: string;
+            /** Model Rules */
+            model_rules: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Wrong */
+            wrong: number;
         };
         /**
          * RecordedRule
@@ -2947,6 +3047,12 @@ export interface components {
         RuleConflict: {
             /** Field */
             field: string;
+            /**
+             * Kind
+             * @default values
+             * @enum {string}
+             */
+            kind: "values" | "readers";
             narrowing: components["schemas"]["Narrowing"] | null;
             /** Resolved */
             resolved: boolean;
@@ -4490,6 +4596,73 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    list_host_models_api_llm_models_get: {
+        parameters: {
+            query: {
+                host: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelList"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -190,8 +190,9 @@ def test_answer_all_asks_every_piece_once(
         return {"answers": _none(book)}
 
     result = answer.answer_all(ledger, book, ask, TARGET)
-    assert seen == [p.id for p in ledger.pieces]
-    assert len(result.coverage) == len(ledger.pieces)
+    # Pieces are read in parallel (step 6): each once, in any order.
+    assert sorted(seen) == sorted(p.id for p in ledger.pieces)
+    assert list(result.coverage) == [p.id for p in ledger.pieces]
     assert all(s == "none" for row in result.coverage.values() for s in row.values())
     assert result.counts["not answered"] == 0
 
@@ -567,3 +568,131 @@ def test_exclusion_words_may_sit_in_the_parent_paragraph(
     )
     (p,), _, _ = answer.parse_answer(_with(book, "exclusions", rule), item, book)
     assert p.problems == []
+
+
+# Step 6 of the extraction proof plan (2026-11-24): a second reader checks every
+# model-field rule; a tie-breaker reads only pieces where the two disagree.
+
+
+def _reader(label: str, by_piece: dict[str, list[dict[str, Any]]], book: Any) -> Any:
+    seen: list[str] = []
+
+    def ask(req: ChatRequest) -> dict[str, object]:
+        seen.append(req.clause_id)
+        out = [{"question": q, "found": False, "rules": []} for q in _ids(book)]
+        rules = by_piece.get(req.clause_id, [])
+        for item in out:
+            if item["question"] == "density" and rules:
+                item["found"], item["rules"] = True, rules
+        return {"answers": out}
+
+    target = Target(host="test.invalid", model=label, sampling={"temperature": 0})
+    return answer.Reader(label=label, ask=ask, target=target), seen
+
+
+def _density(value: object = None, op: str = "reference", **over: Any) -> Any:
+    return _rule(op=op, value=value, **over)
+
+
+def _run(book: Any, ledger: Any, a: Any, b: Any = None, c: Any = None) -> Any:
+    return answer.answer_all(
+        ledger, book, a.ask, a.target, second=b, tiebreak=c, first_label=a.label
+    )
+
+
+def test_two_readers_that_agree_keep_the_rule(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    a, _ = _reader("gemma", {B: [_density()]}, book)
+    b, _ = _reader("gpt-oss", {B: [_density()]}, book)
+    out = _run(book, ledger, a, b)
+    (p,) = [p for p in out.proposals if p.field == "max_density_du_per_acre"]
+    assert (p.votes, p.disputed) == (["gemma", "gpt-oss"], False)
+    assert out.readers == {"agreed": 1, "tie-broken": 0, "disputed": 0}
+
+
+def test_a_rule_one_reader_found_is_disputed_without_a_tie_breaker(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    a, _ = _reader("gemma", {B: [_density()]}, book)
+    b, _ = _reader("gpt-oss", {}, book)
+    out = _run(book, ledger, a, b)
+    (p,) = [p for p in out.proposals if p.field == "max_density_du_per_acre"]
+    assert (p.votes, p.disputed) == (["gemma"], True)
+
+
+def test_the_tie_breaker_reads_only_disputed_pieces_and_decides(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    a, _ = _reader("gemma", {B: [_density()]}, book)
+    b, _ = _reader("gpt-oss", {B: [_density(3, "at_least", reference=None)]}, book)
+    c, seen = _reader("llama", {B: [_density(3, "at_least", reference=None)]}, book)
+    out = _run(book, ledger, a, b, c)
+    assert seen == [B]
+    kept = {
+        (p.op, tuple(p.votes), p.disputed)
+        for p in out.proposals
+        if p.field == "max_density_du_per_acre"
+    }
+    assert kept == {
+        ("at_least", ("gpt-oss", "llama"), False),
+        ("reference", ("gemma",), True),
+    }
+    assert out.readers == {"agreed": 0, "tie-broken": 1, "disputed": 1}
+
+
+def test_rules_the_model_does_not_read_come_from_the_first_reader(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    own = _num("county_scope", "county", "none")
+    a, _ = _reader("gemma", {B: [dict(own)]}, book)
+    b, _ = _reader("gpt-oss", {B: [_num("other_name", "x", "none")]}, book)
+    out = _run(book, ledger, a, b)
+    assert [p.field for p in out.proposals] == ["county_scope"]
+    assert out.proposals[0].disputed is False
+
+
+def test_one_reader_alone_works_as_before(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    a, _ = _reader("gemma", {B: [_density()]}, book)
+    out = _run(book, ledger, a)
+    (p,) = out.proposals
+    assert (p.votes, p.disputed) == (["gemma"], False)
+
+
+def test_a_passing_server_error_is_retried_then_stops_the_job(
+    book: questions.QuestionBook, ledger: pieces.Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step 6: with several readers in parallel NaviGator sometimes answers HTTP 502
+    once; a piece is retried twice before a ProviderError stops the job."""
+    from b2p.compiler.provider import ProviderError
+
+    monkeypatch.setattr(answer, "RETRY_WAIT_S", (0.0, 0.0))
+    calls: dict[str, int] = {}
+
+    def flaky(req: ChatRequest) -> dict[str, object]:
+        calls[req.clause_id] = calls.get(req.clause_id, 0) + 1
+        if req.clause_id == B and calls[B] == 1:
+            raise ProviderError("provider at test.invalid returned HTTP 502")
+        return {"answers": _none(book)}
+
+    out = answer.answer_all(ledger, book, flaky, TARGET)
+    assert calls[B] == 2
+    calls.clear()
+
+    def slow_once(req: ChatRequest) -> dict[str, object]:
+        calls[req.clause_id] = calls.get(req.clause_id, 0) + 1
+        if req.clause_id == B and calls[B] == 1:
+            raise ProviderError("provider at test.invalid timed out after 60.0 s")
+        return {"answers": _none(book)}
+
+    answer.answer_all(ledger, book, slow_once, TARGET)
+    assert calls[B] == 2
+    assert out.counts["not answered"] == 0
+
+    def down(req: ChatRequest) -> dict[str, object]:
+        raise ProviderError("provider at test.invalid returned HTTP 503")
+
+    with pytest.raises(ProviderError):
+        answer.answer_all(ledger, book, down, TARGET)

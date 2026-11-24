@@ -627,6 +627,58 @@ def chat_provider(
     return ask
 
 
+MAX_MODELS = 500
+
+
+def list_models(
+    config: ProviderConfig,
+    *,
+    timeout_s: float = 20.0,
+    handlers: Sequence[urllib.request.BaseHandler] = (),
+) -> list[str]:
+    """The model ids the host's GET /models lists (OpenAI-compatible and Anthropic
+    both answer {"data": [{"id": ...}]}), sorted, at most MAX_MODELS. Step 6 of the
+    extraction proof plan: the Settings roles pick from this live list. The same
+    guard as a chat call (allowlisted host, size cap, deadline, no redirect)."""
+    endpoint = check_base_url(config.base_url)
+    if not endpoint.local and not config.api_key.get_secret_value():
+        raise ProviderError(f"provider at {endpoint.host} needs a key")
+    anthropic = endpoint.adapter == "anthropic_messages"
+    url = config.base_url.rstrip("/") + "/models"
+    deadline = time.monotonic() + timeout_s
+    guard = Guard(url, deadline, wire_budget(MAX_RESPONSE_BYTES), endpoint.local)
+    failure = None
+    try:
+        with open_url(
+            url,
+            {"anthropic-version": ANTHROPIC_VERSION} if anthropic else {},
+            endpoint.local,
+            timeout_s,
+            guard,
+            handlers=handlers,
+            first_hop_headers=(
+                {"Authorization": "Bearer " + config.api_key.get_secret_value()}
+                if config.api_key.get_secret_value()
+                else None
+            ),
+            method="GET",
+            follow_redirects=False,
+        ) as resp:
+            raw = _read_body(resp, endpoint.host, deadline)
+    except (OSError, http.client.HTTPException, ValueError, DownloadError) as error:
+        failure = _failure(error, endpoint.host, timeout_s)
+    finally:
+        guard.close()
+    if failure is not None:
+        raise ProviderError(failure)
+    try:
+        data = json.loads(raw)
+        ids = [str(m["id"]) for m in data["data"] if isinstance(m, dict)]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ProviderError(f"{endpoint.host} sent no model list") from exc
+    return sorted(set(ids))[:MAX_MODELS]
+
+
 def navigator_provider(
     config: ProviderConfig,
     *,

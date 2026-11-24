@@ -125,6 +125,11 @@ def _note(verdict: Verdict) -> str | None:
     flagged = [flag for flag in _NOTED_FLAGS if flag in verdict.flags]
     if flagged:
         parts.append("flags: " + ", ".join(flagged))
+    votes = getattr(verdict.proposal, "votes", [])
+    if getattr(verdict.proposal, "disputed", False):
+        parts.append(f"readers disagree: only {', '.join(votes)} found it")
+    elif len(votes) > 1:
+        parts.append(f"found by {', '.join(votes)}")
     if verdict.proposal.note:
         parts.append(f"model note: {_plain(verdict.proposal.note)}")
     return "; ".join(parts) or None
@@ -323,6 +328,11 @@ class CompileLog(BaseModel):
     coverage: dict[str, int] = {}
     not_answered: list[str] = []
     conflicts: SkipJsonSchema[list[dict[str, Any]]] = []
+    # Step 6: with a second reader, the model-field rules both readers agreed on,
+    # kept by the tie-breaker and still disputed, and the draft rule ids still
+    # disputed (a person decides each; never approved by default).
+    readers: dict[str, int] = {}
+    disputed: list[str] = []
 
 
 class JobError(Exception):
@@ -598,6 +608,8 @@ def compile_bill(
     json_modes: Counter[str] | None = None,
     ledger: tuple[Path, Path] | None = None,
     pieces: bool = False,
+    second: "piece_answer.Reader | None" = None,
+    tiebreak: "piece_answer.Reader | None" = None,
 ) -> CompileLog:
     """Compile inputs into one draft at out; the log is written even on failure.
     json_modes is the counter the provider fills; the log copies it when written.
@@ -611,7 +623,15 @@ def compile_bill(
     try:
         if pieces:
             proposals, clauses, bills, struck = _answer_pieces(
-                inputs, ask, target, result, statute_cache, handlers
+                inputs,
+                ask,
+                target,
+                result,
+                statute_cache,
+                handlers,
+                second=second,
+                tiebreak=tiebreak,
+                first_label=model,
             )
         else:
             bills, clauses, struck = _prepare(
@@ -650,6 +670,12 @@ def compile_bill(
             target=target,
             prompt_version=result.prompt_version,
         )
+        if pieces:
+            result.disputed = [
+                f"r{n:03d}"
+                for n, v in enumerate(_ordered(verdicts), start=1)
+                if getattr(v.proposal, "disputed", False)
+            ]
         logged = logged_clauses(clauses, draft, result.rejected)
         result.clauses = [c.model_dump() for c in logged]
         text = serialize_draft(draft)
@@ -685,6 +711,10 @@ def _answer_pieces(
     result: CompileLog,
     cache: Path | None,
     handlers: Handlers,
+    *,
+    second: "piece_answer.Reader | None" = None,
+    tiebreak: "piece_answer.Reader | None" = None,
+    first_label: str = "first reader",
 ) -> tuple[list[Any], list[Clause], list[BillText], set[str]]:
     """Pieces mode: read pieces, ask each one every question and the catch-all,
     and record coverage and conflicts in the log. Quotes are checked against the
@@ -693,8 +723,18 @@ def _answer_pieces(
     bills, ledger, outside = _prepare_pieces(inputs, result, cache, handlers)
     begin = time.monotonic()
     book = load_questions()
-    answers = piece_answer.answer_all(ledger, book, ask, target, outside=outside)
+    answers = piece_answer.answer_all(
+        ledger,
+        book,
+        ask,
+        target,
+        outside=outside,
+        second=second,
+        tiebreak=tiebreak,
+        first_label=first_label,
+    )
     result.coverage = answers.counts
+    result.readers = answers.readers
     result.not_answered = [
         f"{pid}: {qid}"
         for pid, row in answers.coverage.items()

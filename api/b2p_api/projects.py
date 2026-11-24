@@ -33,6 +33,7 @@ from b2p.public import (
     NAVIGATOR_SAMPLING,
     PASTE_CODES,
     RECORDED_TARGET,
+    ROLE_TIMEOUT_S,
     Ask,
     BillText,
     ChatRequest,
@@ -41,6 +42,8 @@ from b2p.public import (
     Ledger,
     ProviderConfig,
     ProviderError,
+    Reader,
+    ReaderScore,
     RulesFile,
     Target,
     chat_provider,
@@ -52,6 +55,7 @@ from b2p.public import (
     fake_provider,
     fetch_url,
     ingest,
+    list_models,
     llm_hosts,
     load_config,
     local_mode,
@@ -60,6 +64,7 @@ from b2p.public import (
     numbered_lines,
     pdf,
     read_yaml,
+    reader_scores,
     rules_hash,
 )
 from fastapi import APIRouter, Depends, Request, UploadFile
@@ -312,6 +317,12 @@ class CompileRequest(BaseModel):
     # question. None: on for a real model and an HTML or PDF bill, off for the
     # fixture replay (its recordings are per clause) and for plain text.
     pieces: bool | None = None
+    # Step 6: the second reader and the tie-breaker (AI roles in Settings). A role on
+    # the env file's host uses the env key; on any other host the request's key.
+    second: ProviderChoice | None = None
+    tiebreak: ProviderChoice | None = None
+    # True: one reader only, no default second reader or tie-breaker.
+    one_reader: bool = False
 
 
 def _sentence(text: str) -> str:
@@ -686,6 +697,14 @@ class MeasuredScore(BaseModel):
     inputs: int
 
 
+class DefaultRoles(BaseModel):
+    """Step 6: the second reader and tie-breaker a pieces compile uses when the user
+    sets none (models on the server's NaviGator); None without a NaviGator env."""
+
+    second: str | None
+    tiebreak: str | None
+
+
 class Providers(BaseModel):
     """GET /llm/providers: everything the provider picker needs, never a key."""
 
@@ -693,6 +712,63 @@ class Providers(BaseModel):
     local_mode: bool
     default: DefaultModel
     scores: list[MeasuredScore]
+    roles: DefaultRoles = DefaultRoles(second=None, tiebreak=None)
+
+
+class ModelOut(BaseModel):
+    """One model a host lists, with its measured reader score when there is one."""
+
+    id: str
+    score: ReaderScore | None = None
+
+
+class ModelList(BaseModel):
+    """GET /llm/models: the host's live model list, measured models first."""
+
+    host: str
+    models: list[ModelOut]
+
+
+@router.get("/llm/models")
+def list_host_models(host: str, request: Request, s: SettingsDep) -> ModelList:
+    """Step 6 of the extraction proof plan: the models an allowlisted host lists
+    (GET /v1/models), for the Settings AI roles. The env file's host is asked with the
+    env file's key unless the request brings one; any other host only with the
+    request's X-B2P-LLM-Key header, used for this call only. Never returns a key."""
+    by_id = {h.id: h for h in llm_hosts().values()}
+    if host not in by_id:
+        raise Refusal(404, "no_host", "That model host is not on the allowed list.")
+    name = by_id[host].host
+    base_url = f"https://{name}/v1"
+    key = request_key(request)
+    with contextlib.ExitStack() as scope:
+        if key is not None:
+            scope.enter_context(request_secret(key))
+        if key is None and env_host(s) == name:
+            env = load_config(env_file=s.env_file)
+            register_secret(env.api_key.get_secret_value())
+            config = ProviderConfig(
+                base_url=env.base_url, model=env.model, api_key=env.api_key
+            )
+        elif key is None:
+            raise Refusal(409, "no_key", NO_KEY)
+        else:
+            config = ProviderConfig(
+                base_url=base_url, model="list", api_key=SecretStr(key)
+            )
+        del key
+        try:
+            ids = list_models(config, handlers=PROVIDER_HANDLERS)
+        except ProviderError as exc:
+            raise Refusal(502, "model_list", _sentence(redact(str(exc)))) from None
+    scores = {r.model: r for r in reader_scores() if r.host == name}
+    ranked = [m for m in scores if m in ids]
+    rest = [m for m in ids if m not in scores]
+    return ModelList(
+        host=name,
+        models=[ModelOut(id=m, score=scores[m]) for m in ranked]
+        + [ModelOut(id=m) for m in rest],
+    )
 
 
 @router.get("/llm/providers")
@@ -737,8 +813,17 @@ def list_providers(s: SettingsDep) -> Providers:
                 inputs=t["inputs"],
             )
         )
+    navigator = default.kind == "navigator" and default.host == NAVIGATOR_HOST
+    roles = DefaultRoles(
+        second=DEFAULT_SECOND if navigator else None,
+        tiebreak=DEFAULT_TIEBREAK if navigator else None,
+    )
     return Providers(
-        hosts=hosts, local_mode=local_mode(), default=default, scores=scores
+        hosts=hosts,
+        local_mode=local_mode(),
+        default=default,
+        scores=scores,
+        roles=roles,
     )
 
 
@@ -829,6 +914,48 @@ def chosen_provider(
     return ask, "navigator", choice.model, endpoint.host
 
 
+# Step 6 default roles (team lead decision 6, 2026-11-23): two NaviGator readers from
+# different makers (Google gemma first, OpenAI gpt-oss-120b second) and a third maker
+# (Meta llama-3.3-70b) as tie-breaker on disputed pieces only. Claude takes the
+# tie-breaker role when the user picks it in Settings with a key.
+DEFAULT_SECOND = "gpt-oss-120b"
+DEFAULT_TIEBREAK = "llama-3.3-70b-instruct"
+
+
+def role_reader(s: Settings, choice: ProviderChoice, key: str | None) -> Reader:
+    """Build one AI role (step 6). The key stays in the ask's ProviderConfig
+    (a SecretStr) and is dropped with it when the job ends."""
+    try:
+        endpoint = check_base_url(choice.base_url)
+    except ProviderError as exc:
+        raise Refusal(409, "model_config", _sentence(str(exc))) from None
+    if key and (key in choice.model or key in choice.base_url):
+        raise Refusal(409, "model_config", KEY_IN_NAME)
+    if env_host(s) == endpoint.host:
+        env = load_config(env_file=s.env_file)
+        register_secret(env.api_key.get_secret_value())
+        secret = env.api_key
+    elif key or endpoint.local:
+        secret = SecretStr(key or "")
+    else:
+        raise Refusal(409, "no_key", NO_KEY)
+    try:
+        config = ProviderConfig(
+            base_url=choice.base_url, model=choice.model, api_key=secret
+        )
+        ask = chat_provider(
+            config, handlers=PROVIDER_HANDLERS, timeout_s=ROLE_TIMEOUT_S
+        )
+    except ProviderError as exc:
+        raise Refusal(409, "model_config", _sentence(str(exc))) from None
+    target = Target(
+        host=endpoint.host,
+        model=choice.model,
+        sampling=default_sampling(endpoint.host),
+    )
+    return Reader(choice.model, ask, target)
+
+
 def request_key(request: Request) -> str | None:
     """The user's model key from this request's X-B2P-LLM-Key header, or None; a
     value too long, too short (V05d: under KEY_MIN) or not printable ASCII is refused
@@ -861,6 +988,8 @@ def _compile_work(
     host: str | None = None,
     secret: SecretStr | None = None,
     pieces: bool | None = None,
+    second: Reader | None = None,
+    tiebreak: Reader | None = None,
 ) -> dict[str, str]:
     """The compile job: compile into temp files, then rename them under the lock. A
     per-request key (secret) is redacted from every log record while the job runs."""
@@ -880,6 +1009,8 @@ def _compile_work(
                 subsection=subsection,
                 host=host,
                 pieces=pieces,
+                second=second,
+                tiebreak=tiebreak,
             )
         except (Refusal, JobCancelled):
             raise  # their text is built here and never holds a key
@@ -906,6 +1037,8 @@ def _compile_steps(
     subsection: str | None,
     host: str | None,
     pieces: bool | None = None,
+    second: Reader | None = None,
+    tiebreak: Reader | None = None,
 ) -> dict[str, str]:
     pid, sha = project.id, bill.sha256
     bill_path = store.project_dir(s, pid) / "bill" / bill.stored_name
@@ -942,6 +1075,8 @@ def _compile_steps(
                 statute_cache=s.statute_cache,
                 handlers=offline_handlers() if provider == "fake" else (),
                 pieces=pieces,
+                second=second,
+                tiebreak=tiebreak,
             )
             asked = "pieces" if pieces else "clauses"
             ctx.update(count=calls(), detail=f"{calls()} {asked} asked")
@@ -1014,6 +1149,40 @@ def compile_project(
                 subsection = body.subsection if body else None
                 # The env file may name any allowlisted host since A1-2 (V05c).
                 host = env_host(s)
+        chosen_roles = body is not None and (body.second or body.tiebreak) is not None
+        if (
+            provider == "navigator"
+            and host == NAVIGATOR_HOST
+            and (body is None or (body.second is None and not body.one_reader))
+            and (body is None or body.pieces is not False)
+        ):
+            base = load_config(env_file=s.env_file).base_url
+            body = (body or CompileRequest()).model_copy(
+                update={
+                    "second": ProviderChoice(base_url=base, model=DEFAULT_SECOND),
+                    "tiebreak": ProviderChoice(base_url=base, model=DEFAULT_TIEBREAK),
+                }
+            )
+        if chosen_roles and body is not None and body.pieces is False:
+            raise Refusal(
+                409,
+                "roles_need_pieces",
+                "A second reader or tie-breaker needs pieces mode.",
+            )
+        second = (
+            role_reader(s, body.second, key)
+            if body is not None and body.second
+            else None
+        )
+        tiebreak = (
+            role_reader(s, body.tiebreak, key)
+            if body is not None and body.tiebreak
+            else None
+        )
+        if tiebreak is not None and second is None:
+            raise Refusal(
+                409, "roles_need_second", "A tie-breaker needs a second reader."
+            )
         # From here only SecretStr objects in memory hold the key: the ask's config
         # and the job's redaction scope. The Job record and its file never see it.
         secret = None if key is None else SecretStr(key)
@@ -1025,7 +1194,11 @@ def compile_project(
             (ask, provider, model, subsection),
             host=host,
             secret=secret,
-            pieces=None if body is None else body.pieces,
+            # Roles the user picked need pieces mode; the default roles ride along
+            # only when the bill compiles in pieces mode (HTML or PDF).
+            pieces=True if chosen_roles else (None if body is None else body.pieces),
+            second=second,
+            tiebreak=tiebreak,
         )
 
 
@@ -1038,6 +1211,8 @@ def submit_compile(
     host: str | None = None,
     secret: SecretStr | None = None,
     pieces: bool | None = None,
+    second: Reader | None = None,
+    tiebreak: Reader | None = None,
 ) -> Job:
     """Queue the compile job of a project with a bill and a provider tuple; host
     names a per-request provider (None: NaviGator or the fixture replay) and secret
@@ -1057,6 +1232,8 @@ def submit_compile(
         host=host,
         secret=secret,
         pieces=pieces,
+        second=second,
+        tiebreak=tiebreak,
     )
     return runner.submit("compile", project.id, work)
 

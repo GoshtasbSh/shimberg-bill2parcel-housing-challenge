@@ -70,7 +70,14 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "run_label",
     ),
     "b2p.cli": ("PASTE_CODES",),
-    "b2p.compiler.answer": ("RuleConflict", "rule_conflicts"),
+    "b2p.compiler.answer": (
+        "ROLE_TIMEOUT_S",
+        "Reader",
+        "ReaderScore",
+        "RuleConflict",
+        "reader_scores",
+        "rule_conflicts",
+    ),
     "b2p.compiler.assemble": (
         "CompileLog",
         "read_pieces",
@@ -117,6 +124,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "check_base_url",
         "default_sampling",
         "fake_provider",
+        "list_models",
         "load_config",
         "llm_hosts",  # V28b: the Settings screen lists the allowlist
         "local_mode",  # V28b: and whether a loopback model is allowed
@@ -276,7 +284,14 @@ if TYPE_CHECKING:
     from b2p.cli import PASTE_CODES
     from b2p.compiler import ingest as ingest
     from b2p.compiler import pdf as pdf
-    from b2p.compiler.answer import RuleConflict, rule_conflicts
+    from b2p.compiler.answer import (
+        ROLE_TIMEOUT_S,
+        Reader,
+        ReaderScore,
+        RuleConflict,
+        reader_scores,
+        rule_conflicts,
+    )
     from b2p.compiler.assemble import (
         CompileLog,
         compile_bill,
@@ -319,6 +334,7 @@ if TYPE_CHECKING:
         check_base_url,
         default_sampling,
         fake_provider,
+        list_models,
         llm_hosts,
         load_config,
         local_mode,
@@ -515,6 +531,9 @@ __all__ = [
     "ParcelResult",
     "ProviderConfig",
     "ProviderError",
+    "ROLE_TIMEOUT_S",
+    "Reader",
+    "ReaderScore",
     "Rule",
     "RuleConflict",
     "RulesFile",
@@ -570,6 +589,7 @@ __all__ = [
     "layer_dir",
     "level_ok",
     "license_problem",
+    "list_models",
     "llm_hosts",
     "load_assumptions",
     "load_config",
@@ -606,6 +626,7 @@ __all__ = [
     "read_pieces",
     "read_record",
     "read_yaml",
+    "reader_scores",
     "record_path",
     "registry",
     "require_sweep",

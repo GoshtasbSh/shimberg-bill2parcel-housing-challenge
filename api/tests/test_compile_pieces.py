@@ -95,7 +95,7 @@ def _compiled(client: TestClient) -> str:
     pid = str(client.post("/api/projects", json={"title": "SB 1730"}).json()["id"])
     files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
     assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
-    response = client.post(f"/api/projects/{pid}/compile", json={})
+    response = client.post(f"/api/projects/{pid}/compile", json={"one_reader": True})
     assert response.status_code == 202, response.text
     job = wait(client, response.json()["id"], timeout_s=120)
     assert job["state"] == "done", job
@@ -143,3 +143,100 @@ def test_draft_view_lists_conflicts_and_commit_waits_for_a_person(
     body["base_hash"] = view["hash"]
     done = client.post(f"/api/projects/{pid}/rules/commit", json=body)
     assert done.status_code == 201, done.text
+
+
+# Step 6 (2026-11-24): AI roles. The second reader and tie-breaker on the env file's
+# host use the env key; the stub answers by the model each request names.
+
+
+@pytest.fixture
+def role_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Every model gives the D1 height floor of 3; gpt-oss alone also gives a cap of
+    10 on (7)(b), so that rule is disputed without a tie-breaker."""
+    seen: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            user = body["messages"][-1]["content"]
+            pid = user.split("\n", 1)[0].removeprefix("Piece id: ")
+            seen.append(body["model"])
+            out = [{"question": q, "found": False, "rules": []} for q in IDS]
+            rules = []
+            if pid == D1:
+                rules = [ANSWERS[D1]]
+            if pid == B and body["model"] == "gpt-oss-120b":
+                rules = [{**ANSWERS[B], "op": "at_most"}]
+            for item in out:
+                if item["question"] == "height" and rules:
+                    item["found"], item["rules"] = True, rules
+            content = json.dumps({"answers": out})
+            payload = json.dumps({"choices": [{"message": {"content": content}}]})
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("B2P_LLM_BASE_URL", NAVIGATOR_URL)
+    monkeypatch.setenv("B2P_LLM_API_KEY", SENTINEL)
+    monkeypatch.setenv("B2P_LLM_MODEL", "gemma-4-31b-it")
+    monkeypatch.setattr(projects, "PROVIDER_HANDLERS", (Loopback(server.server_port),))
+    yield seen
+    server.shutdown()
+    server.server_close()
+
+
+def test_second_reader_votes_and_the_disputed_rule_needs_a_person(
+    client: TestClient, settings: Settings, role_model: list[str]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "roles"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    second = {"base_url": NAVIGATOR_URL, "model": "gpt-oss-120b"}
+    response = client.post(f"/api/projects/{pid}/compile", json={"second": second})
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert set(role_model) == {"gemma-4-31b-it", "gpt-oss-120b"}
+    log = client.get(f"/api/projects/{pid}/compile/log").json()
+    assert log["readers"] == {"agreed": 1, "tie-broken": 0, "disputed": 1}
+    draft = client.get(f"/api/projects/{pid}/draft").json()
+    (c,) = [c for c in draft["conflicts"] if c["kind"] == "readers"]
+    assert c["rule_ids"] == log["disputed"]
+    assert c["resolved"] is False
+
+
+def test_roles_need_pieces_mode(
+    client: TestClient, settings: Settings, role_model: list[str]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "roles"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    second = {"base_url": NAVIGATOR_URL, "model": "gpt-oss-120b"}
+    body = {"second": second, "pieces": False}
+    response = client.post(f"/api/projects/{pid}/compile", json=body)
+    assert response.status_code == 409
+    assert response.json()["code"] == "roles_need_pieces"
+
+
+def test_default_roles_are_two_navigator_readers_and_a_tie_breaker(
+    client: TestClient, settings: Settings, role_model: list[str]
+) -> None:
+    """With no roles in the body, a pieces compile on the server's NaviGator reads
+    with gemma and gpt-oss-120b; llama-3.3-70b reads only the disputed pieces."""
+    pid = str(client.post("/api/projects", json={"title": "roles"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    response = client.post(f"/api/projects/{pid}/compile", json={})
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert role_model.count("llama-3.3-70b-instruct") == 1
+    assert {"gemma-4-31b-it", "gpt-oss-120b"} <= set(role_model)
+    log = client.get(f"/api/projects/{pid}/compile/log").json()
+    assert log["readers"] == {"agreed": 1, "tie-broken": 0, "disputed": 1}

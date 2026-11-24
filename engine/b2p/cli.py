@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, ValidationError
 
 from b2p import states
+from b2p.compiler.answer import PROMPT_VERSION as PIECES_PROMPT
+from b2p.compiler.answer import ROLE_TIMEOUT_S, Reader
 from b2p.compiler.assemble import (
     CompileLog,
     JobError,
@@ -53,8 +55,10 @@ from b2p.compiler.ledger import (
 )
 from b2p.compiler.provider import (
     NAVIGATOR_HOST,
+    NAVIGATOR_SAMPLING,
     RECORDED_TARGET,
     Ask,
+    ProviderConfig,
     ProviderError,
     Target,
     default_sampling,
@@ -286,6 +290,23 @@ def _ask(args: argparse.Namespace, modes: Counter[str]) -> tuple[Ask, str, Targe
     return ask, config.model, target
 
 
+def _reader(args: argparse.Namespace, model: str, modes: Counter[str]) -> Reader:
+    """Step 6: a second reader or tie-breaker on the env file's host (NaviGator by
+    default) with another model, recorded and replayed like the first reader."""
+    if args.provider == "fake":
+        target = Target(host=NAVIGATOR_HOST, model=model, sampling=NAVIGATOR_SAMPLING)
+        return Reader(model, fake_provider(args.recordings), target)
+    base = load_config(env_file=Path(".env"))
+    config = ProviderConfig.model_validate({**base.model_dump(), "model": model})
+    host = urllib.parse.urlsplit(config.base_url).hostname or ""
+    target = Target(host=host, model=model, sampling=default_sampling(host))
+    ask = navigator_provider(config, modes=modes, timeout_s=ROLE_TIMEOUT_S)
+    if args.record is not None:
+        label = f"{label_for(host, model, False)}, prompt {PIECES_PROMPT}"
+        ask = recording_provider(ask, args.record, produced_by=label, modes=modes)
+    return Reader(model, ask, target)
+
+
 def _is_file(path: Path) -> bool:
     """Path.is_file, but a name the system refuses (too long) is simply not a file."""
     try:
@@ -381,6 +402,12 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         return NO_MODEL_EXIT
     modes: Counter[str] = Counter()
     ask, model, target = _ask_or_log(args, modes)
+    if (args.second_model or args.tiebreak_model) and not args.pieces:
+        return _fail("bad_args", "--second-model and --tiebreak-model need --pieces")
+    if args.tiebreak_model and not args.second_model:
+        return _fail("bad_args", "--tiebreak-model needs --second-model")
+    second = _reader(args, args.second_model, modes) if args.second_model else None
+    tie = _reader(args, args.tiebreak_model, modes) if args.tiebreak_model else None
     log = compile_bill(
         args.inputs,
         ask,
@@ -396,6 +423,8 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         json_modes=modes,
         ledger=(ledger[0], ledger[1]),
         pieces=args.pieces,
+        second=second,
+        tiebreak=tie,
     )
     print("\n".join(_summary(log) + _cache_note(log, args)))
     print(score_line(target.host, target.model))
@@ -553,6 +582,16 @@ def _compile_parser(sub: SubParsers) -> None:
     for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
         compile_.add_argument(flag, type=Path)
     compile_.add_argument("--dump-requests", type=Path)
+    compile_.add_argument(
+        "--second-model",
+        help="with --pieces: a second reader on the same host (another maker's model); "
+        "model-field rules are kept when both agree (step 6)",
+    )
+    compile_.add_argument(
+        "--tiebreak-model",
+        help="with --second-model: a model that reads only the pieces where the two "
+        "readers disagree; a rule two of three give is kept",
+    )
     compile_.add_argument(
         "--pieces",
         action="store_true",

@@ -8,12 +8,21 @@ type ProviderChoice = components["schemas"]["ProviderChoice"];
 /** A provider the user picked on Settings: an allowlisted host or a local loopback model with a model id, or None (no AI). */
 export type Choice = { id: string; label: string; host: string; base_url: string; model: string } | { id: "none" };
 export type KeyState = { choice: Choice | null; hasKey: boolean; tail: string | null };
+/** Step 6: an AI role the user set: a host and model, "none" (no such role), or null (the server's default role). */
+export type Role = { label: string; base_url: string; model: string } | "none" | null;
+export type Roles = { second: Role; tiebreak: Role };
 /** What one compile sends: {} = the server default; provider and key = the user's choice; null = None (no compile). */
-export type CompileAuth = { provider?: ProviderChoice; key?: string } | null;
+export type CompileAuth = {
+  provider?: ProviderChoice;
+  key?: string;
+  roles?: { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean };
+} | null;
 
 // The only copy of the key in the page. Not exported: every reader goes through compileAuth() or keyState().
 let held: { choice: Choice | null; key: string | null } = { choice: null, key: null };
 let snapshot: KeyState = { choice: null, hasKey: false, tail: null };
+// Step 6: the AI roles; null keeps the server's default role. Page memory only, like the choice.
+let roles: Roles = { second: null, tiebreak: null };
 const listeners = new Set<() => void>();
 
 function changed(): void {
@@ -40,6 +49,20 @@ export function forgetKey(): void {
   changed();
 }
 
+export function holdRoles(next: Roles): void {
+  roles = next;
+  changed();
+}
+
+export function currentRoles(): Roles {
+  return roles;
+}
+
+/** The held key for one request that lists a host's models (the AI roles picker); never stored elsewhere. */
+export function listKey(): string | undefined {
+  return held.key ?? undefined;
+}
+
 export function currentChoice(): Choice | null {
   return held.choice;
 }
@@ -57,8 +80,26 @@ export function subscribe(listener: () => void): () => void {
 /** What the next compile sends; the key only with a chosen provider (the server default never takes the user's key). */
 export function compileAuth(): CompileAuth {
   const c = held.choice;
-  if (c === null) return {};
+  const r = roleBody();
+  if (c === null) return r ? { roles: r, ...(held.key !== null && usesKey() ? { key: held.key } : {}) } : {};
   if (!("host" in c)) return null;
   const provider = { base_url: c.base_url, model: c.model };
-  return held.key === null ? { provider } : { provider, key: held.key };
+  const auth = held.key === null ? { provider } : { provider, key: held.key };
+  return r ? { ...auth, roles: r } : auth;
+}
+
+/** The roles part of a compile body: nothing when both are the server default. */
+function roleBody(): { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean } | undefined {
+  const { second, tiebreak } = roles;
+  if (second === null && tiebreak === null) return undefined;
+  if (second === "none") return { one_reader: true };
+  const out: { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean } = {};
+  if (second !== null) out.second = { base_url: second.base_url, model: second.model };
+  if (tiebreak !== null && tiebreak !== "none") out.tiebreak = { base_url: tiebreak.base_url, model: tiebreak.model };
+  return out;
+}
+
+/** A role on a host other than the server's NaviGator needs the held key in the compile request. */
+function usesKey(): boolean {
+  return [roles.second, roles.tiebreak].some((r) => r !== null && r !== "none" && !r.base_url.includes("api.ai.it.ufl.edu"));
 }

@@ -63,11 +63,53 @@ function Coverage({ log }: { log: CompileLog }): React.JSX.Element {
   );
 }
 
+/** Step 6: a rule only one AI reader gave and the tie-breaker did not confirm; a person keeps or rejects it. */
+function ReadersCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict; rules: Rule[]; canAct: boolean; busy: boolean; whyId: string; onDecide: Props["onDecide"] }): React.JSX.Element {
+  const headId = useId();
+  const r = rules.find((x) => x.id === c.rule_ids[0]);
+  const off = !canAct || busy;
+  const why = canAct ? undefined : whyId;
+  const votes = r?.note?.split("; ").find((n) => n.startsWith("readers disagree")) ?? "";
+  return (
+    <section role="group" aria-labelledby={headId} className={`wb-xcard${c.resolved ? " done" : ""}`}>
+      <h3 id={headId}>
+        {c.field} in {c.section ?? "the bill"}: AI readers disagree
+      </h3>
+      <p className={c.resolved ? "ok" : "warn"}>
+        {c.resolved ? "Kept: decided by a reviewer." : "Only one AI reader found this rule and the tie-breaker did not confirm it. It is never approved by default."}
+      </p>
+      {r ? (
+        <ul>
+          <li>
+            <span className="wb-xval">
+              {r.id}: {opText(r)}
+            </span>
+            <span className="wb-xclause">§ {r.citation.clause}</span>
+            {votes ? <span className="wb-xclause">{votes}</span> : null}
+            {r.evidence_quote ? <q>{r.evidence_quote}</q> : null}
+          </li>
+        </ul>
+      ) : null}
+      {c.resolved || !r ? null : (
+        <div className="wb-xacts">
+          <Button kind="secondary" size="m" disabled={off} aria-describedby={why} onClick={() => onDecide([r.id], [])}>
+            Keep this rule ({r.id})
+          </Button>
+          <Button kind="secondary" size="m" disabled={off} aria-describedby={why} onClick={() => onDecide([], [r.id])}>
+            Reject it ({r.id})
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ConflictCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict; rules: Rule[]; canAct: boolean; busy: boolean; whyId: string; onDecide: Props["onDecide"] }): React.JSX.Element {
   const headId = useId();
   const of = rules.filter((r) => c.rule_ids.includes(r.id));
   const off = !canAct || busy;
   const why = canAct ? undefined : whyId;
+  if (c.kind === "readers") return <ReadersCard c={c} rules={rules} canAct={canAct} busy={busy} whyId={whyId} onDecide={onDecide} />;
   return (
     <section role="group" aria-labelledby={headId} className={`wb-xcard${c.resolved ? " done" : ""}`}>
       <h3 id={headId}>

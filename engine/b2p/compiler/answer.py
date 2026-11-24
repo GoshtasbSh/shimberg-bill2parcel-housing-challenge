@@ -11,9 +11,12 @@ the extraction proof plan (2026-11-23).
 import hashlib
 import json
 import re
+import time
 from collections import Counter
 from collections.abc import Sequence
-from typing import Any, Literal, cast, get_args
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Literal, NamedTuple, cast, get_args
 
 from pydantic import BaseModel
 
@@ -24,6 +27,7 @@ from b2p.compiler.provider import (
     AnswerError,
     Ask,
     ChatRequest,
+    ProviderError,
     Target,
     canonical_json,
     recording_key,
@@ -155,6 +159,10 @@ class PieceProposal(Proposal):
     op: Op = "set"
     reference: str | None = None
     distance_column: str | None = None
+    # Step 6: the readers that found it, and whether they still disagree (a person
+    # must decide; never approved by default).
+    votes: list[str] = []
+    disputed: bool = False
     # Reasons the verifier rejects it for (the rule stays in the draft, rejected).
     problems: list[str] = []
 
@@ -185,6 +193,17 @@ class Answers(BaseModel):
     counts: dict[str, int]
     errors: list[str]
     conflicts: list[Conflict]
+    # Step 6: model-field rules both readers agreed on, kept by the tie-breaker's
+    # vote, and still disputed (empty with one reader).
+    readers: dict[str, int] = {}
+
+
+class Reader(NamedTuple):
+    """One AI role: a label for the log and review screen, its ask and its target."""
+
+    label: str
+    ask: Ask
+    target: Target
 
 
 def stated_units(unit: str) -> list[str]:
@@ -666,6 +685,80 @@ def conflicts(proposals: list[PieceProposal]) -> list[Conflict]:
     return out
 
 
+_Read = tuple[list[PieceProposal], dict[str, Status], list[str]]
+# Step 6: a server error (HTTP 5xx) or a timeout on one piece is retried after these
+# waits; a host
+# that keeps failing still stops the job with its ProviderError.
+RETRY_WAIT_S = (3.0, 10.0)
+# A larger model reading a long piece against the locked schema can take over a
+# minute (gpt-oss-120b and llama-3.3-70b on SB 1730, 2026-11-24); roles get this.
+ROLE_TIMEOUT_S = 180.0
+_SERVER_ERROR = re.compile(r"HTTP 5\d\d|timed out")
+
+
+def _read(
+    piece: Piece,
+    book: QuestionBook,
+    reader: Reader,
+    outside: dict[str, str] | None,
+    shapes: tuple[str, dict[str, Any]],
+) -> _Read:
+    """One reader's answer for one piece; a bad answer leaves it not answered."""
+    request = build_request(
+        piece,
+        book,
+        reader.target,
+        outside=outside,
+        system=shapes[0],
+        fmt=shapes[1],
+    )
+    try:
+        reply = _ask_with_retry(reader.ask, request)
+    except AnswerError as bad:
+        ids = [q.id for q in book.questions] + [CATCH_ALL]
+        return [], dict.fromkeys(ids, "not answered"), [f"{piece.id}: {str(bad)[:200]}"]
+    return parse_answer(reply, piece, book)
+
+
+def _ask_with_retry(ask: Ask, request: ChatRequest) -> dict[str, object]:
+    for wait in (*RETRY_WAIT_S, None):
+        try:
+            return ask(request)
+        except ProviderError as exc:
+            if wait is None or not _SERVER_ERROR.search(str(exc)):
+                raise
+            time.sleep(wait)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _vote_key(p: PieceProposal) -> tuple[object, ...]:
+    """What two readers must agree on: field, op, value, table and distance."""
+    value: object = p.value
+    if isinstance(value, float):
+        value = round(value, 6)
+    elif isinstance(value, str):
+        value = " ".join(value.lower().split())
+    return (
+        p.field,
+        p.op,
+        json.dumps(value, default=str),
+        p.reference,
+        p.distance_column,
+    )
+
+
+def _model(found: list[PieceProposal]) -> dict[tuple[object, ...], PieceProposal]:
+    out: dict[tuple[object, ...], PieceProposal] = {}
+    for p in found:
+        if p.field in REGISTRY:
+            out.setdefault(_vote_key(p), p)
+    return out
+
+
+def _with_votes(p: PieceProposal, votes: list[str], disputed: bool) -> PieceProposal:
+    return p.model_copy(update={"votes": votes, "disputed": disputed})
+
+
 def answer_all(
     ledger: Ledger,
     book: QuestionBook,
@@ -673,28 +766,87 @@ def answer_all(
     target: Target,
     *,
     outside: dict[str, str] | None = None,
+    second: Reader | None = None,
+    tiebreak: Reader | None = None,
+    first_label: str = "first reader",
+    workers: int = 4,
 ) -> Answers:
-    """Ask every piece once. A bad answer leaves that piece's questions not
-    answered and the job goes on; a ProviderError stops it."""
-    system, fmt = build_system_prompt(book), response_format(book)
+    """Ask every piece. With a second reader, both read every piece in parallel and
+    vote on each model-field rule (field, op, value, table, distance): a rule both
+    give is kept; where they differ, the tie-breaker reads that piece and a rule two
+    of three give is kept; any other is kept, disputed, for a person to decide.
+    Rules the model does not read come from the first reader. A bad answer leaves
+    that reader's questions not answered and the job goes on; a ProviderError stops
+    it."""
+    shapes = (build_system_prompt(book), response_format(book))
+    first = Reader(first_label, ask, target)
+    readers = [first] + ([second] if second else [])
+    jobs = [(piece, r) for piece in ledger.pieces for r in readers]
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        reads = list(pool.map(lambda j: _read(j[0], book, j[1], outside, shapes), jobs))
+    by_piece: dict[str, list[_Read]] = {}
+    for (piece, _), one in zip(jobs, reads, strict=True):
+        by_piece.setdefault(piece.id, []).append(one)
     proposals: list[PieceProposal] = []
     coverage: dict[str, dict[str, Status]] = {}
     errors: list[str] = []
-    ids = [q.id for q in book.questions] + [CATCH_ALL]
+    stats = {"agreed": 0, "tie-broken": 0, "disputed": 0}
+    disputed_pieces: list[Piece] = []
+    pending: dict[str, tuple[dict[Any, PieceProposal], dict[Any, PieceProposal]]] = {}
     for piece in ledger.pieces:
-        request = build_request(
-            piece, book, target, outside=outside, system=system, fmt=fmt
-        )
-        try:
-            reply = ask(request)
-        except AnswerError as bad:
-            coverage[piece.id] = dict.fromkeys(ids, "not answered")
-            errors.append(f"{piece.id}: {str(bad)[:200]}")
+        both = by_piece[piece.id]
+        found_a, row, errs = both[0]
+        errors += [f"{first.label}: {e}" for e in errs]
+        if second is None:
+            proposals += [_with_votes(p, [first.label], False) for p in found_a]
+            coverage[piece.id] = row
             continue
-        found, row, problems = parse_answer(reply, piece, book)
-        proposals += found
-        coverage[piece.id] = row
-        errors += problems
+        found_b, row_b, errs_b = both[1]
+        errors += [f"{second.label}: {e}" for e in errs_b]
+        coverage[piece.id] = {
+            q: (row_b[q] if s == "not answered" else s) for q, s in row.items()
+        }
+        proposals += [
+            _with_votes(p, [first.label], False)
+            for p in found_a
+            if p.field not in REGISTRY
+        ]
+        ma, mb = _model(found_a), _model(found_b)
+        for k in ma.keys() & mb.keys():
+            proposals.append(_with_votes(ma[k], [first.label, second.label], False))
+            stats["agreed"] += 1
+        only_a = {k: v for k, v in ma.items() if k not in mb}
+        only_b = {k: v for k, v in mb.items() if k not in ma}
+        if only_a or only_b:
+            pending[piece.id] = (only_a, only_b)
+            disputed_pieces.append(piece)
+    if pending:
+        votes_c: dict[str, set[tuple[object, ...]]] = {}
+        if tiebreak is not None:
+            with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+                tie = list(
+                    pool.map(
+                        lambda p: _read(p, book, tiebreak, outside, shapes),
+                        disputed_pieces,
+                    )
+                )
+            for piece, (found_c, _, errs_c) in zip(disputed_pieces, tie, strict=True):
+                votes_c[piece.id] = set(_model(found_c))
+                errors += [f"{tiebreak.label}: {e}" for e in errs_c]
+        for piece in disputed_pieces:
+            only_a, only_b = pending[piece.id]
+            seen = votes_c.get(piece.id, set())
+            for label, side in (
+                (first.label, only_a),
+                (second.label if second else "", only_b),
+            ):
+                for k, p in side.items():
+                    if tiebreak is not None and k in seen:
+                        proposals.append(_with_votes(p, [label, tiebreak.label], False))
+                        stats["tie-broken"] += 1
+                    else:
+                        proposals.append(_with_votes(p, [label], True))
+                        stats["disputed"] += 1
     counts = Counter(s for row in coverage.values() for s in row.values())
     return Answers(
         proposals=proposals,
@@ -702,7 +854,34 @@ def answer_all(
         counts={s: counts.get(s, 0) for s in get_args(Status)},
         errors=errors,
         conflicts=conflicts(proposals),
+        readers=stats if second is not None else {},
     )
+
+
+READER_SCORES = Path(__file__).with_name("reader_scores.json")
+
+
+class ReaderScore(BaseModel):
+    """One model's measured score as a reader (step 6): over the answer-key bills,
+    model-field rules found exactly and model-field rules written wrong."""
+
+    host: str
+    model: str
+    bills: list[str]
+    model_rules: int
+    exact: int
+    wrong: int
+    measured_on: str
+    note: str = ""
+
+
+def reader_scores(path: Path = READER_SCORES) -> list[ReaderScore]:
+    """The committed reader scores, best first (most exact, then fewest wrong); an
+    empty list when none are measured yet."""
+    if not path.is_file():
+        return []
+    rows = [ReaderScore.model_validate(r) for r in json.loads(path.read_text("utf-8"))]
+    return sorted(rows, key=lambda r: (-r.exact, r.wrong, r.model))
 
 
 class RuleConflict(BaseModel):
@@ -716,10 +895,17 @@ class RuleConflict(BaseModel):
     narrowing: Narrowing | None
     rule_ids: list[str]
     resolved: bool
+    # "values": rules give one field different values. "readers" (step 6): one rule
+    # only one AI reader gave and the tie-breaker did not confirm.
+    kind: Literal["values", "readers"] = "values"
 
 
-def rule_conflicts(rules: Sequence[Rule]) -> list[RuleConflict]:
-    """The conflicts among a draft's rules that are not rejected, in rule order."""
+def rule_conflicts(
+    rules: Sequence[Rule], disputed: Sequence[str] = ()
+) -> list[RuleConflict]:
+    """The conflicts among a draft's rules that are not rejected, in rule order, and
+    one "readers" conflict per disputed rule id (the compile log's), resolved once a
+    person approved or edited it; rejecting it removes it."""
     groups: dict[tuple[str | None, str, str], list[Rule]] = {}
     for r in rules:
         if r.status == "rejected":
@@ -739,6 +925,21 @@ def rule_conflicts(rules: Sequence[Rule]) -> list[RuleConflict]:
                 narrowing=group[0].narrowing,
                 rule_ids=[r.id for r in group],
                 resolved=all(r.status in ("approved", "edited") for r in group),
+            )
+        )
+    by_id = {r.id: r for r in rules}
+    for rid in disputed:
+        one = by_id.get(rid)
+        if one is None or one.status == "rejected":
+            continue
+        out.append(
+            RuleConflict(
+                section=_section(one.citation.clause),
+                field=one.field,
+                narrowing=one.narrowing,
+                rule_ids=[rid],
+                resolved=one.status in ("approved", "edited"),
+                kind="readers",
             )
         )
     return out

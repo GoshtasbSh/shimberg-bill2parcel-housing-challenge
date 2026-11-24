@@ -736,7 +736,7 @@ export default function ReviewPage(): React.JSX.Element {
         setPatched(v);
       }
       for (const ruleId of drop) {
-        const v = await api.patchRule(id, ruleId, rejectBody(hash, reviewer, `conflict: kept ${keep.join(", ")}`));
+        const v = await api.patchRule(id, ruleId, rejectBody(hash, reviewer, keep.length ? `conflict: kept ${keep.join(", ")}` : "AI readers disagree: rejected by the reviewer"));
         hash = v.hash;
         setPatched(v);
       }

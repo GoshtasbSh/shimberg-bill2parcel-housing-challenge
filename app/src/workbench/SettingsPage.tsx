@@ -13,6 +13,7 @@ import { readLastProject } from "./Entry";
 import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor, type SideState } from "./Shell";
 import { ErrorBox, Pending } from "./states";
+import { AiRoles } from "./AiRoles";
 import { type Choice, forgetKey, holdChoice, holdKey, keyState, subscribe } from "./keyStore";
 import "./workbench.css";
 
@@ -224,6 +225,8 @@ function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX
             {log ? <p className="wbs-last">{SETTINGS.lastDraft(log.host ?? null, log.model, scoreLine(p, log.host ?? null, log.model))}</p> : null}
           </div>
         ) : null}
+        {/* Step 6 of the extraction proof plan: the second reader and tie-breaker (live only; the figma frame draws none). */}
+        {!FIGMA ? <AiRoles providers={p} /> : null}
       </div>
       <aside className="wbs-panel" aria-labelledby={`${groupName}-where`} {...fk(k(PANEL))}>
         <h2 className="wbs-ptitle" id={`${groupName}-where`} {...fk(k(`${PANEL}/Frame[0]`))}>

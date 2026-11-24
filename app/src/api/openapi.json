@@ -1440,6 +1440,14 @@
             "title": "Coverage",
             "type": "object"
           },
+          "disputed": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Disputed",
+            "type": "array"
+          },
           "elapsed_s": {
             "default": 0.0,
             "title": "Elapsed S",
@@ -1520,6 +1528,14 @@
             "title": "Provider",
             "type": "string"
           },
+          "readers": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Readers",
+            "type": "object"
+          },
           "rejected": {
             "default": [],
             "items": {
@@ -1568,6 +1584,11 @@
         "additionalProperties": false,
         "description": "The body of POST /compile; subsection limits a statute compile to one part.\nprovider (V05c) picks the model host and id; without it the env file's\nNaviGator settings or the fixture replay are used, as before.",
         "properties": {
+          "one_reader": {
+            "default": false,
+            "title": "One Reader",
+            "type": "boolean"
+          },
           "pieces": {
             "anyOf": [
               {
@@ -1589,6 +1610,16 @@
               }
             ]
           },
+          "second": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "subsection": {
             "anyOf": [
               {
@@ -1600,6 +1631,16 @@
               }
             ],
             "title": "Subsection"
+          },
+          "tiebreak": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "CompileRequest",
@@ -2420,6 +2461,39 @@
           "server_key"
         ],
         "title": "DefaultModel",
+        "type": "object"
+      },
+      "DefaultRoles": {
+        "description": "Step 6: the second reader and tie-breaker a pieces compile uses when the user\nsets none (models on the server's NaviGator); None without a NaviGator env.",
+        "properties": {
+          "second": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second"
+          },
+          "tiebreak": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiebreak"
+          }
+        },
+        "required": [
+          "second",
+          "tiebreak"
+        ],
+        "title": "DefaultRoles",
         "type": "object"
       },
       "DeltaRow": {
@@ -4260,6 +4334,52 @@
         "title": "MethodsView",
         "type": "object"
       },
+      "ModelList": {
+        "description": "GET /llm/models: the host's live model list, measured models first.",
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOut"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "host",
+          "models"
+        ],
+        "title": "ModelList",
+        "type": "object"
+      },
+      "ModelOut": {
+        "description": "One model a host lists, with its measured reader score when there is one.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReaderScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ModelOut",
+        "type": "object"
+      },
       "Narrowing": {
         "additionalProperties": false,
         "properties": {
@@ -5078,6 +5198,10 @@
             "title": "Local Mode",
             "type": "boolean"
           },
+          "roles": {
+            "$ref": "#/components/schemas/DefaultRoles",
+            "default": {}
+          },
           "scores": {
             "items": {
               "$ref": "#/components/schemas/MeasuredScore"
@@ -5093,6 +5217,58 @@
           "scores"
         ],
         "title": "Providers",
+        "type": "object"
+      },
+      "ReaderScore": {
+        "description": "One model's measured score as a reader (step 6): over the answer-key bills,\nmodel-field rules found exactly and model-field rules written wrong.",
+        "properties": {
+          "bills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bills",
+            "type": "array"
+          },
+          "exact": {
+            "title": "Exact",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "measured_on": {
+            "title": "Measured On",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "model_rules": {
+            "title": "Model Rules",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "wrong": {
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host",
+          "model",
+          "bills",
+          "model_rules",
+          "exact",
+          "wrong",
+          "measured_on"
+        ],
+        "title": "ReaderScore",
         "type": "object"
       },
       "RecordedRule": {
@@ -5447,6 +5623,15 @@
         "properties": {
           "field": {
             "title": "Field",
+            "type": "string"
+          },
+          "kind": {
+            "default": "values",
+            "enum": [
+              "values",
+              "readers"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "narrowing": {
@@ -9301,6 +9486,86 @@
           }
         },
         "summary": "Refresh Layer"
+      }
+    },
+    "/api/llm/models": {
+      "get": {
+        "description": "Step 6 of the extraction proof plan: the models an allowlisted host lists\n(GET /v1/models), for the Settings AI roles. The env file's host is asked with the\nenv file's key unless the request brings one; any other host only with the\nrequest's X-B2P-LLM-Key header, used for this call only. Never returns a key.",
+        "operationId": "list_host_models_api_llm_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "title": "Host",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "List Host Models"
       }
     },
     "/api/llm/providers": {

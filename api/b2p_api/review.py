@@ -9,9 +9,11 @@ committed version file is created once and never written over.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -227,14 +229,33 @@ def committed_path(s: Settings, project: Project, version: str | None = None) ->
 PIECES_NOTE = "with prompt pieces-"
 
 
-def conflicts_of(rf: RulesFile) -> list[RuleConflict]:
-    """The rule conflicts of a pieces-mode draft; none for any other rules file."""
+def conflicts_of(rf: RulesFile, disputed: Sequence[str] = ()) -> list[RuleConflict]:
+    """The rule conflicts of a pieces-mode draft, with the rules the AI readers still
+    dispute (step 6); none for any other rules file."""
     if not any(PIECES_NOTE in entry.note for entry in rf.changelog):
         return []
-    return rule_conflicts(rf.rules)
+    return rule_conflicts(rf.rules, disputed)
 
 
-def view(rf: RulesFile) -> DraftView:
+def disputed_of(s: Settings, project: Project) -> list[str]:
+    """The draft rule ids the compile log lists as disputed by the AI readers; none
+    when the log is missing or unreadable (an older draft)."""
+    info = project.draft
+    if info is None:
+        return []
+    name = Path(info.log_file).name
+    if info.log_file != f"drafts/{name}":
+        return []
+    path = store.project_dir(s, project.id) / "drafts" / name
+    try:
+        data = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+    ids = data.get("disputed", []) if isinstance(data, dict) else []
+    return [i for i in ids if isinstance(i, str)]
+
+
+def view(rf: RulesFile, disputed: Sequence[str] = ()) -> DraftView:
     """Build the DraftView of a rules file."""
     problems = runnable_problems(rf)
     counts: Counter[str] = Counter(rule.status for rule in rf.rules)
@@ -245,7 +266,7 @@ def view(rf: RulesFile) -> DraftView:
         problems=problems,
         not_consumed=unconsumed_fields(rf),
         counts={status: counts[status] for status in STATUSES},
-        conflicts=conflicts_of(rf),
+        conflicts=conflicts_of(rf, disputed),
     )
 
 
@@ -326,7 +347,8 @@ def _patched(rule: Rule, body: RulePatch) -> Rule:
 @router.get("/projects/{project_id}/draft")
 def get_draft(project_id: str, s: SettingsDep) -> DraftView:
     """Return the draft with its hash, problems and counts by status."""
-    return view(load_draft(s, store.read_project(s, project_id)))
+    project = store.read_project(s, project_id)
+    return view(load_draft(s, project), disputed_of(s, project))
 
 
 @router.patch("/projects/{project_id}/draft/rules/{rule_id}")
@@ -346,7 +368,7 @@ def patch_rule(
         rules[index] = _patched(rules[index], body)
         new = _replace(rf, rules)
         save_draft(s, project, new)
-    return view(new)
+    return view(new, disputed_of(s, project))
 
 
 def _create_once(path: Path, text: str) -> None:
@@ -362,11 +384,13 @@ STATUSES = ("pending", "approved", "edited", "rejected")
 DEFAULT_NOTE = "approved by default at commit (no reviewer action)"
 
 
-def _approve_pending(rf: RulesFile, reviewer: str) -> tuple[RulesFile, int]:
+def _approve_pending(
+    rf: RulesFile, reviewer: str, disputed: Sequence[str] = ()
+) -> tuple[RulesFile, int]:
     """Approve each pending rule whose quote was found, marked DEFAULT_NOTE; a rule
     that cannot be approved (its quote is missing, or it is in a conflict no person
     resolved) stays pending and blocks."""
-    held = {i for c in conflicts_of(rf) if not c.resolved for i in c.rule_ids}
+    held = {i for c in conflicts_of(rf, disputed) if not c.resolved for i in c.rule_ids}
     rules, done = [], 0
     for rule in rf.rules:
         if rule.status == "pending" and not quote_missing(rule) and rule.id not in held:
@@ -390,9 +414,10 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
         project, rf = _checked(s, project_id, body.base_hash)
         counts = {k: sum(1 for r in rf.rules if r.status == k) for k in STATUSES}
         defaulted = 0
+        disputed = disputed_of(s, project)
         if body.approve_pending and counts["pending"]:
-            rf, defaulted = _approve_pending(rf, body.reviewer)
-        open_conflicts = [c for c in conflicts_of(rf) if not c.resolved]
+            rf, defaulted = _approve_pending(rf, body.reviewer, disputed)
+        open_conflicts = [c for c in conflicts_of(rf, disputed) if not c.resolved]
         if open_conflicts:
             raise Refusal(
                 409,

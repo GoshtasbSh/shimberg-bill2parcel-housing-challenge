@@ -37,6 +37,10 @@ export type Providers = S["Providers"];
 export type ParcelHit = S["ParcelHit"];
 export type ParcelPayload = S["ParcelPayload"];
 export type ProviderChoice = S["ProviderChoice"];
+export type ModelList = S["ModelList"];
+export type ModelOut = S["ModelOut"];
+/** Step 6: what a compile sends besides the first reader: the second reader and tie-breaker, or one reader only. */
+export type Roles = { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean };
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -139,8 +143,13 @@ export function workbenchApi(t: Transport) {
     billText: (id: string, text: string) => call<BillInfo>("POST", `${P}/bill/text`, { project_id: id }, { body: { text } }),
     billUrl: (id: string, url: string) => call<BillInfo>("POST", `${P}/bill/url`, { project_id: id }, { body: { url } }),
     // V28b (A1-2): with the user's choice the body names the provider and the key goes in the header of this one request.
-    compile: (id: string, auth: { provider?: ProviderChoice; key?: string } = {}) =>
-      call<Job>("POST", `${P}/compile`, { project_id: id }, { ...(auth.provider ? { body: { provider: auth.provider } } : {}), ...(auth.key !== undefined ? { key: auth.key } : {}) }),
+    // Step 6: the AI roles ride in the same body; with none set the server uses its default roles.
+    compile: (id: string, auth: { provider?: ProviderChoice; key?: string; roles?: Roles } = {}) => {
+      const body = { ...(auth.provider ? { provider: auth.provider } : {}), ...(auth.roles ?? {}) };
+      return call<Job>("POST", `${P}/compile`, { project_id: id }, { ...(Object.keys(body).length ? { body } : {}), ...(auth.key !== undefined ? { key: auth.key } : {}) });
+    },
+    // Step 6: a host's live model list for the AI roles; the user's key only in this request's header.
+    listModels: (host: string, key?: string) => call<ModelList>("GET", "/api/llm/models", {}, { query: { host }, ...(key !== undefined ? { key } : {}) }),
     listProviders: () => call<Providers>("GET", "/api/llm/providers"),
     // V28b (WP3, A1-7): parcel search by id or site address, and one parcel's card (summary off; Q2 adds the chosen provider).
     findParcels: (id: string, runId: string, q: string) => call<ParcelHit[]>("GET", `${P}/runs/{run_id}/parcels`, { project_id: id, run_id: runId }, { query: { q } }),
