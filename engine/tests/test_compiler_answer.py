@@ -380,7 +380,7 @@ def test_schema_locks_field_unit_type_and_op_per_question(
     (density,) = [
         r
         for r in rules
-        if r["properties"]["field"]["const"] == "max_density_du_per_acre"
+        if r["properties"]["field"].get("const") == "max_density_du_per_acre"
     ]
     props = density["properties"]
     assert "reference" not in props
@@ -389,12 +389,14 @@ def test_schema_locks_field_unit_type_and_op_per_question(
     assert props["unit"]["enum"][0] == "du per acre"
     height = by_q["height"]["properties"]["rules"]["items"]["anyOf"]
     stories = next(
-        r for r in height if r["properties"]["field"]["const"] == "height_max_stories"
+        r
+        for r in height
+        if r["properties"]["field"].get("const") == "height_max_stories"
     )
     assert stories["properties"]["value"]["type"] == ["integer", "null"]
     bools = by_q["approval_pathway"]["properties"]["rules"]["items"]["anyOf"]
     by_right = next(
-        r for r in bools if r["properties"]["field"]["const"] == "approval_by_right"
+        r for r in bools if r["properties"]["field"].get("const") == "approval_by_right"
     )
     assert by_right["properties"]["op"]["enum"] == ["set"]
     assert by_right["properties"]["value"]["type"] == "boolean"
@@ -402,7 +404,7 @@ def test_schema_locks_field_unit_type_and_op_per_question(
     cut = next(
         r
         for r in parking
-        if r["properties"]["field"]["const"] == "parking_cut_transit_m"
+        if r["properties"]["field"].get("const") == "parking_cut_transit_m"
     )
     assert "distance_to" in cut["required"]
     catch = by_q[answer.CATCH_ALL]["properties"]["rules"]["items"]
@@ -454,3 +456,114 @@ def test_floor_without_a_number_is_skipped_and_stop_and_hub_do_not_conflict(
     )
     hub = _prop(B, 804.672, field="parking_cut_transit_m", distance_column="hub_dist_m")
     assert answer.conflicts([stop, hub]) == []
+
+
+def test_every_question_also_takes_an_own_name_that_is_not_a_registry_field(
+    book: questions.QuestionBook,
+) -> None:
+    """A fact no field means exactly (an airport exemption, a register date) gets a
+    name of the model's own, so it is never forced into the nearest field."""
+    from b2p.fields import REGISTRY
+
+    fmt = answer.response_format(book)
+    items = fmt["json_schema"]["schema"]["properties"]["answers"]["items"]["anyOf"]
+    by_q = {v["properties"]["question"]["const"]: v for v in items}
+    shapes = by_q["exclusions"]["properties"]["rules"]["items"]["anyOf"]
+    free = [s for s in shapes if "pattern" in s["properties"]["field"]]
+    assert len(free) == 1
+    assert set(free[0]["properties"]["field"]["not"]["enum"]) == set(REGISTRY)
+    assert "reference" not in free[0]["properties"]["op"]["enum"]
+
+
+def test_an_own_name_rule_is_kept_without_a_note(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    rule = _num("exempt_airport_impacted_area", True, "none")
+    (p,), _, errors = answer.parse_answer(
+        _with(book, "exclusions", rule), _piece(ledger, B), book
+    )
+    assert errors == []
+    assert p.field == "exempt_airport_impacted_area"
+    assert not (p.note or "").endswith("is not a field of question exclusions")
+
+
+def test_prompt_limits_registry_fields_and_law_dates() -> None:
+    text = answer.build_system_prompt(questions.load())
+    assert "only when its meaning is exactly" in text
+    assert "never a reference date" in text
+    assert answer.PROMPT_VERSION == "pieces-v3"
+
+
+def test_a_floor_on_a_condition_number_is_read_as_the_condition(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """ "At least 40 percent" sets the condition's number; a condition field has no
+    value today to bound (held-out HB 1389, 2026-11-24)."""
+    rule = _num("affordability_share", 40, "percent", op="at_least")
+    (p,), _, errors = answer.parse_answer(
+        _with(book, "affordable_share", rule), _piece(ledger, B), book
+    )
+    assert errors == []
+    assert (p.op, p.value, p.unit) == ("set", 0.4, "ratio")
+    assert "at_least read as the condition's number" in (p.note or "")
+
+
+def test_a_date_that_ends_one_provision_is_not_the_law_sunset(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    rule = _num(
+        "sunset_date",
+        "2030-07-01",
+        "none",
+        kind="date",
+        evidence_quote="This subparagraph expires July 1, 2030",
+    )
+    p = answer.parse_answer(_with(book, "dates", rule), _piece(ledger, B), book)[0][0]
+    assert p.field == "provision_sunset_date"
+    assert "one provision" in (p.note or "")
+
+
+def test_an_exemption_without_exclusion_words_is_rejected_but_kept(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    from b2p.compiler.verify import verify_all
+
+    quote = "below the highest currently allowed"
+    bad = _num("exempt_historic", True, "none", kind="exemption", evidence_quote=quote)
+    (p,), _, _ = answer.parse_answer(
+        _with(book, "exclusions", bad), _piece(ledger, B), book
+    )
+    (v,) = verify_all([p], answer.as_clauses(ledger))
+    assert not v.accepted
+    assert "exemption_without_exclusion_words" in v.reasons
+
+
+def test_a_limit_the_local_government_may_apply_is_a_local_option(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """(7)(d)2. lets a county restrict height next to single-family homes; it is not
+    a limit on every parcel. (7)(d)1. ("may not restrict") stays a model rule."""
+    d2 = _piece(ledger, "Section 1, 125.01055(7)(d)2.")
+    d1 = _piece(ledger, "Section 1, 125.01055(7)(d)1.")
+    cap = _num("height_max_stories", 10, "stories", op="at_most", evidence_quote="10")
+    (p,), _, _ = answer.parse_answer(_with(book, "height", cap), d2, book)
+    assert p.field == "height_max_stories_local_option"
+    assert "may apply" in (p.note or "")
+    floor = _num("height_max_stories", 3, "stories", op="at_least", evidence_quote="3")
+    (q,), _, _ = answer.parse_answer(_with(book, "height", floor), d1, book)
+    assert q.field == "height_max_stories"
+
+
+def test_exclusion_words_may_sit_in_the_parent_paragraph(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    item = next(p for p in ledger.pieces if p.id.endswith("125.01055(7)(o)1."))
+    rule = _num(
+        "exempt_critical_state_concern",
+        True,
+        "none",
+        kind="exemption",
+        evidence_quote=item.after.split()[1],
+    )
+    (p,), _, _ = answer.parse_answer(_with(book, "exclusions", rule), item, book)
+    assert p.problems == []

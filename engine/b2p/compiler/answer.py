@@ -35,7 +35,7 @@ from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
-PROMPT_VERSION = "pieces-v2"  # v2 (step 5): one locked answer shape per field
+PROMPT_VERSION = "pieces-v3"  # v3: own names beside the locked fields (held-out test)
 CATCH_ALL = "no_question_fits"
 Status = Literal["rules", "none", "not answered"]
 _OPS = list(get_args(Op))
@@ -107,8 +107,13 @@ Each rule is an object with these keys, all required:
 - "kind": "parameter" (a number, limit or permission), "exemption" (parcels, uses or \
 areas the rule does not apply to), "principle" (a value taken from what local code \
 already allows), "scope" (who or where the rule applies) or "date".
-- "field": one of the question's fields, written exactly (the catch-all and a \
-question with no fields take a clear snake_case name of your own).
+- "field": a listed field of the question, written exactly, only when its meaning is \
+exactly the fact the text states. Otherwise a clear snake_case name of your own \
+(for example exempt_airport_impacted_area, historic_district_listed_before_date); \
+never put a fact in the nearest listed field. An exempt_* field only for exactly \
+that area or use. effective_date and sunset_date only for the date the law or \
+subsection itself takes effect or ends, never a reference date, a cutoff date, a \
+condition date or the end of one provision.
 - "op": how the rule combines with today's local value. "set": the value replaces it. \
 "at_least": the value is a floor. "at_most": the value is a cap. "reference": the \
 highest value local code allows (optionally with a number floor, "or 3 stories, \
@@ -150,6 +155,8 @@ class PieceProposal(Proposal):
     op: Op = "set"
     reference: str | None = None
     distance_column: str | None = None
+    # Reasons the verifier rejects it for (the rule stays in the draft, rejected).
+    problems: list[str] = []
 
 
 class Value(BaseModel):
@@ -295,12 +302,17 @@ def _field_shape(name: str, allowed: Sequence[str]) -> dict[str, Any]:
 
 
 def _free_shape(allowed: Sequence[str]) -> dict[str, Any]:
-    """The catch-all's and a field-less question's answer: a name of the model's own,
-    no reference op (no local table is known for it)."""
+    """A fact no listed field means exactly: a name of the model's own, never a
+    registry name (that would bypass the field's lock), and no reference op (no
+    local table is known for it)."""
     ops = [o for o in allowed if o not in _REF_OPS] or ["set"]
     return _shape(
         {
-            "field": {"type": "string", "pattern": _SNAKE},
+            "field": {
+                "type": "string",
+                "pattern": _SNAKE,
+                "not": {"enum": sorted(REGISTRY)},
+            },
             "op": {"type": "string", "enum": ops},
             "value": {"type": ["boolean", "number", "string", "null"]},
             "unit": {"type": "string"},
@@ -326,7 +338,7 @@ def response_format(book: QuestionBook) -> dict[str, Any]:
     shapes = []
     for q in book.questions:
         rules = (
-            {"anyOf": [_field_shape(f, q.ops) for f in q.fields]}
+            {"anyOf": [*(_field_shape(f, q.ops) for f in q.fields), _free_shape(q.ops)]}
             if q.fields
             else _free_shape(q.ops)
         )
@@ -455,6 +467,64 @@ def _converted(rule: dict[str, object]) -> tuple[dict[str, object], str | None]:
     return {**rule, "value": new, "unit": spec.unit}, note
 
 
+# Held-out test (HB 1389, 2026-11-24): fixed checks on what the model's words mean.
+_PROVISION = re.compile(r"\bthis\s+(?:sub)?paragraph\b", re.IGNORECASE)
+_LAW_DATES = ("effective_date", "sunset_date")
+# "may restrict" (never "may not restrict"): the bill lets the local government apply
+# the limit in a named case; the model does not apply it to every parcel.
+_LOCAL_OPTION = re.compile(r"\bmay\s+(?:restrict|limit)\b", re.IGNORECASE)
+_EXCLUDES = re.compile(
+    r"does not apply|do not apply|not apply|exempt|excluded|exclud|except\b|"
+    r"may not be|is not subject|are not subject",
+    re.IGNORECASE,
+)
+
+
+def _normalized(
+    raw: dict[str, object], piece: Piece
+) -> tuple[dict[str, object], list[str]]:
+    """Fixed readings, each noted: a floor or cap on a condition number (a share,
+    term or distance the bill sets, no value today) is that number, set; a law date
+    whose quote ends or starts one paragraph is that provision's date, not the law's."""
+    rule, notes = dict(raw), []
+    field, op, value = str(rule.get("field")), rule.get("op"), rule.get("value")
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if (
+        field in REGISTRY
+        and field not in LIMIT_FIELDS
+        and op in ("at_least", "at_most")
+        and number
+    ):
+        rule["op"] = "set"
+        notes.append(f"op {op} read as the condition's number (set)")
+    if field in LIMIT_FIELDS and _LOCAL_OPTION.search(piece.after):
+        rule["field"] = f"{field}_local_option"
+        notes.append(
+            f"the local government may apply this limit in a named case: {field} "
+            "not used"
+        )
+        if rule.get("op") in _REF_OPS:
+            rule["op"] = "set"
+    quote = str(rule.get("evidence_quote", ""))
+    if field in _LAW_DATES and _PROVISION.search(quote):
+        rule["field"] = f"provision_{field}"
+        notes.append(f"the quote dates one provision, not the law: {field} not used")
+    return rule, notes
+
+
+def _problems(field: str, quote: str, piece: Piece) -> list[str]:
+    """An exemption field needs exclusion words in its quote, its piece or the
+    paragraph above it ("This subsection does not apply to: ... 6.")."""
+    words = " ".join((quote, piece.after, piece.parent_context))
+    if (
+        field.startswith("exempt_")
+        and field in REGISTRY
+        and not _EXCLUDES.search(words)
+    ):
+        return ["exemption_without_exclusion_words"]
+    return []
+
+
 def _rules(
     item: dict[str, object],
     q: Question | None,
@@ -472,6 +542,7 @@ def _rules(
         if not isinstance(raw, dict):
             errors.append(f"{where}: rule is not an object")
             continue
+        raw, fixes = _normalized(raw, piece)
         field = str(raw.get("field"))
         problem = _op_problem(field, raw.get("op"), allowed, raw.get("value"))
         if problem is not None:
@@ -484,8 +555,13 @@ def _rules(
         if base is None:
             errors.append(f"{where}: {error}")
             continue
-        notes = [x for x in (base.note, converted) if x]
-        if q is not None and q.fields and base.field not in q.fields:
+        notes = [x for x in (base.note, *fixes, converted) if x]
+        if (
+            q is not None
+            and q.fields
+            and base.field in REGISTRY
+            and base.field not in q.fields
+        ):
             notes.append(f"{base.field} is not a field of question {qid}")
         column = None
         if field in _DISTANCE_FIELDS:
@@ -497,6 +573,7 @@ def _rules(
                 op=op,
                 reference=ref,
                 distance_column=column,
+                problems=_problems(field, base.evidence_quote, piece),
             )
         )
     return found, errors

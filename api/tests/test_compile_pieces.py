@@ -27,7 +27,7 @@ BILL = (
     / "engine/tests/fixtures/compiler/bills/sb1730-2025-er.html"
 )
 D1 = "Section 1, 125.01055(7)(d)1."
-D3 = "Section 1, 125.01055(7)(d)3."
+B = "Section 1, 125.01055(7)(b)"  # (d)3. "may restrict" is a local option
 IDS = [q.id for q in questions.load().questions] + [answer.CATCH_ALL]
 
 
@@ -49,7 +49,7 @@ def _height(quote: str, value: int) -> dict[str, Any]:
 
 ANSWERS = {
     D1: _height("3 stories, whichever is higher", 3),
-    D3: _height("the county may restrict the height", 10),
+    B: _height("below the highest currently allowed", 10),
 }
 
 

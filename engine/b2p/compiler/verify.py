@@ -251,6 +251,8 @@ def verify_proposal(
     elif not quote_in_clause(p.evidence_quote, clause.text):
         reasons.append("quote_not_found")
     reasons += _type_reasons(p)
+    # Pieces mode: fixed checks on what the model's words mean (answer._problems).
+    reasons += [r for r in getattr(p, "problems", []) if r not in reasons]
     flags: list[str] = []
     if not value_in_quote(p.value, p.unit, p.evidence_quote):
         flags.append("value_not_in_quote")

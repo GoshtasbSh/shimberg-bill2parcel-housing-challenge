@@ -19,7 +19,6 @@ from b2p.rules import load_rules
 BILL = Path(__file__).parent / "fixtures/compiler/bills/sb1730-2025-er.html"
 B = "Section 1, 125.01055(7)(b)"
 D1 = "Section 1, 125.01055(7)(d)1."
-D3 = "Section 1, 125.01055(7)(d)3."
 
 
 class Blocked(urllib.request.BaseHandler):
@@ -113,7 +112,7 @@ def test_different_values_are_logged_as_conflicts(
         ids,
         {
             D1: ("height", [_rule("3 stories")]),
-            D3: ("height", [_rule("the county may restrict the height", value=10)]),
+            B: ("height", [_rule("below the highest currently allowed", value=10)]),
         },
     )
     log, _ = _compile(tmp_path, ask)
