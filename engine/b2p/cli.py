@@ -395,6 +395,7 @@ def _compile(args: argparse.Namespace, subsection: str | None) -> int:
         statute_cache=args.statute_cache,
         json_modes=modes,
         ledger=(ledger[0], ledger[1]),
+        pieces=args.pieces,
     )
     print("\n".join(_summary(log) + _cache_note(log, args)))
     print(score_line(target.host, target.model))
@@ -552,6 +553,12 @@ def _compile_parser(sub: SubParsers) -> None:
     for flag in ("--recordings", "--record", "--out", "--log", "--statute-cache"):
         compile_.add_argument(flag, type=Path)
     compile_.add_argument("--dump-requests", type=Path)
+    compile_.add_argument(
+        "--pieces",
+        action="store_true",
+        help="read the bill's own markup into pieces and ask every piece every "
+        "question of the cited question file (step 4 of the extraction proof plan)",
+    )
     compile_.add_argument(
         "--force", action="store_true", help="replace an existing --out or --log file"
     )

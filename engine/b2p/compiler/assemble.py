@@ -20,17 +20,21 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from pydantic.json_schema import SkipJsonSchema
 
 from b2p import states
+from b2p.compiler import answer as piece_answer
 from b2p.compiler.extract import PROMPT_VERSION, build_request, extract_all
 from b2p.compiler.ingest import (
     STATUTE_HEADER,
     STRUCK_WARNING,
     BillText,
     IngestError,
+    fetch_url,
     ingest,
+    ingest_bytes,
+    read_file,
 )
 from b2p.compiler.ledger import (
     build_ledger,
@@ -38,8 +42,15 @@ from b2p.compiler.ledger import (
     ledger_md,
     logged_clauses,
 )
+from b2p.compiler.pieces import (
+    Ledger,
+    build_pieces,
+    html_marked_lines,
+    pdf_marked_lines,
+)
 from b2p.compiler.provider import Ask, ProviderError, Target
-from b2p.compiler.split import Clause, fetch_statute, split
+from b2p.compiler.questions import load as load_questions
+from b2p.compiler.split import Clause, fetch_statute, split, split_statute
 from b2p.compiler.verify import Verdict, normalize_ws, verify_all
 from b2p.io import atomic_write, move_dir
 from b2p.rules import (
@@ -140,6 +151,10 @@ def _rule(number: int, verdict: Verdict, clause: Clause | None) -> Rule:
         status="pending" if verdict.accepted else "rejected",
         lookup_table=p.lookup_table,
         note=_note(verdict),
+        # Pieces mode (step 4 of the extraction proof plan): how the rule combines
+        # with today's local value and the table a reference op reads.
+        op=getattr(p, "op", "set"),
+        reference=getattr(p, "reference", None),
     )
 
 
@@ -296,6 +311,14 @@ class CompileLog(BaseModel):
     # Plain dicts left out of the OpenAPI schema, so the app types stay as they are;
     # an old log without it reads as an empty list.
     clauses: SkipJsonSchema[list[dict[str, Any]]] = []
+    # Pieces mode (step 4 of the extraction proof plan, 2026-11-23): the number of
+    # pieces asked, the piece-by-question coverage counts (rules, none, not
+    # answered), each "piece: question" not answered, and every conflict a person
+    # must approve. Empty in clause mode.
+    pieces: int = 0
+    coverage: dict[str, int] = {}
+    not_answered: SkipJsonSchema[list[str]] = []
+    conflicts: SkipJsonSchema[list[dict[str, Any]]] = []
 
 
 class JobError(Exception):
@@ -443,6 +466,102 @@ def _verify_steps(verdicts: list[Verdict], start: float) -> list[StepLog]:
     ]
 
 
+def _read_raw(source: Input, handlers: Handlers) -> tuple[bytes, str]:
+    """The bill's own bytes, so its underline and strike markup can be read."""
+    if callable(source):
+        raise JobError("pieces_input: pieces mode reads a bill file or URL")
+    if isinstance(source, str) and "://" in source and not Path(source).exists():
+        return fetch_url(source, handlers=handlers), source
+    return read_file(Path(source)), str(source)
+
+
+def _outside(
+    ledger: Ledger, bills: list[BillText], cache: Path | None, handlers: Handlers
+) -> tuple[dict[str, str], list[str]]:
+    """The statute text of paragraphs the pieces cite but the bill does not print;
+    a statute that cannot be fetched is a warning, as in clause mode."""
+    cited = {ref for p in ledger.pieces for ref in p.refers_outside}
+    sections = sorted({ref.split("(")[0] for ref in cited})
+    units: dict[str, str] = {}
+    warnings: list[str] = []
+    year = statute_year(bills[0])
+    for section in sections:
+        try:
+            text = fetch_statute(section, year, cache_dir=cache, handlers=handlers)
+        except IngestError as exc:
+            warnings.append(f"{section}: {exc}")
+            continue
+        units |= {c.id: c.text for c in split_statute(text, section)}
+    found = {
+        ref: " ".join(t for path, t in units.items() if path.startswith(ref))
+        for ref in sorted(cited)
+    }
+    return {ref: text for ref, text in found.items() if text}, warnings
+
+
+def _prepare_pieces(
+    inputs: Sequence[Input], log: CompileLog, cache: Path | None, handlers: Handlers
+) -> tuple[list[BillText], Ledger, dict[str, str]]:
+    """Read each bill's markup into pieces (one ledger) and fetch cited text."""
+    start = time.monotonic()
+    bills: list[BillText] = []
+    found: list[Any] = []
+    kinds: list[str] = []
+    for source in inputs:
+        data, name = _read_raw(source, handlers)
+        bill = ingest_bytes(data, name)
+        if bill.format != "bill":
+            raise JobError(f"pieces_input: {Path(name).name} is not a bill")
+        log.input_sha256.append(bill.sha256)
+        bills.append(bill)
+        is_pdf = data.startswith(b"%PDF-")
+        lines = pdf_marked_lines(data) if is_pdf else html_marked_lines(data.decode())
+        kinds.append("pdf" if is_pdf else "html")
+        built = build_pieces(lines, source=kinds[-1])
+        if built.uncovered:
+            log.warnings.append(f"{len(built.uncovered)} printed lines in no piece")
+        log.warnings += built.warnings
+        found += built.pieces
+    ids = [p.id for p in found]
+    if len(ids) != len(set(ids)):
+        raise JobError("duplicate_clause: inputs share a piece id")
+    sources = kinds[0] if len(set(kinds)) == 1 else "+".join(kinds)
+    ledger = Ledger(source=sources, pieces=found, uncovered=[], warnings=[])
+    log.pieces = len(found)
+    log.steps.append(_step("split", len(found), f"{len(found)} pieces", start))
+    start = time.monotonic()
+    outside, warnings = _outside(ledger, bills, cache, handlers)
+    log.warnings += warnings
+    detail = f"{len(outside)} cited paragraphs read from the statute"
+    log.steps.append(_step("resolve_statute", len(outside), detail, start, warnings))
+    return bills, ledger, outside
+
+
+def _buildable(
+    verdicts: list[Verdict],
+) -> tuple[list[Verdict], list[dict[str, str]]]:
+    """Split off rules the rules file cannot hold yet (a parking distance with no
+    distance column, an op that needs a number); they are listed for review."""
+    kept: list[Verdict] = []
+    held: list[dict[str, str]] = []
+    for v in verdicts:
+        try:
+            _rule(1, v, None)
+        except ValidationError as exc:
+            reason = "; ".join(str(e["msg"]) for e in exc.errors())[:200]
+            held.append(
+                {
+                    "clause": v.proposal.clause_id,
+                    "field": v.proposal.field,
+                    "codes": f"needs_review: {reason}",
+                    "in_draft": "no",
+                }
+            )
+            continue
+        kept.append(v)
+    return kept, held
+
+
 def compile_bill(
     inputs: Sequence[Input],
     ask: Ask,
@@ -459,6 +578,7 @@ def compile_bill(
     handlers: Handlers = (),
     json_modes: Counter[str] | None = None,
     ledger: tuple[Path, Path] | None = None,
+    pieces: bool = False,
 ) -> CompileLog:
     """Compile inputs into one draft at out; the log is written even on failure.
     json_modes is the counter the provider fills; the log copies it when written.
@@ -470,17 +590,34 @@ def compile_bill(
     )
     modes: Counter[str] = Counter() if json_modes is None else json_modes
     try:
-        bills, clauses, struck = _prepare(
-            inputs, result, subsection, statute_cache, handlers
-        )
-        begin = time.monotonic()
-        proposals, errors = extract_all(clauses, ask, target)
-        detail = f"{len(proposals)} proposals from {len(clauses)} clauses"
-        result.steps.append(_step("extract", len(proposals), detail, begin, errors))
+        if pieces:
+            proposals, clauses, bills, struck = _answer_pieces(
+                inputs, ask, target, result, statute_cache, handlers
+            )
+        else:
+            bills, clauses, struck = _prepare(
+                inputs, result, subsection, statute_cache, handlers
+            )
+            begin = time.monotonic()
+            found, errors = extract_all(clauses, ask, target)
+            proposals = list(found)
+            detail = f"{len(proposals)} proposals from {len(clauses)} clauses"
+            result.steps.append(_step("extract", len(proposals), detail, begin, errors))
         begin = time.monotonic()
         verdicts = verify_all(proposals, clauses, struck_clauses=struck)
         result.steps += _verify_steps(verdicts, begin)
-        result.rejected = rejected_entries(verdicts)
+        held: list[dict[str, str]] = []
+        if pieces:
+            verdicts, held = _buildable(verdicts)
+            accepted = [
+                v.proposal
+                for v in verdicts
+                if v.accepted and isinstance(v.proposal, piece_answer.PieceProposal)
+            ]
+            result.conflicts = [
+                c.model_dump(mode="json") for c in piece_answer.conflicts(accepted)
+            ]
+        result.rejected = rejected_entries(verdicts) + held
         result.warnings += value_conflicts(verdicts)
         if not any(v.accepted for v in verdicts):
             raise JobError("no_rules: no rule survived verification")
@@ -492,6 +629,7 @@ def compile_bill(
             title=title,
             model=model,
             target=target,
+            prompt_version=result.prompt_version,
         )
         logged = logged_clauses(clauses, draft, result.rejected)
         result.clauses = [c.model_dump() for c in logged]
@@ -519,6 +657,40 @@ def compile_bill(
     with contextlib.suppress(JobError):  # an unwritable log; the result says why
         _write_log(log, result, start)
     return result
+
+
+def _answer_pieces(
+    inputs: Sequence[Input],
+    ask: Ask,
+    target: Target,
+    result: CompileLog,
+    cache: Path | None,
+    handlers: Handlers,
+) -> tuple[list[Any], list[Clause], list[BillText], set[str]]:
+    """Pieces mode: read pieces, ask each one every question and the catch-all,
+    and record coverage and conflicts in the log. Quotes are checked against the
+    text in force after the bill only, so struck words cannot pass."""
+    result.prompt_version = piece_answer.PROMPT_VERSION
+    bills, ledger, outside = _prepare_pieces(inputs, result, cache, handlers)
+    begin = time.monotonic()
+    book = load_questions()
+    answers = piece_answer.answer_all(ledger, book, ask, target, outside=outside)
+    result.coverage = answers.counts
+    result.not_answered = [
+        f"{pid}: {qid}"
+        for pid, row in answers.coverage.items()
+        for qid, status in row.items()
+        if status == "not answered"
+    ]
+    detail = (
+        f"{len(answers.proposals)} proposals from {len(ledger.pieces)} pieces x "
+        f"{len(book.questions) + 1} questions; {answers.counts['not answered']} "
+        f"not answered"
+    )
+    result.steps.append(
+        _step("extract", len(answers.proposals), detail, begin, answers.errors)
+    )
+    return list(answers.proposals), piece_answer.as_clauses(ledger), bills, set()
 
 
 def _write(path: Path, text: str) -> None:

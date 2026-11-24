@@ -1589,6 +1589,13 @@ export interface components {
          */
         CompileLog: {
             /**
+             * Coverage
+             * @default {}
+             */
+            coverage: {
+                [key: string]: number;
+            };
+            /**
              * Elapsed S
              * @default 0
              */
@@ -1613,6 +1620,11 @@ export interface components {
             model: string;
             /** Model Id */
             model_id?: string | null;
+            /**
+             * Pieces
+             * @default 0
+             */
+            pieces: number;
             /**
              * Prompt Version
              * @default extract-v2

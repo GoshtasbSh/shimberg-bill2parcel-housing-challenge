@@ -220,7 +220,12 @@ def _type_reasons(p: Proposal) -> list[str]:
     """Check the value shape and, for a known field, the registry type and unit."""
     value, spec = p.value, REGISTRY.get(p.field)
     if value is None:  # only a principle may take its value from a lookup table
-        type_ok = p.kind == "principle" and bool(SLUG.fullmatch(p.lookup_table or ""))
+        # Pieces mode (step 4): a reference op reads its number from a local table,
+        # whatever kind the model chose.
+        by_op = getattr(p, "op", None) == "reference"
+        type_ok = (p.kind == "principle" or by_op) and bool(
+            SLUG.fullmatch(p.lookup_table or "")
+        )
     elif isinstance(value, float) and not math.isfinite(value):
         type_ok = False  # NaN or infinity would fail the rules file schema later
     elif isinstance(value, bool | int | float | str):

@@ -1432,6 +1432,14 @@
       "CompileLog": {
         "description": "What one compile did; written even when the job fails, never with a key.",
         "properties": {
+          "coverage": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Coverage",
+            "type": "object"
+          },
           "elapsed_s": {
             "default": 0.0,
             "title": "Elapsed S",
@@ -1489,6 +1497,11 @@
               }
             ],
             "title": "Model Id"
+          },
+          "pieces": {
+            "default": 0,
+            "title": "Pieces",
+            "type": "integer"
           },
           "prompt_version": {
             "default": "extract-v2",
