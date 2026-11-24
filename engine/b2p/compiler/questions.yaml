@@ -1,0 +1,362 @@
+# The fixed question list the extraction asks of every piece of every housing bill.
+# The lead wrote it for step 3 of the extraction proof plan (2026-11-23). Every
+# question cites at least one official or published source: a published regulatory
+# index or codebook (item named as the source writes it), a federal form, or, for a
+# dimension no codebook has, the Florida statute that creates it. b2p.compiler.questions
+# refuses a question without a citation. "fields" are the model inputs a question feeds
+# (b2p.fields.REGISTRY); a question with no field is asked and shown, but not simulated.
+version: 1.0.0
+accessed: "2026-11-23"
+sources:
+  wrluri2018:
+    title: "Gyourko, Hartley and Krimmel, The Local Residential Land Use Regulatory Environment Across U.S. Housing Markets: Evidence from a New Wharton Index, NBER Working Paper 26573 (2019)"
+    url: https://www.nber.org/papers/w26573.pdf
+  nza_dictionary:
+    title: "National Zoning Atlas Data Dictionary, Mercatus Center (Eli Kahn), accurate as of 8/12/2024, deferring to How to Make a Zoning Atlas 2.0 (August 2023)"
+    url: https://www.mercatus.org/sites/default/files/2024-09/zoning_atlas_data_dictionary_1.pdf
+  tcrlus:
+    title: "Mawhorter and Reid (2018), Terner California Residential Land Use Survey, codebook 2018-11-12, UC Berkeley Terner Center"
+    url: https://ternercenter.berkeley.edu/wp-content/uploads/2023/04/TCRLUS_codebook_2018-11-12.txt
+  bgm:
+    title: "Bartik, Gupta and Milo, The Costs of Housing Regulation: Evidence From Generative Regulatory Measurement, NBER conference draft (July 2024), Table A1 (Pioneer Institute questions)"
+    url: https://conference.nber.org/conf_papers/f205452/f205452.pdf
+  terner_urban:
+    title: "Manji, Braslaw, Kim, Kneebone, Reid and Freemark, Incentivizing Housing Production: State Laws from Across the Country (Terner Center and Urban Institute, February 2023), Figure 2 Typology of State Housing Production Laws"
+    url: https://ternercenter.berkeley.edu/wp-content/uploads/2023/02/State-Land-Use-Report-Final.pdf
+  hud27300:
+    title: "Form HUD-27300, Questionnaire for HUD's Initiative on Removal of Regulatory Barriers (4/04)"
+    url: https://www.hud.gov/sites/documents/27300.pdf
+  ncsl:
+    title: "NCSL Housing and Homelessness Legislation Database, topic labels"
+    url: https://www.ncsl.org/human-services/housing-and-homelessness-legislation-database
+  obi:
+    title: "Othering and Belonging Institute, Zoning Reform Tracker, Reform Type"
+    url: https://belonging.berkeley.edu/zoning-typology-reform-type
+  fs_166_04151:
+    title: "Section 166.04151, Florida Statutes (2025)"
+    url: https://www.flsenate.gov/Laws/Statutes/2025/166.04151
+  fs_196_1978:
+    title: "Section 196.1978, Florida Statutes (2025)"
+    url: https://www.flsenate.gov/Laws/Statutes/2025/196.1978
+  fl_sb102_2023:
+    title: "CS/SB 102 (2023), Live Local Act, ch. 2023-17, Laws of Florida, bill page"
+    url: https://www.flsenate.gov/Session/Bill/2023/102
+# Asked of every piece after the questions. No fixed list holds every rule a new bill
+# can make, so a rule none of the questions covers is reported here, shown on the
+# review screen as "no question fits" and never dropped. It is not a dimension of
+# regulation and cites no codebook; each topic it catches is a candidate new question,
+# added only with its own citation.
+catch_all:
+  id: no_question_fits
+  ask: Does this piece hold any rule, limit, permission, duty, date or definition that none of the questions above covers? If so, state it.
+  ops: [set, at_least, at_most, reference, scale_of_reference]
+questions:
+  - id: scope_jurisdiction
+    dimension: Who must comply
+    ask: Which governments must follow the rule (state, counties, municipalities), and does the bill exempt any by type, size or goal achieved?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: terner_urban, item: "Exemption based on municipal type or goal achievement", locator: "Figure 2, pp. 7-8"}
+      - {source: fs_166_04151, item: "(7)(g): designates less than 20 percent of the land area within its jurisdiction for commercial or industrial use", locator: "s. 166.04151(7)(g)"}
+  - id: eligible_land
+    dimension: Eligible land
+    ask: On which land does the rule apply (zoning categories such as commercial, industrial or mixed use; flexible or planned unit development zones; public land; religious land)?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: nza_dictionary, item: "Type of Zoning District", locator: "Basic variables, pp. 3-8"}
+      - {source: terner_urban, item: "Public land", locator: "Figure 2, Market Segment"}
+      - {source: bgm, item: "Conversion To Multifamily", locator: "Table A1"}
+  - id: allowed_uses
+    dimension: Allowed housing types and uses
+    ask: Which housing types or uses must be allowed (single family, multifamily, mixed-use residential, townhouses, conversions)?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Treatment", locator: "p. 8"}
+      - {source: bgm, item: "Multifamily Allowed", locator: "Table A1"}
+      - {source: bgm, item: "Mixed-Use Buildings", locator: "Table A1"}
+  - id: mixed_use_composition
+    dimension: Mixed-use composition
+    ask: Does the bill require or cap the share of a mixed-use project that is residential or nonresidential?
+    fields: []
+    ops: [set, at_least, at_most]
+    cites:
+      - {source: fs_166_04151, item: "(7)(a): at least 65 percent of the total square footage must be used for residential purposes", locator: "s. 166.04151(7)(a)"}
+  - id: approval_pathway
+    dimension: Permission pathway
+    ask: Must qualifying projects be approved administratively (by right), and which approvals (rezoning, variance, hearing) does the bill waive?
+    fields: [approval_by_right]
+    ops: [set]
+    cites:
+      - {source: wrluri2018, item: "Local Project Approval Index (LPAI)", locator: "pp. 9-15"}
+      - {source: nza_dictionary, item: "Allowed/Conditional allowed", locator: "Treatment values, p. 8"}
+      - {source: tcrlus, item: "brd_allow", locator: "codebook"}
+      - {source: terner_urban, item: "Allowing housing type by-right", locator: "Figure 2, State Standards"}
+      - {source: hud27300, item: "Part A, question 20 (public review or special hearings for compliant affordable projects)", locator: "p. 3"}
+  - id: density
+    dimension: Density floor or cap
+    ask: Does the bill set a minimum or maximum residential density, as a number or by reference to what local rules allow elsewhere?
+    fields: [max_density_du_per_acre, transit_density_du_per_acre]
+    ops: [set, at_least, at_most, reference, scale_of_reference]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Max. Density (UNITS/ACRE)", locator: "pp. 8-26"}
+      - {source: tcrlus, item: "zon_mfmaxdensity", locator: "codebook"}
+      - {source: terner_urban, item: "Eliminate or reduce density caps", locator: "Figure 2, State Standards"}
+  - id: floor_area_and_coverage
+    dimension: Floor area ratio and lot coverage
+    ask: Does the bill set a floor area ratio or lot coverage limit, or a floor relative to local limits?
+    fields: [lot_coverage_max]
+    ops: [set, at_least, at_most, reference, scale_of_reference]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Floor to Area Ratio", locator: "pp. 8-26"}
+      - {source: nza_dictionary, item: "4+-Family Max. Lot Coverage – Buildings (%)", locator: "pp. 8-26"}
+      - {source: tcrlus, item: "zon_mfmaxfar", locator: "codebook"}
+  - id: height
+    dimension: Height
+    ask: Does the bill set a height limit or floor, in stories or feet, including conditional limits (next to single-family homes, historic districts)?
+    fields: [height_max_stories, mm_max_stories, transit_max_stories]
+    ops: [set, at_least, at_most, reference, scale_of_reference]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Max. Height (# of stories)", locator: "pp. 8-26"}
+      - {source: nza_dictionary, item: "4+-Family Max. Height (# of feet)", locator: "pp. 8-26"}
+      - {source: tcrlus, item: "zon_sfheightlimit", locator: "codebook"}
+  - id: lot_size
+    dimension: Minimum lot size and frontage
+    ask: Does the bill set or cap a minimum lot size, lot area per unit, or frontage?
+    fields: [min_lot_per_unit_sqft]
+    ops: [set, at_least, at_most]
+    cites:
+      - {source: wrluri2018, item: "Density Restriction Index (DRI)", locator: "pp. 9-15"}
+      - {source: nza_dictionary, item: "4+-Family Min. Lot (ACRES)", locator: "pp. 8-26"}
+      - {source: bgm, item: "Mean Min Lot Size", locator: "Table A1"}
+      - {source: tcrlus, item: "zon_sfminlotsize", locator: "codebook"}
+  - id: setbacks_design
+    dimension: Setbacks and design review
+    ask: Does the bill limit setbacks, stepbacks or design review?
+    fields: []
+    ops: [set, at_most]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Side Setback (# of feet)", locator: "pp. 8-26"}
+      - {source: tcrlus, item: "zon_sffrontsetback", locator: "codebook"}
+  - id: parking
+    dimension: Parking
+    ask: Does the bill set, cap, reduce or eliminate parking minimums, and under which conditions (distance to transit, available parking nearby, mixed use)?
+    fields:
+      - parking_min_per_unit
+      - parking_reduction_share
+      - parking_cut_transit_m
+      - parking_reduction_available_parking_distance_ft
+      - parking_eliminated_tod_mixed_use
+    ops: [set, at_least, at_most]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Min. # Parking Spaces Per Studio or 1BR", locator: "pp. 8-26"}
+      - {source: tcrlus, item: "prk_mfres", locator: "codebook"}
+      - {source: terner_urban, item: "Limit parking minimums, fees, other costs", locator: "Figure 2, State Standards"}
+      - {source: hud27300, item: "Part A, question 19 (parking requirements waived for affordable housing)", locator: "p. 3"}
+  - id: transit_oriented
+    dimension: Transit-oriented rules
+    ask: Does the bill set rules for land near transit (distance, required mixed use, units or density near a stop)?
+    fields: [transit_distance_m, transit_max_units, tod_requires_mixed_use]
+    ops: [set, at_least, at_most]
+    cites:
+      - {source: obi, item: "TOD Reform", locator: "Reform Type"}
+      - {source: nza_dictionary, item: "4+-Family Connection or Proximity to Public Transit Required", locator: "pp. 8-26"}
+      - {source: tcrlus, item: "brd_transit", locator: "codebook"}
+  - id: units_and_unit_size
+    dimension: Units per building and unit size
+    ask: Does the bill set or cap units per lot or building, bedrooms per unit, or minimum unit size?
+    fields: [mm_max_units]
+    ops: [set, at_least, at_most]
+    cites:
+      - {source: nza_dictionary, item: "4+-Family Max. # Units Per Building", locator: "pp. 8-26"}
+      - {source: nza_dictionary, item: "4+-Family Min. Unit Size (SF)", locator: "pp. 8-26"}
+      - {source: hud27300, item: "Part A, question 4 (minimum building size above health code)", locator: "p. 1"}
+  - id: accessory_dwellings
+    dimension: Accessory dwelling units
+    ask: Does the bill allow accessory dwelling units, and set their size, parking, owner occupancy or fees?
+    fields: [adu_allowed_by_right, adu_min_size_sqft, adu_parking_spaces]
+    ops: [set, at_least, at_most]
+    cites:
+      - {source: nza_dictionary, item: "Accessory Dwelling Unit (ADU) Treatment", locator: "p. 8"}
+      - {source: nza_dictionary, item: "ADU Max. Size (SF)", locator: "pp. 29-34"}
+      - {source: tcrlus, item: "adu_offstpark", locator: "codebook"}
+      - {source: bgm, item: "Accessory Apartments Allowed", locator: "Table A1"}
+      - {source: hud27300, item: "Part A, question 18 (accessory apartments allowed)", locator: "p. 3"}
+  - id: affordable_share
+    dimension: Affordable set-aside share
+    ask: What share of units must be affordable?
+    fields: [affordability_share]
+    ops: [set, at_least]
+    cites:
+      - {source: wrluri2018, item: "Affordable Housing Index (AHI)", locator: "pp. 9-15"}
+      - {source: tcrlus, item: "inc_pctaff", locator: "codebook"}
+      - {source: bgm, item: "Affordable Housing", locator: "Table A1"}
+  - id: income_limit
+    dimension: Income band or affordability definition
+    ask: For which incomes must the affordable units be (percent of area median income, or a definition by reference)?
+    fields: [income_cap_ami_pct]
+    ops: [set, at_most, reference]
+    cites:
+      - {source: nza_dictionary, item: "AH – Definition", locator: "pp. 26-29"}
+      - {source: tcrlus, item: "inc_pctlow", locator: "codebook"}
+  - id: affordability_term
+    dimension: Affordability term
+    ask: For how many years must the units stay affordable?
+    fields: [affordability_term_years]
+    ops: [set, at_least]
+    cites:
+      - {source: fs_166_04151, item: "(7)(a): for a period of at least 30 years, are affordable as defined in s. 420.0004", locator: "s. 166.04151(7)(a)"}
+  - id: tenure
+    dimension: Rental or ownership
+    ask: Does the rule apply to rental units, owner units, or both?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: fs_166_04151, item: "(7)(a): are rental units", locator: "s. 166.04151(7)(a)"}
+  - id: bonuses
+    dimension: Bonuses and incentives
+    ask: Does the bill give or allow density or height bonuses, fee waivers or expedited review?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: tcrlus, item: "dbl_density", locator: "codebook"}
+      - {source: terner_urban, item: "Density bonuses", locator: "Figure 2, State Standards"}
+      - {source: hud27300, item: "Part A, question 14 (as-of-right density bonuses)", locator: "p. 2"}
+  - id: fees_exactions
+    dimension: Impact fees and exactions
+    ask: Does the bill set, cap, waive or scale impact fees, dedications or other exactions?
+    fields: [fee_per_unit_usd, fee_multiplier]
+    ops: [set, at_most, scale_of_reference]
+    cites:
+      - {source: wrluri2018, item: "Exactions Index (EI)", locator: "pp. 9-15"}
+      - {source: tcrlus, item: "fee_mf", locator: "codebook"}
+      - {source: hud27300, item: "Part A, questions 5 to 7 (impact fee criteria, nexus, fee waivers)", locator: "pp. 1-2"}
+  - id: review_time
+    dimension: Review time and deemed approval
+    ask: Does the bill set review deadlines, consolidated review, or approval when the government fails to act?
+    fields: []
+    ops: [set, at_most]
+    cites:
+      - {source: wrluri2018, item: "Approval Delay Index (ADI)", locator: "pp. 9-15"}
+      - {source: bgm, item: "Max Review Waiting Time", locator: "Table A1"}
+      - {source: hud27300, item: "Part A, question 17 (time limits with automatic approval)", locator: "p. 3"}
+  - id: caps_moratoria
+    dimension: Supply caps and moratoria
+    ask: Does the bill limit or ban permit caps, phasing or building moratoria?
+    fields: []
+    ops: [set, at_most]
+    cites:
+      - {source: wrluri2018, item: "Supply Restrictions Index (SRI)", locator: "pp. 9-15"}
+      - {source: tcrlus, item: "lmt_yesno", locator: "codebook"}
+      - {source: bgm, item: "Permit Cap Or Phasing", locator: "Table A1"}
+  - id: exclusions
+    dimension: Excluded areas
+    ask: Which areas or parcels does the rule not apply to (airports, military installations, flood zones, historic districts, areas of critical state concern, conservation or waterfront land)?
+    fields: [exempt_critical_state_concern, exempt_historic, exempt_flood_zone]
+    ops: [set]
+    cites:
+      - {source: terner_urban, item: "Exemption based on municipal type or goal achievement", locator: "Figure 2, Escape Hatches"}
+      - {source: fs_166_04151, item: "(7)(o): This subsection does not apply to", locator: "s. 166.04151(7)(o)"}
+  - id: demolition
+    dimension: Demolition and displacement
+    ask: Does the bill govern demolition of existing structures or protect current residents from displacement?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: terner_urban, item: "Displacement protections", locator: "Figure 2, State Standards"}
+      - {source: fs_166_04151, item: "(7)(e)2.: must administratively approve the demolition of an existing structure", locator: "s. 166.04151(7)(e)2."}
+  - id: rent_regulation
+    dimension: Rent regulation and tenant protection
+    ask: Does the bill allow, ban or set rent control, rent caps or tenant protections?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: tcrlus, item: "rnt_control", locator: "codebook"}
+      - {source: ncsl, item: "Housing-Rent Control", locator: "topic label"}
+      - {source: fl_sb102_2023, item: "deletes local authority to impose rent controls (ss. 125.0103 and 166.043)", locator: "bill summary"}
+  - id: tax_incentives
+    dimension: Tax exemptions and credits
+    ask: Does the bill create or change property tax exemptions or tax credits for housing?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: ncsl, item: "Housing-Tax Credits and Incentives", locator: "topic label"}
+      - {source: fs_196_1978, item: "(3): exemption for newly constructed multifamily projects with more than 70 affordable units", locator: "s. 196.1978(3)"}
+  - id: funding
+    dimension: Funding and appropriations
+    ask: Does the bill appropriate money or create a housing funding program?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: terner_urban, item: "Funding", locator: "Figure 2, Carrots"}
+      - {source: ncsl, item: "Housing-Funding", locator: "topic label"}
+  - id: planning_mandates
+    dimension: Planning mandates
+    ask: Does the bill require a housing plan, needs estimate or minimum zoned capacity?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: hud27300, item: "Part A, questions 1 to 3 (housing element, 5-year needs estimate, land zoned as of right)", locator: "p. 1"}
+      - {source: terner_urban, item: "Minimum or reasonable space for housing", locator: "Figure 2, Plans"}
+  - id: reporting
+    dimension: Reporting and data duties
+    ask: Must governments report data to the state or the public, and when?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: terner_urban, item: "Data to state", locator: "Figure 2, Plans"}
+      - {source: fs_166_04151, item: "(10)(a): must provide an annual report to the state land planning agency", locator: "s. 166.04151(10)(a)"}
+  - id: enforcement
+    dimension: Enforcement
+    ask: How is the rule enforced (court priority, attorney fees, fines, withheld funds, builder's remedy)?
+    fields: []
+    ops: [set, at_most]
+    cites:
+      - {source: terner_urban, item: "Granting developers a builder's remedy", locator: "Figure 2, Sticks"}
+      - {source: fs_166_04151, item: "(7)(m): must assess and award reasonable attorney fees and costs to the prevailing party", locator: "s. 166.04151(7)(m)"}
+  - id: local_override
+    dimension: Local overrides and state exceptions
+    ask: Can a local government override the rule or get a state exception?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: terner_urban, item: "Municipal override votes", locator: "Figure 2, Escape Hatches"}
+      - {source: terner_urban, item: "Exception approval by state", locator: "Figure 2, Escape Hatches"}
+  - id: lot_assembly
+    dimension: Lot assembly and adjacent parcels
+    ask: May a project include adjacent parcels, and under which conditions?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: fs_166_04151, item: "(7)(k): may allow an adjacent parcel of land to be included within a proposed multifamily development", locator: "s. 166.04151(7)(k)"}
+  - id: status_after_expiry
+    dimension: Legal status after the law expires
+    ask: What is a project's legal status after the rule expires or if its conditions are broken (conforming or nonconforming use, cure period)?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: fs_166_04151, item: "(8): must be treated as a conforming use even after the expiration of subsection (7)", locator: "s. 166.04151(8)"}
+  - id: definitions
+    dimension: Definitions that change scope
+    ask: Which terms does the bill define or redefine (for example commercial use, mixed use, allowable density), and how do they change where the rule applies?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: fs_166_04151, item: "(7)(n): As used in this subsection, the term", locator: "s. 166.04151(7)(n)"}
+  - id: dates
+    dimension: Effective date, deadlines, sunset and retroactivity
+    ask: When does the rule take effect, expire, or apply retroactively, and what deadlines does it set?
+    fields: [effective_date, sunset_date]
+    ops: [set]
+    cites:
+      - {source: fs_166_04151, item: "(7)(p): This subsection expires October 1, 2033", locator: "s. 166.04151(7)(p)"}
+      - {source: terner_urban, item: "Process standard", locator: "Figure 2, Plans"}
+  - id: building_code
+    dimension: Building code
+    ask: Does the bill change building code requirements for housing (for example rehabilitation code, manufactured housing, single-stair buildings)?
+    fields: []
+    ops: [set]
+    cites:
+      - {source: hud27300, item: "Part A, questions 8 to 10 (rehabilitation code, model building code, manufactured housing as of right)", locator: "p. 2"}
