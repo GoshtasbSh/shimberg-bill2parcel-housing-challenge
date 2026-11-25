@@ -86,6 +86,14 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "compile_bill",
         "serialize_draft",
     ),
+    # Draft rules question setup (team lead approval 2026-11-25): the cited list and
+    # a project's own questions
+    "b2p.compiler.questions": (
+        "CUSTOM_MAX",
+        "CustomQuestion",
+        "QuestionBook",
+        "load_question_book",
+    ),
     "b2p.compiler.pieces": (
         "Ledger",
         "build_pieces",
@@ -229,6 +237,9 @@ _NAMES: dict[str, tuple[str, ...]] = {
     # to Web Mercator for the basemap.
     "b2p.states": ("metric_crs",),
     "b2p.store": ("COUNTY_FIPS", "STORE", "build_store"),
+    # The lead, 2026-11-25: the one HTTP guard (ARCH-6) for the parcel lookup's
+    # address geocoder (b2p_api.geocode): a host policy and no redirects.
+    "b2p.transport": ("DownloadError", "Guard", "open_url", "wire_budget"),
     # V25b WP2 (A1-4, A2-M5): the variant job and its delta Figure.
     "b2p.variant_delta": ("VariantDelta", "variant_delta"),
 }
@@ -347,6 +358,12 @@ if TYPE_CHECKING:
         navigator_provider,
         read_env_file,
     )
+    from b2p.compiler.questions import (
+        CUSTOM_MAX,
+        CustomQuestion,
+        QuestionBook,
+        load_question_book,
+    )
     from b2p.compiler.split import numbered_lines
     from b2p.datalock import LockError, layer_dir, pinned, verify_lock
     from b2p.download import ManualStepsNeeded
@@ -448,6 +465,7 @@ if TYPE_CHECKING:
     from b2p.states import metric_crs
     from b2p.store import COUNTY_FIPS, STORE, build_store
     from b2p.store import connect as connect_store
+    from b2p.transport import DownloadError, Guard, open_url, wire_budget
     from b2p.variant_delta import VariantDelta, variant_delta
 else:
 
@@ -483,10 +501,12 @@ __all__ = [
     "DEFAULT_PARCELS_PER_CHUNK",
     "DEFAULT_SCENARIOS",
     "DETERMINISTIC",
+    "DownloadError",  # lead 2026-11-25: the geocoder call (b2p.transport)
     "EVAL_INPUTS",
     "EVIDENCE",
     "FIXTURES",
     "GRID_ONLY",  # V25 walk: levers whose only points are registered levels
+    "Guard",
     "HTML_START",
     "LEVER_IDS",  # V25: the lever points and grids (b2p.levers)
     "LIVE_BYTES",
@@ -525,6 +545,10 @@ __all__ = [
     "ClauseLever",  # V25 WP3: the clause levers of a bill file (b2p.clauses)
     "Comparison",
     "CompileLog",
+    "CustomQuestion",
+    "CUSTOM_MAX",
+    "QuestionBook",
+    "load_question_book",
     "CountyResult",
     "DraftError",
     "DrawFrame",
@@ -624,6 +648,7 @@ __all__ = [
     "navigator_provider",
     "numbered_lines",
     "paired_band",
+    "open_url",
     "pdf",
     "pdf_marked_lines",
     "pinned",
@@ -663,5 +688,6 @@ __all__ = [
     "value_problems",
     "variant_delta",
     "verify_lock",
+    "wire_budget",
     "write_once",
 ]

@@ -4,21 +4,33 @@
 // Session F5 made it (WP1). The model only proposes rules; a person decides every one on the review page.
 // Session V28b (WP1, A1-2): the compile sends the provider held on Settings (keyStore), its key only in that request's header; with None
 // held there is no compile, and a refused key links back to Settings.
+// Team lead approval 2026-11-25 (Figma W2a, W2c): the live page also shows the question setup, the cited questions in topics with stars
+// and the user's own questions, before a draft, and what each topic found after it (QuestionSetup). The figma frames are unchanged.
 import { useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, type CompileLog, type DraftView, type Job, type JobStep, type LayerOut, type Project, type RunSummary } from "../api/workbench";
+import { ApiError, type CompileLog, type DraftView, type Job, type JobStep, type LayerOut, type Project, type ProjectQuestions, type QuestionList, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { clock, designOr, designTexts, elapsed, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, providerName } from "./copy";
 import { compileAuth } from "./keyStore";
+import { QuestionSetup } from "./QuestionSetup";
 import { Shell, trayFor } from "./Shell";
 import { sideState } from "./ProjectPage";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
 import "./workbench.css";
 
-type Data = { project: Project; draft: DraftView | null; runs: RunSummary[]; jobs: Job[]; log: CompileLog | null; layers: LayerOut[] | null };
+type Data = {
+  project: Project;
+  draft: DraftView | null;
+  runs: RunSummary[];
+  jobs: Job[];
+  log: CompileLog | null;
+  layers: LayerOut[] | null;
+  questions: QuestionList | null;
+  setup: ProjectQuestions | null;
+};
 const POLL_MS = 1500;
 
 async function absent<T>(p: Promise<T>): Promise<T | null> {
@@ -93,11 +105,15 @@ export default function DraftPage(): React.JSX.Element {
   const load = useLoad<Data>(async () => {
     const project = await api.getProject(id);
     const [draft, runs, jobs, log, layers] = await Promise.all([absent(api.getDraft(id)), api.listRuns(id), api.listJobs(id), absent(api.compileLog(id)), absent(api.listLayers())]);
-    return { project, draft, runs, jobs, log, layers };
+    // The question setup is live only (the figma fixture has no such routes); a failure leaves the page as it was.
+    const [questions, setup] = FIGMA ? [null, null] : await Promise.all([api.questionList().catch(() => null), api.projectQuestions(id).catch(() => null)]);
+    return { project, draft, runs, jobs, log, layers, questions, setup };
   }, [api, id]);
   const [polled, setPolled] = useState<Job | null>(null);
   const [refusal, setRefusal] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
+  const [setupNow, setSetupNow] = useState<ProjectQuestions | null>(null);
+  const [setupErr, setSetupErr] = useState<unknown>(null);
   const job = load.state === "ready" ? (polled && polled.project_id === load.data.project.id ? polled : (latestCompile(load.data.jobs) ?? null)) : null;
   const running = isActive(job);
   const reload = load.reload;
@@ -162,6 +178,20 @@ export default function DraftPage(): React.JSX.Element {
       setBusy(false);
     }
   };
+  const setup = setupNow ?? d.setup;
+  const saveSetup = async (next: ProjectQuestions): Promise<void> => {
+    const before = setup;
+    setSetupNow(next);
+    setSetupErr(null);
+    try {
+      setSetupNow(await api.saveQuestions(id, next));
+    } catch (e) {
+      setSetupNow(before);
+      setSetupErr(e);
+    }
+  };
+  const questionProps =
+    !FIGMA && bill && d.questions && setup ? { list: d.questions, setup, log: d.log?.coverage_table ? d.log : null, editable: !running && !busy, onChange: (n: ProjectQuestions) => void saveSetup(n) } : null;
   const stopJob = async (): Promise<void> => {
     if (!job) return;
     setBusy(true);
@@ -236,6 +266,8 @@ export default function DraftPage(): React.JSX.Element {
           <p {...fk(k(`${C}/Frame[0]/Frame[1]/${COPY.modelNote}[0]`))}>{COPY.modelNote}</p>
         </div>
         {!bill ? <BillForm id={id} onDone={reload} /> : null}
+        {setupErr ? <ErrorBox error={setupErr} compact /> : null}
+        {questionProps ? <QuestionSetup {...questionProps} part="topics" /> : null}
         {views.length ? (
           <ol className="wb-list wb-steps" aria-label={NAV.draft} {...fk(k(`${C}/Frame[0]/Frame[2]`))}>
             {views.map((v, i) => {
@@ -279,6 +311,7 @@ export default function DraftPage(): React.JSX.Element {
         ) : null}
       </div>
       <div className="wb-aside wide" {...fk(k(`${C}/Frame[1]`))}>
+        {questionProps ? <QuestionSetup {...questionProps} part="own" /> : null}
         {rules.length ? (
           <section className="wb-card wb-drafted" aria-labelledby="wb-drafted" {...fk(k(`${C}/Frame[1]/Frame[0]`))}>
             <h2 id="wb-drafted"><span {...fk(k(`${C}/Frame[1]/Frame[0]/${COPY.draftedSoFar}[0]`))}>{COPY.draftedSoFar}</span></h2>

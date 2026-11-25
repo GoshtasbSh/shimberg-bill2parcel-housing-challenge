@@ -2,7 +2,7 @@
 // is never approved by default, so the card says it needs the reviewer and offers Approve; a number code converted is only a notice.
 import { describe, expect, it } from "vitest";
 import type { Rule } from "../api/workbench";
-import { chips, needsCheck, statusWords } from "./ScrollReview";
+import { chips, needsCheck, reviewFilter, statusWords } from "./ScrollReview";
 
 const rule = (note: string | null, status: Rule["status"] = "pending"): Rule => ({ id: "r003", status, note }) as unknown as Rule;
 
@@ -27,5 +27,16 @@ describe("review card checks", () => {
 
   it("releases a held rule once a reviewer approves it", () => {
     expect(needsCheck(rule("flags: value_not_in_quote", "approved"))).toBe(false);
+  });
+});
+
+describe("reviewFilter", () => {
+  const r = (id: string, field: string, status = "pending") => ({ id, field, status }) as unknown as Rule;
+  const all = [r("r1", "adu_parking_spaces"), r("r2", "rental_allowed"), r("r3", "height_max_stories", "rejected")];
+  const notUsed = new Set(["rental_allowed"]);
+  it("each tab keeps its rules", () => {
+    expect(reviewFilter(all, "all", notUsed).map((x) => x.id)).toEqual(["r1", "r2", "r3"]);
+    expect(reviewFilter(all, "numbers", notUsed).map((x) => x.id)).toEqual(["r1", "r3"]);
+    expect(reviewFilter(all, "changed", notUsed).map((x) => x.id)).toEqual(["r3"]);
   });
 });

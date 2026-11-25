@@ -37,7 +37,12 @@ function fake(runs: unknown[], c: unknown = card): Transport & { calls: WbReques
     [`GET ${P}/runs`]: runs,
     "GET /api/jobs": [],
     "GET /api/layers": [],
-    [`GET ${P}/runs/{run_id}`]: { manifest: { scenarios: ["synthetic-bill"] } },
+    [`GET ${P}/runs/{run_id}`]: { manifest: { scenarios: ["synthetic-bill"], counties: [11] } },
+    [`GET ${P}/runs/{run_id}/parcels/suggest`]: [
+      { source: "parcel", label: "1 Synthetic St, Synthville", parcel_id: "SYN-1", co_no: 11, county_fips: "12001", lat: null, lon: null },
+      { source: "geocoder", label: "9 Synthetic Ave, Synthville", parcel_id: null, co_no: null, county_fips: "12001", lat: 29.6, lon: -82.3 },
+    ],
+    [`GET ${P}/runs/{run_id}/parcels/at`]: { parcel_id: "SYN-2", co_no: 11, county_fips: "12001", address: "9 Synthetic Ave", city: "Synthville", zip: null },
     [`GET ${P}/runs/{run_id}/parcels`]: [{ parcel_id: "SYN-1", co_no: 11, county_fips: "12001", address: "1 Synthetic St", city: "Synthville", zip: null }],
     [`GET ${P}/runs/{run_id}/parcels/{co_no}/{parcel_id}`]: { ...payload(c), summary: { text: "A synthetic summary.", model_written: true, status: "ok", reason: null, written_by: "claude.example.test · m1" } },
   };
@@ -52,6 +57,13 @@ function fake(runs: unknown[], c: unknown = card): Transport & { calls: WbReques
     },
   };
 }
+/** Types into the type-ahead and opens the suggestion whose text matches (the live lookup, team lead 2026-11-25). */
+async function pick(name: RegExp): Promise<void> {
+  const box = await screen.findByRole("combobox", { name: PARCEL.searchLabel });
+  fireEvent.focus(box);
+  fireEvent.change(box, { target: { value: "Synthetic" } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name }));
+}
 function mount(t: Transport) {
   return render(
     <ApiProvider transport={t}>
@@ -63,17 +75,13 @@ function mount(t: Transport) {
 }
 
 describe("W7 Parcel lookup", () => {
-  it("searches the latest run and opens the card with the A1-7 line first", async () => {
+  it("suggests while typing on the latest run and opens the card with the A1-7 line first", async () => {
     const t = fake([runRow]);
     mount(t);
-    const box = await screen.findByLabelText(PARCEL.searchLabel);
-    fireEvent.change(box, { target: { value: "SYN" } });
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    const hit = await screen.findByRole("button", { name: /SYN-1/ });
-    const search = t.calls.find((c) => c.template.endsWith("/parcels"));
-    expect(search?.query).toEqual({ q: "SYN" });
+    await pick(/SYN-1/);
+    const search = t.calls.find((c) => c.template.endsWith("/parcels/suggest"));
+    expect(search?.query).toEqual({ q: "Synthetic" });
     expect(search?.path).toContain(RUN);
-    fireEvent.click(hit);
     const drawer = await screen.findByRole("complementary", { name: "Parcel SYN-1" });
     await within(drawer).findByText("before the county demand ceiling: synthetic label");
     const text = drawer.textContent ?? "";
@@ -94,20 +102,14 @@ describe("W7 Parcel lookup", () => {
 
   it("says when the run has no card (a 1.x run) and when nothing matches", async () => {
     mount(fake([runRow], null));
-    const box = await screen.findByLabelText(PARCEL.searchLabel);
-    fireEvent.change(box, { target: { value: "SYN" } });
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+    await pick(/SYN-1/);
     expect(await screen.findByText(PARCEL.noCard)).toBeTruthy();
   });
 
   it("shows the run's demand-limited label on the bill side only when the run has one", async () => {
     const limited = { ...card, sides: card.sides.map((s) => ({ ...s, demand_limited_label: s.side === "bill" ? "a synthetic demand-limited label" : null })) };
     mount(fake([runRow], limited));
-    const box = await screen.findByLabelText(PARCEL.searchLabel);
-    fireEvent.change(box, { target: { value: "SYN" } });
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+    await pick(/SYN-1/);
     const drawer = await screen.findByRole("complementary", { name: "Parcel SYN-1" });
     expect(await within(drawer).findByText("a synthetic demand-limited label")).toBeTruthy();
   });
@@ -120,10 +122,7 @@ describe("W7 Parcel lookup", () => {
       return req.template.endsWith("{parcel_id}") ? { ...got, body: { ...(got.body as object), card_note: "A synthetic rules file changed." } } : got;
     };
     mount(t);
-    const box = await screen.findByLabelText(PARCEL.searchLabel);
-    fireEvent.change(box, { target: { value: "SYN" } });
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+    await pick(/SYN-1/);
     expect(await screen.findByText(PARCEL.cardRefused("A synthetic rules file changed."))).toBeTruthy();
     expect(screen.queryByText(PARCEL.noCard)).toBeNull();
   });
@@ -135,10 +134,7 @@ describe("W7 Parcel lookup", () => {
     try {
       const t = fake([runRow]);
       mount(t);
-      const box = await screen.findByLabelText(PARCEL.searchLabel);
-      fireEvent.change(box, { target: { value: "SYN" } });
-      fireEvent.submit(box.closest("form") as HTMLFormElement);
-      fireEvent.click(await screen.findByRole("button", { name: /SYN-1/ }));
+      await pick(/SYN-1/);
       fireEvent.click(await screen.findByRole("button", { name: PARCEL.writeSummary }));
       expect(await screen.findByText("A synthetic summary.")).toBeTruthy();
       expect(screen.getByText(PARCEL.modelWritten("claude.example.test · m1"))).toBeTruthy();
@@ -153,15 +149,47 @@ describe("W7 Parcel lookup", () => {
     }
   });
 
-  it("moves focus to the drawer heading on open and back to the result on Close (V31, WCAG 2.4.3)", async () => {
+  it("moves focus to the drawer heading on open and back to the search box on Close (V31, WCAG 2.4.3)", async () => {
     mount(fake([runRow]));
-    const box = await screen.findByLabelText(PARCEL.searchLabel);
-    fireEvent.change(box, { target: { value: "SYN" } });
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    const hit = await screen.findByRole("button", { name: /SYN-1/ });
-    fireEvent.click(hit);
+    await pick(/SYN-1/);
     const heading = await screen.findByRole("heading", { name: "Parcel SYN-1" });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+    fireEvent.click(screen.getByRole("button", { name: PARCEL.close }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: PARCEL.searchLabel })));
+  });
+
+  it("a geocoded US address opens the parcel at its point (GET .../parcels/at with its lat and lon)", async () => {
+    const t = fake([runRow]);
+    mount(t);
+    await pick(/9 Synthetic Ave/);
+    expect(await screen.findByRole("complementary", { name: "Parcel SYN-2" })).toBeTruthy();
+    expect(t.calls.find((c) => c.template.endsWith("/parcels/at"))?.query).toEqual({ lat: "29.6", lon: "-82.3" });
+  });
+
+  it("an address outside the run's counties shows the API's reason, and no card opens", async () => {
+    const t = fake([runRow]);
+    const send = t.send.bind(t);
+    t.send = async (req) => (req.template.endsWith("/parcels/at") ? { status: 404, body: { code: "outside_run", reason: "This point is in Orange County; this run covers Alachua.", items: [] } } : send(req));
+    mount(t);
+    await pick(/9 Synthetic Ave/);
+    expect(await screen.findByText("This point is in Orange County; this run covers Alachua.")).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: /^Parcel / })).toBeNull();
+  });
+
+  it("?q=<city> lists that city's parcels, and a listed parcel opens and closes back to it", async () => {
+    const t = fake([runRow]);
+    render(
+      <ApiProvider transport={t}>
+        <MemoryRouter initialEntries={["/workbench/projects/p1/parcels?q=Synthville"]}>
+          <Routes>{workbenchRoutes.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}</Routes>
+        </MemoryRouter>
+      </ApiProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Parcels in Synthville" })).toBeTruthy();
+    expect(t.calls.find((c) => c.template.endsWith("/parcels"))?.query).toEqual({ q: "Synthville" });
+    const hit = await screen.findByRole("button", { name: /SYN-1/ });
+    fireEvent.click(hit);
+    await screen.findByRole("heading", { name: "Parcel SYN-1" });
     fireEvent.click(screen.getByRole("button", { name: PARCEL.close }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /SYN-1/ })));
   });

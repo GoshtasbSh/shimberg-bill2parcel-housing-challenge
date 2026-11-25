@@ -160,13 +160,14 @@ questions:
       - {source: tcrlus, item: "zon_sffrontsetback", locator: "codebook"}
   - id: parking
     dimension: Parking
-    ask: Does the bill set, cap, reduce or eliminate parking minimums, and under which conditions (distance to transit, available parking nearby, mixed use)?
+    ask: Does the bill set, cap, reduce or eliminate parking minimums, including for an accessory dwelling unit (a bar on requiring or increasing parking for an accessory dwelling unit is adu_parking_spaces at_most 0), and under which conditions (distance to transit, available parking nearby, mixed use)?
     fields:
       - parking_min_per_unit
       - parking_reduction_share
       - parking_cut_transit_m
       - parking_reduction_available_parking_distance_ft
       - parking_eliminated_tod_mixed_use
+      - adu_parking_spaces
     ops: [set, at_least, at_most]
     cites:
       - {source: nza_dictionary, item: "4+-Family Min. # Parking Spaces Per Studio or 1BR", locator: "pp. 8-26"}
@@ -193,7 +194,7 @@ questions:
       - {source: hud27300, item: "Part A, question 4 (minimum building size above health code)", locator: "p. 1"}
   - id: accessory_dwellings
     dimension: Accessory dwelling units
-    ask: Does the bill allow accessory dwelling units, and set their size, parking, owner occupancy or fees?
+    ask: Does the bill allow accessory dwelling units, and set their size, parking (a bar on requiring or increasing their parking is adu_parking_spaces at_most 0), owner occupancy or fees?
     fields: [adu_allowed_by_right, adu_min_size_sqft, adu_parking_spaces]
     ops: [set, at_least, at_most]
     cites:

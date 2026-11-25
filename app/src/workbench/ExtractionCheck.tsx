@@ -1,10 +1,12 @@
 // The AI extraction check at the top of the review page: how many bill pieces and cited questions the model was asked, how many
 // answers held rules, none or nothing usable, every question not answered, and a card per conflict (rules of one statute section giving
 // one field different values). A conflict is never approved by default: a named reviewer keeps one value or keeps both. Made by the lead
-// for step 4 of the extraction proof plan (2026-11-23).
+// for step 4 of the extraction proof plan (2026-11-23). Team lead 2026-11-25: each value of a conflict shows its bill lines around the
+// quote and is decided like any rule card (Approve, Edit, Reject, Show in the bill), besides Keep this value and Keep all.
 import { useId, useState } from "react";
-import type { CompileLog, DraftView, Rule } from "../api/workbench";
+import type { BillLine, CompileLog, DraftView, Rule } from "../api/workbench";
 import { Button } from "../kit/Controls";
+import { quotePieces } from "./billLines";
 import { valueText } from "./review";
 
 /** The question file asks 36 cited questions and the catch-all ("no question fits") of every piece. */
@@ -17,7 +19,35 @@ type Props = {
   whyId: string;
   /** Approve the first ids, reject the second ones (in that order), each as the named reviewer. */
   onDecide: (approve: string[], reject: string[]) => void;
+  /** The bill's numbered lines, for the context of each conflicting value (the quote alone without them). */
+  lines?: BillLine[];
+  /** One value of a conflict decided like any rule card, or brought up in the bill reader. */
+  onRule?: (ruleId: string, act: RuleAct) => void;
 };
+export type RuleAct = "approve" | "edit" | "reject" | "show";
+const CONTEXT = 1; // lines shown above and below a quote's own lines
+
+/** A value's bill lines with one line of context each side and its quote marked; the quote alone without the lines. */
+function InBill({ rule, lines }: { rule: Rule; lines: BillLine[] | undefined }): React.JSX.Element | null {
+  const from = rule.citation?.line_start ?? null;
+  const to = rule.citation?.line_end ?? from;
+  if (!lines?.length || from === null || to === null) return rule.evidence_quote ? <q>{rule.evidence_quote}</q> : null;
+  const shown = lines.filter((l) => l.number >= from - CONTEXT && l.number <= to + CONTEXT);
+  if (!shown.length) return rule.evidence_quote ? <q>{rule.evidence_quote}</q> : null;
+  const marks = rule.evidence_quote ? quotePieces(lines, from, to, rule.evidence_quote) : new Map();
+  const first = shown[0].number;
+  const last = shown[shown.length - 1].number;
+  return (
+    <figure className="wb-xctx" aria-label={`${rule.id} in the bill, lines ${first} to ${last}`}>
+      {shown.map((l) => (
+        <div key={l.number} className={`wb-xline${l.number >= from && l.number <= to ? " cited" : ""}`}>
+          <span className="wb-xno" aria-hidden="true">{l.number}</span>
+          <span>{(marks.get(l.number) ?? [{ text: l.text, mark: false }]).map((p: { text: string; mark: boolean }, i: number) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</span>
+        </div>
+      ))}
+    </figure>
+  );
+}
 
 const OPS: Record<string, string> = {
   set: "sets the value",
@@ -185,7 +215,7 @@ function NoRule({ log }: { log: CompileLog }): React.JSX.Element | null {
   );
 }
 
-function ConflictCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict; rules: Rule[]; canAct: boolean; busy: boolean; whyId: string; onDecide: Props["onDecide"] }): React.JSX.Element {
+function ConflictCard({ c, rules, canAct, busy, whyId, onDecide, lines, onRule }: { c: Conflict; rules: Rule[]; canAct: boolean; busy: boolean; whyId: string; onDecide: Props["onDecide"]; lines?: BillLine[]; onRule?: Props["onRule"] }): React.JSX.Element {
   const headId = useId();
   const of = rules.filter((r) => c.rule_ids.includes(r.id));
   const off = !canAct || busy;
@@ -203,13 +233,23 @@ function ConflictCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict
             <span className="wb-xval">
               {r.id}: {opText(r)}
             </span>
-            <span className="wb-xclause">§ {r.citation.clause}</span>
-            {r.evidence_quote ? <q>{r.evidence_quote}</q> : null}
-            {c.resolved ? null : (
-              <Button kind="secondary" size="m" disabled={off} aria-describedby={why} onClick={() => onDecide([r.id], c.rule_ids.filter((x) => x !== r.id))}>
-                Keep this value ({r.id})
-              </Button>
-            )}
+            <span className="wb-xclause">§ {r.citation.clause} · {r.status === "pending" ? "approved by default" : r.status}</span>
+            <InBill rule={r} lines={lines} />
+            <span className="wb-xacts">
+              {c.resolved ? null : (
+                <Button kind="secondary" size="m" disabled={off} aria-describedby={why} onClick={() => onDecide([r.id], c.rule_ids.filter((x) => x !== r.id))}>
+                  Keep this value ({r.id})
+                </Button>
+              )}
+              {onRule ? (
+                <>
+                  <button type="button" className="btn ghost m" disabled={off} aria-describedby={why} aria-label={`Approve ${r.id}`} onClick={() => onRule(r.id, "approve")}>Approve</button>
+                  <button type="button" className="btn ghost m" disabled={off} aria-describedby={why} aria-label={`Edit ${r.id}`} onClick={() => onRule(r.id, "edit")}>Edit</button>
+                  <button type="button" className="btn ghost m" disabled={off} aria-describedby={why} aria-label={`Reject ${r.id}`} onClick={() => onRule(r.id, "reject")}>Reject</button>
+                  <button type="button" className="btn ghost m" aria-label={`Show ${r.id} in the bill`} onClick={() => onRule(r.id, "show")}>Show in the bill</button>
+                </>
+              ) : null}
+            </span>
           </li>
         ))}
       </ul>
@@ -222,7 +262,7 @@ function ConflictCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict
   );
 }
 
-export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide }: Props): React.JSX.Element | null {
+export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide, lines, onRule }: Props): React.JSX.Element | null {
   const headId = useId();
   const conflicts = draft.conflicts ?? [];
   const pieces = log?.pieces ? log : null;
@@ -240,7 +280,7 @@ export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide }: P
             {open ? `${open} conflicts need a decision before the rules can be committed.` : "Every conflict is decided."}
           </p>
           {conflicts.map((c) => (
-            <ConflictCard key={`${c.section}|${c.field}|${c.rule_ids.join(",")}`} c={c} rules={draft.rules_file.rules} canAct={canAct} busy={busy} whyId={whyId} onDecide={onDecide} />
+            <ConflictCard key={`${c.section}|${c.field}|${c.rule_ids.join(",")}`} c={c} rules={draft.rules_file.rules} canAct={canAct} busy={busy} whyId={whyId} onDecide={onDecide} lines={lines} onRule={onRule} />
           ))}
         </>
       ) : null}

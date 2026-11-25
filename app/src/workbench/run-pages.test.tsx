@@ -240,9 +240,12 @@ describe("W6 static results", () => {
     }));
     mount(t, `/workbench/projects/p1/runs/${RUN}`);
     await screen.findByText(/^About 1,234/);
+    fireEvent.click(screen.getByRole("tab", { name: "Eligibility funnel" }));
     await screen.findByText("19");
     const sent = new Set(["1,234", "-56", "56", "7,890", "17", "3", "41", "63", "71", "19", "12001", "5", "0", "8", "10",
-      "2", "6"]); // "Tier 2" and "(6 origins)" are vocab label text, not run values
+      "2", "6",
+      // the header chips are manifest values the API sent: run id head, draws, assumptions version, data date
+      "33333333", "16", "0.0", "1", "2000", "-01"]); // "Tier 2" and "(6 origins)" are vocab label text, not run values
     const main = document.querySelector("main");
     if (!main) throw new Error("no main");
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
@@ -254,10 +257,12 @@ describe("W6 static results", () => {
       }
     }
     expect(bad).toEqual([]);
+    fireEvent.click(screen.getByRole("tab", { name: "Counties" }));
     const row = screen.getByRole("row", { name: /12001/ });
     const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
     expect(cells.slice(0, 2)).toEqual(["17", "3 to 41"]);
     expect(cells[cells.length - 1]).toBe("63");
+    fireEvent.click(screen.getByRole("tab", { name: "Eligibility funnel" }));
     const items = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(items).toEqual(expect.arrayContaining(["all parcels71", "eligible19"]));
     expect(screen.getByText(NEW_COPY.overline(5))).toBeInTheDocument();
@@ -319,6 +324,7 @@ describe("W6 static results", () => {
     expect(await screen.findByText("Baseline: backtest held for the sealed statewide read")).toBeInTheDocument();
     expect(screen.queryByText(/backtest not passed/i)).toBeNull();
     expect(screen.getByText("Builder response from studies, not backtested")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Counties" }));
     const table = await screen.findByRole("table", { name: /Counties/ });
     const row = within(table).getByRole("row", { name: /12001/ });
     expect(within(row).getByText("not backtested")).toBeInTheDocument();
@@ -330,8 +336,10 @@ describe("W6 static results", () => {
     const t = fake(w6({ [`GET ${R}/funnel`]: (req) => (req.query?.scenario === "parking-benchmark" ? { status: 400, body: { code: "no_scenario", reason: "This run has no such scenario.", items: ["syn-bill"] } } : ok([])), [`GET ${R}/counties`]: (req) => (req.query?.scenario === "parking-benchmark" ? { status: 422, body: { code: "bad_request", reason: "The request is not valid.", items: ["query.scenario: Field required"] } } : ok([])) }));
     mount(t, `/workbench/projects/p1/runs/${RUN}`);
     fireEvent.change(await screen.findByLabelText("Scenario"), { target: { value: "parking-benchmark" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Eligibility funnel" }));
     expect(await screen.findByText("This run has no such scenario.")).toBeInTheDocument();
-    expect(screen.getByText("query.scenario: Field required")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Counties" }));
+    expect(await screen.findByText("query.scenario: Field required")).toBeInTheDocument();
     expect(await screen.findByText("About 5 more homes; in 8 of 10 futures between 1 and 9.")).toBeInTheDocument();
   });
 

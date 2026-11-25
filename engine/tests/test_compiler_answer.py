@@ -589,7 +589,7 @@ def test_prompt_limits_registry_fields_and_law_dates() -> None:
     text = answer.build_system_prompt(questions.load())
     assert "only when its meaning is exactly" in text
     assert "never a reference date" in text
-    assert answer.PROMPT_VERSION == "pieces-v5"
+    assert answer.PROMPT_VERSION == "pieces-v6"
 
 
 def test_a_floor_on_a_condition_number_is_read_as_the_condition(

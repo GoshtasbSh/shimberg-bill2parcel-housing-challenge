@@ -13,6 +13,7 @@ export type Project = S["Project"];
 export type ProjectSummary = S["ProjectSummary"];
 export type DraftView = S["DraftView"];
 export type BillLines = S["BillLines"];
+export type BillLine = S["BillLine"];
 export type MethodsView = S["MethodsView"];
 export type Rule = S["Rule"];
 export type RulesVersion = S["RulesVersion"];
@@ -38,12 +39,19 @@ export type ParcelHit = S["ParcelHit"];
 export type ParcelPayload = S["ParcelPayload"];
 export type ProviderChoice = S["ProviderChoice"];
 export type ModelList = S["ModelList"];
+// Draft rules question setup (team lead approval 2026-11-25): the cited list in topics, and a project's stars and own questions.
+export type QuestionList = S["QuestionList"];
+export type ProjectQuestions = S["ProjectQuestions"];
+export type CustomQuestion = S["CustomQuestion"];
+// Team lead 2026-11-25: the run's place map (city outlines and their change) for the results and parcel lookup.
+export type PlaceMap = S["PlaceMap"];
+export type AddressSuggestion = S["AddressSuggestion"];
 export type RuleOptions = S["RuleOptions"];
 export type ModelOut = S["ModelOut"];
 /** Step 6: what a compile sends besides the first reader: the second reader and tie-breaker, or one reader only. */
 export type Roles = { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean };
 
-export type Method = "GET" | "POST" | "PATCH" | "DELETE";
+export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /** One request: the concrete path (with ids), the OpenAPI path template it fills (the fixture key), and an optional JSON body. */
 export type WbRequest = { method: Method; path: string; template: string; query?: Record<string, string>; body?: unknown; key?: string };
@@ -141,6 +149,10 @@ export function workbenchApi(t: Transport) {
     cancelJob: (jobId: string) => call<Job>("POST", "/api/jobs/{job_id}/cancel", { job_id: jobId }),
     listLayers: () => call<LayerOut[]>("GET", "/api/layers"),
     compileLog: (id: string) => call<CompileLog>("GET", `${P}/compile/log`, { project_id: id }),
+    // Draft rules question setup (team lead approval 2026-11-25): a star only orders the review; own questions are asked by the next draft.
+    questionList: () => call<QuestionList>("GET", "/api/questions"),
+    projectQuestions: (id: string) => call<ProjectQuestions>("GET", `${P}/questions`, { project_id: id }),
+    saveQuestions: (id: string, body: ProjectQuestions) => call<ProjectQuestions>("PUT", `${P}/questions`, { project_id: id }, { body }),
     billText: (id: string, text: string) => call<BillInfo>("POST", `${P}/bill/text`, { project_id: id }, { body: { text } }),
     billUrl: (id: string, url: string) => call<BillInfo>("POST", `${P}/bill/url`, { project_id: id }, { body: { url } }),
     // V28b (A1-2): with the user's choice the body names the provider and the key goes in the header of this one request.
@@ -175,6 +187,10 @@ export function workbenchApi(t: Transport) {
     runFunnel: (id: string, runId: string, scenario: string) => call<FunnelStage[]>("GET", `${P}/runs/{run_id}/funnel`, { project_id: id, run_id: runId }, { query: { scenario } }),
     // Session V27 (F6 WP1): the W6 sliders over V25's routes. evaluate answers the point at once (200), or the job the server made of a
     // point too slow for the live lane (202, D-4.6); readPoint reads a saved point back, null while it is not made yet (404 no_point).
+    // Team lead 2026-11-25: type-ahead over the run's parcel addresses and any US address (geocoder), and the parcel at a point.
+    suggestParcels: (id: string, runId: string, q: string) => call<AddressSuggestion[]>("GET", `${P}/runs/{run_id}/parcels/suggest`, { project_id: id, run_id: runId }, { query: { q } }),
+    parcelAt: (id: string, runId: string, lat: number, lon: number) => call<ParcelHit>("GET", `${P}/runs/{run_id}/parcels/at`, { project_id: id, run_id: runId }, { query: { lat: String(lat), lon: String(lon) } }),
+    placeMap: (id: string, runId: string, scenario: string) => call<PlaceMap>("GET", `${P}/runs/{run_id}/places/map`, { project_id: id, run_id: runId }, { query: { scenario } }),
     listLevers: (id: string, runId: string) => call<LeverOut[]>("GET", `${P}/runs/{run_id}/levers`, { project_id: id, run_id: runId }),
     evaluate: async (id: string, runId: string, lever: string, level: number): Promise<{ kind: "point"; point: unknown } | { kind: "job"; job_id: string }> => {
       const template = `${P}/runs/{run_id}/evaluate`;

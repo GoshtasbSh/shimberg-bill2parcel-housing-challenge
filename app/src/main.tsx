@@ -10,9 +10,12 @@ import { setStaticLatest } from "./data/defaultRun";
 import { APP_BASENAME } from "./routes/basename";
 import { installFigmaMode } from "./figma/install";
 import { enableStudy } from "./study/entry";
+import { applyStoredTheme } from "./kit/theme";
 
 // Session F1: the FIGMA PIXEL GATE bootstrap exists only in `vite build --mode figma`; other builds fold this away.
 if (import.meta.env.MODE === "figma") installFigmaMode();
+// Team lead 2026-11-25: the remembered Light, Dark or System choice is applied before the first render (figma mode keeps its own).
+else applyStoredTheme();
 
 const study = import.meta.env.MODE === "figma" && enableStudy();
 const Study = study ? lazy(() => import("./study/Study")) : null;

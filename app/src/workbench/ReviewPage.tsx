@@ -4,7 +4,7 @@
 // and POST /rules/commit with base_hash from the last DraftView. One rule at a time by a named reviewer: there is no bulk approval.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, type CompileLog, type DraftView, type RuleOptions, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
+import { ApiError, type BillLine, type CompileLog, type DraftView, type RuleOptions, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { ClauseQuote } from "../kit/Evidence";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -25,7 +25,17 @@ import { ExtractionCheck } from "./ExtractionCheck";
 import { MeaningFields } from "./MeaningFields";
 import "./workbench.css";
 
-type Data = { project: Project; draft: DraftView | null; rules: RulesVersion[]; runs: RunSummary[]; jobs: Job[]; layers: LayerOut[] | null; log: CompileLog | null; options: RuleOptions | null };
+type Data = {
+  project: Project;
+  draft: DraftView | null;
+  rules: RulesVersion[];
+  runs: RunSummary[];
+  jobs: Job[];
+  layers: LayerOut[] | null;
+  log: CompileLog | null;
+  options: RuleOptions | null;
+  lines?: BillLine[] | null;
+};
 type K = (p?: string) => string | undefined;
 type DialogKind = "commit" | "reject" | "edit";
 /** The figma frame and state_id each dialog is (routes.json, links.json W3 -> W3c / W3d / W3e). */
@@ -551,7 +561,7 @@ function Phone({ d, draft, rule, k, acts, reviewer, version, review, reader, liv
   return (
     <div className="wbp" {...fk(k())}>
       <header className="wbp-top" onKeyDown={onMenuKey} {...fk(k("Phone top bar[0]"))}>
-        <Brand figmaKey={k("Phone top bar[0]/Brand[0]")} />
+        <Brand variant="mark" figmaKey={k("Phone top bar[0]/Brand[0]")} />
         <span className="wb-tag" {...fk(k("Phone top bar[0]/Frame[0]"))}><span {...fk(k("Phone top bar[0]/Frame[0]/Workbench[0]"))}>{COPY.workbench}</span></span>
         <span className="wb-fill" aria-hidden="true" />
         {/* F5r WP-C (WCAG 1.4.10): the drawn bill chip is the disclosure of the workbench sidebar (switcher and sections). */}
@@ -627,7 +637,9 @@ export default function ReviewPage(): React.JSX.Element {
   const load = useLoad<Data>(async () => {
     const project = await api.getProject(id);
     const [draft, rules, runs, jobs, layers, log, options] = await Promise.all([absent(api.getDraft(id)), api.listRules(id), api.listRuns(id), api.listJobs(id), absent(api.listLayers()), absent(api.compileLog(id)), absent(api.ruleOptions())]);
-    return { project, draft, rules, runs, jobs, layers, log, options };
+    // Team lead 2026-11-25: the conflict cards show each value in its bill lines (live only; a bill that cannot be read shows quotes).
+    const lines = FIGMA || !draft ? null : await api.billLines(id).then((b) => b.lines, () => null);
+    return { project, draft, rules, runs, jobs, layers, log, options, lines };
   }, [api, id]);
   const [patched, setPatched] = useState<DraftView | null>(null);
   const [reviewer, setReviewer] = useState("");
@@ -638,6 +650,7 @@ export default function ReviewPage(): React.JSX.Element {
   const [dlgError, setDlgError] = useState<unknown>(null);
   const [notice, setNotice] = useState<{ error?: unknown; ok?: string } | null>(null);
   const [reviewerErr, setReviewerErr] = useState<string[]>([]);
+  const [show, setShow] = useState<{ id: string; n: number } | null>(null);
   const whyId = useId();
   const undecidedId = useId();
   const figmaRead = useRef(FIGMA && !phone); // the W3 frame draws Read checked; the M8 frame draws it unchecked
@@ -793,6 +806,7 @@ export default function ReviewPage(): React.JSX.Element {
     draft && !FIGMA ? (
       <ScrollReview
         pageHeading={phone}
+        show={show}
         projectId={id}
         bill={bill}
         draft={draft}
@@ -803,7 +817,23 @@ export default function ReviewPage(): React.JSX.Element {
         notice={
           <>
             {noticeEl}
-            <ExtractionCheck draft={draft} log={d.log} canAct={canAct} busy={busy} whyId={whyId} onDecide={(keep, drop) => void decide(keep, drop)} />
+            <ExtractionCheck
+              draft={draft}
+              log={d.log}
+              lines={d.lines ?? undefined}
+              canAct={canAct}
+              busy={busy}
+              whyId={whyId}
+              onDecide={(keep, drop) => void decide(keep, drop)}
+              onRule={(ruleId, act) => {
+                if (act === "approve") void patch(ruleId, approveBody(draft.hash, reviewer), false);
+                else if (act === "show") setShow({ id: ruleId, n: Date.now() });
+                else {
+                  open(act);
+                  setFocusId(ruleId); // after open, which pins the old focus
+                }
+              }}
+            />
           </>
         }
         commit={

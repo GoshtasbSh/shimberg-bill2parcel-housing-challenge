@@ -1,6 +1,6 @@
 # Third-party notices (draft for the release)
 
-This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five new dependencies added by the lead on 2026-11-23 for the bill piece reader) with its licence, and says exactly what the five flagged runtime dependencies bundle, from each package's own metadata and licence files. Session F7 drafted it at the project lead's request on 2026-11-22 from the offline licence scan (`make sbom-local`, `tools/sbom_local.py`) on main 80c4f4c. It is a list of facts for the team lead's review, not legal advice.
+This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five new dependencies added by the lead on 2026-11-23 for the bill piece reader; rapidfuzz, geopy and geopy's one dependency geographiclib added by the lead on 2026-11-25 for the parcel lookup's address type-ahead, licences read from the installed package metadata) with its licence, and says exactly what the five flagged runtime dependencies bundle, from each package's own metadata and licence files. Session F7 drafted it at the project lead's request on 2026-11-22 from the offline licence scan (`make sbom-local`, `tools/sbom_local.py`) on main 80c4f4c. It is a list of facts for the team lead's review, not legal advice.
 
 ## 1. What this covers and how it was read
 
@@ -13,7 +13,7 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
 
 ## 2. Runtime dependencies
 
-### 2.1 Python (43)
+### 2.1 Python (46)
 
 | Dependency | Version | Licence | Where the licence was read | Flag |
 | --- | --- | --- | --- | --- |
@@ -32,6 +32,8 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
 | duckdb | 1.5.6 | MIT | classifier | - |
 | et-xmlfile | 2.0.0 | MIT | License field | - |
 | fastapi | 0.141.1 | MIT | License-Expression | - |
+| geographiclib | 2.1 | MIT | License field | - |
+| geopy | 2.5.0 | MIT | License field and classifier | - |
 | h11 | 0.16.0 | MIT | License field | - |
 | idna | 3.20 | BSD-3-Clause | License-Expression | - |
 | numpy | 2.5.3 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | License-Expression | see section 3 |
@@ -52,6 +54,7 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
 | pyproj | 3.8.0 | MIT | License-Expression | - |
 | python-multipart | 0.0.32 | Apache-2.0 | License-Expression | - |
 | pyyaml | 6.0.3 | MIT | License field | - |
+| rapidfuzz | 3.14.6 | MIT | License-Expression | - |
 | scipy | 1.18.1 | BSD-3-Clause | licence text in dist-info (clauses read) | see section 3 |
 | shapely | 2.1.2 | BSD-3-Clause | License field | see section 3 |
 | starlette | 1.7.0 | BSD-3-Clause | License-Expression | - |

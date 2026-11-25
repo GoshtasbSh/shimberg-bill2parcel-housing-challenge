@@ -14,6 +14,14 @@ dependencies = [
     # argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1 (MIT-0), pycparser 3.12
     # (BSD-3-Clause), licences read from the installed package metadata.
     "argon2-cffi==25.1.0",
+    # The lead, 2026-11-25 (team lead approved): the parcel lookup's address type-ahead.
+    # RapidFuzz scores the store's site addresses; geopy's Photon geocoder finds any US
+    # address (photon.komoot.io, OpenStreetMap data, ODbL). Licences read from the
+    # installed package metadata: rapidfuzz 3.14.6 MIT (License-Expression), geopy
+    # 2.5.0 MIT (License field and classifier), its one dependency geographiclib 2.1
+    # MIT (License field). geopy's requests and aiohttp extras are not installed.
+    "rapidfuzz==3.14.6",
+    "geopy==2.5.0",
 ]
 
 [build-system]

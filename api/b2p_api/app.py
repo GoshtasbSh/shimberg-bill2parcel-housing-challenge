@@ -134,6 +134,7 @@ KEY_HEADER = "X-B2P-LLM-Key"
 KEY_MAX = 512  # estimate: provider keys seen are under 200 characters
 # V05d: a shorter key is refused (b2p MIN_KEY_CHARS, an estimate; see provider.py).
 KEY_MIN = MIN_KEY_CHARS
+GEOCODERS = ("photon", "off")  # B2P_GEOCODER values; the first is the default
 
 
 class ApiError(BaseModel):
@@ -185,6 +186,9 @@ class Settings:
     evaluate_per_min: int = EVALUATE_PER_MIN
     jobs_per_user: int = JOBS_PER_USER
     session_hours: int = SESSION_HOURS
+    # The lead, 2026-11-25: the parcel lookup's outside address geocoder, "photon"
+    # (photon.komoot.io, loopback binds only) or "off" (B2P_GEOCODER).
+    geocoder: str = "photon"
 
 
 def _path(value: str) -> Path:
@@ -302,6 +306,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         raise ValueError(
             "B2P_API_COUNTIES must be a comma list of county numbers."
         ) from None
+    geocoder = get("B2P_GEOCODER", GEOCODERS[0]).lower()
+    if geocoder not in GEOCODERS:
+        raise ValueError("B2P_GEOCODER must be photon or off.")
     if set(counties) != {11} and get("B2P_STATEWIDE") != "1":
         raise ValueError(
             "B2P_API_COUNTIES: Alachua only (11) on this machine (team lead rule A3, "
@@ -357,6 +364,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         session_hours=_whole(
             get("B2P_API_SESSION_HOURS"), "B2P_API_SESSION_HOURS", SESSION_HOURS, 1, 24
         ),
+        geocoder=geocoder,
     )
 
 
@@ -887,8 +895,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         exports,
         jobs,
         layers,
+        lookup,
         parcels,
+        placemap,
         projects,
+        questions,
         review,
         runs,
     )
@@ -970,7 +981,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(evaluate.router, prefix="/api")
     app.include_router(amend.router, prefix="/api")
     app.include_router(parcels.router, prefix="/api")
+    app.include_router(lookup.router, prefix="/api")
+    lookup.hide_lookup_text()  # the access log never shows what was typed
     app.include_router(exports.router, prefix="/api")
+    app.include_router(questions.router, prefix="/api")
+    app.include_router(placemap.router, prefix="/api")
     _register_figure_schema(app)
     return app
 

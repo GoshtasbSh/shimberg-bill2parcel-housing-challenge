@@ -837,3 +837,232 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-xtable tr.none th{color:var(--status-warn-text)}
 .wb-xnone{color:var(--status-warn-text)}
 .wb-xbyq .wb-xlink{margin-left:6px}
+
+/* Draft rules question setup (team lead approval 2026-11-25, Figma W2a and W2c): topic tiles with stars, the opened topic, the catch-all
+   and the user's own questions. Colors are the B2P tokens only, so light, dark and print follow the theme. */
+.wq{display:flex;flex-direction:column;gap:14px;margin-top:18px;padding:22px}
+.wq h2,.wq-own h2{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking);color:var(--text-primary)}
+.wq-head{display:flex;align-items:flex-start;gap:12px}
+.wq-headtext{flex:1;min-width:0}
+.wq-sub{margin:2px 0 0;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wq-legend{margin:0;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.wq-legend.accent{color:var(--accent-text);font-weight:500}
+.wq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.wq-tile{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface)}
+.wq-tile.off{border-style:dashed;background:var(--bg-surface-2)}
+.wq-tile.off .wq-name,.wq-tile.off .wq-fields{color:var(--text-tertiary)}
+.wq-ask-box{display:inline-flex;align-items:center;gap:6px;min-height:32px;margin:-6px -4px 0 0;padding:0 4px;font-size:12px;line-height:16px;color:var(--text-secondary);cursor:pointer}
+.wq-ask-box input{width:16px;height:16px;margin:0;accent-color:var(--accent-default);cursor:pointer}
+.wq-legend.warn{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wq-tile.quiet .wq-name{color:var(--text-secondary)}
+.wq-tiletop{display:flex;align-items:flex-start;gap:8px}
+.wq-name{flex:1;min-width:0;font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary)}
+.wq-count{font-size:12px;line-height:16px;color:var(--text-secondary)}
+.wq-fields{font-family:var(--font-mono);font-size:12px;line-height:16px;color:var(--text-tertiary);overflow-wrap:anywhere}
+.wq-open{align-self:flex-start;margin-top:auto;padding:4px 0;border:0;background:none;color:var(--accent-text);font:inherit;font-size:12px;line-height:16px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.wq-pill{display:inline-flex;align-self:flex-start;padding:2px 8px;border-radius:6px;font-size:12px;line-height:16px;white-space:nowrap}
+.wq-pill.good{background:var(--status-good-bg);color:var(--status-good-text)}
+.wq-pill.none{background:var(--bg-inset);color:var(--text-tertiary)}
+.wq-pill.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wq-pill.mono{font-family:var(--font-mono)}
+.wq-panel{padding:14px 16px;border-radius:10px;background:var(--bg-surface-2)}
+.wq-panelhead{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary)}
+.wq-panel ul{display:flex;flex-direction:column;gap:10px;margin:0;padding:0 0 0 22px;list-style:none}
+.wq-panel li{display:flex;flex-direction:column;gap:2px}
+.wq-ask{font-size:14px;line-height:20px;color:var(--text-primary)}
+.wq-ask.strong{font-weight:500}
+.wq-src{font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wq-catch{display:flex;align-items:center;gap:10px;margin:0;font-size:12px;line-height:16px;color:var(--text-tertiary)}
+.wq-catch.warn{padding:12px 14px;border:1px solid var(--status-warn-text);border-radius:10px;color:var(--text-secondary)}
+.wq-own{display:flex;flex-direction:column;gap:12px;margin-bottom:16px;padding:20px}
+.wq-form{display:flex;flex-direction:column;gap:8px;padding:12px;border:2px solid var(--accent-default);border-radius:10px}
+.wq-label{font-size:13px;line-height:20px;font-weight:500;color:var(--text-secondary)}
+.wq-form textarea,.wq-form select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line-control);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font:inherit;font-size:14px;line-height:20px}
+.wq-form textarea{resize:vertical}
+.wq-segbox{margin:0;padding:0;border:0;min-width:0}
+.wq-segbox legend{margin-bottom:4px;padding:0}
+.wq-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:2px;border-radius:8px;background:var(--bg-inset)}
+.wq-seg label{position:relative;display:flex;align-items:center;justify-content:center;min-height:32px;border-radius:6px;font-size:12px;line-height:16px;color:var(--text-secondary);cursor:pointer}
+.wq-seg label.on{background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--elevation-1-card)}
+.wq-seg input{position:absolute;opacity:0;width:1px;height:1px}
+.wq-seg label:focus-within{outline:2px solid var(--accent-default);outline-offset:1px}
+.wq-addrow{display:flex;align-items:center;gap:8px}
+.wq-addrow .wq-sub{flex:1}
+.wq-mine{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.wq-mine li{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line-default)}
+.wq-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wq-link{padding:4px 0;border:0;background:none;color:var(--text-tertiary);font:inherit;font-size:13px;cursor:pointer}
+.wq-link:hover{color:var(--status-bad-text)}
+.wq-warn{margin:0;padding:10px 12px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:12px;line-height:16px}
+
+/* Conflict values in their bill lines (team lead 2026-11-25): one line of context each side, the cited lines marked, the quote highlighted. */
+.wb-xctx{margin:6px 0 8px;padding:8px 10px;border-left:3px solid var(--line-strong);border-radius:6px;background:var(--bg-inset);font-size:13px;line-height:20px;color:var(--text-secondary)}
+.wb-xline{display:flex;gap:10px}
+.wb-xline.cited{color:var(--text-primary)}
+.wb-xno{flex:none;width:2.5em;text-align:right;font-family:var(--font-mono);font-size:12px;color:var(--text-tertiary)}
+.wb-xctx mark{background:var(--accent-soft);color:var(--text-primary);border-radius:3px;padding:0 1px}
+.wb-xacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+/* The run's place map (team lead 2026-11-25): cities and unincorporated land on the diverging data scale over the basemap. */
+.pm{display:flex;flex-direction:column;gap:12px;margin-top:18px;padding:20px}
+.pm-title{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;color:var(--text-primary)}
+.pm-what{margin:0;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.pm-body{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:900px){.pm-body{grid-template-columns:1fr}}
+.pm-fig{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.pm-frame{position:relative;width:100%;overflow:hidden;border-radius:10px;background:var(--map-water)}
+.pm-detail{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface-2)}
+.pm-detail h3{margin:0;font-size:16px;line-height:24px;font-weight:600;color:var(--text-primary)}
+.pm-big{margin:0;font-size:var(--type-number-m-size,24px);line-height:32px;font-weight:600;color:var(--text-primary)}
+.pm-sub,.pm-read{margin:0;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.pm-detail dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:6px 0;font-size:13px;line-height:20px}
+.pm-detail dt{color:var(--text-tertiary)}
+.pm-detail dd{margin:0;color:var(--text-primary)}
+.pm-svg{position:absolute;inset:0;width:100%;height:100%}
+.pm-area{fill-opacity:.7;stroke:var(--text-primary);stroke-width:1;cursor:pointer}
+.pm-area:hover{fill-opacity:.85}
+.pm-area.picked{stroke-width:3;fill-opacity:.9}
+.pm-county{stroke:var(--text-primary);stroke-width:2}
+.pm-area.gain-1,.pm-sw.gain-1{fill:var(--data-gain-1);background:var(--data-gain-1)}
+.pm-area.gain-2,.pm-sw.gain-2{fill:var(--data-gain-2);background:var(--data-gain-2)}
+.pm-area.gain-3,.pm-sw.gain-3{fill:var(--data-gain-3);background:var(--data-gain-3)}
+.pm-area.loss-1,.pm-sw.loss-1{fill:var(--data-loss-1);background:var(--data-loss-1)}
+.pm-area.loss-2,.pm-sw.loss-2{fill:var(--data-loss-2);background:var(--data-loss-2)}
+.pm-area.loss-3,.pm-sw.loss-3{fill:var(--data-loss-3);background:var(--data-loss-3)}
+.pm-area.zero,.pm-sw.zero{fill:var(--data-zero);background:var(--data-zero)}
+.pm-legend{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;line-height:16px;color:var(--text-secondary)}
+.pm-scale{display:inline-flex}
+.pm-sw{width:18px;height:10px}
+.pm-base{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.pm-table{width:100%}
+.pm-table tr.picked{background:var(--accent-soft)}
+.pm-pick{padding:0;border:0;background:none;color:var(--accent-text);font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.wpl-overview{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.wpl-tip{margin:0;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.wb-content:has(> .pm-wide){flex-wrap:wrap}
+.pm-wide{flex:1 0 100%;min-width:0}
+.pm-wide .pm{margin-top:0;margin-bottom:32px}
+
+/* The Light, Dark, System switch (team lead 2026-11-25). */
+.theme-switch{display:inline-flex;gap:2px;margin:0;padding:2px;border:1px solid var(--line-default);border-radius:8px;background:var(--bg-inset)}
+.theme-switch button{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border:0;border-radius:6px;background:none;font:inherit;font-size:12px;line-height:16px;color:var(--text-secondary);cursor:pointer}
+.theme-switch button.on{background:var(--bg-surface);color:var(--text-primary);box-shadow:var(--elevation-1-card)}
+.theme-switch button:focus-visible{outline:2px solid var(--accent-default);outline-offset:1px}
+
+/* Map-first Results (team lead 2026-11-25, Figma R1a): answer and ranked places left, the map right, tabs underneath. */
+.rr{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px;padding-bottom:32px}
+.rr-head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.rr-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.rr-h1{font-size:var(--type-heading-h1-size,30px);line-height:var(--type-heading-h1-line,38px)}
+.rr-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.rr-chips .chip{padding:2px 8px;border-radius:6px;background:var(--bg-inset);color:var(--text-secondary);font-size:12px;line-height:18px}
+.rr-hero{display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:20px;align-items:start}
+.rr-answer{padding:20px;gap:12px}
+.rr-places{display:flex;flex-direction:column;gap:8px;width:100%;padding-top:14px;border-top:1px solid var(--line-default)}
+.rr-h2{margin:0;display:flex;align-items:baseline;gap:8px;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;color:var(--text-primary)}
+.rr-h2 span{font-size:12px;font-weight:400;color:var(--text-tertiary)}
+.rr-map{position:sticky;top:12px;min-width:0}
+.rr-tier{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--line-default);border-radius:14px;background:var(--map-water)}
+.rr-tier-top{display:flex}
+.rr-tabs{padding:6px 20px 20px}
+.rr-tablist{display:flex;gap:24px;border-bottom:1px solid var(--line-default);margin-bottom:16px;overflow-x:auto}
+.rr-tablist button{padding:12px 0 10px;border:0;border-bottom:2px solid transparent;background:none;font:inherit;font-size:14px;font-weight:500;color:var(--text-secondary);cursor:pointer;white-space:nowrap}
+.rr-tablist button[aria-selected="true"]{color:var(--text-primary);border-bottom-color:var(--accent-default)}
+.rr-tablist button:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
+@media (max-width:1100px){.rr-hero{grid-template-columns:1fr}.rr-map{position:static}}
+
+/* The map canvas with its overlays (Results and Parcel lookup). */
+.mc{position:relative;border:1px solid var(--line-default);border-radius:14px;overflow:hidden;background:var(--map-water)}
+.mc-frame{position:relative;width:100%;max-height:calc(100vh - 170px);margin:0 auto}
+.mc-tl{position:absolute;top:12px;left:12px}
+.mc-tr{position:absolute;top:12px;right:12px}
+.mc-card{position:absolute;top:56px;right:12px;width:min(300px,calc(100% - 24px))}
+.mc-legend{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:5px;padding:10px 12px;border-radius:10px;background:var(--bg-surface);box-shadow:var(--elevation-1-card);font-size:12px;line-height:16px;color:var(--text-secondary)}
+.mc-legend-title{font-weight:500;color:var(--text-primary)}
+.mc-legend .pm-sw{width:24px}
+.mc-legend-ends{display:flex;justify-content:space-between;gap:12px}
+.mc-credit{position:absolute;right:12px;bottom:8px;font-size:11px;color:var(--text-tertiary)}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--bg-surface);box-shadow:var(--elevation-1-card)}
+.seg button{min-height:30px;padding:0 12px;border:0;border-radius:7px;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--text-secondary);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--text-primary);color:var(--text-inverse)}
+.seg button:focus-visible{outline:2px solid var(--accent-default);outline-offset:1px}
+
+/* The ranked place list. */
+.pr{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.pr-row{display:grid;grid-template-columns:12px minmax(0,1fr) 72px 64px;align-items:center;gap:10px;width:100%;padding:7px 10px;border:1px solid transparent;border-radius:8px;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--text-secondary)}
+.pr-row:hover{background:var(--bg-surface-2)}
+.pr-row.on{background:var(--accent-soft);border-color:var(--accent-default);color:var(--text-primary)}
+.pr-row:focus-visible{outline:2px solid var(--accent-default);outline-offset:1px}
+.pr-name{font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-bar{display:flex;height:8px;border-radius:4px;background:var(--bg-inset);overflow:hidden}
+.pr-bar.neg{justify-content:flex-end}
+.pr-bar .pm-sw{height:8px}
+.pr-num{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;color:var(--text-primary)}
+.pm-sw.sq{width:10px;height:10px;border-radius:2px}
+
+/* The picked place's card on the map. */
+.pc{display:flex;flex-direction:column;gap:6px;padding:14px 16px 16px;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface);box-shadow:0 8px 24px rgb(0 0 0 / 18%)}
+.pc-head{display:flex;align-items:center;gap:8px}
+.pc-head h3{flex:1;margin:0;font-size:16px;line-height:24px;font-weight:600;color:var(--text-primary)}
+.pc-x{display:inline-flex;padding:6px;border:0;border-radius:6px;background:none;color:var(--text-tertiary);cursor:pointer}
+.pc-x:hover{background:var(--bg-surface-2)}
+.pc-big{margin:0;font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary)}
+.pc-big.neg{color:var(--status-bad-text)}
+.pc-big.pos{color:var(--status-good-text)}
+.pc-sub,.pc-read{margin:0;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.pc-read{font-size:12px;line-height:18px}
+.pc-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+
+/* The address type-ahead (Parcel lookup, Figma R2a). */
+.ab{position:relative}
+.ab-field{display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;border:1px solid var(--line-control);border-radius:10px;background:var(--bg-surface);color:var(--text-secondary)}
+.ab-field:focus-within{border-color:var(--accent-default);box-shadow:0 0 0 1px var(--accent-default)}
+.ab-field input{flex:1;min-width:0;min-height:44px;border:0;background:none;font:inherit;font-size:15px;color:var(--text-primary);outline:none}
+.ab-clear{display:inline-flex;padding:6px;border:0;border-radius:6px;background:none;color:var(--text-tertiary);cursor:pointer}
+.ab-pop{position:absolute;z-index:20;top:calc(100% + 6px);left:0;right:0;max-height:420px;overflow:auto;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-surface);box-shadow:0 12px 32px rgb(0 0 0 / 18%)}
+.ab-pop>ul,.ab-pop ul ul{margin:0;padding:0;list-style:none}
+.ab-group{display:block;padding:10px 14px 4px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-tertiary)}
+.ab-opt{display:flex;align-items:center;gap:10px;padding:9px 14px;cursor:pointer;color:var(--text-secondary)}
+.ab-opt.on{background:var(--accent-soft);color:var(--accent-text)}
+.ab-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.ab-main{font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary)}
+.ab-sub{font-size:12px;line-height:16px;color:var(--text-secondary)}
+.ab-sub.mono{font-family:var(--font-mono)}
+.ab-tag{padding:2px 8px;border-radius:6px;font-size:12px;white-space:nowrap}
+.ab-tag.warn{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.ab-foot{margin:0;padding:8px 14px;border-top:1px solid var(--line-default);font-size:12px;color:var(--text-tertiary)}
+.ab-none{margin:8px 0 0;font-size:13px;color:var(--text-secondary)}
+
+/* Live Parcel lookup (team lead 2026-11-25, Figma R2a to R2c): the search panel left, a full-height map right. */
+.lk{flex:1;min-width:0;display:grid;grid-template-columns:minmax(360px,420px) minmax(0,1fr);min-height:calc(100vh - 56px)}
+.lk-side{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line-default);background:var(--bg-surface)}
+.lk-top{display:flex;flex-direction:column;gap:10px;padding:24px 24px 16px;border-bottom:1px solid var(--line-default)}
+.lk-kicker{margin:0;font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary)}
+.lk-lede{margin:0 0 4px;font-size:13px;line-height:20px;color:var(--text-secondary)}
+.lk-status{margin:0;font-size:13px;color:var(--text-secondary)}
+.lk-list{display:flex;flex-direction:column;gap:10px;padding:18px 24px 24px;overflow:auto}
+.lk-listhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lk-places,.lk-hits{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+.lk-place,.lk-hit{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:14px;line-height:20px;text-align:left;color:var(--text-primary);cursor:pointer}
+.lk-place:hover,.lk-hit:hover,.lk-place:focus-visible,.lk-hit:focus-visible{background:var(--accent-soft);outline:none}
+.lk-hit{flex-direction:column;align-items:flex-start;gap:0}
+.lk-haddr{font-weight:500}
+.lk-hid{font-size:12px;color:var(--text-secondary)}
+.lk-side>.wpl-drawer{width:auto;border-left:0;padding:20px 24px 24px;overflow:auto}
+.lk-map{position:relative;min-width:0;padding:16px;background:var(--map-water)}
+.lk-map>.mc{height:100%;border:0;border-radius:12px}
+.lk-map>.mc .mc-frame{max-height:calc(100vh - 90px)}
+.lk-map>.wpl-sketch{position:static;inset:auto;height:100%;justify-content:center}
+.lk-map .wpl-basebar{max-width:none}
+@media (max-width:1000px){.lk{grid-template-columns:1fr}.lk-side{border-right:0}.lk-map{min-height:480px}}
+.ab-field input:focus,.ab-field input:focus-visible{outline:none;box-shadow:none;background:none}
+.ab-field input::-webkit-search-cancel-button,.ab-field input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.lk-map{position:sticky;top:0;align-self:start;height:calc(100vh - 56px);box-sizing:border-box;display:flex;flex-direction:column}
+.lk-map>.mc{flex:1;height:auto;display:flex;flex-direction:column;justify-content:center}
+.lk-map>.mc .mc-frame{max-height:calc(100vh - 88px)}
+.lk-map>.wpl-sketch{flex:1;height:auto}
+.lk-map .wpl-basemap{max-height:calc(100vh - 140px)}
+@media (max-width:1000px){.lk-map{position:static;height:auto;min-height:480px}}
+/* The theme switch (2026-11-25) must stay on screen: a long top-bar title (a run id) wraps instead of pushing it out. */
+.wb-top-title{min-width:0;overflow-wrap:anywhere}
+.wb-top .theme-switch{flex:none}

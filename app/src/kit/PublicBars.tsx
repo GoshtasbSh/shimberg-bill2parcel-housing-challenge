@@ -12,6 +12,7 @@ import { IconFileText } from "./figma-icons/file-text";
 import { IconMoon } from "./figma-icons/moon";
 import { IconSearch } from "./figma-icons/search";
 import { withBase } from "../routes/basename";
+import { setThemeChoice } from "./theme";
 
 /** True when the page shows the dark theme (data-theme, else the system preference). */
 export function isDarkTheme(): boolean {
@@ -22,7 +23,7 @@ export function isDarkTheme(): boolean {
 
 /** Flips data-theme on the root element between light and dark (the same rule as ThemeToggle in Controls.tsx). */
 export function toggleTheme(): void {
-  document.documentElement.setAttribute("data-theme", isDarkTheme() ? "light" : "dark");
+  setThemeChoice(isDarkTheme() ? "light" : "dark"); // remembered in this browser (team lead 2026-11-25)
 }
 
 /** The theme button's pressed state (dark shown), kept in step with each toggle; Session F2 (WP2) added it for WCAG 4.1.2. */

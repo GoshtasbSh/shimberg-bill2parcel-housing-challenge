@@ -3,6 +3,8 @@
 
 # Bill2Parcel
 
+<img src="docs/brand/bill2parcel-logo-and-name.png" alt="Bill2Parcel logo: a bill page turning into a parcel with a house" width="420">
+
 Bill2Parcel reads a Florida state housing bill, turns each clause into a development rule a person approves, and estimates the change in homes the bill would bring over five years, by county and place and summed to the state, with an uncertainty range. Florida is the state pack (`states/fl.yaml`); the engine runs per county and sums the counties to a state total, and so far it has run on one county (Alachua). Bills that tighten rules (permit caps, moratoria, down-zoning) are not modelled yet. Real data covers Alachua County today; the statewide run waits for the team lead's written approval (scope below).
 
 It implements the challenge's five benchmark scenarios (`rules/adu-benchmark.yaml`, `rules/fees-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/transit-benchmark.yaml`) and the Florida Live Local Act (`rules/livelocal.yaml` and its session-law files). On real Alachua data, Live Local rules r008, r095, r009, r011, r023 and r026 do not run yet: two parcel columns they need (`available_parking_dist_m`, `in_tod_area`) are not built, and the run lists them as missing.

@@ -57,6 +57,7 @@
 .brand-dots i:last-child{background:var(--accent-default)}
 .brand-word{font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600;letter-spacing:var(--type-heading-h3-tracking)}
 .brand-word b{font-weight:inherit;color:var(--accent-text)}
+.brand-mark{display:block;width:28px;height:28px;flex:none}
 
 /* Futures strip (20 dots): a 360 x 108 dot plot; marks are SVG so fractional Figma boxes antialias as Figma draws them. */
 .futures{position:relative;width:360px;height:108px;flex:none}
@@ -105,3 +106,4 @@ span[data-figma-key]:not(:has(*)){display:inline-block}
 /* Phone top bar selectors (TopBar.tsx): two equal columns; a long value wraps inside its pill instead of widening the page (1.4.10, 1.4.12). */
 .tb-phone-sel .pill{min-width:0;height:auto;min-height:44px;white-space:normal;overflow:visible;text-align:left;padding-top:6px;padding-bottom:6px}
 .tb-phone-crumbs nav{flex-wrap:wrap}
+

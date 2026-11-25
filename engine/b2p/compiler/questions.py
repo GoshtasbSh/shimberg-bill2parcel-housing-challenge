@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from b2p.fields import NOT_READ, REGISTRY
 from b2p.rules import YamlError, read_yaml
@@ -74,6 +74,97 @@ class QuestionBook(BaseModel):
     catch_all: CatchAll | None = None
 
 
+# A project's own questions (team lead approval 2026-11-25, Draft rules question setup):
+# asked of every piece after the cited set. Not cited: the user wrote them, and the
+# run's method note lists them so readers see what was added.
+CUSTOM_PREFIX = "custom_"
+CUSTOM_MAX = 10
+Answer = Literal["yes_no", "number", "date", "text"]
+_CUSTOM_OPS: dict[str, list[Op]] = {
+    "yes_no": ["set"],
+    "number": ["set", "at_least", "at_most"],
+    "date": ["set"],
+    "text": ["set"],
+}
+
+
+class CustomQuestion(BaseModel):
+    """One question a user added. Without an engine field its rules are kept under the
+    question's own id as field name, which the engine never reads (not modelled)."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^custom_[a-z0-9_]{1,40}$")
+    ask: str = Field(min_length=3, max_length=400)
+    answer: Answer
+    field: str | None = None
+
+    @field_validator("ask")
+    @classmethod
+    def _plain(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 3:
+            raise ValueError("a question needs words")
+        return v
+
+    @field_validator("field")
+    @classmethod
+    def _known(cls, v: str | None) -> str | None:
+        if v is not None and v not in REGISTRY:
+            raise ValueError(f"{v} is not an engine field")
+        return v
+
+
+def custom_question(c: CustomQuestion) -> Question:
+    """The Question a custom question is asked as (no citation: the user wrote it)."""
+    ask = c.ask
+    if c.field is None:
+        ask += f" Write any rule you find under the field name {c.id}."
+    return Question(
+        id=c.id,
+        dimension=f"Your question: {c.ask}",
+        ask=ask,
+        fields=[] if c.field is None else [c.field],
+        ops=list(_CUSTOM_OPS[c.answer]),
+        cites=[],
+    )
+
+
+def with_custom(
+    book: QuestionBook, custom: "list[CustomQuestion] | tuple[CustomQuestion, ...]"
+) -> QuestionBook:
+    """Return book with the custom questions after the cited ones; a repeated or
+    colliding id, or more than CUSTOM_MAX of them, is refused."""
+    if not custom:
+        return book
+    if len(custom) > CUSTOM_MAX:
+        raise QuestionsError(f"at most {CUSTOM_MAX} custom questions")
+    seen = {q.id for q in book.questions}
+    added: list[Question] = []
+    for c in custom:
+        if c.id in seen:
+            raise QuestionsError(f"{c.id}: the question id is used twice")
+        seen.add(c.id)
+        added.append(custom_question(c))
+    return book.model_copy(update={"questions": [*book.questions, *added]})
+
+
+def without(book: QuestionBook, skip: "list[str] | tuple[str, ...]") -> QuestionBook:
+    """Return book without the cited questions a user switched off (team lead
+    2026-11-25: every topic is asked by default; a user may skip some). The catch-all
+    is never skipped, so a rule of a skipped topic can still surface there. An unknown
+    id, or skipping every question, is refused."""
+    if not skip:
+        return book
+    ids = {q.id for q in book.questions}
+    unknown = sorted(set(skip) - ids)
+    if unknown:
+        raise QuestionsError(f"unknown questions to skip: {', '.join(unknown)}")
+    kept = [q for q in book.questions if q.id not in set(skip)]
+    if not kept:
+        raise QuestionsError("at least one cited question must be asked")
+    return book.model_copy(update={"questions": kept})
+
+
 def load(path: Path = DEFAULT_PATH, *, require_all_fields: bool = True) -> QuestionBook:
     """Read and check the question file.
 
@@ -133,3 +224,7 @@ def load(path: Path = DEFAULT_PATH, *, require_all_fields: bool = True) -> Quest
                 f"model fields not asked by any question: {', '.join(missing)}"
             )
     return book
+
+
+# The name the API reads the cited question list by (b2p.public).
+load_question_book = load

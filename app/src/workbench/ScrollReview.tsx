@@ -10,7 +10,14 @@ import { BillReader } from "./BillReader";
 import { valueText } from "./review";
 
 export type Act = "edit" | "reject";
-type Filter = "all" | "numbers" | "changed";
+export type Filter = "all" | "numbers" | "changed";
+
+/** The rules a review tab shows, in the order given. */
+export function reviewFilter(all: Rule[], filter: Filter, notUsed: Set<string>): Rule[] {
+  if (filter === "numbers") return all.filter((r) => !notUsed.has(r.field));
+  if (filter === "changed") return all.filter((r) => r.status === "rejected" || r.status === "edited");
+  return all;
+}
 
 /** Rules in the order they appear in the bill (cited line, then id); a rule without lines goes last. */
 export function billOrder(rules: Rule[]): Rule[] {
@@ -66,16 +73,15 @@ type Props = {
   onRestore: (ruleId: string) => void;
   /** The phone page has no other heading, so there the title is the page's h1; the desktop shell already gives one. */
   pageHeading?: boolean;
+  /** Bring this rule up in the panes (a conflict card's "Show in the bill"); n changes on every request, so the same rule can repeat. */
+  show?: { id: string; n: number } | null;
 };
 
-export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, reviewerField, commit, notice, onAct, onRestore, pageHeading = false }: Props): React.JSX.Element {
+export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, reviewerField, commit, notice, onAct, onRestore, pageHeading = false, show = null }: Props): React.JSX.Element {
   const notUsed = useMemo(() => new Set(draft.not_consumed ?? []), [draft.not_consumed]);
   const all = useMemo(() => billOrder(draft.rules_file.rules), [draft.rules_file.rules]);
   const [filter, setFilter] = useState<Filter>("all");
-  const shown = useMemo(
-    () => all.filter((r) => (filter === "all" ? true : filter === "numbers" ? !notUsed.has(r.field) : r.status === "rejected" || r.status === "edited")),
-    [all, filter, notUsed],
-  );
+  const shown = useMemo(() => reviewFilter(all, filter, notUsed), [all, filter, notUsed]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const active = shown.find((r) => r.id === activeId) ?? shown[0] ?? null;
   const list = useRef<HTMLDivElement>(null);
@@ -107,6 +113,17 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
     setActiveId(ruleId);
     el.focus({ preventScroll: true });
   }, []);
+
+  // A conflict card asked to show a rule: the filter goes back to All (the rule may be hidden), the panes come into view, the rule comes up.
+  useEffect(() => {
+    if (!show) return;
+    setFilter("all");
+    const t = window.setTimeout(() => {
+      list.current?.closest(".wrv-panes")?.scrollIntoView?.({ behavior: reduced() ? "auto" : "smooth", block: "start" });
+      bringUp(show.id);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [show, bringUp]);
 
   const onKey = (e: React.KeyboardEvent): void => {
     const t = e.target as HTMLElement;

@@ -154,3 +154,51 @@ describe("ExtractionCheck: status per question and the no-rule pieces (audit 202
     expect(items).toEqual(["Section 1, 125.01055(7)(f)1.", "Section 1, 125.01055(7)(n)"]);
   });
 });
+
+describe("conflict cards: read each value in the bill, then decide it like any rule (team lead 2026-11-25)", () => {
+  const ruleAt = (id: string, value: number, clause: string, line: number, quote: string) => ({
+    id, kind: "parameter", field: "height_max_stories", value, unit: "stories", op: "at_least", status: "pending", confidence: 0.9,
+    citation: { clause, line_start: line, line_end: line }, evidence_quote: quote,
+  });
+  const withLines = (): DraftView => {
+    const d = draft();
+    const rules = [ruleAt("r001", 3, D1, 11, "3 stories"), ruleAt("r002", 10, D3, 21, "the highest currently allowed")];
+    return { ...d, rules_file: { ...d.rules_file, rules } } as unknown as DraftView;
+  };
+  const LINES = [
+    { number: 10, text: "(d)1. A county may not restrict the height" },
+    { number: 11, text: "below 3 stories within one mile of a transit stop." },
+    { number: 12, text: "(d)2. Nothing in this paragraph applies to" },
+    { number: 20, text: "(d)3. The county may restrict height to" },
+    { number: 21, text: "the highest currently allowed for a building nearby." },
+    { number: 22, text: "(e) Parking requirements are reduced." },
+  ];
+
+  it("shows each value's bill lines around its quote, with the quote marked", () => {
+    render(<ExtractionCheck draft={withLines()} log={log} lines={LINES} canAct busy={false} whyId="w" onDecide={vi.fn()} onRule={vi.fn()} />);
+    const card = screen.getByRole("group", { name: /height_max_stories/ });
+    const ctx = within(card).getByRole("figure", { name: /r001 in the bill, lines 10 to 12/ });
+    expect(ctx.textContent).toMatch(/A county may not restrict the height/);
+    expect(ctx.textContent).toMatch(/Nothing in this paragraph/);
+    expect(within(ctx).getByText("3 stories").tagName).toBe("MARK");
+  });
+
+  it("each value has Approve, Edit, Reject and Show in the bill, like any rule card", () => {
+    const onRule = vi.fn();
+    render(<ExtractionCheck draft={withLines()} log={log} lines={LINES} canAct busy={false} whyId="w" onDecide={vi.fn()} onRule={onRule} />);
+    const card = screen.getByRole("group", { name: /height_max_stories/ });
+    fireEvent.click(within(card).getByRole("button", { name: "Approve r002" }));
+    expect(onRule).toHaveBeenLastCalledWith("r002", "approve");
+    fireEvent.click(within(card).getByRole("button", { name: "Edit r001" }));
+    expect(onRule).toHaveBeenLastCalledWith("r001", "edit");
+    fireEvent.click(within(card).getByRole("button", { name: "Reject r001" }));
+    expect(onRule).toHaveBeenLastCalledWith("r001", "reject");
+    fireEvent.click(within(card).getByRole("button", { name: "Show r002 in the bill" }));
+    expect(onRule).toHaveBeenLastCalledWith("r002", "show");
+  });
+
+  it("without the bill lines the quote alone is shown", () => {
+    render(<ExtractionCheck draft={withLines()} log={log} canAct busy={false} whyId="w" onDecide={vi.fn()} onRule={vi.fn()} />);
+    expect(screen.getByRole("group", { name: /height_max_stories/ }).textContent).toMatch(/3 stories/);
+  });
+});

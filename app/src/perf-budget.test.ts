@@ -46,7 +46,7 @@ describe("perf budget (ARCH-18, interim pre-V28)", () => {
   it("the lazy pages' marks and the lazy validator runtime are not in the first-route JS (V27)", () => {
     for (const [dir, mm] of [[out, m], [ms.dir, ms]] as const) {
       const first = mm.firstRouteJs.files.map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
-      expect(first).toContain("brand-dots"); // the probe is real: Brand is first-route
+      expect(first).toContain("brand-mark"); // the probe is real: Brand is first-route (team lead 2026-11-25: the logo mark)
       for (const probe of ["seal-disc", "tierchip", "srcmark", ">=55296&&"]) expect(first).not.toContain(probe);
     }
   });

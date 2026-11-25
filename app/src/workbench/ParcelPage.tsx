@@ -3,14 +3,17 @@
 // card: the A1-7 line first, the lot's store facts and scope, each side's best option with its yearly chance and five-year homes (p10 to
 // p90, before the county demand ceiling), What changed here and why (A2-8) and the priced options. Session V28b made it (WP3); figma
 // mode draws the frame's texts and decorative parcel grid from the design fixture, live mode the run's own numbers and the lot's sketch.
-import { useEffect, useId, useRef, useState } from "react";
-import { useParams } from "react-router";
-import type { ParcelHit, ParcelPayload } from "../api/workbench";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router";
+import type { AddressSuggestion, ParcelHit, ParcelPayload } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { GlyphText } from "../kit/GlyphText";
 import { counties } from "../map/flMapData";
 import { BASEMAPS, type Basemap, mercBox, tilesFor, zoomFor } from "./basemap";
+import { vocabLabel } from "../api/vocab";
+import { AddressBox } from "./AddressBox";
+import { countyTotal, MapCanvas, PlaceCard, PlaceMapPanel, placeLabel, signed, usePlaceMap } from "./PlaceMap";
 import { designTexts, FIGMA, keyer, useApi, useLoad } from "./client";
 import { NAV, PARCEL, PARCEL_FIGMA } from "./copy";
 import { designRects } from "./fixtureTransport";
@@ -30,6 +33,9 @@ type Side = Card["sides"][number];
 type K = (p?: string) => string | undefined;
 
 const RECT_CLASS = ["", " grey", " on"] as const;
+/** Florida DOR county number (11 Alachua to 77 Washington, alphabetical) to county FIPS (odd, alphabetical); Miami-Dade (DOR 23) is
+ *  FIPS 086 and the counties after it keep the odd series. */
+const fipsOf = (coNo: number): string => `12${String(coNo === 23 ? 86 : 2 * coNo - 21).padStart(3, "0")}`;
 const countyName = (fips: string) => counties.find((c) => c.fips === fips)?.name ?? fips;
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 const homes = (x: number) => x.toFixed(x < 10 ? 1 : 0);
@@ -57,7 +63,7 @@ export default function ParcelPage(): React.JSX.Element {
     <Shell frame={FRAME} active="parcel" project={d.project} side={side} title={NAV.parcel} tray={trayFor(d.jobs)} contentClass="wb-parcels">
       {/* QA 2026-11-23: one h1 per page like every workbench page; the W7 frame draws no title, so it is visually hidden. */}
       <h1 className="sr">{NAV.parcel}</h1>
-      {side.latestRun ? <Lookup projectId={id} runId={side.latestRun} k={k} /> : <p className="wpl-none" role="status">{PARCEL.noRun}</p>}
+      {side.latestRun ? (FIGMA ? <Lookup projectId={id} runId={side.latestRun} k={k} /> : <LiveLookup projectId={id} runId={side.latestRun} />) : <p className="wpl-none" role="status">{PARCEL.noRun}</p>}
     </Shell>
   );
 }
@@ -90,16 +96,34 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
     (opener.current?.isConnected ? opener.current : input.current)?.focus();
   }, [picked]);
 
-  const search = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
+  const find = async (raw: string): Promise<void> => {
     setError(null);
-    const text = q.trim();
+    const text = raw.trim();
     if (text.length < 2) return setHits([]);
     try {
       setHits(await api.findParcels(projectId, runId, text));
     } catch (err) {
       setError(err);
     }
+  };
+  const search = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    await find(q);
+  };
+  // Team lead 2026-11-25: the results map's "Find parcels in <city>" opens this page with ?q=<city>, and the search runs at once.
+  const [params] = useSearchParams();
+  const asked = FIGMA ? null : params.get("q");
+  useEffect(() => {
+    if (!asked) return;
+    setQ(asked);
+    void find(asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per asked text
+  }, [asked]);
+  const findCity = (city: string): void => {
+    setQ(city);
+    setPicked(null);
+    void find(city);
+    input.current?.focus();
   };
   const searchItem = FIGMA ? T(`${MAP}/Frame[1]`)[0] : undefined;
   return (
@@ -114,6 +138,13 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
         </div>
         {/* lead walk 2026-11-23: the live map sits beside the decorative grid, not in it (the grid is aria-hidden and 820 px wide) */}
         {!FIGMA && chosen && picked ? <Sketch projectId={projectId} runId={runId} hit={picked} scenario={scenario} /> : null}
+        {/* Team lead 2026-11-25: before a parcel is chosen the page shows where the run's change lands, city by city, not a blank map */}
+        {!FIGMA && !picked && runId && scenario ? (
+          <div className="wpl-overview">
+            <p className="wpl-tip">Search a parcel ID or a site address above, for example "1005 NW 13TH ST". Until then, here is where this run's change lands.</p>
+            <PlaceMapPanel projectId={projectId} runId={runId} scenario={scenario} county="Alachua" onFind={findCity} />
+          </div>
+        ) : null}
         <form className="wpl-search" role="search" onSubmit={(e) => void search(e)} {...fk(k(`${MAP}/Frame[1]`))}>
           <label htmlFor={searchId} className="sr">{PARCEL.searchLabel}</label>
           <Search size={16} {...fk(k(`${MAP}/Frame[1]/Icon/search[0]`))} />
@@ -126,7 +157,12 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
         {!FIGMA && (hits || error) ? (
           <div className="wpl-hits">
             {error ? <ErrorBox error={error} compact /> : null}
-            {hits && hits.length === 0 ? <p role="status">{PARCEL.noHits}</p> : null}
+            {hits && hits.length === 0 ? (
+              <p role="status">
+                {PARCEL.noHits} The search reads the county property appraiser's site addresses (street number and name, or a city). University
+                housing and other state land often has no site address there: try the parcel ID or a nearby street.
+              </p>
+            ) : null}
             {hits && hits.length ? (
               <ul aria-label={PARCEL.hits}>
                 {hits.map((h) => (
@@ -149,6 +185,143 @@ function Lookup({ projectId, runId, k }: { projectId: string; runId: string; k: 
   );
 }
 
+/** Team lead 2026-11-25 (Figma R2a to R2c): the live lookup. A search panel on the left (the type-ahead over the run's parcels and any US
+ *  address, the places to start from, a city's parcels, then the open parcel's card) and a full-height map on the right: the run's city
+ *  map until a parcel is open, then that parcel's sketch. A geocoded address is matched to the parcel at its point (GET .../parcels/at);
+ *  an address outside the run's counties says which county it is in. */
+function LiveLookup({ projectId, runId }: { projectId: string; runId: string }): React.JSX.Element {
+  const api = useApi();
+  const run = useLoad(() => api.getRun(projectId, runId), [api, projectId, runId]);
+  const scenario = run.state === "ready" ? run.data.manifest.scenarios[0] ?? "" : "";
+  const runCounties = run.state === "ready" ? (run.data.manifest.counties ?? []).map(fipsOf) : [];
+  const pm = usePlaceMap(projectId, runId, scenario);
+  const ready = scenario && pm.state === "ready" && pm.data.shapes.length ? pm.data : null;
+  const [picked, setPicked] = useState<ParcelHit | null>(null);
+  const [place, setPlace] = useState<string | null>(null);
+  const [city, setCity] = useState<{ name: string; hits: ParcelHit[] | null } | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [locating, setLocating] = useState(false);
+  const input = useRef<HTMLInputElement | null>(null);
+  const opener = useRef<string | null>(null); // the listed parcel that opened the card (the list re-renders while the card is open)
+  const wasOpen = useRef(false);
+  const suggest = useCallback((q: string) => api.suggestParcels(projectId, runId, q), [api, projectId, runId]);
+  useEffect(() => {
+    if (picked) {
+      wasOpen.current = true;
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const from = opener.current ? document.querySelector<HTMLButtonElement>(`[data-hit="${CSS.escape(opener.current)}"]`) : null;
+    (from ?? input.current)?.focus();
+  }, [picked]);
+  const open = (h: ParcelHit, from: string | null = null): void => {
+    opener.current = from;
+    setError(null);
+    setPicked(h);
+  };
+  const onPick = async (s: AddressSuggestion): Promise<void> => {
+    setError(null);
+    if (s.parcel_id && s.co_no !== null) {
+      return open({ parcel_id: s.parcel_id, co_no: s.co_no, county_fips: s.county_fips ?? "", address: s.label, city: null, zip: null });
+    }
+    if (s.lat === null || s.lon === null) return;
+    setLocating(true);
+    try {
+      open(await api.parcelAt(projectId, runId, s.lat, s.lon));
+    } catch (e) {
+      setPicked(null);
+      setError(e);
+    } finally {
+      setLocating(false);
+    }
+  };
+  const findCity = async (name: string): Promise<void> => {
+    setPicked(null);
+    setError(null);
+    setCity({ name, hits: null });
+    try {
+      const hits = await api.findParcels(projectId, runId, name);
+      setCity({ name, hits });
+    } catch (e) {
+      setCity(null);
+      setError(e);
+    }
+  };
+  // The results map's "Find parcels here" opens this page with ?q=<city>; the city's parcels list at once.
+  const [params] = useSearchParams();
+  const asked = params.get("q");
+  useEffect(() => {
+    if (asked) void findCity(asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per asked text
+  }, [asked]);
+  const shape = ready?.shapes.find((x) => x.id === place) ?? null;
+  const cities = ready ? ready.shapes.filter((x) => x.kind === "place" && x.name).sort((a, b) => (b.median ?? 0) - (a.median ?? 0)) : [];
+  return (
+    <div className="lk">
+      <section className="lk-side" aria-label="Search">
+        <div className="lk-top">
+          <p className="lk-kicker">Parcel lookup</p>
+          <p className="lk-lede">Type any US address, a parcel ID or a city. Suggestions appear as you type; pick one to open its parcel.</p>
+          <AddressBox suggest={suggest} onPick={(s) => void onPick(s)} runCounties={runCounties} inputRef={input} label={PARCEL.searchLabel} />
+          {locating ? <p className="lk-status" role="status">Finding the parcel at this address…</p> : null}
+          {error ? <ErrorBox error={error} compact /> : null}
+        </div>
+        {picked ? (
+          <LiveDrawer projectId={projectId} runId={runId} hit={picked} scenario={scenario} onClose={() => setPicked(null)} />
+        ) : city ? (
+          <div className="lk-list">
+            <div className="lk-listhead">
+              <h2 className="rr-h2">Parcels in {city.name}</h2>
+              <button type="button" className="btn ghost s" onClick={() => setCity(null)}>Back to places</button>
+            </div>
+            {city.hits === null ? <Pending /> : city.hits.length === 0 ? (
+              <p role="status">{PARCEL.noHits} The search reads the county property appraiser's site addresses; university housing and other state land often has none there, so try the address in the box above.</p>
+            ) : (
+              <ul className="lk-hits" aria-label={PARCEL.hits}>
+                {city.hits.map((h) => (
+                  <li key={`${h.co_no}/${h.parcel_id}`}>
+                    <button type="button" className="lk-hit" data-hit={`${h.co_no}/${h.parcel_id}`} onClick={() => open(h, `${h.co_no}/${h.parcel_id}`)}>
+                      <span className="lk-haddr">{[h.address, h.city].filter(Boolean).join(", ") || countyName(h.county_fips)}</span>
+                      <span className="lk-hid mono">{h.parcel_id}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className="lk-list">
+            <h2 className="rr-h2">Or start from a place <span>{vocabLabel("terms", "change_in_homes")}, 5 years</span></h2>
+            {cities.length ? (
+              <ul className="lk-places">
+                {cities.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="lk-place" onClick={() => { setPlace(c.id); void findCity(c.name ?? ""); }}>
+                      <span>{placeLabel(c, "Alachua")}</span>
+                      <span className="pr-num">{signed(c.median ?? 0)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="wb-fnote">{PARCEL.pick}</p>}
+            <Note />
+          </div>
+        )}
+      </section>
+      <section className="lk-map" aria-label="Map">
+        {picked ? (
+          <Sketch projectId={projectId} runId={runId} hit={picked} scenario={scenario} />
+        ) : ready ? (
+          <MapCanvas map={ready} county="Alachua" picked={place} onPick={setPlace}>
+            {shape ? <PlaceCard shape={shape} county="Alachua" total={countyTotal(ready)} onClose={() => setPlace(null)} onFind={(name) => void findCity(name)} /> : null}
+          </MapCanvas>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
 /** The lot and its neighbours from the parcel polygons (the API's SVG, built from numbers only, in Web Mercator), shown as an image
  * so no markup of it runs in the page, over a real basemap placed by the sketch's lon/lat box (lead walk 2026-11-23). Without a box
  * (an older API) or with no network, the outlines show alone on the map background. */
@@ -163,12 +336,12 @@ function Sketch({ projectId, runId, hit, scenario }: { projectId: string; runId:
   const [x0, y0, x1, y1] = mercBox(box);
   const w = x1 - x0;
   const h = y1 - y0;
-  const scale = Math.min(696 / w, 760 / h);
+  const scale = Math.min(960 / w, 820 / h);
   const map = BASEMAPS[which];
   const tiles = tilesFor(box, zoomFor(box, w * scale), map);
   return (
     <div className="wpl-sketch">
-      <div className="wpl-basemap" style={{ width: `${w * scale}px`, aspectRatio: `${w} / ${h}` }}>
+      <div className="wpl-basemap" style={{ width: `min(100%, ${Math.round(w * scale)}px)`, aspectRatio: `${w} / ${h}` }}>
         {tiles.map((t) => (
           <img key={t.key} className="wpl-tile" alt="" src={t.src} draggable={false} style={{ left: `${t.left}%`, top: `${t.top}%`, width: `${t.width}%`, height: `${t.height}%` }} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
         ))}

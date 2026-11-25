@@ -10,6 +10,7 @@ import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { GlyphText } from "../kit/GlyphText";
 import { Brand } from "../kit/Marks";
+import { ThemeSwitch } from "../kit/ThemeSwitch";
 import { Button } from "../kit/Controls";
 import { FIGMA, keyer, useApi } from "./client";
 import { COPY, NAV, NEW_COPY, PILL } from "./copy";
@@ -269,7 +270,9 @@ export function Shell({ frame, active, project, side, title, tray, children, con
               <MapIcon size={14} {...fk(k(`${tb}/Frame[2]/Icon/map[0]`))} />
               <span {...fk(k(`${tb}/Frame[2]/${COPY.preview}[0]`))}>{COPY.preview}</span>
             </span>
-          ) : null}
+          ) : (
+            <ThemeSwitch />
+          )}
         </header>
         <main className="wb-scroll">
           <div className={contentClass ? `wb-content ${contentClass}` : "wb-content"} {...fk(k("Main[0]/Content[0]"))}>{children}</div>

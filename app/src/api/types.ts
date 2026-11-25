@@ -524,6 +524,31 @@ export interface paths {
         patch: operations["patch_rule_api_projects__project_id__draft_rules__rule_id__patch"];
         trace?: never;
     };
+    "/api/projects/{project_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Questions
+         * @description A project's skipped topics and own questions.
+         */
+        get: operations["get_project_questions_api_projects__project_id__questions_get"];
+        /**
+         * Put Project Questions
+         * @description Replace a project's skipped topics and own questions; the next compile uses
+         *     them.
+         */
+        put: operations["put_project_questions_api_projects__project_id__questions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/rules": {
         parameters: {
             query?: never;
@@ -942,6 +967,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/runs/{run_id}/parcels/at": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Parcel At Point
+         * @description Return the run's parcel at a WGS84 point (or the nearest within 30 m); 404
+         *     outside_run names the county a point outside the run lies in.
+         */
+        get: operations["parcel_at_point_api_projects__project_id__runs__run_id__parcels_at_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/parcels/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Parcels
+         * @description Suggest parcels of the run's counties and US places while an address is typed
+         *     (2 to 200 characters); a place from the geocoder carries the run parcel it falls
+         *     on when there is one.
+         */
+        get: operations["suggest_parcels_api_projects__project_id__runs__run_id__parcels_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id}": {
         parameters: {
             query?: never;
@@ -979,6 +1047,27 @@ export interface paths {
          *     run's well formed unit.
          */
         get: operations["get_places_api_projects__project_id__runs__run_id__places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/runs/{run_id}/places/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Place Map
+         * @description The run's place map for one scenario: 404 no_places for a run without a place
+         *     rollup, 404 no_scenario for a scenario the rollup does not hold.
+         */
+        get: operations["get_place_map_api_projects__project_id__runs__run_id__places_map_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1094,6 +1183,26 @@ export interface paths {
         patch: operations["patch_settings_api_projects__project_id__settings_patch"];
         trace?: never;
     };
+    "/api/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Question List
+         * @description The cited question list in topics, the catch-all and the own-question limit.
+         */
+        get: operations["get_question_list_api_questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rules/options": {
         parameters: {
             query?: never;
@@ -1120,6 +1229,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddressSuggestion
+         * @description One suggestion while an address is typed: a store parcel ("parcel") or a US
+         *     place from the geocoder ("geocoder"); a field is null when it is not known.
+         */
+        AddressSuggestion: {
+            /** Co No */
+            co_no: number | null;
+            /** County Fips */
+            county_fips: string | null;
+            /** Label */
+            label: string;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Parcel Id */
+            parcel_id: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "parcel" | "geocoder";
+        };
         /**
          * AduBaseline
          * @description One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of
@@ -1589,6 +1722,19 @@ export interface components {
             /** Line Start */
             line_start?: number | null;
         };
+        /** CiteOut */
+        CiteOut: {
+            /** Item */
+            item: string;
+            /** Locator */
+            locator: string;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
         /**
          * ClauseLeverOut
          * @description One clause lever of a run's bill: the rule, its own value and its levels.
@@ -1925,6 +2071,24 @@ export interface components {
             p: number;
             /** Z */
             z: number;
+        };
+        /**
+         * CustomQuestion
+         * @description One question a user added. Without an engine field its rules are kept under the
+         *     question's own id as field name, which the engine never reads (not modelled).
+         */
+        CustomQuestion: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "yes_no" | "number" | "date" | "text";
+            /** Ask */
+            ask: string;
+            /** Field */
+            field?: string | null;
+            /** Id */
+            id: string;
         };
         /**
          * DefaultModel
@@ -2825,6 +2989,47 @@ export interface components {
             /** Low */
             low: number;
         };
+        /**
+         * PlaceMap
+         * @description The outlines of the run's counties for one scenario, in a view box of Web
+         *     Mercator metres with y flipped (x, -y), and the lon/lat box of that view.
+         */
+        PlaceMap: {
+            /** Map Box */
+            map_box: number[];
+            /** Scenario */
+            scenario: string;
+            /** Shapes */
+            shapes: components["schemas"]["PlaceShape"][];
+            /** View Box */
+            view_box: number[];
+        };
+        /**
+         * PlaceShape
+         * @description One outline: a city (place), the unincorporated rest of a county, or the county
+         *     line. d is SVG path data in the map's view box (numbers and M, L, Z only).
+         */
+        PlaceShape: {
+            /** Area */
+            area: number;
+            /** D */
+            d: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "place" | "rest" | "county";
+            /** Median */
+            median?: number | null;
+            /** Name */
+            name: string | null;
+            /** P10 */
+            p10?: number | null;
+            /** P90 */
+            p90?: number | null;
+        };
         /** PlaceUnitCounty */
         PlaceUnitCounty: {
             county: components["schemas"]["Level"];
@@ -2916,6 +3121,22 @@ export interface components {
             title: string;
         };
         /**
+         * ProjectQuestions
+         * @description A project's skipped cited questions (asked unless listed) and own questions.
+         */
+        ProjectQuestions: {
+            /**
+             * Custom
+             * @default []
+             */
+            custom: components["schemas"]["CustomQuestion"][];
+            /**
+             * Skipped
+             * @default []
+             */
+            skipped: string[];
+        };
+        /**
          * ProjectSettings
          * @description Per-project switches the screens can change.
          */
@@ -2977,6 +3198,33 @@ export interface components {
             roles: components["schemas"]["DefaultRoles"];
             /** Scores */
             scores: components["schemas"]["MeasuredScore"][];
+        };
+        /**
+         * QuestionList
+         * @description The cited question list as the Draft rules page shows it.
+         */
+        QuestionList: {
+            /** Catch All */
+            catch_all: string;
+            /** Custom Max */
+            custom_max: number;
+            /** Topics */
+            topics: components["schemas"]["TopicOut"][];
+            /** Version */
+            version: string;
+        };
+        /** QuestionOut */
+        QuestionOut: {
+            /** Ask */
+            ask: string;
+            /** Cites */
+            cites: components["schemas"]["CiteOut"][];
+            /** Dimension */
+            dimension: string;
+            /** Fields */
+            fields: string[];
+            /** Id */
+            id: string;
         };
         /**
          * QuestionRef
@@ -4014,6 +4262,15 @@ export interface components {
             /** @default null */
             min_homes: number | null;
             share: number;
+        };
+        /** TopicOut */
+        TopicOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Questions */
+            questions: components["schemas"]["QuestionOut"][];
         };
         /** TornadoBar */
         TornadoBar: {
@@ -5737,6 +5994,126 @@ export interface operations {
             };
         };
     };
+    get_project_questions_api_projects__project_id__questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectQuestions"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    put_project_questions_api_projects__project_id__questions_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectQuestions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectQuestions"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     list_rules_api_projects__project_id__rules_get: {
         parameters: {
             query?: never;
@@ -7116,6 +7493,130 @@ export interface operations {
             };
         };
     };
+    parcel_at_point_api_projects__project_id__runs__run_id__parcels_at_get: {
+        parameters: {
+            query: {
+                lat: number;
+                lon: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParcelHit"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    suggest_parcels_api_projects__project_id__runs__run_id__parcels_suggest_get: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddressSuggestion"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     inspect_parcel_api_projects__project_id__runs__run_id__parcels__co_no___parcel_id__get: {
         parameters: {
             query: {
@@ -7210,6 +7711,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_place_map_api_projects__project_id__runs__run_id__places_map_get: {
+        parameters: {
+            query: {
+                scenario: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceMap"];
                 };
             };
             /** @description Not Found */
@@ -7595,6 +8148,62 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    get_question_list_api_questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

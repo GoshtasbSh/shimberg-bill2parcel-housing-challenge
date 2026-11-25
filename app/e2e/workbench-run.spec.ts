@@ -112,6 +112,7 @@ test("/runs/:run empty: a run with no results for the scenario", async ({ page }
   await mockApi(page, { ...BASE, [`GET /api/projects/syn1/runs/${RUN}`]: { label: "s", manifest, status: "unpublished", stale: false, stale_reasons: [], state: [] }, [`GET /api/projects/syn1/runs/${RUN}/counties`]: [] });
   await page.goto(`/workbench/projects/syn1/runs/${RUN}`);
   await expect(page.getByText("This run has no results for this scenario.")).toBeVisible();
+  await page.getByRole("tab", { name: "Counties" }).click(); // the map-first layout (2026-11-25) holds the county table in a tab
   await expect(page.getByText("No county rows for this scenario.")).toBeVisible();
 });
 

@@ -1,6 +1,89 @@
 {
   "components": {
     "schemas": {
+      "AddressSuggestion": {
+        "description": "One suggestion while an address is typed: a store parcel (\"parcel\") or a US\nplace from the geocoder (\"geocoder\"); a field is null when it is not known.",
+        "properties": {
+          "co_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Co No"
+          },
+          "county_fips": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "County Fips"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "parcel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parcel Id"
+          },
+          "source": {
+            "enum": [
+              "parcel",
+              "geocoder"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "source",
+          "parcel_id",
+          "co_no",
+          "county_fips",
+          "lat",
+          "lon"
+        ],
+        "title": "AddressSuggestion",
+        "type": "object"
+      },
       "AduBaseline": {
         "additionalProperties": false,
         "description": "One county's D-1.40 counts (V25 row 10): the eligible lots (DOR use codes of\nbase_use_codes_adu) and those whose ADU status today is \"not allowed\" or\n\"unknown\" in assumptions/baseline-zoning.yaml.",
@@ -1339,6 +1422,39 @@
         "title": "Citation",
         "type": "object"
       },
+      "CiteOut": {
+        "properties": {
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "locator": {
+            "title": "Locator",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "title",
+          "url",
+          "item",
+          "locator"
+        ],
+        "title": "CiteOut",
+        "type": "object"
+      },
       "ClauseLeverOut": {
         "description": "One clause lever of a run's bill: the rule, its own value and its levels.",
         "properties": {
@@ -2449,6 +2565,51 @@
           "p"
         ],
         "title": "CoverageShares",
+        "type": "object"
+      },
+      "CustomQuestion": {
+        "additionalProperties": false,
+        "description": "One question a user added. Without an engine field its rules are kept under the\nquestion's own id as field name, which the engine never reads (not modelled).",
+        "properties": {
+          "answer": {
+            "enum": [
+              "yes_no",
+              "number",
+              "date",
+              "text"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "ask": {
+            "maxLength": 400,
+            "minLength": 3,
+            "title": "Ask",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "id": {
+            "pattern": "^custom_[a-z0-9_]{1,40}$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ask",
+          "answer"
+        ],
+        "title": "CustomQuestion",
         "type": "object"
       },
       "DefaultModel": {
@@ -4982,6 +5143,127 @@
         "title": "ParkingRange",
         "type": "object"
       },
+      "PlaceMap": {
+        "description": "The outlines of the run's counties for one scenario, in a view box of Web\nMercator metres with y flipped (x, -y), and the lon/lat box of that view.",
+        "properties": {
+          "map_box": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Map Box",
+            "type": "array"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "shapes": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceShape"
+            },
+            "title": "Shapes",
+            "type": "array"
+          },
+          "view_box": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "View Box",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenario",
+          "view_box",
+          "map_box",
+          "shapes"
+        ],
+        "title": "PlaceMap",
+        "type": "object"
+      },
+      "PlaceShape": {
+        "description": "One outline: a city (place), the unincorporated rest of a county, or the county\nline. d is SVG path data in the map's view box (numbers and M, L, Z only).",
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "number"
+          },
+          "d": {
+            "title": "D",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "place",
+              "rest",
+              "county"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "d",
+          "area"
+        ],
+        "title": "PlaceShape",
+        "type": "object"
+      },
       "PlaceUnitCounty": {
         "additionalProperties": false,
         "properties": {
@@ -5205,6 +5487,32 @@
         "title": "ProjectCreate",
         "type": "object"
       },
+      "ProjectQuestions": {
+        "additionalProperties": false,
+        "description": "A project's skipped cited questions (asked unless listed) and own questions.",
+        "properties": {
+          "custom": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomQuestion"
+            },
+            "maxItems": 10,
+            "title": "Custom",
+            "type": "array"
+          },
+          "skipped": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "title": "ProjectQuestions",
+        "type": "object"
+      },
       "ProjectSettings": {
         "additionalProperties": false,
         "description": "Per-project switches the screens can change.",
@@ -5342,6 +5650,77 @@
           "scores"
         ],
         "title": "Providers",
+        "type": "object"
+      },
+      "QuestionList": {
+        "description": "The cited question list as the Draft rules page shows it.",
+        "properties": {
+          "catch_all": {
+            "title": "Catch All",
+            "type": "string"
+          },
+          "custom_max": {
+            "title": "Custom Max",
+            "type": "integer"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicOut"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "topics",
+          "catch_all",
+          "custom_max"
+        ],
+        "title": "QuestionList",
+        "type": "object"
+      },
+      "QuestionOut": {
+        "properties": {
+          "ask": {
+            "title": "Ask",
+            "type": "string"
+          },
+          "cites": {
+            "items": {
+              "$ref": "#/components/schemas/CiteOut"
+            },
+            "title": "Cites",
+            "type": "array"
+          },
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "dimension",
+          "ask",
+          "fields",
+          "cites"
+        ],
+        "title": "QuestionOut",
         "type": "object"
       },
       "QuestionRef": {
@@ -8769,6 +9148,32 @@
         "title": "ThresholdRule",
         "type": "object"
       },
+      "TopicOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionOut"
+            },
+            "title": "Questions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "questions"
+        ],
+        "title": "TopicOut",
+        "type": "object"
+      },
       "TornadoBar": {
         "additionalProperties": false,
         "properties": {
@@ -10955,6 +11360,160 @@
         "summary": "Patch Rule"
       }
     },
+    "/api/projects/{project_id}/questions": {
+      "get": {
+        "description": "A project's skipped topics and own questions.",
+        "operationId": "get_project_questions_api_projects__project_id__questions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectQuestions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Project Questions",
+        "tags": [
+          "questions"
+        ]
+      },
+      "put": {
+        "description": "Replace a project's skipped topics and own questions; the next compile uses\nthem.",
+        "operationId": "put_project_questions_api_projects__project_id__questions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectQuestions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectQuestions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Put Project Questions",
+        "tags": [
+          "questions"
+        ]
+      }
+    },
     "/api/projects/{project_id}/rules": {
       "get": {
         "description": "List the committed versions, oldest first.",
@@ -12863,6 +13422,211 @@
         "summary": "Find Parcels"
       }
     },
+    "/api/projects/{project_id}/runs/{run_id}/parcels/at": {
+      "get": {
+        "description": "Return the run's parcel at a WGS84 point (or the nearest within 30 m); 404\noutside_run names the county a point outside the run lies in.",
+        "operationId": "parcel_at_point_api_projects__project_id__runs__run_id__parcels_at_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lon",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParcelHit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Parcel At Point"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/parcels/suggest": {
+      "get": {
+        "description": "Suggest parcels of the run's counties and US places while an address is typed\n(2 to 200 characters); a place from the geocoder carries the run parcel it falls\non when there is one.",
+        "operationId": "suggest_parcels_api_projects__project_id__runs__run_id__parcels_suggest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AddressSuggestion"
+                  },
+                  "title": "Response Suggest Parcels Api Projects  Project Id  Runs  Run Id  Parcels Suggest Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Suggest Parcels"
+      }
+    },
     "/api/projects/{project_id}/runs/{run_id}/parcels/{co_no}/{parcel_id}": {
       "get": {
         "description": "One parcel of the run: per option results, a sketch and a checked summary.\nV28b (Q2): with base_url and model the summary is written by that provider with\nthe key of this request's X-B2P-LLM-Key header, redacted from every log line\nwhile the request runs and never stored.",
@@ -13092,6 +13856,89 @@
           }
         },
         "summary": "Get Places"
+      }
+    },
+    "/api/projects/{project_id}/runs/{run_id}/places/map": {
+      "get": {
+        "description": "The run's place map for one scenario: 404 no_places for a run without a place\nrollup, 404 no_scenario for a scenario the rollup does not hold.",
+        "operationId": "get_place_map_api_projects__project_id__runs__run_id__places_map_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scenario",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Scenario",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceMap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Place Map",
+        "tags": [
+          "runs"
+        ]
       }
     },
     "/api/projects/{project_id}/runs/{run_id}/points/{lever}/{level}": {
@@ -13601,6 +14448,68 @@
           }
         },
         "summary": "Patch Settings"
+      }
+    },
+    "/api/questions": {
+      "get": {
+        "description": "The cited question list in topics, the catch-all and the own-question limit.",
+        "operationId": "get_question_list_api_questions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Get Question List",
+        "tags": [
+          "questions"
+        ]
       }
     },
     "/api/rules/options": {

@@ -52,7 +52,9 @@ from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
-PROMPT_VERSION = "pieces-v5"  # v5: definitions and cited bill paragraphs sent
+# v6: the parking question also offers adu_parking_spaces (lead walk 2026-11-25);
+# v5: definitions and cited bill paragraphs sent.
+PROMPT_VERSION = "pieces-v6"
 CATCH_ALL = "no_question_fits"
 Status = Literal["rules", "none", "not answered"]
 _OPS = list(get_args(Op))

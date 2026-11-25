@@ -361,6 +361,61 @@ def _hit(row: tuple[object, ...]) -> ParcelHit:
     )
 
 
+# Team lead 2026-11-25 (an address typed in the lookup found nothing): the county file
+# pads some addresses with two spaces, people type words in another order or with the
+# city, and make small typos. Words are matched one by one, spaces folded, against the
+# address or the city; with no match, a near spelling of the whole address is accepted.
+_ADDR = "regexp_replace(upper(a.phy_addr1), '\\s+', ' ', 'g')"
+_FUZZY_MIN = 0.9  # Jaro-Winkler similarity of the folded address to the folded query
+_PLAIN = re.compile(r"^[A-Z0-9]+$")
+
+
+def _address_rows(
+    con: duckdb.DuckDBPyConnection, q: str, numbers: list[int], limit: int
+) -> list[tuple[object, ...]]:
+    """Address search: every word (split at spaces and commas, punctuation kept so
+    LIKE wildcards and quotes match only literally) in the folded address or equal to
+    the city; with no hit and plain words only, the nearest spellings."""
+    words = [w for w in re.split(r"[\s,]+", q.upper()) if w]
+    if not words:
+        return []
+    folded = " ".join(words)
+    marks = ", ".join(["?"] * len(numbers))
+    one = f"({_ADDR} LIKE ? ESCAPE '\\' OR upper(a.phy_city) = ?)"
+    # Only "?" marks and fixed text are joined into the SQL; every value is bound.
+    base = (
+        "SELECT a.parcel_id, a.co_no, a.phy_addr1, a.phy_city, a.phy_zipcd "  # noqa: S608
+        "FROM parcel_attributes AS a WHERE a.co_no IN (" + marks + ") "
+        "AND EXISTS (SELECT 1 FROM parcel_polygons AS p "
+        "WHERE p.co_no = a.co_no AND p.parcel_id = a.parcel_id) "
+    )
+    sql = (
+        base
+        + "AND "
+        + " AND ".join([one] * len(words))
+        + " ORDER BY NOT starts_with("
+        + _ADDR
+        + ", ?), "
+        + _ADDR
+        + ", a.parcel_id LIMIT ?"
+    )
+    args: list[object] = [*numbers]
+    for w in words:
+        args += [f"%{_like(w)}%", w]
+    rows = con.execute(sql, [*args, folded, limit]).fetchall()
+    if rows or not all(_PLAIN.match(w) for w in words) or folded.isdigit():
+        return rows
+    near = (
+        base
+        + "AND a.phy_addr1 IS NOT NULL AND jaro_winkler_similarity("
+        + _ADDR
+        + ", ?) >= ? ORDER BY jaro_winkler_similarity("
+        + _ADDR
+        + ", ?) DESC, a.parcel_id LIMIT ?"
+    )
+    return con.execute(near, [*numbers, folded, _FUZZY_MIN, folded, limit]).fetchall()
+
+
 def search_parcels(
     con: duckdb.DuckDBPyConnection, q: str, counties: Sequence[int], limit: int
 ) -> list[ParcelHit]:
@@ -395,17 +450,7 @@ def search_parcels(
         )
         rows = con.execute(sql, [*numbers, _like(q) + "%", q, limit, q]).fetchall()
     if not rows and attributes:
-        # Only "?" marks and fixed names are joined into the text; values are bound.
-        sql = (
-            "SELECT a.parcel_id, a.co_no, a.phy_addr1, a.phy_city, a.phy_zipcd "  # noqa: S608
-            f"FROM parcel_attributes AS a WHERE a.co_no IN ({marks}) "
-            "AND a.phy_addr1 ILIKE ? ESCAPE '\\' AND EXISTS (SELECT 1 FROM "
-            "parcel_polygons AS p "
-            "WHERE p.co_no = a.co_no AND p.parcel_id = a.parcel_id) "
-            "ORDER BY NOT starts_with(lower(a.phy_addr1), lower(?)), a.phy_addr1, "
-            "a.parcel_id LIMIT ?"
-        )
-        rows = con.execute(sql, [*numbers, f"%{_like(q)}%", q, limit]).fetchall()
+        rows = _address_rows(con, q, numbers, limit)
     seen: set[tuple[object, object]] = set()
     hits = []
     for row in rows:
@@ -493,6 +538,10 @@ def _county_tree(
         while len(_TREES) > TREES_MAX:
             _TREES.popitem(last=False)
         return found
+
+
+# The lead, 2026-11-25: the parcel lookup (b2p_api.lookup) reads the same cached tree.
+county_tree = _county_tree
 
 
 def _simplified(geom: Any) -> Any:

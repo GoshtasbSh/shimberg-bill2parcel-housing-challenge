@@ -1060,6 +1060,13 @@ def _compile_steps(
             if not _bill_matches(s, pid, sha):
                 ctx.fail("bill_changed", BILL_CHANGED)
         counted, calls = _counting(ask, ctx)
+        # Draft rules question setup (team lead approval 2026-11-25): the project's own
+        # questions, asked after the cited set (pieces mode only).
+        from b2p_api.questions import read_questions
+
+        setup = read_questions(s, pid)
+        custom = setup.custom if pieces else []
+        skip = setup.skipped if pieces else []
         with ctx.step("extract"):
             log = compile_bill(
                 [reader],
@@ -1077,6 +1084,8 @@ def _compile_steps(
                 pieces=pieces,
                 second=second,
                 tiebreak=tiebreak,
+                custom=custom,
+                skip=skip,
             )
             asked = "pieces" if pieces else "clauses"
             ctx.update(count=calls(), detail=f"{calls()} {asked} asked")

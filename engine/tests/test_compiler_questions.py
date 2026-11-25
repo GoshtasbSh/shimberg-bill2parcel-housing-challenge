@@ -170,3 +170,25 @@ def test_a_condition_with_a_registry_name_is_refused(tmp_path: Path) -> None:
     ]
     with pytest.raises(questions.QuestionsError, match="registry"):
         questions.load(_write(tmp_path, raw), require_all_fields=False)
+
+
+def test_the_parking_question_offers_the_adu_parking_field(
+    book: questions.QuestionBook,
+) -> None:
+    """Lead walk 2026-11-25 on SB 184 (2025): "may not increase parking requirements"
+    for an ADU was answered under the parking question, which offered no ADU field, so
+    the model made up parking_increase_prohibition and the engine never read it."""
+    by_id = {q.id: q for q in book.questions}
+    assert "adu_parking_spaces" in by_id["parking"].fields
+    assert "accessory dwelling" in by_id["parking"].ask
+
+
+def test_a_bar_on_adu_parking_is_named_as_the_adu_parking_field(
+    book: questions.QuestionBook,
+) -> None:
+    """Live redraft 2026-11-25: offering the field was not enough; the model kept a
+    made-up name for "may not increase parking requirements" until the ask said how
+    such a bar is written."""
+    by_id = {q.id: q for q in book.questions}
+    for qid in ("parking", "accessory_dwellings"):
+        assert "adu_parking_spaces at_most 0" in by_id[qid].ask, qid

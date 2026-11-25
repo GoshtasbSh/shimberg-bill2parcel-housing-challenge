@@ -54,6 +54,7 @@ from b2p.compiler.pieces import (
     pdf_marked_lines,
 )
 from b2p.compiler.provider import Ask, ProviderError, Target
+from b2p.compiler.questions import CustomQuestion, with_custom, without
 from b2p.compiler.questions import load as load_questions
 from b2p.compiler.split import Clause, fetch_statute, split, split_statute
 from b2p.compiler.statute_check import check as statute_check
@@ -779,8 +780,12 @@ def compile_bill(
     pieces: bool = False,
     second: "piece_answer.Reader | None" = None,
     tiebreak: "piece_answer.Reader | None" = None,
+    custom: Sequence[CustomQuestion] = (),
+    skip: Sequence[str] = (),
 ) -> CompileLog:
     """Compile inputs into one draft at out; the log is written even on failure.
+    custom: the project's own questions, asked after the cited set (pieces mode);
+    skip: cited question ids the user switched off (the catch-all is always asked).
     json_modes is the counter the provider fills; the log copies it when written.
     ledger names the clause ledger CSV and Markdown, written after the log and
     before the draft, so a draft never stands without its ledger."""
@@ -802,6 +807,8 @@ def compile_bill(
                 tiebreak=tiebreak,
                 first_label=model,
                 allow_planted=rules_id.startswith(PLANTED_ID),
+                custom=custom,
+                skip=skip,
             )
         else:
             bills, clauses, struck = _prepare(
@@ -888,6 +895,8 @@ def _answer_pieces(
     tiebreak: "piece_answer.Reader | None" = None,
     first_label: str = "first reader",
     allow_planted: bool = False,
+    custom: Sequence[CustomQuestion] = (),
+    skip: Sequence[str] = (),
 ) -> tuple[list[Any], list[Clause], list[BillText], set[str]]:
     """Pieces mode: read pieces, ask each one every question and the catch-all,
     and record coverage and conflicts in the log. Quotes are checked against the
@@ -897,7 +906,7 @@ def _answer_pieces(
         inputs, result, cache, handlers, allow_planted
     )
     begin = time.monotonic()
-    book = load_questions()
+    book = with_custom(without(load_questions(), list(skip)), list(custom))
     answers = piece_answer.answer_all(
         ledger,
         book,

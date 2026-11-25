@@ -4,7 +4,7 @@
 // Session V27 (F6): the lever sliders (GET levers, V25 evaluate, saved points, the job lane; one lever moves at a time and the figure shows
 // the shown point), the exact-point chip (hidden while re-running) and the D-3.2 re-running line. The between-points job stays figma only.
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams, useNavigate } from "react-router";
 import { vocabLabel } from "../api/vocab";
 import { isPartial, partialPrefix } from "../data/partial";
 import type { CountyResult, FunnelStage, RunDetail, StateResult } from "../api/workbench";
@@ -27,6 +27,7 @@ import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
 import { TierMap } from "./TierMap";
+import { countyTotal, MapCanvas, PlaceCard, PlaceRank, usePlaceMap } from "./PlaceMap";
 import "./workbench.css";
 
 const C = "Main[0]/Content[0]";
@@ -154,10 +155,11 @@ export function SweepBlock({ run, scenario }: { run: RunDetail; scenario: string
 /** What the lever panel lays over the figure: the shown point (null: the run itself), the re-running line, the chip and the reset row. */
 type LiveView = { shown: LeverPoint | null; busy: boolean; busyText: string; reset: (() => void) | null };
 
-function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: string; run: RunDetail; scenario: string; k: (p?: string) => string | undefined; frame: string; live: LiveView }): { figure: React.ReactNode; map: React.ReactNode; tables: React.ReactNode } {
+function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: string; run: RunDetail; scenario: string; k: (p?: string) => string | undefined; frame: string; live: LiveView }): { figure: React.ReactNode; map: React.ReactNode; tables: React.ReactNode; sweep: React.ReactNode; countiesEl: React.ReactNode; funnelEl: React.ReactNode; county: string; navigate: ReturnType<typeof useNavigate> } {
   const api = useApi();
   const counties = useLoad(() => api.runCounties(projectId, run.manifest.run_id, scenario), [api, projectId, run.manifest.run_id, scenario]);
   const funnel = useLoad(() => api.runFunnel(projectId, run.manifest.run_id, scenario), [api, projectId, run.manifest.run_id, scenario]);
+  const navigate = useNavigate();
   const s0 = run.state.find((x) => x.scenario === scenario) ?? null;
   // F6: a settled point other than the run's own replaces the run's median and range (each value as the engine sent it for that point).
   const s = s0 && live.shown && live.shown.median !== null && live.shown.p10 !== null && live.shown.p90 !== null ? { ...s0, median: live.shown.median, p10: live.shown.p10, p90: live.shown.p90 } : s0;
@@ -204,7 +206,7 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
         </p>
       ) : null}
       <RunStrip s={s} figmaKey={k(`${FIG}/Futures strip (20 dots)[0]`)} />
-      <SweepBlock run={run} scenario={scenario} />
+      {FIGMA ? <SweepBlock run={run} scenario={scenario} /> : null}
       {FIGMA ? <p className="wb-fnote" {...fk(k(`${FIG}/${RUN_FIGMA.holds}[0]`))}>{RUN_FIGMA.holds}</p> : null}
     </>
   ) : (
@@ -218,7 +220,16 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
       {funnel.state === "error" ? <ErrorBox error={funnel.error} /> : funnel.state === "ready" && funnel.data.length ? <Funnel stages={funnel.data} /> : null}
     </>
   );
-  return { figure, map, tables };
+  const sweep = <SweepBlock run={run} scenario={scenario} />;
+  const countiesEl = counties.state === "error" ? <ErrorBox error={counties.error} /> : counties.state === "pending" ? <Pending /> : <Counties rows={rows} />;
+  const funnelEl = funnel.state === "error" ? <ErrorBox error={funnel.error} /> : funnel.state === "ready" && funnel.data.length ? <Funnel stages={funnel.data} /> : <p className="wb-fnote">No funnel for this scenario.</p>;
+  return { figure, map, tables, sweep, countiesEl, funnelEl, county: countyLabel(rows), navigate };
+}
+
+/** The county the place map names: the run's only county, else "the run's counties". */
+function countyLabel(rows: Array<{ county_fips: string }>): string {
+  const names: Record<string, string> = { "12001": "Alachua" };
+  return rows.length === 1 ? (names[rows[0].county_fips] ?? `county ${rows[0].county_fips}`) : "the run's counties";
 }
 
 const HOLDS = vocabLabel("terms", "no_feedback");
@@ -355,21 +366,24 @@ function Results({ projectId, run, k, frame }: { projectId: string; run: RunDeta
   const [scenario, setScenario] = useState(run.manifest.scenarios[0] ?? "");
   const pick = useId();
   const levers = useLevers({ api, projectId, run, scenario, frame, k });
-  const { figure, map, tables } = useScenario({ projectId, run, scenario, k, frame, live: levers.view });
+  const sc = useScenario({ projectId, run, scenario, k, frame, live: levers.view });
+  const { figure, map, tables } = sc;
   const title = FIGMA ? RUN_FIGMA.w6Title : NEW_COPY.resultsTitle;
+  const select =
+    !FIGMA && run.manifest.scenarios.length > 1 ? (
+      <p className="wb-scen">
+        <label htmlFor={pick}>{NEW_COPY.scenario}</label>
+        <select id={pick} value={scenario} onChange={(e) => setScenario(e.target.value)}>
+          {run.manifest.scenarios.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </p>
+    ) : null;
+  if (!FIGMA) return <LiveResults projectId={projectId} run={run} scenario={scenario} select={select} levers={levers} sc={sc} title={title} />;
   return (
     <>
       <div className="wb-col wb-results" {...fk(k(`${C}/Frame[0]`))}>
         <h1 className="wb-h1"><span {...fk(k(`${C}/Frame[0]/${title}[0]`))}>{title}</span></h1>
-        {FIGMA ? <p className="wb-lead wb-rlead" {...fk(k(`${C}/Frame[0]/${RUN_FIGMA.w6Lead}[0]`))}>{RUN_FIGMA.w6Lead}</p> : null}
-        {!FIGMA && run.manifest.scenarios.length > 1 ? (
-          <p className="wb-scen">
-            <label htmlFor={pick}>{NEW_COPY.scenario}</label>
-            <select id={pick} value={scenario} onChange={(e) => setScenario(e.target.value)}>
-              {run.manifest.scenarios.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </p>
-        ) : null}
+        <p className="wb-lead wb-rlead" {...fk(k(`${C}/Frame[0]/${RUN_FIGMA.w6Lead}[0]`))}>{RUN_FIGMA.w6Lead}</p>
         <section className="wb-card wb-figure" aria-label={NEW_COPY.resultsTitle} data-busy={levers.view.busy ? "" : undefined} {...fk(k(FIG))}>
           {levers.view.busy ? <svg className="wb-fstale" aria-hidden="true"><rect rx="12" ry="12" /></svg> : null}
           {figure}
@@ -382,9 +396,126 @@ function Results({ projectId, run, k, frame }: { projectId: string; run: RunDeta
           {map}
           <p {...fk(k(`${C}/Frame[1]/Frame[0]/${COPY.tierNote}[0]`))}>{COPY.tierNote}</p>
         </div>
-        {FIGMA ? <Between k={k} /> : null}
+        <Between k={k} />
       </div>
     </>
+  );
+}
+
+type Tab = "levers" | "funnel" | "counties";
+/** The map layer button's label, capitalised from the vocabulary term. */
+const CHANGE_TERM = vocabLabel("terms", "change_in_homes");
+const CHANGE_CAP = CHANGE_TERM.charAt(0).toUpperCase() + CHANGE_TERM.slice(1);
+const TABS: Array<[Tab, string]> = [
+  ["levers", "Sensitivity and levers"],
+  ["funnel", "Eligibility funnel"],
+  ["counties", "Counties"],
+];
+
+/** Team lead 2026-11-25 (Figma R1a, approved): the answer and the map on the first screen, the place list beside the map, a card for
+ *  the picked place, and the deeper tables in tabs underneath, so nothing needs a long scroll. */
+function LiveResults({ projectId, run, scenario, select, levers, sc, title }: { projectId: string; run: RunDetail; scenario: string; select: React.ReactNode; levers: ReturnType<typeof useLevers>; sc: ReturnType<typeof useScenario>; title: string }): React.JSX.Element {
+  const rid = run.manifest.run_id;
+  const pm = usePlaceMap(projectId, rid, scenario);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [layer, setLayer] = useState<"change" | "tier">("change");
+  const [tab, setTab] = useState<Tab>("levers");
+  const tabIds = useId();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const ready = pm.state === "ready" && pm.data.shapes.length > 0 ? pm.data : null;
+  const shape = ready?.shapes.find((s) => s.id === picked) ?? null;
+  const parcels = (city?: string) => `/workbench/projects/${encodeURIComponent(projectId)}/parcels${city ? `?q=${encodeURIComponent(city)}` : ""}`;
+  const review = `/workbench/projects/${encodeURIComponent(projectId)}/review`;
+  const layerSwitch = ready ? (
+    <span className="seg" role="group" aria-label="Map layer">
+      <button type="button" aria-pressed={layer === "change"} onClick={() => setLayer("change")}>{CHANGE_CAP}</button>
+      <button type="button" aria-pressed={layer === "tier"} onClick={() => setLayer("tier")}>Coverage tier</button>
+    </span>
+  ) : null;
+  const onTabKey = (e: React.KeyboardEvent, i: number): void => {
+    const n = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    setTab(TABS[n][0]);
+    tabRefs.current[n]?.focus();
+  };
+  const assumptions = (run.manifest.assumptions as { version?: string } | undefined)?.version;
+  return (
+    <div className="rr">
+      <header className="rr-head">
+        <div className="rr-title">
+          <h1 className="wb-h1 rr-h1">{title}</h1>
+          <p className="rr-chips">
+            <span className="chip mono">run {rid.slice(0, 8)}</span>
+            <span className="chip mono">{run.manifest.draws.toLocaleString("en-US")} futures</span>
+            {assumptions ? <span className="chip mono">assumptions {assumptions}</span> : null}
+            <span className="chip mono">data {run.manifest.data_snapshot_date}</span>
+          </p>
+        </div>
+        {select}
+        <Link className="btn secondary m" to={parcels()}>Open parcel lookup</Link>
+      </header>
+      <div className="rr-hero">
+        <section className="wb-card rr-answer wb-figure" aria-label={NEW_COPY.resultsTitle} data-busy={levers.view.busy ? "" : undefined}>
+          {levers.view.busy ? <svg className="wb-fstale" aria-hidden="true"><rect rx="12" ry="12" /></svg> : null}
+          {sc.figure}
+          {ready ? (
+            <div className="rr-places">
+              <h2 className="rr-h2">Where the change lands <span>median · 5 years</span></h2>
+              <PlaceRank map={ready} county={sc.county} picked={picked} onPick={(id) => { setPicked(id); setLayer("change"); }} />
+              <p className="wb-fnote">New subdivisions are counted in the county total only.</p>
+            </div>
+          ) : null}
+        </section>
+        <section className="rr-map" aria-label="Map">
+          {ready && layer === "change" ? (
+            <MapCanvas map={ready} county={sc.county} picked={picked} onPick={setPicked} controls={layerSwitch}>
+              {shape ? (
+                <PlaceCard shape={shape} county={sc.county} total={countyTotal(ready)} onClose={() => setPicked(null)} onFind={(city) => sc.navigate(parcels(city))} onRules={() => sc.navigate(review)} />
+              ) : null}
+            </MapCanvas>
+          ) : (
+            <div className="rr-tier">
+              {layerSwitch ? <div className="rr-tier-top">{layerSwitch}</div> : null}
+              {sc.map}
+              <p className="wb-fnote">{COPY.tierNote}</p>
+            </div>
+          )}
+        </section>
+      </div>
+      <section className="wb-card rr-tabs">
+        <div className="rr-tablist" role="tablist" aria-label="More about this run">
+          {TABS.map(([id, label], i) => (
+            <button
+              key={id}
+              ref={(el) => { tabRefs.current[i] = el; }}
+              type="button"
+              role="tab"
+              id={`${tabIds}-t-${id}`}
+              aria-controls={`${tabIds}-p-${id}`}
+              aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              onKeyDown={(e) => onTabKey(e, i)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="rr-panel" role="tabpanel" id={`${tabIds}-p-${tab}`} aria-labelledby={`${tabIds}-t-${tab}`}>
+          {tab === "levers" ? (
+            <>
+              {sc.sweep}
+              {levers.panel}
+            </>
+          ) : tab === "funnel" ? (
+            sc.funnelEl
+          ) : (
+            sc.countiesEl
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 

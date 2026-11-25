@@ -1,6 +1,7 @@
 // W7 Parcel lookup on the production build with a mocked API (page.route, synthetic bodies): search, open a parcel and read its card
 // (the A1-7 line, the run's chance before the county ceiling, What changed here and why), axe with zero violations in light and dark, and
-// no page-level horizontal scroll; focus into the drawer and back to the result (V31). It runs in both projects (1440 and 390 px).
+// no page-level horizontal scroll; focus into the drawer and back to the search box (V31). Since 2026-11-25 the page searches as the
+// user types (GET .../parcels/suggest) and a suggestion opens its parcel. It runs in both projects (1440 and 390 px).
 // Session V28b made it (WP3); every value is synthetic.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
@@ -27,7 +28,8 @@ const API: Record<string, unknown> = {
   "GET /api/projects/syn1/runs": [{ run_id: RUN, started_at: "2000-01-02T00:00:00Z", duration_s: 1, scenarios: ["synthetic-bill"], counties: [11], status: "unpublished", stale: false, stale_reasons: [], footer: "" }],
   "GET /api/jobs": [],
   "GET /api/layers": [],
-  [`GET /api/projects/syn1/runs/${RUN}`]: { manifest: { scenarios: ["synthetic-bill"] } },
+  [`GET /api/projects/syn1/runs/${RUN}`]: { manifest: { scenarios: ["synthetic-bill"], counties: [11] } },
+  [`GET /api/projects/syn1/runs/${RUN}/parcels/suggest`]: [{ source: "parcel", label: "1 Synthetic St, Synthville", parcel_id: "SYN-1", co_no: 11, county_fips: "12001", lat: null, lon: null }],
   [`GET /api/projects/syn1/runs/${RUN}/parcels`]: [{ parcel_id: "SYN-1", co_no: 11, county_fips: "12001", address: "1 Synthetic St", city: "Synthville", zip: null }],
   [`GET /api/projects/syn1/runs/${RUN}/parcels/11/SYN-1`]: { parcel_id: "SYN-1", co_no: 11, county_fips: "12001", address: "1 Synthetic St", scenario: "synthetic-bill", results: [], not_computed: [], svg: "", summary: null, label: "synthetic", card },
 };
@@ -41,12 +43,17 @@ async function mockApi(page: Page): Promise<void> {
   });
 }
 
-async function openCard(page: Page): Promise<void> {
+/** Types into the type-ahead, waits for the suggestion and opens it with Enter. */
+async function suggestAndOpen(page: Page): Promise<void> {
   await page.goto("/workbench/projects/syn1/parcels");
-  const box = page.getByLabel("Search parcels by parcel ID or site address");
-  await box.fill("SYN");
+  const box = page.getByRole("combobox", { name: "Search parcels by parcel ID or site address" });
+  await box.fill("Synthetic");
+  await expect(page.getByRole("option", { name: /SYN-1/ })).toBeVisible();
   await box.press("Enter");
-  await page.getByRole("button", { name: /SYN-1/ }).click();
+}
+
+async function openCard(page: Page): Promise<void> {
+  await suggestAndOpen(page);
   await expect(page.getByRole("complementary", { name: "Parcel SYN-1" }).getByText("before the county demand ceiling: synthetic label")).toBeVisible();
 }
 
@@ -68,19 +75,13 @@ for (const scheme of ["light", "dark"] as const) {
 
 // V31 (WCAG 2.4.3, 4.1.3): opening a result moves focus to the drawer heading, Close returns it to that result, and a refused card's
 // status is in the drawer after the heading (read next from where focus lands).
-test("W7: focus moves into the drawer on open and back to the result on Close", async ({ page }) => {
+test("W7: focus moves into the drawer on open and back to the search box on Close", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/workbench/projects/syn1/parcels");
-  const box = page.getByLabel("Search parcels by parcel ID or site address");
-  await box.fill("SYN");
-  await box.press("Enter");
-  const hit = page.getByRole("button", { name: /SYN-1/ });
-  await hit.focus();
-  await page.keyboard.press("Enter");
+  await suggestAndOpen(page);
   const heading = page.getByRole("heading", { name: "Parcel SYN-1" });
   await expect(heading).toBeFocused();
   await page.getByRole("button", { name: "Close the parcel" }).click();
-  await expect(hit).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Search parcels by parcel ID or site address" })).toBeFocused();
 });
 
 test("W7: a refused card says why in a status the reader reaches after the heading", async ({ page }) => {
@@ -89,11 +90,7 @@ test("W7: a refused card says why in a status the reader reaches after the headi
   await page.route(`**${path}*`, (route: Route) =>
     route.fulfill({ status: 200, json: { ...(API[`GET ${path}`] as object), card: null, card_note: "A synthetic rules file changed." } }),
   );
-  await page.goto("/workbench/projects/syn1/parcels");
-  const box = page.getByLabel("Search parcels by parcel ID or site address");
-  await box.fill("SYN");
-  await box.press("Enter");
-  await page.getByRole("button", { name: /SYN-1/ }).press("Enter");
+  await suggestAndOpen(page);
   const drawer = page.getByRole("complementary", { name: "Parcel SYN-1" });
   await expect(drawer.getByRole("heading", { name: "Parcel SYN-1" })).toBeFocused();
   const status = drawer.getByRole("status");
