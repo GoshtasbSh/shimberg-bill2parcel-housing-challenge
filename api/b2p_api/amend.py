@@ -30,6 +30,7 @@ from b2p.public import (
     COUNTY_FIPS,
     AmendedFigure,
     RulesFile,
+    RunManifest,
     affected_counties,
     amended_figure,
     amendment_counties,
@@ -40,6 +41,7 @@ from b2p.public import (
     place_counties_of,
     pooled_adu_counties,
     read_outcome_draws,
+    resolve_input,
     rules_hash,
     serialize_draft,
 )
@@ -224,6 +226,15 @@ def _figure(folder: Path, rf: RulesFile, lever: ClauseLeverOut, a: Amendment) ->
     return fig.model_dump_json(by_alias=True).encode("utf-8")
 
 
+def _base_assumptions(s: Settings, m: RunManifest) -> Path:
+    """The assumption set file the base run read (its one "assumptions" input),
+    else the server's set for a manifest that names none."""
+    named = [i for i in m.inputs if i.role == "assumptions"]
+    if len(named) != 1:
+        return s.assumptions
+    return resolve_input(named[0].path, s.data_dir)
+
+
 def run_amendment(
     ctx: JobContext,
     s: Settings,
@@ -258,8 +269,14 @@ def run_amendment(
             "seed": m.seed,
             "metric": m.outcome_metric,
             "data": str(s.data_dir),
-            "assumptions": str(s.assumptions),
+            # Lead walk 2026-11-25: the base run's own assumption set file, not the
+            # server's (a 2.x run re-run on 1.x shares no draws with its base run).
+            "assumptions": str(_base_assumptions(s, m)),
             "nonce": ctx.job_id,
+            # Lead walk 2026-11-25: the base run's own fitted files ({fips: sha}, None
+            # for a 1.x run), else every 2.x amendment is refused for a missing file.
+            "fitted": {str(i.key): i.sha256 for i in m.inputs if i.role == "fitted"}
+            or None,
         },
     )
     lock = read_manifest(dest / amended_id).lock_sha

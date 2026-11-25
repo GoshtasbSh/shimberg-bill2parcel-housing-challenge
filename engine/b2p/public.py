@@ -211,6 +211,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "RESULT_FILES",
         "check_inputs",
         "resolve_fitted",  # V28b (lead F7-7): a workbench 2.x run's fitted files
+        "resolve_input",  # lead walk 2026-11-25: an amendment reads its base run's set
         "run_simulation",
         "require_sweep",
         "run_sweep",
@@ -431,6 +432,7 @@ if TYPE_CHECKING:
         check_inputs,
         require_sweep,
         resolve_fitted,
+        resolve_input,
         run_simulation,
         run_sweep,
         run_variant,
@@ -642,6 +644,7 @@ __all__ = [
     "registry",
     "require_sweep",
     "resolve_fitted",
+    "resolve_input",
     "rule_conflicts",
     "rules_hash",
     "run_label",

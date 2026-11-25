@@ -586,3 +586,118 @@ def test_two_posts_of_one_level_share_one_job(
     assert len(calls) == 1
     three = client.post(CLAUSE_ROUTE.format(pid, rid), json=body)
     assert three.json()["id"] != one.json()["id"], "an ended job is not reused"
+
+
+def test_an_amendment_reads_the_same_fitted_files_as_its_base_run(
+    client: TestClient,
+    base_run: tuple[str, str],
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lead walk 2026-11-25 on real Alachua: every clauses pre-bake of a 2.x run
+    failed with "a 2.x run needs the fitted-parameter file of county 12001", because
+    the amendment run was started without the base run's fitted files. It now gets
+    the base run's own {fips: sha} (None when the base run read none)."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    real = amend.read_manifest
+    sha = "f" * 64
+
+    def with_fitted(folder: Path) -> Any:
+        m = real(folder)
+        if folder.name != rid:
+            return m
+        row = type(m.inputs[0])(
+            key="12001", path="validation/fitted/x.json", role="fitted", sha256=sha
+        )
+        return m.model_copy(update={"inputs": [*m.inputs, row]})
+
+    seen: list[dict[str, Any]] = []
+
+    def stop(ctx: Any, s: Any, args: dict[str, Any]) -> str:
+        seen.append(args)
+        raise RuntimeError("stop after the arguments are seen")
+
+    monkeypatch.setattr(amend, "read_manifest", with_fitted)
+    monkeypatch.setattr(amend, "simulate", stop)
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job_waiter(client, r.json()["id"])
+    assert seen and seen[0]["fitted"] == {"12001": sha}, seen
+
+
+def test_an_amendment_of_a_run_with_no_fitted_files_passes_none(
+    client: TestClient,
+    base_run: tuple[str, str],
+    job_waiter: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 1.x base run read no fitted file, so its amendment passes fitted None."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    seen: list[dict[str, Any]] = []
+
+    def stop(ctx: Any, s: Any, args: dict[str, Any]) -> str:
+        seen.append(args)
+        raise RuntimeError("stop after the arguments are seen")
+
+    monkeypatch.setattr(amend, "simulate", stop)
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job_waiter(client, r.json()["id"])
+    assert seen and "fitted" in seen[0] and seen[0]["fitted"] is None, seen
+
+
+def test_an_amendment_reads_the_base_runs_assumption_set_not_the_servers(
+    client: TestClient,
+    base_run: tuple[str, str],
+    job_waiter: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lead walk 2026-11-25 on real Alachua: a server started on the 1.x set
+    re-ran a 2.x run's clause on 1.x, so the amendment shared no draws with its
+    base run (amendment_unpaired). The amendment now reads the assumption set file
+    the base run's manifest names."""
+    from b2p_api import amend
+
+    pid, rid = base_run
+    real = amend.read_manifest
+    other = tmp_path / "base-set.yaml"
+
+    def renamed(folder: Path) -> Any:
+        m = real(folder)
+        if folder.name != rid:
+            return m
+        inputs = [
+            i.model_copy(update={"path": str(other)}) if i.role == "assumptions" else i
+            for i in m.inputs
+        ]
+        return m.model_copy(update={"inputs": inputs})
+
+    seen: list[dict[str, Any]] = []
+
+    def stop(ctx: Any, s: Any, args: dict[str, Any]) -> str:
+        seen.append(args)
+        raise RuntimeError("stop after the arguments are seen")
+
+    monkeypatch.setattr(amend, "read_manifest", renamed)
+    monkeypatch.setattr(amend, "simulate", stop)
+    lever = _clauses(client, pid, rid)[0]
+    level = next(x for x in lever["levels"] if x != lever["default"])
+    r = client.post(
+        CLAUSE_ROUTE.format(pid, rid),
+        json={"rule_id": lever["rule_id"], "level": level},
+    )
+    job_waiter(client, r.json()["id"])
+    assert seen and seen[0]["assumptions"] == str(other), seen
