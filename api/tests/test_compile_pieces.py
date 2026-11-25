@@ -106,7 +106,10 @@ def test_real_model_on_an_html_bill_compiles_in_pieces_mode(
     client: TestClient, settings: Settings, pieces_model: list[str]
 ) -> None:
     pid = _compiled(client)
-    assert len(pieces_model) == 88
+    # Every piece once; B's 10 is not in its quote, so B is asked again (step 5).
+    assert len(set(pieces_model)) == 88
+    assert len(pieces_model) == 88 + answer.REPAIR_TRIES
+    assert pieces_model.count(B) == 1 + answer.REPAIR_TRIES
     log = client.get(f"/api/projects/{pid}/compile/log").json()
     assert log["prompt_version"] == answer.PROMPT_VERSION
     assert log["pieces"] == 88

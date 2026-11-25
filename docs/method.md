@@ -1229,11 +1229,11 @@ Every kept proposal of the compiler gold evaluation (`evidence/compiler-accuracy
 
 | confidence | n | matched | unmatched | matched share | 95% Wilson |
 |---|---|---|---|---|---|
-| 0.0-0.6 | 9 | 2 | 7 | 0.2222 | 0.0632-0.5474 |
+| 0.0-0.6 | 6 | 1 | 5 | 0.1667 | 0.0301-0.5635 |
 | 0.6-0.7 | 0 | 0 | 0 | none | none |
 | 0.7-0.8 | 1 | 0 | 1 | 0.0 | 0.0-0.7935 |
 | 0.8-0.9 | 13 | 0 | 13 | 0.0 | 0.0-0.2281 |
-| 0.9-1.0 | 86 | 27 | 59 | 0.314 | 0.2256-0.4182 |
+| 0.9-1.0 | 89 | 28 | 61 | 0.3146 | 0.2275-0.417 |
 <!-- make docs: compiler-confidence end -->
 
 ## 28. The demand ceiling: observed-permit floor, vacancy and group quarters (Sessions V20-check and V20-vac, 2026-11-22)

@@ -125,15 +125,19 @@ function ByQuestion({ log }: { log: CompileLog }): React.JSX.Element | null {
             <thead>
               <tr>
                 <th scope="col">Question</th>
+                <th scope="col">Status</th>
                 <th scope="col">Pieces with rules</th>
               </tr>
             </thead>
             <tbody>
               {questions.map((q) => {
                 const hits = pieces.filter((p) => table[p][q.id] === "rules");
+                const unanswered = pieces.some((p) => table[p][q.id] === "not answered");
+                const status = hits.length ? "Found" : unanswered ? "Needs your decision" : "Not in this bill";
                 return (
                   <tr key={q.id} className={hits.length ? "" : "none"}>
                     <th scope="row">{q.dimension}</th>
+                    <td className={unanswered && !hits.length ? "warn" : undefined}>{status}</td>
                     <td>
                       {hits.length}
                       {hits.length ? (
@@ -154,6 +158,30 @@ function ByQuestion({ log }: { log: CompileLog }): React.JSX.Element | null {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** Plan steps 4 and 7 (audit 2026-11-24): the pieces left with no rule. Those holding rule words ("shall", "may not", percent, feet,
+ *  stories, also in their lead-in) are listed first for a check; then the fixed random sample of the others to glance at. */
+function NoRule({ log }: { log: CompileLog }): React.JSX.Element | null {
+  const all = log.no_rule ?? [];
+  if (!all.length) return null;
+  const net = all.filter((n) => n.word_net);
+  const sample = all.filter((n) => n.sample);
+  const shown = [...net, ...sample];
+  return (
+    <section className="wb-xnorule" aria-label="Pieces with no rule">
+      <p className={net.length ? "warn" : "ok"}>
+        {`${all.length} ${all.length === 1 ? "piece has" : "pieces have"} no rule. `}
+        {net.length ? `${net.length} ${net.length === 1 ? "piece holds" : "pieces hold"} rule words (shall, must, may not, percent, feet, stories): check ${net.length === 1 ? "it" : "them"} first. ` : "None holds rule words. "}
+        {sample.length ? `Then glance at ${sample.length} chosen at random.` : null}
+      </p>
+      {shown.length ? (
+        <ul className="wb-xclause">
+          {shown.map((n) => <li key={n.piece}>{n.piece}</li>)}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
@@ -205,6 +233,7 @@ export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide }: P
       <h2 id={headId}>AI extraction check</h2>
       {pieces ? <Coverage log={pieces} /> : null}
       {pieces ? <ByQuestion log={pieces} /> : null}
+      {pieces ? <NoRule log={pieces} /> : null}
       {conflicts.length ? (
         <>
           <p className={open ? "warn" : "ok"}>

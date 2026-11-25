@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from b2p.compiler import answer, pieces, questions
 from b2p.compiler.provider import AnswerError, ChatRequest, Target
-from b2p.compiler.verify import verify_all
+from b2p.compiler.verify import normalize_ws, verify_all
 
 FIX = Path(__file__).parent / "fixtures"
 TARGET = Target(host="test.invalid", model="fake", sampling={"temperature": 0})
@@ -84,6 +84,45 @@ def test_request_asks_every_question_and_the_catch_all(
     assert "parking_reduction_share" in req.system
     assert req.prompt_version == answer.PROMPT_VERSION
     assert req.clause_id == B
+
+
+def test_request_sends_the_definitions_and_the_paragraphs_the_piece_cites(
+    ledger: pieces.Ledger, book: questions.QuestionBook
+) -> None:
+    """Plan step 1: each piece goes with its parents, the bill's definitions and any
+    paragraph of the bill it points to, all found by code (audit 2026-11-24: they
+    were found but never sent)."""
+    inside = {p.id: p.after for p in ledger.pieces}
+    for pid, ids in (
+        ("Section 1, 125.01055(9)(a)", "refers_to"),
+        ("Section 1, 125.01055(7)(a)", "definitions"),
+    ):
+        piece = _piece(ledger, pid)
+        ref = getattr(piece, ids)[0]
+        req = answer.build_request(piece, book, TARGET, inside=inside)
+        assert f"{ref}: {inside[ref][:60]}" in " ".join(req.user.split())
+        # Without the bill's pieces neither is sent, and the key changes with them.
+        bare = answer.build_request(piece, book, TARGET)
+        assert f"{ref}: " not in bare.user
+        assert bare.key != req.key
+
+
+def test_answer_all_sends_each_piece_its_context(
+    ledger: pieces.Ledger, book: questions.QuestionBook
+) -> None:
+    seen: list[str] = []
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        seen.append(request.user)
+        return {"answers": _none(book)}
+
+    piece = _piece(ledger, "Section 1, 125.01055(9)(a)")
+    cited = _piece(ledger, piece.refers_to[0])
+    small = pieces.Ledger(
+        source=ledger.source, pieces=[piece, cited], uncovered=[], warnings=[]
+    )
+    answer.answer_all(small, book, ask, TARGET, workers=1)
+    assert f"{cited.id}: {cited.after[:60]}" in " ".join(seen[0].split())
 
 
 def test_request_sends_after_text_and_marks_deleted_words(
@@ -550,7 +589,7 @@ def test_prompt_limits_registry_fields_and_law_dates() -> None:
     text = answer.build_system_prompt(questions.load())
     assert "only when its meaning is exactly" in text
     assert "never a reference date" in text
-    assert answer.PROMPT_VERSION == "pieces-v4"
+    assert answer.PROMPT_VERSION == "pieces-v5"
 
 
 def test_a_floor_on_a_condition_number_is_read_as_the_condition(
@@ -686,7 +725,8 @@ def test_the_tie_breaker_reads_only_disputed_pieces_and_decides(
     b, _ = _reader("gpt-oss", {B: [_density(3, "at_least", reference=None)]}, book)
     c, seen = _reader("llama", {B: [_density(3, "at_least", reference=None)]}, book)
     out = _run(book, ledger, a, b, c)
-    assert seen == [B]
+    # Only the disputed piece; its "at least 3" quote lacks the 3, so it is re-asked.
+    assert set(seen) == {B}
     kept = {
         (p.op, tuple(p.votes), p.disputed)
         for p in out.proposals
@@ -843,7 +883,7 @@ def test_a_right_the_bill_requires_stays_a_model_rule(
         (p,), _, _ = answer.parse_answer(
             _with(book, "approval_pathway", rule), piece, book
         )
-        assert p.field == "approval_by_right"
+        assert not p.field.endswith("_local_option")  # a mandate, never an option
 
 
 @pytest.mark.parametrize(
@@ -936,3 +976,250 @@ def test_a_reference_without_a_highest_level_is_not_the_jurisdiction_table(
     )
     (v,) = verify_all([p], answer.as_clauses(ledger))
     assert "wrong_type" not in v.reasons
+
+
+# Plan step 5 (audit 2026-11-24): a rule that fails a code check is asked again, up
+# to 3 times, with the failures named; then what is left goes to the person.
+
+
+def _density_answer(book: questions.QuestionBook, quote: str) -> dict[str, Any]:
+    return _with(book, "density", _rule(evidence_quote=quote))
+
+
+def test_a_failed_check_is_asked_again_with_the_failure_named(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    piece = _piece(ledger, B)
+    good = " ".join(piece.after.split()[2:9])
+    replies = [
+        _density_answer(book, "a quote the bill never prints"),
+        _density_answer(book, good),
+    ]
+    seen: list[ChatRequest] = []
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        seen.append(request)
+        return replies[min(len(seen) - 1, 1)]
+
+    small = pieces.Ledger(source="x", pieces=[piece], uncovered=[], warnings=[])
+    got = answer.answer_all(small, book, ask, TARGET, workers=1)
+    assert len(seen) == 2
+    assert "failed these code checks" in seen[1].user
+    assert "quote_not_found" in seen[1].user
+    assert seen[1].key != seen[0].key
+    assert [p.evidence_quote for p in got.proposals] == [good]
+    assert any("re-asked 1 time" in e for e in got.errors)
+
+
+def test_re_asking_stops_after_three_and_keeps_the_answer_for_the_person(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    seen: list[ChatRequest] = []
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        seen.append(request)
+        return _density_answer(book, "a quote the bill never prints")
+
+    small = pieces.Ledger(
+        source="x", pieces=[_piece(ledger, B)], uncovered=[], warnings=[]
+    )
+    got = answer.answer_all(small, book, ask, TARGET, workers=1)
+    assert len(seen) == 1 + answer.REPAIR_TRIES == 4
+    assert len(got.proposals) == 1  # kept; the verifier rejects it for the person
+    assert any("1 check still fails" in e for e in got.errors)
+
+
+HALF_MILE = "Section 1, 125.01055(7)(f)1.b."
+
+
+def _half_mile(piece: pieces.Piece) -> str:
+    text = normalize_ws(piece.after)
+    start = text.index("located within one-half mile")
+    return text[start : start + len("located within one-half mile")]
+
+
+def test_code_converts_only_a_number_the_quote_states(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    """Step 9 audit (SB 102 2023, s. 220.1878(1), 2026-11-24): the model said "1
+    percent" for "a credit of 100 percent"; code converted 1 percent to 0.01 and the
+    note "converted by code" let the wrong number pass unheld. Code now vouches for a
+    conversion only when the stated number is in the quote."""
+    piece = _piece(ledger, HALF_MILE)
+    quote = _half_mile(piece)
+    right = _num("parking_cut_transit_m", 0.5, "mi", evidence_quote=quote)
+    wrong = _num("transit_distance_m", 5, "mi", evidence_quote=quote)
+    share = _num("live_local_program_credit", 1, "percent", evidence_quote=quote)
+    found, _, _ = answer.parse_answer(
+        _with(book, "parking", right, wrong, share), piece, book
+    )
+    notes = {p.field: p.note or "" for p in found}
+    assert "converted by code" in notes["parking_cut_transit_m"]
+    for field in ("transit_distance_m", "live_local_program_credit"):
+        assert "stated" in notes[field]
+        assert not any(c in notes[field] for c in answer._CONVERTED)
+        assert "not in the quote" in notes[field]
+
+
+def test_a_value_code_converted_is_not_asked_again(
+    book: questions.QuestionBook, ledger: pieces.Ledger
+) -> None:
+    seen: list[ChatRequest] = []
+    piece = _piece(ledger, HALF_MILE)
+    cut = _num("parking_cut_transit_m", 0.5, "mi", evidence_quote=_half_mile(piece))
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        seen.append(request)
+        return _with(book, "parking", cut)
+
+    small = pieces.Ledger(source="x", pieces=[piece], uncovered=[], warnings=[])
+    answer.answer_all(small, book, ask, TARGET, workers=1)
+    assert len(seen) == 1
+
+
+def test_a_very_long_piece_is_asked_in_sentence_parts_and_answered_as_one(
+    book: questions.QuestionBook,
+) -> None:
+    """Plan step 1 (audit 2026-11-24): only a very long unnumbered piece is split, at
+    sentence ends, so no part buries a rule in the middle of a long text; the answers
+    come back to the one piece, which keeps its lines and citations."""
+    sentence = "The county shall review each application within 30 days of its filing."
+    long_text = " ".join([sentence] * 200)  # 2,200 words
+    piece = _text_piece("Section 3, 163.01(7)(d)", long_text)
+    seen: list[ChatRequest] = []
+
+    def ask(request: ChatRequest) -> dict[str, object]:
+        seen.append(request)
+        return _with(
+            book,
+            answer.CATCH_ALL,
+            _num("review_days", 30, "days", evidence_quote=sentence[:-1]),
+        )
+
+    small = pieces.Ledger(source="x", pieces=[piece], uncovered=[], warnings=[])
+    got = answer.answer_all(small, book, ask, TARGET, workers=1)
+    parts = len(long_text.split()) // answer.PART_WORDS + 1
+    assert len(seen) == parts
+    for r in seen:
+        text = r.user.split("Text in force after the bill:\n", 1)[1].split("\n\n", 1)[0]
+        assert len(text.split()) <= answer.PART_WORDS
+        assert text.endswith(".")
+    assert {p.clause_id for p in got.proposals} == {piece.id}
+    assert list(got.coverage) == [piece.id]
+    assert got.coverage[piece.id][answer.CATCH_ALL] == "rules"
+    short = _text_piece("Section 3, 163.01(7)(e)", sentence)
+    one: list[ChatRequest] = []
+    answer.answer_all(
+        pieces.Ledger(source="x", pieces=[short], uncovered=[], warnings=[]),
+        book,
+        lambda r: (one.append(r), {"answers": _none(book)})[1],
+        TARGET,
+        workers=1,
+    )
+    assert len(one) == 1
+
+
+def test_upon_becoming_a_law_is_written_by_code_with_the_date_not_found(
+    book: questions.QuestionBook,
+) -> None:
+    """Step 9 audit (2026-11-24): "This act shall take effect upon becoming a law"
+    states no calendar date, so the AI wrote nothing; code writes the rule and says
+    the date (the Governor's approval) is not in the bill."""
+    text = "Section 3. This act shall take effect upon becoming a law."
+    piece = _text_piece("Section 3", text)
+    small = pieces.Ledger(source="x", pieces=[piece], uncovered=[], warnings=[])
+    got = answer.answer_all(
+        small, book, lambda r: {"answers": _none(book)}, TARGET, workers=1
+    )
+    (p,) = got.proposals
+    assert (p.field, p.value, p.votes) == (
+        "effective_upon_becoming_law",
+        True,
+        ["code"],
+    )
+    assert p.evidence_quote == "This act shall take effect upon becoming a law"
+    assert "NOT FOUND" in (p.note or "")
+    dated = _num(
+        "effective_date",
+        "2021-07-01",
+        "none",
+        kind="date",
+        evidence_quote="This act shall take effect upon becoming a law",
+    )
+    got = answer.answer_all(
+        small,
+        book,
+        lambda r: _with(book, "dates", dated),
+        TARGET,
+        workers=1,
+    )
+    assert all(p.field != "effective_upon_becoming_law" for p in got.proposals)
+
+
+CONSIDER = (
+    "(e) A county must consider reducing parking requirements for a proposed "
+    "development authorized under this subsection if the development is located "
+    "within one-half mile of a major transit stop. A county must, upon request of an "
+    "applicant, reduce parking requirements by 15 percent for a proposed development "
+    "located within one-quarter mile of a transit stop."
+)
+
+
+def test_a_number_the_bill_only_asks_to_consider_is_not_a_binding_rule() -> None:
+    """Step 9 audit (SB 102 2023 and SB 328 2024, 2026-11-24): "must consider
+    reducing parking ... within one-half mile" became a binding parking cut and
+    transit distance on every parcel. A sentence that only asks the local government
+    to consider is a local option; the binding sentence next to it stays."""
+    piece = _text_piece("Section 3, 125.01055(7)(e)", CONSIDER)
+    soft = _num(
+        "transit_distance_m",
+        804.672,
+        "m",
+        evidence_quote="located within one-half mile of a major transit stop",
+    )
+    hard = _num(
+        "parking_reduction_share",
+        0.15,
+        "ratio",
+        evidence_quote="reduce parking requirements by 15 percent",
+    )
+    rule, notes = answer._normalized(soft, piece)
+    assert rule["field"] == "transit_distance_m_local_option"
+    assert any("consider" in n for n in notes)
+    rule, notes = answer._normalized(hard, piece)
+    assert rule["field"] == "parking_reduction_share"
+
+
+@pytest.mark.parametrize(
+    ("quote", "kept"),
+    [
+        (
+            "A proposed development authorized under this subsection must be "
+            "administratively approved and no further action by the board of county "
+            "commissioners is required",
+            True,
+        ),
+        (
+            "a county may not require a proposed multifamily development to obtain a "
+            "zoning or land use change, special exception, conditional use approval, "
+            "variance, or comprehensive plan amendment",
+            False,
+        ),
+        ("shall proceed to process the application for approval or denial", False),
+    ],
+)
+def test_approval_by_right_needs_words_of_administrative_approval(
+    quote: str, kept: bool
+) -> None:
+    """Step 9 audit (2026-11-24): approval_by_right (approved administratively, no
+    public hearing) was written for "may not require a zoning change" ((7)(a)) and
+    "shall process the application"; every key rule of it quotes "administratively
+    approved". Without such words the field is not used and the note says why."""
+    piece = _text_piece("Section 3, 125.01055(7)(a)", quote + ".")
+    rule, notes = answer._normalized(
+        _num("approval_by_right", True, "none", evidence_quote=quote), piece
+    )
+    assert (rule["field"] == "approval_by_right") is kept
+    if not kept:
+        assert rule["field"] == "approval_by_right_unconfirmed"
+        assert any("administrativ" in n for n in notes)

@@ -51,8 +51,9 @@ def run(runs: str, bills: str, gold: str, *stems: str) -> None:
             " (95% one-sided)"
         )
     print(
-        f"wrong model rules: {total['wrong']} ({total['flagged']} flagged by readers "
-        f"or conflict, {total['wrong'] - total['flagged']} silent)"
+        f"wrong model rules: {total['wrong']} ({total['flagged']} flagged by "
+        "readers, a conflict or a number not in the quote; "
+        f"{total['wrong'] - total['flagged']} silent)"
     )
 
 

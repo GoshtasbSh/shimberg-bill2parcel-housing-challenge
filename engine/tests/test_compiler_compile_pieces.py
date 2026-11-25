@@ -129,10 +129,12 @@ def test_a_rule_the_rules_file_cannot_hold_is_listed_not_lost(
     listed in the log for review and the rest of the draft is kept."""
     quote = "below the highest currently allowed"
     cut = _rule(quote, field="parking_cut_transit_m", op="set", value=1, unit="m")
-    keep = _rule(quote, field="approval_by_right", op="set", value=True, unit="none")
+    keep = _rule(
+        quote, field="tod_requires_mixed_use", op="set", value=True, unit="none"
+    )
     log, out = _compile(tmp_path, _asker(ids, {B: ("parking", [cut, keep])}))
     assert log.status == "ok", log.error
-    assert [r.field for r in load_rules(out).rules] == ["approval_by_right"]
+    assert [r.field for r in load_rules(out).rules] == ["tod_requires_mixed_use"]
     held = [r for r in log.rejected if r.get("field") == "parking_cut_transit_m"]
     assert held and held[0]["codes"].startswith("needs_review")
 
@@ -265,3 +267,112 @@ def test_the_log_holds_the_full_coverage_table_for_the_review_grid(
     assert len(log.coverage_table) == 88
     assert log.coverage_table[B]["height"] == "rules"
     assert log.coverage_table[B]["density"] == "none"
+
+
+# Audit 2026-11-24: plan steps 1 and 2 checks ran only in their own tests. A compile
+# now checks each amended piece's before text against the statute in force before the
+# bill, and an HTML and a PDF of one bill against each other.
+STATUTES = Path(__file__).parent / "fixtures/v19/statutes"
+PDF = BILL.with_suffix(".pdf")
+
+
+def _none(ids: list[str]) -> Any:
+    """One density rule, so the compile has a rule to keep."""
+    density = _rule(
+        "below the highest currently allowed",
+        kind="principle",
+        field="max_density_du_per_acre",
+        op="reference",
+        value=None,
+        unit="du per acre",
+        reference="livelocal-max-density",
+    )
+    return _asker(ids, {B: ("density", [density])})
+
+
+def test_a_compile_checks_before_text_against_the_statute(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    for s in ("125.01055", "166.04151"):
+        (cache / f"{s}-2024.html").write_bytes(
+            (STATUTES / f"{s}-2024.html").read_bytes()
+        )
+    log, _ = _compile(tmp_path, _none(ids))
+    step = next(s for s in log.steps if s.step == "statute_check")
+    assert step.count > 0
+    assert log.statute["match"] > 0
+    assert log.statute["checked"] == step.count
+    assert all(not w.startswith("statute_check: 125.01055 not") for w in log.warnings)
+
+
+def test_a_statute_that_cannot_be_read_is_a_warning_not_a_failure(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    log, _ = _compile(tmp_path, _none(ids))
+    assert log.status == "ok"
+    assert any(w.startswith("statute_check: 125.01055") for w in log.warnings)
+    assert log.statute.get("statute not given", 0) > 0
+
+
+def test_an_html_and_a_pdf_of_one_bill_are_cross_checked(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    log, _ = _compile(tmp_path, _none(ids), [BILL, PDF])
+    assert log.status == "ok", log.error
+    step = next(s for s in log.steps if s.step == "cross_check")
+    assert "html against pdf" in step.detail
+    single, _ = _compile(tmp_path / "one", _none(ids), [BILL])
+    assert log.pieces == single.pieces  # one bill, not two
+
+
+def test_the_log_lists_no_rule_pieces_with_the_word_net_and_a_sample(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    """Plan steps 4 and 7 (audit 2026-11-24): every piece left with no rule is listed;
+    one holding rule words ("shall", "may not", percent, feet, stories, also in its
+    lead-in) is marked for a check first, and up to 10 others are a fixed random
+    sample to glance at."""
+    from b2p.compiler.ledger import NO_RULE_SAMPLE, word_net
+
+    log, out = _compile(tmp_path, _none(ids))
+    ruled = {r.citation.clause for r in load_rules(out).rules}
+    listed = {n.piece for n in log.no_rule}
+    assert B in ruled and B not in listed
+    assert len(listed) == log.pieces - len(ruled)
+    net = [n for n in log.no_rule if n.word_net]
+    assert net and all(not n.sample for n in net)
+    assert sum(n.sample for n in log.no_rule) == min(
+        NO_RULE_SAMPLE, len(log.no_rule) - len(net)
+    )
+    again, _ = _compile(tmp_path / "again", _none(ids))
+    assert [n.piece for n in again.no_rule if n.sample] == [
+        n.piece for n in log.no_rule if n.sample
+    ]
+    assert word_net("", "The agency may not require any fee associated with:")
+    assert not word_net('As used in this section, the term "board" means', "")
+
+
+def test_the_same_value_from_two_pieces_of_one_section_is_linked_as_one_rule(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    """Plan step 4 (audit 2026-11-24): the same value stated in two pieces of one
+    section is one rule; the later one names the first so the reviewer sees one fact
+    (the rules file keeps one citation per rule)."""
+    fact = _rule(
+        "the proposed development",
+        field="applies_to_proposed_development",
+        op="set",
+        value=True,
+        unit="none",
+    )
+    other = "Section 1, 125.01055(7)(d)2."
+    q = answer.CATCH_ALL
+    ask = _asker(ids, {D1: (q, [fact]), other: (q, [fact])})
+    log, out = _compile(tmp_path, ask)
+    rules = {r.citation.clause: r for r in load_rules(out).rules}
+    first, second = rules.get(D1), rules.get(other)
+    assert first is not None and second is not None, log.rejected
+    assert f"same rule as {first.id}" in (second.note or "")
+    assert "same rule as" not in (first.note or "")

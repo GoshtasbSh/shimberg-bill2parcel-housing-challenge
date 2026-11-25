@@ -1,5 +1,6 @@
 // The live review screen (team lead live check 2026-11-23): the whole bill and every drafted rule side by side, read by scrolling. Each
-// rule is approved by default unless the reviewer edits or rejects it, so a card offers only Edit and Reject (Restore after a reject).
+// rule is approved by default unless the reviewer edits or rejects it, so a card offers only Edit and Reject (Restore after a reject);
+// a rule whose number is not in its quote (plan step 5, audit 2026-11-24) is held for the reviewer and also offers Approve.
 // Scrolling the rules makes the card at the top current and moves the bill pane (its own scroll box, never the one being scrolled) to
 // that rule's lines with the quote marked; a rule tag in the bill brings its card up. Keys: J or Down next, K or Up previous, E edit,
 // R reject. The figma-mode W3/M8 frames keep the earlier one-rule layout; this file draws only the live page.
@@ -23,8 +24,25 @@ export function fieldWords(field: string): string {
   return w ? w[0].toUpperCase() + w.slice(1) : field;
 }
 
-/** What the card says about the rule's state; pending reads "Approved by default". */
+/** A pending rule whose number the code could not find in its quote (a number code converted from the stated unit does not count).
+ *  Plan step 5: it is never approved by default, so the reviewer approves, edits or rejects it. */
+export function needsCheck(rule: Rule): boolean {
+  const note = rule.note ?? "";
+  return rule.status === "pending" && note.includes("value_not_in_quote") && !note.includes("converted by code");
+}
+
+/** The card's chips for what the code could not fully check. */
+export function chips(rule: Rule): string[] {
+  const note = rule.note ?? "";
+  const out: string[] = [];
+  if (note.includes("value_not_in_quote")) out.push(note.includes("converted by code") ? "Value converted: check it" : "Number not in the quote");
+  if (note.includes("quote_from_parent")) out.push("Quote from the lead-in above");
+  return out;
+}
+
+/** What the card says about the rule's state; pending reads "Approved by default" unless the rule needs the reviewer. */
 export function statusWords(rule: Rule): string {
+  if (needsCheck(rule)) return "Needs your check: the number is not in the quote";
   if (rule.status === "pending") return "Approved by default";
   if (rule.status === "approved") return (rule.note ?? "").includes("approved by default") ? "Approved by default" : "Approved";
   if (rule.status === "edited") return "Edited";
@@ -108,7 +126,8 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
   };
 
   const counts = {
-    byDefault: all.filter((r) => r.status === "pending").length,
+    byDefault: all.filter((r) => r.status === "pending" && !needsCheck(r)).length,
+    needCheck: all.filter(needsCheck).length,
     approved: all.filter((r) => r.status === "approved").length,
     edited: all.filter((r) => r.status === "edited").length,
     rejected: all.filter((r) => r.status === "rejected").length,
@@ -128,11 +147,12 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
           {pageHeading ? <h1 className="wrv-title" tabIndex={-1}>Review rules</h1> : <h2 className="wrv-title">Review rules</h2>}
           <p className="wrv-counts" role="status">
             <span><strong>{counts.byDefault}</strong> approved by default</span>
+            {counts.needCheck ? <span><strong>{counts.needCheck}</strong> need your check</span> : null}
             <span><strong>{counts.approved}</strong> approved</span>
             <span><strong>{counts.edited}</strong> edited</span>
             <span><strong>{counts.rejected}</strong> rejected</span>
           </p>
-          <p className="wrv-help">Scroll to read. Every rule is approved unless you edit or reject it. Keys: J or K to move, E to edit, R to reject.</p>
+          <p className="wrv-help">Scroll to read. Every rule is approved unless you edit or reject it, except one marked "needs your check". Keys: J or K to move, E to edit, R to reject.</p>
         </div>
         <div className="wrv-who">{reviewerField}</div>
         <div className="wrv-commit">{commit}</div>
@@ -173,7 +193,7 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
                   </p>
                   <p className="wrv-chips">
                     <span className={`wrv-chip ${uses ? "use" : "nouse"}`}>{uses ? "Changes the numbers" : "Not used by the model"}</span>
-                    {flags.includes("value_not_in_quote") ? <span className="wrv-chip warn">Value converted: check it</span> : null}
+                    {chips(r).map((c) => <span key={c} className="wrv-chip warn">{c}</span>)}
                     {flags.includes("quote_not_found") ? <span className="wrv-chip bad">Quote not found</span> : null}
                   </p>
                   <footer className="wrv-foot">
@@ -182,6 +202,9 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
                       <button type="button" className="wrv-btn" disabled={!canAct || busy} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onRestore(r.id); }} aria-label={`Restore ${r.id}`}>Restore</button>
                     ) : (
                       <>
+                        {needsCheck(r) ? (
+                          <button type="button" className="wrv-btn" disabled={!canAct || busy} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onRestore(r.id); }} aria-label={`Approve ${r.id}`}>Approve</button>
+                        ) : null}
                         <button type="button" className="wrv-btn" disabled={!canAct || busy} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onAct(r.id, "edit"); }} aria-label={`Edit ${r.id}`}>Edit</button>
                         <button type="button" className="wrv-btn bad" disabled={!canAct || busy} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onAct(r.id, "reject"); }} aria-label={`Reject ${r.id}`}>Reject</button>
                       </>

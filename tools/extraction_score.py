@@ -30,7 +30,13 @@ def unit(clause: str) -> str:
 
 
 def related(a: str, b: str) -> bool:
-    return a.startswith(b) or b.startswith(a)
+    """One paragraph is the other or holds it: "125.01055(7)(a)" holds
+    "125.01055(7)(a)1.", but "Section 3" never holds "Section 36" (audit
+    2026-11-24: a plain prefix test matched them)."""
+    short, long = sorted((a, b), key=len)
+    if not long.startswith(short):
+        return False
+    return len(long) == len(short) or short[-1] in ").," or long[len(short)] == "("
 
 
 def same(a: object, b: object) -> bool:
@@ -187,24 +193,18 @@ def main(bill: str, draft: str, log: str, key: str) -> dict[str, int]:
         and any(related(unit(d["citation"]["clause"]), c) for c in clauses)
         and not any(model_match(d, k) for k in keyed)
     ]
-    by_readers = sum(1 for d in wrong if d["id"] in disputed)
-    by_conflict = sum(
-        1 for d in wrong if d["id"] in conflicted and d["id"] not in disputed
-    )
-    for d in wrong:
-        mark = (
-            "flagged by readers"
-            if d["id"] in disputed
-            else "flagged by conflict"
-            if d["id"] in conflicted
-            else "silent"
-        )
+    marks = [mark(d, disputed, conflicted) for d in wrong]
+    by_readers = marks.count("flagged by readers")
+    by_conflict = marks.count("flagged by conflict")
+    by_number = marks.count("flagged: number not in quote")
+    for d, m in zip(wrong, marks, strict=True):
         where = unit(d["citation"]["clause"])
-        print(f"wrong ({mark}): {where} {d['field']} {d.get('op')} {d.get('value')}")
-    flagged = by_readers + by_conflict
+        print(f"wrong ({m}): {where} {d['field']} {d.get('op')} {d.get('value')}")
+    flagged = by_readers + by_conflict + by_number
     print(
         f"model rules: {found} of {len(model)} exact; wrong {len(wrong)} "
         f"({by_readers} flagged by readers, {by_conflict} by conflict, "
+        f"{by_number} held for a number not in the quote, "
         f"{len(wrong) - flagged} silent)"
     )
     print(
@@ -225,6 +225,20 @@ def main(bill: str, draft: str, log: str, key: str) -> dict[str, int]:
         "wrong": len(wrong),
         "flagged": flagged,
     }
+
+
+def mark(d: dict[str, Any], disputed: set[str], conflicted: set[str]) -> str:
+    """How the person learns a wrong model rule is wrong: the readers disputed it, it
+    is in a conflict, or its number is not in its quote (it stays pending and blocks
+    the commit, api review.number_unquoted); else it is silent."""
+    note = str(d.get("note") or "")
+    if d["id"] in disputed:
+        return "flagged by readers"
+    if d["id"] in conflicted:
+        return "flagged by conflict"
+    if "value_not_in_quote" in note and "converted by code" not in note:
+        return "flagged: number not in quote"
+    return "silent"
 
 
 def lower_bound(found: int, n: int) -> float:

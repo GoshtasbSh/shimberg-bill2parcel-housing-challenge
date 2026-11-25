@@ -26,6 +26,8 @@ from b2p.rules import Rule, RulesFile, Scalar, YamlError, read_yaml, value_fits
 DOUBT_CAP = 0.5
 UNCONSUMED_FACTOR = 0.9
 _CAPPING = ("value_not_in_quote", "struck_text_possible")
+# A zero stated in words (audit 2026-11-24): "no ... required", "none", "eliminate".
+_ZERO_WORDS = re.compile(r"\b(?:no|none|zero|eliminat\w*)\b", re.IGNORECASE)
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]*")  # a lookup table or rules file name
 SHORT_QUOTE_WORDS = 4  # fewer words is weak evidence, flagged for the reviewer
 # A comma counts only as a thousands separator, so "1,5" reads as 1 and 5, never 15.
@@ -40,6 +42,12 @@ _WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
 _TENS |= {"sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _UNIT_WORD = "|".join(_WORDS[1:10])
+# Cheap marker before the spelled-number pass (a hot path): a tens or scale word.
+_SPELLED_HINT = re.compile(
+    r"\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|"
+    r"million)\b",
+    re.IGNORECASE,
+)
 # "forty-eight" is 48, never 8; it is read whole and removed before single words.
 _COMPOUND = re.compile(
     r"\b(" + "|".join(_TENS) + r")-(" + _UNIT_WORD + r")\b", re.IGNORECASE
@@ -152,6 +160,43 @@ def _take_digit_fraction(match: re.Match[str], out: list[float]) -> str:
     return " "
 
 
+_SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000}
+_SPELLED_WORD = "|".join([*_WORDS, *_TENS, *_SCALES])
+# A run of number words read as one number (audit 2026-11-24): "thirty", "one hundred
+# twenty", "two thousand five hundred", "one hundred and eighty".
+_SPELLED = re.compile(
+    r"\b(?:"
+    + _SPELLED_WORD
+    + r")(?:(?:[\s-]+|\s+and\s+)(?:"
+    + _SPELLED_WORD
+    + r"))*\b",
+    re.IGNORECASE,
+)
+
+
+def _spelled(text: str) -> list[float]:
+    """Every run of number words in text, each read as one number."""
+    out: list[float] = []
+    for run in _SPELLED.findall(text):
+        total = current = 0
+        for word in re.split(r"[\s-]+", run.lower()):
+            if word == "and":
+                continue
+            if word in _SCALES:
+                scale = _SCALES[word]
+                if scale == 100:
+                    current = (current or 1) * 100
+                else:
+                    total += (current or 1) * scale
+                    current = 0
+            elif word in _TENS:
+                current += _TENS[word]
+            else:
+                current += _WORDS.index(word)
+        out.append(float(total + current))
+    return out
+
+
 def _take_compound(match: re.Match[str], out: list[float]) -> str:
     tens, ones = match.groups()
     out.append(float(_TENS[tens.lower()] + _WORDS.index(ones.lower())))
@@ -178,6 +223,8 @@ def value_in_quote(value: object, unit: str, quote: str) -> bool:
         number = float(value)
     except OverflowError:
         return False
+    if number == 0 and _ZERO_WORDS.search(text):
+        return True  # "no additional parking is required" states 0
     # A ratio is never the bare number of a percent: 40 in "40 percent" is 0.4.
     text = _PRONOUN_ONE.sub(" ", _CITATION.sub(" ", text))
     # Each pass below runs only when its cheap marker is in the text (a hot path).
@@ -197,6 +244,8 @@ def value_in_quote(value: object, unit: str, quote: str) -> bool:
     plain = _PERCENT.sub(" ", text) if unit == "ratio" else text
     candidates = _numbers(plain, _NUMBER) + words
     candidates += [float(_WORDS.index(w.lower())) for w in _WORD.findall(plain)]
+    if _SPELLED_HINT.search(plain):
+        candidates += _spelled(plain)
     if any(_same(number, found) for found in candidates):
         return True
     if unit == "ratio":
@@ -238,6 +287,16 @@ def _type_reasons(p: Proposal) -> list[str]:
     return reasons
 
 
+def _in_lead_in(quote: str, clause: Clause) -> bool:
+    """The quote is in the paragraph above the piece, or runs from its lead-in into
+    the piece ("... associated with: a. Providing proof of licensure"; step 9 audit,
+    SB 1080 2025, 2026-11-24)."""
+    lead = clause.parent_context
+    return bool(lead) and (
+        quote_in_clause(quote, lead) or quote_in_clause(quote, f"{lead} {clause.text}")
+    )
+
+
 def verify_proposal(
     p: Proposal, clauses: dict[str, Clause], *, struck_text_possible: bool = False
 ) -> Verdict:
@@ -248,7 +307,12 @@ def verify_proposal(
         reasons.append("empty_quote")
     elif clause is None:
         reasons.append("clause_not_found")
-    elif not quote_in_clause(p.evidence_quote, clause.text):
+    elif not quote_in_clause(p.evidence_quote, clause.text) and not _in_lead_in(
+        p.evidence_quote, clause
+    ):
+        # Step 9 (2026-11-24): a list item's rule may quote its parent's lead-in
+        # ("... may not require ... associated with:"), sent with the piece and
+        # holding only text in force after the bill; the reviewer sees the flag.
         reasons.append("quote_not_found")
     reasons += _type_reasons(p)
     # Pieces mode: fixed checks on what the model's words mean (answer._problems).
@@ -264,6 +328,13 @@ def verify_proposal(
         flags.append("review_first")
     if struck_text_possible:
         flags.append("struck_text_possible")
+    if (
+        clause is not None
+        and normalize_ws(p.evidence_quote)
+        and not quote_in_clause(p.evidence_quote, clause.text)
+        and _in_lead_in(p.evidence_quote, clause)
+    ):
+        flags.append("quote_from_parent")
     accepted = not reasons
     return Verdict(
         proposal=p,

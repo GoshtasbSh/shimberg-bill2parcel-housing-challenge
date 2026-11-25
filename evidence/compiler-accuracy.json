@@ -12,12 +12,12 @@
       "confidence_vs_match": [
         {
           "bin": "0.0-0.6",
-          "match_share": 1.0,
-          "matched": 1,
-          "n": 1,
+          "match_share": null,
+          "matched": 0,
+          "n": 0,
           "unmatched": 0,
-          "wilson_high": 1.0,
-          "wilson_low": 0.2065
+          "wilson_high": null,
+          "wilson_low": null
         },
         {
           "bin": "0.6-0.7",
@@ -48,12 +48,12 @@
         },
         {
           "bin": "0.9-1.0",
-          "match_share": 0.4,
-          "matched": 2,
-          "n": 5,
+          "match_share": 0.5,
+          "matched": 3,
+          "n": 6,
           "unmatched": 3,
-          "wilson_high": 0.7693,
-          "wilson_low": 0.1176
+          "wilson_high": 0.8124,
+          "wilson_low": 0.1876
         }
       ],
       "gold": 3,
@@ -602,9 +602,9 @@
           "bin": "0.0-0.6",
           "match_share": 0.0,
           "matched": 0,
-          "n": 7,
-          "unmatched": 7,
-          "wilson_high": 0.3543,
+          "n": 5,
+          "unmatched": 5,
+          "wilson_high": 0.4345,
           "wilson_low": 0.0
         },
         {
@@ -636,12 +636,12 @@
         },
         {
           "bin": "0.9-1.0",
-          "match_share": 0.2286,
+          "match_share": 0.2222,
           "matched": 16,
-          "n": 70,
-          "unmatched": 54,
-          "wilson_high": 0.3395,
-          "wilson_low": 0.1459
+          "n": 72,
+          "unmatched": 56,
+          "wilson_high": 0.3309,
+          "wilson_low": 0.1417
         }
       ],
       "gold": 119,
@@ -1383,12 +1383,12 @@
       "confidence_vs_match": [
         {
           "bin": "0.0-0.6",
-          "match_share": 0.2222,
-          "matched": 2,
-          "n": 9,
-          "unmatched": 7,
-          "wilson_high": 0.5474,
-          "wilson_low": 0.0632
+          "match_share": 0.1667,
+          "matched": 1,
+          "n": 6,
+          "unmatched": 5,
+          "wilson_high": 0.5635,
+          "wilson_low": 0.0301
         },
         {
           "bin": "0.6-0.7",
@@ -1419,12 +1419,12 @@
         },
         {
           "bin": "0.9-1.0",
-          "match_share": 0.314,
-          "matched": 27,
-          "n": 86,
-          "unmatched": 59,
-          "wilson_high": 0.4182,
-          "wilson_low": 0.2256
+          "match_share": 0.3146,
+          "matched": 28,
+          "n": 89,
+          "unmatched": 61,
+          "wilson_high": 0.417,
+          "wilson_low": 0.2275
         }
       ],
       "gold": 132,
@@ -2212,11 +2212,11 @@
         {
           "bin": "0.0-0.6",
           "match_share": 1.0,
-          "matched": 2,
-          "n": 2,
+          "matched": 1,
+          "n": 1,
           "unmatched": 0,
           "wilson_high": 1.0,
-          "wilson_low": 0.3424
+          "wilson_low": 0.2065
         },
         {
           "bin": "0.6-0.7",
@@ -2247,12 +2247,12 @@
         },
         {
           "bin": "0.9-1.0",
-          "match_share": 0.6875,
-          "matched": 11,
-          "n": 16,
+          "match_share": 0.7059,
+          "matched": 12,
+          "n": 17,
           "unmatched": 5,
-          "wilson_high": 0.8584,
-          "wilson_low": 0.444
+          "wilson_high": 0.8672,
+          "wilson_low": 0.4687
         }
       ],
       "gold": 13,

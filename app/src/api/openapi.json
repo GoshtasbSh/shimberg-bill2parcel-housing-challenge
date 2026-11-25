@@ -1517,6 +1517,14 @@
             ],
             "title": "Model Id"
           },
+          "no_rule": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NoRulePiece"
+            },
+            "title": "No Rule",
+            "type": "array"
+          },
           "not_answered": {
             "default": [],
             "items": {
@@ -1574,6 +1582,14 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "statute": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Statute",
+            "type": "object"
           },
           "steps": {
             "default": [],
@@ -4484,6 +4500,30 @@
           }
         },
         "title": "Narrowing",
+        "type": "object"
+      },
+      "NoRulePiece": {
+        "description": "A piece with no rule left after the checks: in the word net, or in the sample.",
+        "properties": {
+          "piece": {
+            "title": "Piece",
+            "type": "string"
+          },
+          "sample": {
+            "default": false,
+            "title": "Sample",
+            "type": "boolean"
+          },
+          "word_net": {
+            "title": "Word Net",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "piece",
+          "word_net"
+        ],
+        "title": "NoRulePiece",
         "type": "object"
       },
       "NotComputed": {
@@ -8440,7 +8480,9 @@
           "step": {
             "enum": [
               "split",
+              "cross_check",
               "resolve_statute",
+              "statute_check",
               "extract",
               "attach_quotes",
               "score",

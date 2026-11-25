@@ -6,6 +6,7 @@ Session V01 made it (AMENDMENT-A2 A2-1); b2p compile and b2p clause-ledger write
 """
 
 import csv
+import hashlib
 import io
 import re
 from collections import Counter
@@ -37,6 +38,51 @@ COLUMNS = (
     "status",
 )
 NO_RULE = "no rule proposed: human check"
+# Plan steps 4 and 7 (audit 2026-11-24): a piece left with no rule that holds the words
+# a rule needs, in its own text or its lead-in ("... may not require ... associated
+# with:"), is checked first; up to NO_RULE_SAMPLE others are a fixed random sample.
+WORD_NET = re.compile(
+    r"\b(?:shall|must|may\s+not|except|percent|feet|foot|stories|story|acres?|"
+    r"dollars?|days?)\b|%|\$",
+    re.IGNORECASE,
+)
+NO_RULE_SAMPLE = 10
+
+
+def word_net(text: str, lead_in: str = "") -> bool:
+    """True when a piece's text or its lead-in holds a word a rule needs."""
+    return bool(WORD_NET.search(text) or WORD_NET.search(lead_in))
+
+
+class NoRulePiece(BaseModel):
+    """A piece with no rule left after the checks: in the word net, or in the sample."""
+
+    piece: str
+    word_net: bool
+    sample: bool = False
+
+
+def no_rule_pieces(clauses: Sequence[Clause], draft: RulesFile) -> list[NoRulePiece]:
+    """Every piece no draft rule (other than a rejected one) cites, in bill order.
+    The sample is the NO_RULE_SAMPLE pieces outside the word net with the lowest
+    sha256 of id and text: random, and the same on every run of the same bill."""
+    ruled = {r.citation.clause for r in draft.rules if r.status != "rejected"}
+    out = [
+        NoRulePiece(piece=c.id, word_net=word_net(c.text, c.parent_context))
+        for c in clauses
+        if c.id not in ruled
+    ]
+    rest = sorted(
+        (n for n in out if not n.word_net),
+        key=lambda n: hashlib.sha256(
+            (n.piece + next(c.text for c in clauses if c.id == n.piece)).encode()
+        ).hexdigest(),
+    )
+    for n in rest[:NO_RULE_SAMPLE]:
+        n.sample = True
+    return out
+
+
 _VERIFIER_NOTE = "rejected: "
 # The review sheet line "json_schema 76 (of 76 clauses)" names the clause total.
 _REVIEW_TOTAL = re.compile(r"\(of (\d+) clauses\)")

@@ -8,6 +8,7 @@ Session 07 made it, the assemble stage of the bill compiler.
 import contextlib
 import datetime as dt
 import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -37,20 +38,25 @@ from b2p.compiler.ingest import (
     read_file,
 )
 from b2p.compiler.ledger import (
+    NoRulePiece,
     build_ledger,
     ledger_csv,
     ledger_md,
     logged_clauses,
+    no_rule_pieces,
 )
 from b2p.compiler.pieces import (
     Ledger,
+    MarkedLine,
     build_pieces,
+    cross_check,
     html_marked_lines,
     pdf_marked_lines,
 )
 from b2p.compiler.provider import Ask, ProviderError, Target
 from b2p.compiler.questions import load as load_questions
 from b2p.compiler.split import Clause, fetch_statute, split, split_statute
+from b2p.compiler.statute_check import check as statute_check
 from b2p.compiler.verify import Verdict, normalize_ws, verify_all
 from b2p.io import atomic_write, move_dir
 from b2p.rules import (
@@ -82,7 +88,16 @@ Handlers = Sequence[urllib.request.BaseHandler]
 # reads a bill's markup in a child process too).
 PiecesReader = Callable[[], "tuple[BillText, Ledger]"]
 Input = str | Path | Callable[[], BillText] | PiecesReader
-Step = Literal["split", "resolve_statute", "extract", "attach_quotes", "score", "flag"]
+Step = Literal[
+    "split",
+    "cross_check",
+    "resolve_statute",
+    "statute_check",
+    "extract",
+    "attach_quotes",
+    "score",
+    "flag",
+]
 
 
 def text_hash(input_hashes: list[str]) -> str:
@@ -227,6 +242,43 @@ def _source(bills: list[BillText]) -> Source:
     )
 
 
+def _same_key(rule: Rule) -> tuple[object, ...]:
+    narrow = rule.narrowing.model_dump_json() if rule.narrowing else ""
+    unit = rule.citation.clause.split(", ", 1)[-1]
+    section = unit.split("(", 1)[0]
+    return (
+        section,
+        rule.field,
+        narrow,
+        rule.distance_column,
+        rule.op,
+        json.dumps(rule.value, default=str),
+        rule.reference,
+    )
+
+
+def _linked(rules: list[Rule]) -> list[Rule]:
+    """Plan step 4: the same value from two pieces of one section is one rule. The
+    rules file keeps one citation per rule, so each later one names the first in
+    its note ("same rule as r012") and the reviewer sees one fact. Rejected rules
+    are not linked."""
+    first: dict[tuple[object, ...], str] = {}
+    out: list[Rule] = []
+    for rule in rules:
+        if rule.status == "rejected":
+            out.append(rule)
+            continue
+        key = _same_key(rule)
+        if key in first:
+            link = f"same rule as {first[key]} (the same value in another piece)"
+            note = f"{rule.note}; {link}" if rule.note else link
+            rule = rule.model_copy(update={"note": note})
+        else:
+            first[key] = rule.id
+        out.append(rule)
+    return out
+
+
 def assemble_draft(
     verdicts: list[Verdict],
     clauses: list[Clause],
@@ -242,10 +294,12 @@ def assemble_draft(
     source records the provider host and model id the answers came from (A1-2)."""
     by_id = {clause.id: clause for clause in clauses}
     ordered = _ordered(verdicts)
-    rules = [
-        _rule(n, v, by_id.get(v.proposal.clause_id))
-        for n, v in enumerate(ordered, start=1)
-    ]
+    rules = _linked(
+        [
+            _rule(n, v, by_id.get(v.proposal.clause_id))
+            for n, v in enumerate(ordered, start=1)
+        ]
+    )
     note = (
         f"Draft compiled by b2p compile with prompt {prompt_version} and model "
         f"{model}; every rule is pending review."
@@ -340,6 +394,11 @@ class CompileLog(BaseModel):
     # disputed (a person decides each; never approved by default).
     readers: dict[str, int] = {}
     disputed: list[str] = []
+    # Audit 2026-11-24 (plan step 2): pieces checked against the statute in force
+    # before the bill, counted by status ("match", "differs", "statute not given").
+    statute: dict[str, int] = {}
+    # Plan steps 4 and 7: pieces left with no rule, the word net and the sample.
+    no_rule: list[NoRulePiece] = []
     # Step 7: the questions in order (the catch-all last) and, per piece, each
     # question's status (rules, none, not answered) for the review coverage grid.
     questions: list[QuestionRef] = []
@@ -498,25 +557,98 @@ def _name(source: str) -> str:
     return source if "://" in source else Path(source).name
 
 
-def read_pieces(data: bytes, name: str) -> "tuple[BillText, Ledger]":
-    """Read a bill's text and its underline and strike markup into pieces."""
-    bill = ingest_bytes(data, name)
+def _marked(data: bytes) -> "tuple[list[MarkedLine], str]":
     if data.startswith(b"%PDF-"):
-        return bill, build_pieces(pdf_marked_lines(data), source="pdf")
-    text = data.decode("utf-8-sig", "replace")
-    return bill, build_pieces(html_marked_lines(text), source="html")
+        return pdf_marked_lines(data), "pdf"
+    return html_marked_lines(data.decode("utf-8-sig", "replace")), "html"
 
 
-def _read_pieces(source: Input, handlers: Handlers) -> "tuple[BillText, Ledger]":
-    """A reader's result, or the bill's own bytes read here."""
+# Step 9 (2026-11-24): a copy of a bill with planted test rules carries this marker. It
+# is compiled only under a rules id that starts with PLANTED_ID, so planted rules never
+# enter a real run (the app never names a rules id that way).
+PLANTED_MARKER = b"<!-- b2p planted test copy: never a real run -->"
+PLANTED_ID = "planted-"
+
+
+def _refuse_planted(data: bytes, allow: bool) -> None:
+    if PLANTED_MARKER in data and not allow:
+        raise JobError(
+            "planted_copy: this bill holds planted test rules and is never a real "
+            f"run (only a rules id that starts with {PLANTED_ID!r} compiles it)"
+        )
+
+
+def read_pieces(
+    data: bytes, name: str, *, allow_planted: bool = False
+) -> "tuple[BillText, Ledger]":
+    """Read a bill's text and its underline and strike markup into pieces."""
+    _refuse_planted(data, allow_planted)
+    bill = ingest_bytes(data, name)
+    lines, kind = _marked(data)
+    return bill, build_pieces(lines, source=kind)
+
+
+def _read_pieces(
+    source: Input, handlers: Handlers, allow_planted: bool = False
+) -> "tuple[BillText, Ledger, list[MarkedLine] | None]":
+    """A reader's result (no marked lines kept), or the bill's own bytes read here."""
     if callable(source):
         got = source()
         if not isinstance(got, tuple):
             raise JobError("pieces_input: pieces mode needs the bill's own markup")
-        return got
+        return got[0], got[1], None
     if isinstance(source, str) and "://" in source and not Path(source).exists():
-        return read_pieces(fetch_url(source, handlers=handlers), source)
-    return read_pieces(read_file(Path(source)), str(source))
+        data = fetch_url(source, handlers=handlers)
+    else:
+        data = read_file(Path(source))
+    _refuse_planted(data, allow_planted)
+    bill = ingest_bytes(data, str(source))
+    lines, kind = _marked(data)
+    return bill, build_pieces(lines, source=kind), lines
+
+
+# A cross-check lists at most this many differing lines as warnings; the step counts
+# them all.
+MAX_CROSS_WARNINGS = 20
+
+
+def _one_bill_two_ways(
+    reads: "list[tuple[BillText, Ledger, list[MarkedLine] | None]]",
+) -> bool:
+    """Two inputs that are the HTML and the PDF of one bill: same pieces, both kinds."""
+    if len(reads) != 2 or any(r[2] is None for r in reads):
+        return False
+    kinds = {r[1].source for r in reads}
+    ids = [[p.id for p in r[1].pieces] for r in reads]
+    return kinds == {"html", "pdf"} and bool(set(ids[0]) & set(ids[1]))
+
+
+def _statute_check(
+    ledger: Ledger, bills: list[BillText], cache: Path | None, handlers: Handlers
+) -> tuple[dict[str, int], int, list[str]]:
+    """Plan step 2: each amended piece's before text against the statute in force
+    before the bill; a statute that cannot be read and every difference are
+    warnings, never hidden."""
+    year = statute_year(bills[0])
+    sections = sorted({p.section for p in ledger.pieces if p.section})
+    texts: dict[str, str] = {}
+    warnings: list[str] = []
+    for section in sections:
+        try:
+            texts[section] = fetch_statute(
+                section, year, cache_dir=cache, handlers=handlers
+            )
+        except IngestError as exc:
+            warnings.append(f"statute_check: {section} not read ({year}): {exc}")
+    report = statute_check(ledger, before=texts, after=None)
+    for row in report.rows:
+        if row.before in ("differs", "moved", "restructured"):
+            warnings.append(
+                f"statute_check: {row.piece_id}: before text {row.before} from the "
+                f"{year} statute"
+            )
+    counts = {k: v for k, v in report.counts.items() if k != "no enacted text yet"}
+    return counts, report.counts.get("checked", 0), warnings
 
 
 def _outside(
@@ -544,15 +676,36 @@ def _outside(
 
 
 def _prepare_pieces(
-    inputs: Sequence[Input], log: CompileLog, cache: Path | None, handlers: Handlers
+    inputs: Sequence[Input],
+    log: CompileLog,
+    cache: Path | None,
+    handlers: Handlers,
+    allow_planted: bool = False,
 ) -> tuple[list[BillText], Ledger, dict[str, str]]:
     """Read each bill's markup into pieces (one ledger) and fetch cited text."""
     start = time.monotonic()
     bills: list[BillText] = []
     found: list[Any] = []
     kinds: list[str] = []
-    for source in inputs:
-        bill, built = _read_pieces(source, handlers)
+    reads = [_read_pieces(source, handlers, allow_planted) for source in inputs]
+    if _one_bill_two_ways(reads):
+        # Plan step 1: the HTML and the PDF of one bill must read the same; every
+        # differing line is a warning and the HTML (tagged markup) is the one used.
+        html = next(r for r in reads if r[1].source == "html")
+        pdf = next(r for r in reads if r[1].source == "pdf")
+        diffs = cross_check(html[2] or [], pdf[2] or [])
+        log.input_sha256.append(pdf[0].sha256)
+        log.warnings += [f"cross_check: {d}" for d in diffs[:MAX_CROSS_WARNINGS]]
+        log.steps.append(
+            _step(
+                "cross_check",
+                len(diffs),
+                f"html against pdf: {len(diffs)} lines differ",
+                start,
+            )
+        )
+        reads = [html]
+    for bill, built, _ in reads:
         if bill.format != "bill":
             raise JobError(f"pieces_input: {_name(bill.source)} is not a bill")
         log.input_sha256.append(bill.sha256)
@@ -574,6 +727,11 @@ def _prepare_pieces(
     log.warnings += warnings
     detail = f"{len(outside)} cited paragraphs read from the statute"
     log.steps.append(_step("resolve_statute", len(outside), detail, start, warnings))
+    start = time.monotonic()
+    log.statute, checked, warnings = _statute_check(ledger, bills, cache, handlers)
+    log.warnings += warnings
+    detail = ", ".join(f"{k} {v}" for k, v in log.statute.items())
+    log.steps.append(_step("statute_check", checked, detail, start))
     return bills, ledger, outside
 
 
@@ -643,6 +801,7 @@ def compile_bill(
                 second=second,
                 tiebreak=tiebreak,
                 first_label=model,
+                allow_planted=rules_id.startswith(PLANTED_ID),
             )
         else:
             bills, clauses, struck = _prepare(
@@ -689,6 +848,8 @@ def compile_bill(
             ]
         logged = logged_clauses(clauses, draft, result.rejected)
         result.clauses = [c.model_dump() for c in logged]
+        if pieces:
+            result.no_rule = no_rule_pieces(clauses, draft)
         text = serialize_draft(draft)
         validate_draft_text(text)
         result.status = "ok"
@@ -726,12 +887,15 @@ def _answer_pieces(
     second: "piece_answer.Reader | None" = None,
     tiebreak: "piece_answer.Reader | None" = None,
     first_label: str = "first reader",
+    allow_planted: bool = False,
 ) -> tuple[list[Any], list[Clause], list[BillText], set[str]]:
     """Pieces mode: read pieces, ask each one every question and the catch-all,
     and record coverage and conflicts in the log. Quotes are checked against the
     text in force after the bill only, so struck words cannot pass."""
     result.prompt_version = piece_answer.PROMPT_VERSION
-    bills, ledger, outside = _prepare_pieces(inputs, result, cache, handlers)
+    bills, ledger, outside = _prepare_pieces(
+        inputs, result, cache, handlers, allow_planted
+    )
     begin = time.monotonic()
     book = load_questions()
     answers = piece_answer.answer_all(

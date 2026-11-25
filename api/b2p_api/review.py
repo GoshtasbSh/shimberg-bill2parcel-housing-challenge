@@ -526,16 +526,29 @@ STATUSES = ("pending", "approved", "edited", "rejected")
 DEFAULT_NOTE = "approved by default at commit (no reviewer action)"
 
 
+def number_unquoted(rule: Rule) -> bool:
+    """True for a rule whose number the code could not find in its quote (plan step
+    5: it goes to the person); a number code converted from the stated unit is
+    checked by code and does not count."""
+    note = rule.note or ""
+    return "value_not_in_quote" in note and "converted by code" not in note
+
+
 def _approve_pending(
     rf: RulesFile, reviewer: str, disputed: Sequence[str] = ()
 ) -> tuple[RulesFile, int]:
     """Approve each pending rule whose quote was found, marked DEFAULT_NOTE; a rule
-    that cannot be approved (its quote is missing, or it is in a conflict no person
-    resolved) stays pending and blocks."""
+    that cannot be approved (its quote is missing, its number is not in its quote,
+    or it is in a conflict no person resolved) stays pending and blocks."""
     held = {i for c in conflicts_of(rf, disputed) if not c.resolved for i in c.rule_ids}
     rules, done = [], 0
     for rule in rf.rules:
-        if rule.status == "pending" and not quote_missing(rule) and rule.id not in held:
+        if (
+            rule.status == "pending"
+            and not quote_missing(rule)
+            and not number_unquoted(rule)
+            and rule.id not in held
+        ):
             data = rule.model_dump()
             note = f"{rule.note}; {DEFAULT_NOTE}" if rule.note else DEFAULT_NOTE
             data.update(

@@ -41,13 +41,18 @@ from b2p.compiler.questions import (
     QuestionsError,
 )
 from b2p.compiler.split import Clause
-from b2p.compiler.verify import normalize_ws, quote_in_clause
+from b2p.compiler.verify import (
+    normalize_ws,
+    quote_in_clause,
+    value_in_quote,
+    verify_proposal,
+)
 from b2p.fields import REGISTRY
 from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
-PROMPT_VERSION = "pieces-v4"  # v4: condition fields for side conditions
+PROMPT_VERSION = "pieces-v5"  # v5: definitions and cited bill paragraphs sent
 CATCH_ALL = "no_question_fits"
 Status = Literal["rules", "none", "not answered"]
 _OPS = list(get_args(Op))
@@ -109,8 +114,10 @@ _TEMPLATE = """\
 You read one piece of a {{STATE_NAME}} housing bill and answer a fixed list of \
 questions about it. You only extract. You never interpret, summarize, compute, or \
 fill gaps. The user message gives the piece id, its parent context, the text in force \
-after the bill, the words the bill deletes and any paragraphs the piece cites. Rules \
-must come from the text in force after the bill; everything else is context only.
+after the bill, the words the bill deletes, the bill's definitions for this part, the \
+paragraphs of the bill the piece cites and any paragraphs it cites that the bill does \
+not print. Rules must come from the text in force after the bill; everything else is \
+context only.
 
 Answer EVERY question below, in order, once each. For each question return \
 {"question": id, "found": true or false, "rules": [...]}. found is true only when the \
@@ -427,16 +434,25 @@ def response_format(book: QuestionBook) -> dict[str, Any]:
     }
 
 
-def _user(piece: Piece, outside: dict[str, str]) -> str:
+def _user(piece: Piece, outside: dict[str, str], inside: dict[str, str]) -> str:
+    """The piece with its context, all found by code (plan step 1): parent lead-in,
+    deleted words, the bill's definitions for this part, the bill paragraphs it cites
+    and the cited paragraphs the bill does not print."""
     deleted = "\n".join(w.strip() for w in piece.deleted if w.strip()) or "(none)"
     cited = [f"{ref}: {outside[ref]}" for ref in piece.refers_outside if ref in outside]
+    terms = [f"{ref}: {inside[ref]}" for ref in piece.definitions if ref in inside]
+    points = [f"{ref}: {inside[ref]}" for ref in piece.refers_to if ref in inside]
     return (
         f"Piece id: {piece.id}\n"
         f"Parent context: {piece.parent_context or '(none)'}\n"
         f"Text in force after the bill:\n{piece.after}\n\n"
         f"Words the bill deletes (not law; context only):\n{deleted}\n\n"
-        "Paragraphs this piece cites that the bill does not print (context only):\n"
-        + ("\n".join(cited) or "(none)")
+        "Definitions in this part of the bill (context only):\n"
+        + ("\n".join(terms) or "(none)")
+        + "\n\nParagraphs of this bill the piece cites (context only):\n"
+        + ("\n".join(points) or "(none)")
+        + "\n\nParagraphs this piece cites that the bill does not print "
+        "(context only):\n" + ("\n".join(cited) or "(none)")
     )
 
 
@@ -446,14 +462,23 @@ def build_request(
     target: Target,
     *,
     outside: dict[str, str] | None = None,
+    inside: dict[str, str] | None = None,
     system: str | None = None,
     fmt: dict[str, Any] | None = None,
+    repair: Sequence[str] = (),
 ) -> ChatRequest:
     """Build the request for one piece; system and fmt may be passed in, rendered
     once per bill."""
     system = build_system_prompt(book) if system is None else system
     fmt = response_format(book) if fmt is None else fmt
-    user = _user(piece, outside or {})
+    user = _user(piece, outside or {}, inside or {})
+    if repair:
+        user += (
+            "\n\nYour previous answer for this piece failed these code checks. Answer "
+            "every question again; copy each quote word for word from the text in "
+            "force after the bill and write each number exactly as the text states "
+            "it:\n" + "\n".join(f"- {line}" for line in repair)
+        )
     key = recording_key(
         target,
         PROMPT_VERSION,
@@ -528,8 +553,20 @@ def _converted(
     new = round(value * factor, 9)
     if spec.value_type == "int" and new == int(new):
         new = int(new)
-    note = f"stated {value} {unit}; converted by code to {new} {spec.unit}"
-    return {**rule, "value": new, "unit": spec.unit}, note
+    return {**rule, "value": new, "unit": spec.unit}, _conversion_note(
+        rule, value, unit, new, spec.unit
+    )
+
+
+# Step 9 audit (SB 102 2023, s. 220.1878(1), 2026-11-24): the model said "1 percent"
+# for "a credit of 100 percent" and the note "converted by code" let 0.01 pass unheld.
+# Code vouches for a conversion only when the stated number is in the quote.
+def _conversion_note(
+    rule: dict[str, object], value: float, unit: str, new: float, to: str
+) -> str:
+    if value_in_quote(value, "none", str(rule.get("evidence_quote") or "")):
+        return f"stated {value} {unit}; converted by code to {new} {to}"
+    return f"stated {value} {unit}, a number not in the quote; code made it {new} {to}"
 
 
 # Step 8 (2026-11-24): 48 rules quoted two passages joined with "...". When every
@@ -576,8 +613,8 @@ def _free_unit(
     if to is None or factor is None:
         return rule, None
     new = round(value * factor, 9)
-    return {**rule, "value": new, "unit": to}, (
-        f"stated {value} {unit}; converted by code to {new} {to}"
+    return {**rule, "value": new, "unit": to}, _conversion_note(
+        rule, value, unit, new, to
     )
 
 
@@ -615,6 +652,27 @@ _EXCLUDES = re.compile(
     r"may not be|is not subject|are not subject",
     re.IGNORECASE,
 )
+
+# Step 9 audit (SB 102 2023, SB 328 2024, 2026-11-24): "must consider reducing
+# parking ... within one-half mile" was written as a binding cut and transit distance.
+_CONSIDER = re.compile(r"\b(?:must|shall)\s+consider\b", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.;])\s+(?=[A-Z(])")
+# approval_by_right is "approved administratively without a public hearing"; every
+# key rule of it quotes "administratively approved" (step 9 audit, 2026-11-24).
+_BY_RIGHT = re.compile(
+    r"administrativ\w*\s+approv|approv\w*\s+administrativ|without\s+(?:a\s+)?"
+    r"(?:public\s+)?hearing|\bby\s+right\b|no\s+further\s+action",
+    re.IGNORECASE,
+)
+
+
+def _sentence_of(quote: str, text: str) -> str:
+    """The sentence of the piece that holds the quote, else the quote itself."""
+    needle = normalize_ws(quote)
+    for sentence in _SENTENCE_END.split(normalize_ws(text)):
+        if needle and needle in sentence:
+            return sentence
+    return needle
 
 
 def _normalized(
@@ -670,6 +728,22 @@ def _normalized(
         notes.append(
             f"the local government may grant this; it is not a right on every "
             f"parcel: {field} not used"
+        )
+    if (
+        field in REGISTRY
+        and str(rule.get("field")) == field
+        and _CONSIDER.search(_sentence_of(quote, piece.after))
+    ):
+        rule["field"] = f"{field}_local_option"
+        notes.append(
+            f"the bill asks the local government to consider this, not to do it: "
+            f"{field} not used"
+        )
+    if field == "approval_by_right" and not _BY_RIGHT.search(quote):
+        rule["field"] = "approval_by_right_unconfirmed"
+        notes.append(
+            "the quote has no words of administrative approval (approved "
+            "administratively, no hearing): approval_by_right not used"
         )
     if (
         op in _REF_OPS
@@ -856,28 +930,83 @@ ROLE_TIMEOUT_S = 180.0
 _SERVER_ERROR = re.compile(r"HTTP 5\d\d|timed out")
 
 
+# Plan step 5: a rule failing a code check is asked again with its failures named, up
+# to REPAIR_TRIES times; the answer with the fewest failures is kept for the person.
+REPAIR_TRIES = 3
+_CONVERTED = ("converted by code", "read as")
+
+
+def _failures(found: list[PieceProposal], piece: Piece) -> list[str]:
+    """The code-check failures of one reader's rules for one piece, one line each. A
+    number code converted from the stated unit is not a failure."""
+    clause = _clause(piece)
+    out: list[str] = []
+    for p in found:
+        verdict = verify_proposal(p, {clause.id: clause})
+        bad = list(verdict.reasons)
+        note = p.note or ""
+        if "value_not_in_quote" in verdict.flags and not any(
+            c in note for c in _CONVERTED
+        ):
+            bad.append("value_not_in_quote")
+        if bad:
+            out.append(
+                f"field {p.field}, value {json.dumps(p.value, default=str)}, quote "
+                f"{json.dumps(p.evidence_quote)}: {', '.join(bad)}"
+            )
+    return out
+
+
 def _read(
     piece: Piece,
     book: QuestionBook,
     reader: Reader,
     outside: dict[str, str] | None,
     shapes: tuple[str, dict[str, Any]],
+    inside: dict[str, str] | None = None,
 ) -> _Read:
-    """One reader's answer for one piece; a bad answer leaves it not answered."""
-    request = build_request(
-        piece,
-        book,
-        reader.target,
-        outside=outside,
-        system=shapes[0],
-        fmt=shapes[1],
-    )
-    try:
-        reply = _ask_with_retry(reader.ask, request)
-    except AnswerError as bad:
-        ids = [q.id for q in book.questions] + [CATCH_ALL]
-        return [], dict.fromkeys(ids, "not answered"), [f"{piece.id}: {str(bad)[:200]}"]
-    return parse_answer(reply, piece, book)
+    """One reader's answer for one piece; a bad answer leaves it not answered. Rules
+    that fail a code check are asked again (REPAIR_TRIES at most)."""
+    best: _Read | None = None
+    failed: list[str] = []
+    tries = 0
+    for tries in range(REPAIR_TRIES + 1):
+        request = build_request(
+            piece,
+            book,
+            reader.target,
+            outside=outside,
+            inside=inside,
+            system=shapes[0],
+            fmt=shapes[1],
+            repair=failed,
+        )
+        try:
+            reply = _ask_with_retry(reader.ask, request)
+        except AnswerError as bad:
+            if best is not None:
+                break
+            ids = [q.id for q in book.questions] + [CATCH_ALL]
+            return (
+                [],
+                dict.fromkeys(ids, "not answered"),
+                [f"{piece.id}: {str(bad)[:200]}"],
+            )
+        got = parse_answer(reply, piece, book)
+        now = _failures(got[0], piece)
+        if best is None or len(now) < len(failed) or tries == 0:
+            best, failed = got, now
+        if not failed:
+            break
+    if best is None:  # pragma: no cover - the loop runs at least once
+        raise AssertionError("unreachable")
+    if tries:
+        left = len(failed)
+        times = "time" if tries == 1 else "times"
+        checks = "check still fails" if left == 1 else "checks still fail"
+        note = f"{piece.id}: re-asked {tries} {times}; {left} {checks}"
+        best = (best[0], best[1], [*best[2], note])
+    return best
 
 
 def _ask_with_retry(ask: Ask, request: ChatRequest) -> dict[str, object]:
@@ -919,6 +1048,105 @@ def _with_votes(p: PieceProposal, votes: list[str], disputed: bool) -> PieceProp
     return p.model_copy(update={"votes": votes, "disputed": disputed})
 
 
+# Plan step 1 (audit 2026-11-24): only a very long piece is asked in parts, cut at
+# sentence ends; the answers come back to the one piece (its lines and citations).
+LONG_PIECE_WORDS = 1000
+PART_WORDS = 400
+_SENTENCE_GAP = re.compile(r"(?<=[.;:])\s+")
+
+
+def _parts(piece: Piece) -> list[Piece]:
+    """The piece, or its parts of at most PART_WORDS words each when it is longer
+    than LONG_PIECE_WORDS; a sentence longer than a part is cut by words."""
+    words = piece.after.split()
+    if len(words) <= LONG_PIECE_WORDS:
+        return [piece]
+    chunks: list[list[str]] = [[]]
+    for sentence in _SENTENCE_GAP.split(piece.after.strip()):
+        said = sentence.split()
+        while len(said) > PART_WORDS:  # one sentence longer than a part
+            if chunks[-1]:
+                chunks.append([])
+            chunks[-1] += said[:PART_WORDS]
+            chunks.append([])
+            said = said[PART_WORDS:]
+        if chunks[-1] and len(chunks[-1]) + len(said) > PART_WORDS:
+            chunks.append([])
+        chunks[-1] += said
+    texts = [" ".join(c) for c in chunks if c]
+    n = len(texts)
+    return [
+        piece.model_copy(
+            update={
+                "id": f"{piece.id} (part {k} of {n})",
+                "text": text,
+                "after": text,
+                "deleted": piece.deleted if k == 1 else [],
+            }
+        )
+        for k, text in enumerate(texts, start=1)
+    ]
+
+
+def _merged(rows: list[dict[str, Status]]) -> dict[str, Status]:
+    """One piece's coverage row from its parts: rules in any part, else not answered
+    in any part, else none."""
+    out: dict[str, Status] = {}
+    for q in rows[0]:
+        states = {row[q] for row in rows}
+        out[q] = (
+            "rules"
+            if "rules" in states
+            else "not answered"
+            if "not answered" in states
+            else "none"
+        )
+    return out
+
+
+# Step 9 audit (2026-11-24): fixed wording code reads itself. "This act shall take
+# effect upon becoming a law" states no calendar date, so the AI wrote no rule.
+_UPON_LAW = re.compile(
+    r"(?:this act|this section|this subsection)[^.]{0,80}?take[s]? effect upon "
+    r"becoming (?:a )?law",
+    re.IGNORECASE,
+)
+_UPON_LAW_NOTE = (
+    "written by code: the law takes effect the day it becomes law (the Governor's "
+    "approval, or without signature); that date is NOT FOUND in the bill text and "
+    "comes from the chapter law in the Laws of Florida"
+)
+
+
+def _code_rules(
+    ledger: Ledger, found: list[PieceProposal], book: QuestionBook
+) -> list[PieceProposal]:
+    """Rules code writes from fixed wording, on a piece where no rule gives the law
+    a date; each is voted "code" and goes through the same checks as the AI's."""
+    dated = {p.clause_id for p in found if p.field in _LAW_DATES}
+    out: list[PieceProposal] = []
+    for piece in ledger.pieces:
+        hit = _UPON_LAW.search(piece.after)
+        if hit is None or piece.id in dated:
+            continue
+        raw: dict[str, object] = {
+            "kind": "date",
+            "field": "effective_upon_becoming_law",
+            "op": "set",
+            "value": True,
+            "unit": "none",
+            "reference": None,
+            "threshold": False,
+            "narrowing": None,
+            "evidence_quote": hit.group(0),
+            "confidence": 1.0,
+            "note": _UPON_LAW_NOTE,
+        }
+        rules, _ = _rules({"question": CATCH_ALL, "rules": [raw]}, None, piece, book)
+        out += [_with_votes(p, ["code"], False) for p in rules]
+    return out
+
+
 def answer_all(
     ledger: Ledger,
     book: QuestionBook,
@@ -930,6 +1158,7 @@ def answer_all(
     tiebreak: Reader | None = None,
     first_label: str = "first reader",
     workers: int = 4,
+    inside: dict[str, str] | None = None,
 ) -> Answers:
     """Ask every piece. With a second reader, both read every piece in parallel and
     vote on each model-field rule (field, op, value, table, distance): a rule both
@@ -939,11 +1168,48 @@ def answer_all(
     that reader's questions not answered and the job goes on; a ProviderError stops
     it."""
     shapes = (build_system_prompt(book), response_format(book))
+    inside = inside or {p.id: p.after for p in ledger.pieces}
+    owner = {part.id: p.id for p in ledger.pieces for part in _parts(p)}
+    if len(owner) != len(ledger.pieces):
+        asked = ledger.model_copy(
+            update={"pieces": [part for p in ledger.pieces for part in _parts(p)]}
+        )
+        got = answer_all(
+            asked,
+            book,
+            ask,
+            target,
+            outside=outside,
+            second=second,
+            tiebreak=tiebreak,
+            first_label=first_label,
+            workers=workers,
+            inside=inside,
+        )
+        whole = [
+            p.model_copy(update={"clause_id": owner[p.clause_id]})
+            for p in got.proposals
+        ]
+        rows: dict[str, list[dict[str, Status]]] = {}
+        for pid, row in got.coverage.items():
+            rows.setdefault(owner[pid], []).append(row)
+        merged = {pid: _merged(r) for pid, r in rows.items()}
+        tally = Counter(s for row in merged.values() for s in row.values())
+        return Answers(
+            proposals=whole,
+            coverage=merged,
+            counts={s: tally.get(s, 0) for s in get_args(Status)},
+            errors=got.errors,
+            conflicts=conflicts(whole),
+            readers=got.readers,
+        )
     first = Reader(first_label, ask, target)
     readers = [first] + ([second] if second else [])
     jobs = [(piece, r) for piece in ledger.pieces for r in readers]
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        reads = list(pool.map(lambda j: _read(j[0], book, j[1], outside, shapes), jobs))
+        reads = list(
+            pool.map(lambda j: _read(j[0], book, j[1], outside, shapes, inside), jobs)
+        )
     by_piece: dict[str, list[_Read]] = {}
     for (piece, _), one in zip(jobs, reads, strict=True):
         by_piece.setdefault(piece.id, []).append(one)
@@ -986,7 +1252,7 @@ def answer_all(
             with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
                 tie = list(
                     pool.map(
-                        lambda p: _read(p, book, tiebreak, outside, shapes),
+                        lambda p: _read(p, book, tiebreak, outside, shapes, inside),
                         disputed_pieces,
                     )
                 )
@@ -1007,6 +1273,7 @@ def answer_all(
                     else:
                         proposals.append(_with_votes(p, [label], True))
                         stats["disputed"] += 1
+    proposals += _code_rules(ledger, proposals, book)
     counts = Counter(s for row in coverage.values() for s in row.values())
     return Answers(
         proposals=proposals,

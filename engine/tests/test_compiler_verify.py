@@ -360,3 +360,91 @@ def test_a_misread_fraction_on_the_real_live_local_clauses_is_flagged() -> None:
     assert [v.accepted for v in got] == [True, True, True]
     assert ["value_not_in_quote" in v.flags for v in got] == [True, True, False]
     assert [v.confidence for v in got] == [0.5, 0.5, 0.81]
+
+
+# Step 9 (2026-11-24): the "no rule" audit found list items whose rules quote the
+# lead-in of their parent ("... may not require ... associated with:"). Each piece is
+# sent with that lead-in (step 1), and it holds only text in force after the bill.
+ITEM = Clause(
+    id="Section 3, 553.80(7)(a)5.a.",
+    text="a. Providing proof of licensure under chapter 489;",
+    line_start=9,
+    line_end=9,
+    parent_context="The local enforcement agency may not require at any time the "
+    "payment of any additional fees, charges, or expenses associated with:",
+    section="553.80",
+)
+
+
+def test_a_quote_from_the_parent_lead_in_is_accepted_and_flagged() -> None:
+    p = proposal(
+        clause_id=ITEM.id,
+        field="prohibited_fee_licensure_proof",
+        value=True,
+        unit="none",
+        evidence_quote="may not require at any time the payment of any additional fees",
+    )
+    verdict = verify_proposal(p, {ITEM.id: ITEM})
+    assert verdict.accepted
+    assert "quote_from_parent" in verdict.flags
+
+
+def test_a_quote_running_from_the_lead_in_into_the_item_is_accepted() -> None:
+    """Step 9 audit (SB 1080 2025, s. 553.80(7)(a)5.a.-c., 2026-11-24): three rules
+    quoted the lead-in and their item as one passage ("... associated with: a.
+    Providing proof of licensure under chapter 489") and were rejected, so the pieces
+    showed no rule though the AI had read them."""
+    p = proposal(
+        clause_id=ITEM.id,
+        field="prohibited_fee_licensure_proof",
+        value=True,
+        unit="none",
+        evidence_quote="the payment of any additional fees, charges, or expenses "
+        "associated with: a. Providing proof of licensure under chapter 489",
+    )
+    verdict = verify_proposal(p, {ITEM.id: ITEM})
+    assert verdict.accepted, verdict.reasons
+    assert "quote_from_parent" in verdict.flags
+
+
+def test_a_quote_in_neither_the_piece_nor_its_lead_in_is_still_rejected() -> None:
+    p = proposal(
+        clause_id=ITEM.id,
+        field="prohibited_fee_licensure_proof",
+        value=True,
+        unit="none",
+        evidence_quote="may not require any fee for a permit",
+    )
+    verdict = verify_proposal(p, {ITEM.id: ITEM})
+    assert verdict.reasons == ["quote_not_found"]
+
+
+def test_a_zero_is_stated_by_no_none_zero_or_eliminate() -> None:
+    """Audit 2026-11-24: a number not in its quote is held for the reviewer, so a zero
+    the text states in words must count ("no additional parking is required")."""
+    for quote in (
+        "no additional parking is required",
+        "none are required",
+        "zero spaces",
+        "must eliminate parking requirements",
+    ):
+        assert value_in_quote(0, "spaces per ADU", quote), quote
+    assert not value_in_quote(0, "spaces per ADU", "one space is required")
+    assert not value_in_quote(2, "spaces per ADU", "no additional parking is required")
+
+
+def test_a_number_spelled_out_in_words_is_read() -> None:
+    """Audit 2026-11-24: bills spell out deadlines and distances ("within thirty
+    days", "one hundred twenty days", "one thousand feet")."""
+    for n, quote in (
+        (30, "within thirty days"),
+        (60, "sixty days after"),
+        (120, "one hundred twenty days"),
+        (180, "one hundred and eighty days"),
+        (1000, "one thousand feet"),
+        (2500, "two thousand five hundred square feet"),
+        (45, "forty-five days"),
+    ):
+        assert value_in_quote(n, "days", quote), quote
+    assert not value_in_quote(30, "days", "within twenty days")
+    assert not value_in_quote(100, "days", "one hundred twenty days")

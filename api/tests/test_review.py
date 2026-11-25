@@ -299,6 +299,28 @@ def test_approve_pending_approves_each_untouched_rule_by_default_and_says_so(
     )
 
 
+def test_a_number_not_in_its_quote_is_never_approved_by_default(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    """Plan step 5 (audit 2026-11-24): a number the code could not find in its quote
+    goes to the person; one the code converted from the stated unit does not."""
+    change_draft(
+        settings,
+        pid,
+        r003={"note": "flags: value_not_in_quote"},
+        r004={
+            "note": "stated 0.5 mi; converted by code to 804.672 m; "
+            "flags: value_not_in_quote"
+        },
+    )
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert (response.status_code, response.json()["code"]) == (409, "rules_pending")
+    assert response.json()["items"] == ["rule r003 is pending review"]
+    assert patch(client, pid, "r003", action="approve").status_code == 200
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 201, response.text
+
+
 def test_commit_after_all_rules_are_reviewed_writes_an_immutable_version_file(
     client: TestClient, settings: Settings, pid: str
 ) -> None:

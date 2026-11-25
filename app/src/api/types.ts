@@ -1680,6 +1680,11 @@ export interface components {
             /** Model Id */
             model_id?: string | null;
             /**
+             * No Rule
+             * @default []
+             */
+            no_rule: components["schemas"]["NoRulePiece"][];
+            /**
              * Not Answered
              * @default []
              */
@@ -1721,6 +1726,13 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "failed";
+            /**
+             * Statute
+             * @default {}
+             */
+            statute: {
+                [key: string]: number;
+            };
             /**
              * Steps
              * @default []
@@ -2662,6 +2674,21 @@ export interface components {
             use_codes?: string[];
             /** Zoning Classes */
             zoning_classes?: string[];
+        };
+        /**
+         * NoRulePiece
+         * @description A piece with no rule left after the checks: in the word net, or in the sample.
+         */
+        NoRulePiece: {
+            /** Piece */
+            piece: string;
+            /**
+             * Sample
+             * @default false
+             */
+            sample: boolean;
+            /** Word Net */
+            word_net: boolean;
         };
         /**
          * NotComputed
@@ -3894,7 +3921,7 @@ export interface components {
              * Step
              * @enum {string}
              */
-            step: "split" | "resolve_statute" | "extract" | "attach_quotes" | "score" | "flag";
+            step: "split" | "cross_check" | "resolve_statute" | "statute_check" | "extract" | "attach_quotes" | "score" | "flag";
             /**
              * Warnings
              * @default []

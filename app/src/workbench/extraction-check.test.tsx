@@ -117,3 +117,40 @@ describe("ExtractionCheck: coverage by question (step 7)", () => {
     expect(screen.getByText(/1 piece has no rule for any question/)).toBeTruthy();
   });
 });
+
+describe("ExtractionCheck: status per question and the no-rule pieces (audit 2026-11-24)", () => {
+  const table = {
+    ...log,
+    questions: [
+      { id: "height", dimension: "Height" },
+      { id: "parking", dimension: "Parking" },
+      { id: "fees", dimension: "Fees" },
+    ],
+    coverage_table: {
+      "Section 1, 125.01055(7)(d)1.": { height: "rules", parking: "none", fees: "not answered" },
+      "Section 1, 125.01055(7)(f)1.": { height: "none", parking: "none", fees: "none" },
+    },
+    no_rule: [
+      { piece: "Section 1, 125.01055(7)(f)1.", word_net: true, sample: false },
+      { piece: "Section 1, 125.01055(7)(n)", word_net: false, sample: true },
+      { piece: "Section 1, 125.01055(7)(o)", word_net: false, sample: false },
+    ],
+  } as unknown as CompileLog;
+
+  it("gives each question found, not in this bill, or needs your decision", () => {
+    render(<ExtractionCheck draft={draft()} log={table} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByText("Show coverage by question"));
+    const rows = within(screen.getByRole("table", { name: "Coverage by question" })).getAllByRole("row");
+    expect(rows[1].textContent).toMatch(/Height.*Found/);
+    expect(rows[2].textContent).toMatch(/Parking.*Not in this bill/);
+    expect(rows[3].textContent).toMatch(/Fees.*Needs your decision/);
+  });
+
+  it("lists the no-rule pieces with rule words first, then the sample to glance at", () => {
+    render(<ExtractionCheck draft={draft()} log={table} canAct busy={false} whyId="w" onDecide={vi.fn()} />);
+    const box = screen.getByRole("region", { name: "Pieces with no rule" });
+    expect(within(box).getByText(/1 piece holds rule words/)).toBeTruthy();
+    const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual(["Section 1, 125.01055(7)(f)1.", "Section 1, 125.01055(7)(n)"]);
+  });
+});
