@@ -293,8 +293,9 @@ def load(*, path: Any = None, sha_path: Any = None) -> dict[str, Any]:
 # STATUS "V26 STOP answers"; delegated, team lead may override). WP2 reads only
 # under it.
 # lead approved 2026-11-22, option_class_rule 2.0.0 smooth, e0 re-measured
-# on FGIO 2026-11-18
-APPROVED_SHA = "685392f1353a22de068986ad4f3f155038573d0bbc4a05541c5233a07747280f"
+# on FGIO 2026-11-18; re-registered 2026-11-28 with pool_rule 1.0.0 (Step 2
+# session B, team lead approval; no Alachua value changes)
+APPROVED_SHA = "7a7a139852084a5cec2b99d45b5144299149b73b27f5de27a517ad099fcf9938"
 
 
 def require_sealed_read(

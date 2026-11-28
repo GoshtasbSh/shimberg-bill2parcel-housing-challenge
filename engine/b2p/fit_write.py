@@ -210,8 +210,15 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
              shock_sd: float, shock_sd_by_class: list[float],
              target_new_plat: list[float], nb_k: list[float], upb: list[float],
              rho_y: dict[str, Any], e_prior_high: float, data_lock_sha: str,
-             code_sha: str, years: Any = YEARS) -> fitted.Fitted:  # fmt: skip
-    """The real Fitted record (planted False): alpha_draws = the beta 0 rows."""
+             code_sha: str, years: Any = YEARS,
+             pool: Any = None, own_shock_sd: float | None = None,
+             ) -> fitted.Fitted:  # fmt: skip
+    """The real Fitted record (planted False): alpha_draws = the beta 0 rows. pool
+    (b2p.fit_pool.Pool, stage 2) sets the shared shock sd label, the shares and the
+    fit counties; None is the one-county file, unchanged."""
+    from b2p import fit_pool
+
+    pooled_run = pool is not None and len(pool.counties) > 1
     zero = by_beta[repr(0.0)]
     c = hazard.CLASSES
     mean0 = np.nanmean(np.where(np.isfinite(zero), zero, np.nan), axis=0)[0]
@@ -232,18 +239,37 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
         labels=[
             fit_label(years, county),
             "e_to_beta is flat: the registered beta rule is point 0",
+            *(
+                [
+                    f"pooled fit of {len(pool.counties)} counties (pool_rule "
+                    f"{pool.pool_rule})"
+                ]
+                if pooled_run
+                else []
+            ),
         ],  # fmt: skip
         data_lock_sha=data_lock_sha,
         code_sha=code_sha,
         alpha_draws={county: _rows(zero)},
         draws_seed=int(seed),
         draws_points=int(points),
-        shock_shares=[0.0, 0.0, 1.0],
-        shock_shares_label=fitted.SHARES_ONE_COUNTY,
-        fit_counties=[county],
+        shock_shares=[float(x) for x in pool.shares] if pooled_run else [0.0, 0.0, 1.0],
+        shock_shares_label=(
+            fit_pool.SHARES_LABEL if pooled_run else fitted.SHARES_ONE_COUNTY
+        ),
+        fit_counties=list(pool.counties) if pooled_run else [county],
         new_plat_units_per_year=[float(x) for x in target_new_plat],
         new_plat_label=fitted.NEW_PLAT_LABEL,
-        shock_sd_label="estimate: pooled method of moments over the fit years (D-1.23)",
+        shock_sd_label=(
+            fit_pool.SD_LABEL
+            if pooled_run
+            else "estimate: pooled method of moments over the fit years (D-1.23)"
+        ),
+        notes=(
+            {"own_shock_sd": repr(float(own_shock_sd)), "beta_cap": fit_pool.CAP_LABEL}
+            if pooled_run and own_shock_sd is not None
+            else {}
+        ),
         shock_sd_by_class=[float(x) for x in shock_sd_by_class],
         shock_sd_by_class_label=fitted.SHOCK_BY_CLASS_LABEL,
         planted=False,
@@ -461,12 +487,17 @@ def _pooled_info(pooled: dict[str, Any]) -> dict[str, Any]:
 
 
 def build(
-    spec: dict[str, list[str]], years: Any = YEARS, county: str = FIPS
+    spec: dict[str, list[str]],
+    years: Any = YEARS,
+    county: str = FIPS,
+    pool: Any = None,
 ) -> tuple[fitted.Fitted, dict[str, Any]]:
     """Measure everything the real file of county (FIPS, default Alachua) holds from
     its fit-year pairs: the draws at the registered beta point, the pooled shock sd,
     beta_cap, alpha per draw at each sweep beta (stacked fit-year atoms 1/Y), the
-    new-plat line and the WP3 inputs."""
+    new-plat line and the WP3 inputs. pool (b2p.fit_pool.Pool, stage 2) fixes the
+    shock sd, the shares and the beta cap shared by the pooled counties (protocol
+    pool_rule); the county's own sd is still measured and kept in notes."""
     missing = [y for y in years if str(y) not in spec]
     if missing:
         raise ValueError(f"the pairs file has no fit-year pair for {missing}")
@@ -477,6 +508,14 @@ def build(
     brule = protocol.beta_rule()
     prior = protocol.e_prior()
     co_no = county_of(county)[0]
+    if pool is not None:
+        if county not in pool.counties or list(years) != list(pool.years):
+            raise ValueError(
+                f"the pool is of {pool.counties} on fit years "
+                f"{pool.years}, not {county} on {list(years)}"
+            )
+        if (seed, hd.POINTS) != (pool.draws_seed, pool.draws_points):
+            raise ValueError("the pool's draws differ from the assumption set's")
     tg, _ = targets(years, county)
     ys = [year_pair(spec[str(y)], rule, co_no) for y in years]
     full_k, live = keep_live(fy.stack([y["pair"] for y in ys]))
@@ -484,9 +523,12 @@ def build(
                           "e_ppf": protocol.e_ppf(prior), "beta": brule.point,
                           "shares": (0.0, 0.0, 1.0)}  # fmt: skip
     u0 = hd.build(s, shock_sd=0.0, **kw).u
-    sd, sd_by = pooled_shock([keep_live(y["pair"])[0] for y in ys], full_k, u0, tg)
+    own, sd_by = pooled_shock([keep_live(y["pair"])[0] for y in ys], full_k, u0, tg)
+    sd = own if pool is None else float(pool.shock_sd)
+    if pool is not None:
+        kw["shares"] = tuple(float(x) for x in pool.shares)
     u = hd.build(s, shock_sd=sd, **kw).u
-    bcap = fit.beta_cap(full_k.base, u)
+    bcap = fit.beta_cap(full_k.base, u) if pool is None else float(pool.beta_cap)
     betas = sweep_betas(brule, bcap)
     t1 = time.perf_counter()
     by = alpha_by_beta(full_k.base, u, tg.mean, sd, betas)
@@ -507,7 +549,8 @@ def build(
                  nb_k=wp3["nb_k"], upb=wp3["upb"], rho_y=wp3["rho_y"],
                  e_prior_high=prior.params["high"],
                  data_lock_sha=current_lock_sha(lock_path()),
-                 code_sha=_code_sha(), years=years)  # fmt: skip
+                 code_sha=_code_sha(), years=years,
+                 pool=pool, own_shock_sd=own)  # fmt: skip
     info = {"beta_cap": bcap, "betas": betas, "shock_sd": sd, "draws": int(u.n),
             "atoms_kept": int(full_k.base.size), "unfit_cells_at_0": int(
                 np.isnan(by[repr(0.0)]).any(axis=0).sum()),
@@ -525,8 +568,12 @@ def build(
 def cli(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
     spec = json.loads(Path(args.pairs).read_text(encoding="utf-8"))
+    from b2p import fit_pool
+
+    pool_path = getattr(args, "pool", None)
+    pool = fit_pool.read_pool(pool_path) if pool_path else None
     f, info = build(spec, tuple(getattr(args, "years", None) or YEARS),
-                    getattr(args, "county", None) or FIPS)  # fmt: skip
+                    getattr(args, "county", None) or FIPS, pool)  # fmt: skip
     out = fitted.write(f, args.out or fitted.FITTED)
     info["file"] = str(out)
     info["wall_s"] = round(time.perf_counter() - t0, 1)

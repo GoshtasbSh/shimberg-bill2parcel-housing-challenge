@@ -62,8 +62,9 @@ def test_sections_in_order_with_beta_floor_last() -> None:
     assert list(data()) == [
         "schema_version", "axes", "dims", "methods_default",
         "thresholds", "beta_source", "e_prior", "adu_rate", "e0_treated_area",
-        "beta_rule", "pass_rule", "option_class_rule", "beta_floor",
-    ]  # fmt: skip  # e_prior V20 WP3c; pass_rule V26; option_class_rule V20-fit
+        "beta_rule", "pass_rule", "option_class_rule", "pool_rule", "beta_floor",
+    ]  # fmt: skip  # e_prior V20 WP3c; pass_rule V26; option_class_rule V20-fit;
+    # pool_rule Step 2 B
 
 
 def test_every_threshold_is_an_estimate_citing_tl13_or_the_design_row() -> None:

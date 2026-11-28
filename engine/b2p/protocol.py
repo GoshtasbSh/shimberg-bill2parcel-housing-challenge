@@ -388,6 +388,28 @@ def option_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> OptionRule:
     return OptionRule(version, SMOOTH_PICK, 1.0, hc)
 
 
+# Step 2 session B (team lead 2026-11-28): the pooled fit of two or more counties.
+POOL_RULE_VERSION = "1.0.0"
+_POOL_TEXT = ("shock_sd", "shock_shares", "beta_cap", "alpha_shrinkage", "label")
+
+
+def pool_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> str:
+    """Return the registered pool_rule version (b2p.fit_pool); refuse an edited
+    protocol, a missing block, another version or a missing method text."""
+    check(path, sha_path)
+    data: Any = parse_yaml(path.read_text(encoding="utf-8"), path.name)
+    raw = data.get("pool_rule") if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
+        raise ValueError("protocol: no pool_rule is registered")
+    version = str(raw.get("version"))
+    if version != POOL_RULE_VERSION:
+        raise ValueError(f"pool_rule version must be {POOL_RULE_VERSION}: {version!r}")
+    for k in _POOL_TEXT:
+        if not isinstance(raw.get(k), str) or not raw[k].strip():
+            raise ValueError(f"pool_rule: {k} must be a registered text")
+    return version
+
+
 def _num(x: float) -> float | str | None:
     """A class elasticity for YAML: NaN (no units today) is null, -inf (the class
     empties at +10%) is the text "class emptied"."""

@@ -1809,6 +1809,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="DOR county number to fit (default 11, Alachua; others only with "
         "B2P_STATEWIDE=1)",
     )  # fmt: skip
+    # Step 2 B (team lead 2026-11-28, protocol pool_rule): the pooled fit of the
+    # statewide server; a one-county pool leaves the file as it is.
+    wf.add_argument("--pool", type=Path, default=None,
+                    help="pool.json of b2p fit pool: refit under the shared shock sd, "
+                    "shares and beta cap (stage 2)")  # fmt: skip
+    pl = fit_sub.add_parser("pool", help="shared shock sd, ANOVA shares and beta "
+                            "cap of the stage-1 county files")  # fmt: skip
+    pl.add_argument("--files", nargs="+", required=True, help="stage-1 fitted files")
+    pl.add_argument("--bps", type=Path, default=None, help="permits-bps parquet")
+    pl.add_argument("--out", type=Path, required=True, help="pool.json to write")
+    sh = fit_sub.add_parser("shrink", help="alpha county to RPC to state shrinkage "
+                            "of the stage-2 county files")  # fmt: skip
+    sh.add_argument("--pool", type=Path, required=True, help="pool.json")
+    sh.add_argument("--files", nargs="+", required=True, help="stage-2 fitted files")
+    sh.add_argument("--bps", type=Path, default=None, help="permits-bps parquet")
+    sh.add_argument("--out", type=Path, default=None,
+                    help="folder (default validation/fitted)")  # fmt: skip
     return parser
 
 
@@ -1836,6 +1853,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "sensitivity":
         return _other_county_run(args.folder, "sensitivity") or _sensitivity(args)
     if args.command == "fit":
+        if args.action in ("pool", "shrink"):
+            from b2p import fit_pool
+
+            return (fit_pool.cli_pool if args.action == "pool"
+                    else fit_pool.cli_shrink)(args)  # fmt: skip
         from b2p import fit_write
 
         return fit_write.cli(args)
