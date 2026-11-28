@@ -292,9 +292,9 @@ def run(
     }
 
 
-# --- the real origin hook (Alachua; runs only where the lead schedules it) -----------
+# --- the real origin hook (any county, default Alachua; runs where the lead schedules)
 
-FIPS = "12001"
+FIPS = "12001"  # the default county (A3)
 SCENARIOS = ("adu-benchmark",)  # today atoms do not depend on the scenario (V20)
 _FIT_YEARS = r"fit years (\d{4})-(\d{4})"
 
@@ -337,7 +337,8 @@ def forecast_from(
             f"the fitted file fits years {years[0]}-{years[1]}, not before origin "
             f"{origin} (D-1.8)"
         )
-    alpha = np.asarray(f.alpha_smooth_by_beta["0.0"][FIPS], dtype=np.float64)
+    county = getattr(f, "county_fips", FIPS)  # the file's own county
+    alpha = np.asarray(f.alpha_smooth_by_beta["0.0"][county], dtype=np.float64)
     plat = np.asarray(f.new_plat_units_per_year, dtype=np.float64)
     units = cap(class_forecast(atoms, u, alpha, float(f.shock_sd), plat), ceiling)
     nb_k = np.array([float(f.nb_k[c]) for c in hazard.CLASSES])
@@ -348,13 +349,14 @@ def forecast_from(
 def origin_forecaster(
     *, src: Path, src_lock: Path, work: Path, fitted_sha: Mapping[int, str],
     ceilings: Mapping[int, float], assumptions: Path, n_draws: int = 1024,
-    seed: int = 42,
+    seed: int = 42, county: str = FIPS,
 ) -> Callable[[int], Forecast | str]:  # fmt: skip
     """Return forecast(t) for run(): build origin t's store from the {t-1}F PIN roll
     (b2p.fit_year.build, the D-1.38 parcel set), run its today atoms, load the fitted
     file fitted_sha[t] (fit on years <= t-1; missing: the refit reason) and draw as a
     2.x run does (hazard_run.params_of, e_prior_of, beta_of, draws_for). src and
-    src_lock are only read; everything is written under work."""
+    src_lock are only read; everything is written under work. county is the FIPS
+    (default Alachua)."""
 
     def forecast(t: int) -> Forecast | str:
         sha = fitted_sha.get(t)
@@ -363,19 +365,22 @@ def origin_forecaster(
         from b2p import fit_year, fitted, hazard_run, runs
         from b2p.assumptions import load_assumptions
         from b2p.draws import RQMC_REPLICATES
+        from b2p.fit_write import county_of
 
-        f = fitted.load(FIPS, sha)
-        store = fit_year.build(t, src, src_lock, work / f"origin-{t}")
+        f = fitted.load(county, sha)
+        store = fit_year.build(t, src, src_lock, work / f"origin-{t}",
+                               co_no=county_of(county)[0])  # fmt: skip
         atoms = fit_year.run_pair(store, list(SCENARIOS), work / "runs").pair.base
         points = n_draws // RQMC_REPLICATES
-        params = {FIPS: hazard_run.params_of(f, n=n_draws, seed=seed, points=points)}
-        first = params[FIPS]
+        params = {county: hazard_run.params_of(f, n=n_draws, seed=seed, points=points)}
+        first = params[county]
         e_range = (first.e_to_beta[0][0], first.e_to_beta[-1][0])
         prior, _ = hazard_run.e_prior_of(*runs.FITTED_PROTOCOL, planted=False,
                                          e_range=e_range)  # fmt: skip
         beta, _ = hazard_run.beta_of(*runs.FITTED_PROTOCOL, planted=False)
-        hd = hazard_run.draws_for(load_assumptions(assumptions), [FIPS], params, prior,
-                                  seed=seed, points=points, beta=beta)  # fmt: skip
+        hd = hazard_run.draws_for(load_assumptions(assumptions), [county], params,
+                                  prior, seed=seed, points=points,
+                                  beta=beta)  # fmt: skip
         label = str(store.protocol.get("label") or DIAGNOSTIC_LABEL)
         return forecast_from(t, atoms, f, hd.u, ceilings.get(t), label)
 

@@ -228,3 +228,41 @@ def test_each_sheet_has_its_own_as_of_and_origin_checks_are_per_sheet(
     assert rows[f"{ID}-2022-just-value"].last_edit_date == portal22
     assert rows[f"{ID}-2022-new-construction"].last_edit_date == "NOT FOUND"
     assert verify_lock(lock_path(), env) == []
+
+
+# --- Step 2 session A (team lead 2026-11-28): any county on the statewide server ---
+
+
+def test_county_names_match_across_spellings() -> None:
+    from b2p.registry import fetch_function
+
+    g = fetch_function(ID, REAL_LAYERS).__globals__
+    key = g["name_key"]
+    assert key("St. Johns") == key("Saint Johns") == key("ST JOHNS") == "stjohns"
+    assert key("De Soto") == key("DeSoto") == "desoto"
+    assert key("Miami-Dade") == "miamidade"
+    assert g["_ALIASES"]["miamidade"] == ("miamidade", "dade")
+
+
+def test_each_county_row_goes_to_its_own_partition(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_DATABOOK_YEARS", "2020")
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    with local_server(portal(DATABOOK, FILES), Portal) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11, 12])
+    folder = layer_dir(ID, env)
+    a = pq.read_table(folder / "co_no=11" / "part.parquet").to_pylist()
+    b = pq.read_table(folder / "co_no=12" / "part.parquet").to_pylist()
+    assert {r["co_no"] for r in a} == {11} and {r["co_no"] for r in b} == {12}
+    jv = "just_value | Just Value All Property Types | 2020 Total Just Value"
+    assert next(r["value"] for r in a if r["measure"] == jv) == 2120.0
+    baker = next(r for r in b if r["measure"] == jv)
+    assert (baker["value"], baker["source_cell"]) == (7.0, "C6")
+    rows = read_lock(lock_path()).entries
+    assert {r.county_fips for r in rows if r.source == f"{ID}-2020-just-value"} == {
+        "12001",
+        "12003",
+    }
+    assert verify_lock(lock_path(), env) == []

@@ -4,7 +4,10 @@ County sheet, as tidy rows keyed by (data_year, co_no, measure) with the source 
 Session V11b made it (06-DESIGN D-1.38); b2p data fetch databook-dor --counties 11 runs
 it, the catalogue of every workbook goes in the Parquet metadata, and raw files are
 deleted after reading. The V11b review round dated each sheet on its own: its own
-"Data Extract" line, else the portal listing's modified date, else NOT FOUND.
+"Data Extract" line, else the portal listing's modified date, else NOT FOUND. Step 2
+session A (team lead 2026-11-28) made it take any county on the statewide server
+(B2P_STATEWIDE=1, b2p.fetch_scope): each workbook is read once and each county's row
+goes to its own partition.
 """
 
 import calendar
@@ -21,7 +24,9 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import xlrd  # type: ignore[import-untyped]
 from b2p import dor_portal as portal
+from b2p import fetch_scope as fs
 from b2p.download import DownloadError, check_zip, snapshot_of
+from b2p.fetch_scope import county_name, fetch_counties
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.vintage import (
@@ -209,9 +214,28 @@ def _groups(above: list[Any], width: int) -> list[str]:
     return out
 
 
-def _tidy(sheets: Sheets, year: int, file: str) -> list[dict[str, Any]]:
-    """Return the Alachua row of every sheet with a County header row, one record per
-    header column; refuse a sheet with no Alachua row or with two."""
+name_key = fs.name_key  # one spelling rule for every fetch (b2p.fetch_scope)
+_ALIASES = fs.ALIASES
+
+
+def _tidy(
+    sheets: Sheets, year: int, file: str, counties: list[int] | None = None
+) -> dict[int, list[dict[str, Any]]]:
+    """Return each county's row of every sheet with a County header row (default
+    Alachua), one record per header column; refuse a sheet with no row for a county
+    or with two."""
+    counties = counties or [ALACHUA]
+    keys = {co: fs.county_keys(co) for co in counties}
+    result: dict[int, list[dict[str, Any]]] = {co: [] for co in counties}
+    for co, want in keys.items():
+        result[co] = _tidy_one(sheets, year, file, co, want)
+    return result
+
+
+def _tidy_one(
+    sheets: Sheets, year: int, file: str, co: int, want: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    who = "Alachua" if co == ALACHUA else county_name(co)
     out: list[dict[str, Any]] = []
     for name, rows in sheets.items():
         head = next(
@@ -226,10 +250,10 @@ def _tidy(sheets: Sheets, year: int, file: str) -> list[dict[str, Any]]:
             continue
         hits = [
             i for i in range(head + 1, len(rows))
-            if rows[i] and _text(rows[i][0]).lower() == "alachua"
+            if rows[i] and name_key(_text(rows[i][0])) in want
         ]  # fmt: skip
         if len(hits) != 1:
-            raise ValueError(f"{year} {file} sheet {name!r}: {len(hits)} Alachua rows")
+            raise ValueError(f"{year} {file} sheet {name!r}: {len(hits)} {who} rows")
         r = hits[0]
         note = _text(rows[1][0]) if len(rows) > 1 and rows[1] else ""
         groups = _groups(rows[head - 1] if head else [], len(rows[head]))
@@ -245,7 +269,7 @@ def _tidy(sheets: Sheets, year: int, file: str) -> list[dict[str, Any]]:
             text = None if number or not _text(value) else _text(value)
             out.append(
                 {
-                    "co_no": ALACHUA,
+                    "co_no": co,
                     "data_year": year,
                     "file": file,
                     "measure": f"{file} | {name.strip()} | {header}",
@@ -265,10 +289,16 @@ def _tidy(sheets: Sheets, year: int, file: str) -> list[dict[str, Any]]:
 
 
 def _one(
-    year: int, file: str, item: portal.Entry, folder: str, tmp: str
-) -> tuple[Any, ...]:
-    """Download, read and tidy one workbook; return its records (each with its
-    sheet's as-of) and catalogue entry (as-of the max over its sheets)."""
+    year: int,
+    file: str,
+    item: portal.Entry,
+    folder: str,
+    tmp: str,
+    counties: list[int] | None = None,
+) -> dict[int, tuple[list[dict[str, Any]], VintageInput]]:
+    """Download, read and tidy one workbook; return each county's records (each with
+    its sheet's as-of) and catalogue entry (as-of the max over its sheets)."""
+    counties = counties or [ALACHUA]
     input_id = f"{LAYER}-{year}-{file.replace('_', '-')}"
     suffix = ".xlsx" if item.name.lower().endswith(".xlsx") else ".xls"
     got = portal.download(
@@ -278,7 +308,15 @@ def _one(
         sheets = _read_xlsx(got.path) if suffix == ".xlsx" else _read_xls(got.path)
     finally:
         got.path.unlink(missing_ok=True)
-    records = _tidy(sheets, year, file)
+    tidy = _tidy(sheets, year, file, counties)
+    return {co: _entry(year, file, item, folder, got, sheets, records, input_id, co)
+            for co, records in tidy.items()}  # fmt: skip
+
+
+def _entry(
+    year: int, file: str, item: portal.Entry, folder: str, got: Any, sheets: Sheets,
+    records: list[dict[str, Any]], input_id: str, co: int,
+) -> tuple[list[dict[str, Any]], VintageInput]:  # fmt: skip
     counts: dict[str, int] = {}
     for rec in records:
         counts[rec["sheet"]] = counts.get(rec["sheet"], 0) + 1
@@ -306,21 +344,22 @@ def _one(
         details={"sheets": list(sheets), "name": item.name},
         sheets=list(dated.values()),
     )  # fmt: skip
-    _warn(f"{year} {file}: {len(records)} Alachua cells, as-of {asof}")
+    who = "Alachua" if co == ALACHUA else county_name(co)
+    _warn(f"{year} {file}: {len(records)} {who} cells, as-of {asof}")
     return records, entry
 
 
-def _check_counties(counties: list[int] | None) -> None:
-    if counties is None or sorted(set(counties)) != [ALACHUA]:
-        raise ValueError(f"{LAYER} keeps Alachua only (--counties 11)")
+def _check_counties(counties: list[int] | None) -> list[int]:
+    return fetch_counties(LAYER, counties)
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet with every fetched workbook's rows."""
-    _check_counties(counties)
+    """Write out_dir/co_no=<n>/part.parquet with every fetched workbook's rows of each
+    county asked (Alachua only off the statewide server, b2p.fetch_scope)."""
+    numbers = _check_counties(counties)
     folders = {e.name for e in portal.listing(FOLDER, "Folders", LAYER)}
-    records: list[dict[str, Any]] = []
-    done: list[VintageInput] = []
+    records: dict[int, list[dict[str, Any]]] = {co: [] for co in numbers}
+    done: dict[int, list[VintageInput]] = {co: [] for co in numbers}
     skipped: list[SkippedVintage] = []
     for year in _years():
         name = f"{year}DataBookFiles"
@@ -348,17 +387,20 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
                     )  # fmt: skip
                 )
                 continue
-            rows, entry = _one(year, file, hits[0], f"{FOLDER}/{name}", LAYER)
-            records += rows
-            done.append(entry)
-    if not done:
+            got = _one(year, file, hits[0], f"{FOLDER}/{name}", LAYER, numbers)
+            for co, (rows, entry) in got.items():
+                records[co] += rows
+                done[co].append(entry)
+    if not any(done.values()):
         raise DownloadError(f"no Data Book workbook was fetched: {skipped}")
-    schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=skipped))
-    part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
-    part.parent.mkdir(parents=True)
-    with atomic_path(part) as dest:
-        pq.write_table(pa.Table.from_pylist(records, schema=schema), dest)
-    dates = [v.asof for v in done if isinstance(v.asof, dt.date)]
+    dates = []
+    for co in numbers:
+        schema = with_catalogue(SCHEMA, Catalogue(inputs=done[co], skipped=skipped))
+        part = out_dir / f"co_no={co}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        with atomic_path(part) as dest:
+            pq.write_table(pa.Table.from_pylist(records[co], schema=schema), dest)
+        dates += [v.asof for v in done[co] if isinstance(v.asof, dt.date)]
     if not dates:
         raise ValueError(f"no fetched {LAYER} workbook has an as-of date; refused")
     return snapshot_of(out_dir, max(dates))

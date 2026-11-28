@@ -37,7 +37,7 @@ from b2p.download import REPO, data_dir
 from b2p.draws import simulation_settings
 from b2p.pipeline import ASSUMPTIONS, RUN_OPTIONS
 
-FIPS = "12001"
+FIPS = "12001"  # the default county (A3); any county via county=
 YEARS = (2016, 2017, 2018, 2019)
 # The first year a fit may use: 2015 has no {2014}F PIN roll (V11b: over the 100 MB
 # cap, never fetched), so its vintage atoms do not exist. LAST_FIT_YEAR is the last
@@ -45,11 +45,20 @@ YEARS = (2016, 2017, 2018, 2019)
 FIRST_FIT_YEAR, LAST_FIT_YEAR = 2016, 2024
 
 
-def fit_label(years: Any) -> str:
-    """The fitted file's first label, naming its fit years (b2p.rolling reads it to
-    refuse a fit that saw the origin year, D-1.8)."""
+def county_of(fips: str) -> tuple[int, str]:
+    """The DOR county number and short name (the state pack's name without
+    " County") of a county FIPS; ValueError for a county not in the pack."""
+    for c in states.active().counties:
+        if c.fips == fips:
+            return c.co_no, c.name.removesuffix(" County")
+    raise ValueError(f"county {fips} is not in the state pack")
+
+
+def fit_label(years: Any, county: str = FIPS) -> str:
+    """The fitted file's first label, naming the county and its fit years
+    (b2p.rolling reads it to refuse a fit that saw the origin year, D-1.8)."""
     ys = [int(y) for y in years]
-    return f"real Alachua fit, fit years {ys[0]}-{ys[-1]} (V20-fit)"
+    return f"real {county_of(county)[1]} fit, fit years {ys[0]}-{ys[-1]} (V20-fit)"
 
 
 def parse_years(text: str) -> tuple[int, ...]:
@@ -221,7 +230,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
         },  # fmt: skip
         methods={fit.DEFAULT_RULE: METHOD_LABEL, SMOOTH_METHOD: fitted.SMOOTH_LABEL},
         labels=[
-            fit_label(years),
+            fit_label(years, county),
             "e_to_beta is flat: the registered beta rule is point 0",
         ],  # fmt: skip
         data_lock_sha=data_lock_sha,
@@ -274,19 +283,22 @@ def wp3_checked(
     return [max(float(x), 0.0) for x in k], [float(x) for x in rho]
 
 
-def _wp3_inputs(cur: Path, tg: fi.Target, fit_years: Any = YEARS) -> dict[str, Any]:
+def _wp3_inputs(
+    cur: Path, tg: fi.Target, fit_years: Any = YEARS, county: str = FIPS
+) -> dict[str, Any]:
     """NB k, units per building and rho_y as WP3 measured them
     (tools/v20_fit_inputs)."""
     years = (int(fit_years[0]) - 1, *fit_years)
-    se = fi.read_s_exist(cur / "nal-dor/co_no=11/part.parquet",
-                         cur / "parcels-mapdata-dor/co_no=11/part.parquet",
+    co = county_of(county)[0]
+    se = fi.read_s_exist(cur / f"nal-dor/co_no={co}/part.parquet",
+                         cur / f"parcels-mapdata-dor/co_no={co}/part.parquet",
                          years=years)  # fmt: skip
-    bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", FIPS, years=years)
+    bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", county, years=years)
     al = bps.all_rows
     cols = (al["year"], al["county_fips"], al["structure"], al["bldgs"], al["units"])
     up = fi.units_per_building(*cols, states.active().county_region,
                                last_year=int(fit_years[-1]))  # fmt: skip
-    i = up.counties.index(FIPS)
+    i = up.counties.index(county)
     use = [years.index(y) for y in tg.years]
     share1 = se.rows[0].share[use]
     obs = bps.bldgs[use] * share1
@@ -307,21 +319,27 @@ def _code_sha() -> str:
     return out.stdout.decode().strip()
 
 
-def targets(years: Any = YEARS) -> tuple[fi.Target, fi.H0]:
-    cur = data_dir() / "current"
+def targets(
+    years: Any = YEARS, county: str = FIPS, cur: Path | None = None
+) -> tuple[fi.Target, fi.H0]:
+    """The county's fit target and H0 from the current data (cur, default
+    data_dir()/current)."""
+    cur = cur or data_dir() / "current"
+    co = county_of(county)[0]
     ys = (int(years[0]) - 1, *years)
-    nal = cur / "nal-dor/co_no=11/part.parquet"
-    pins = cur / "parcels-mapdata-dor/co_no=11/part.parquet"
+    nal = cur / f"nal-dor/co_no={co}/part.parquet"
+    pins = cur / f"parcels-mapdata-dor/co_no={co}/part.parquet"
     se = fi.read_s_exist(nal, pins, years=ys)
-    bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", FIPS, years=ys)
+    bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", county, years=ys)
     r = next(x for x in se.rows if x.lag == 1)
     tg = fi.fit_target(bps.units, r.share, years=ys, found=r.found)
-    h = fi.read_h0(cur / "housing-units-pep/co_no=11/part.parquet", years=tg.years)
+    h = fi.read_h0(cur / f"housing-units-pep/co_no={co}/part.parquet", years=tg.years)
     return tg, h
 
 
-def year_pair(spec: list[str], rule: ea.CellRule) -> dict[str, Any]:
-    """The year's today pair and its treated-cell area (ea.year_area)."""
+def year_pair(spec: list[str], rule: ea.CellRule, co_no: int = 11) -> dict[str, Any]:
+    """The year's today pair and its treated-cell area (ea.year_area) of county
+    co_no (default 11, Alachua)."""
     base_run, plus_run, data = Path(spec[0]), Path(spec[1]), Path(spec[2])
     whole = fit.capacity_pair(base_run, plus_run, data)
     aset = run_atoms(base_run, data, group=False)
@@ -336,10 +354,11 @@ def year_pair(spec: list[str], rule: ea.CellRule) -> dict[str, Any]:
     atom_pid = pid.take(np.asarray(aset.lot)[keep]).to_pylist()
     pair = fy.today_only(whole)
     tr = ea.treated(pair.base, pair.plus)
-    pts = pq.read_table(layer_dir("parcels-fgio", data) / "co_no=11" / "part.parquet",
+    part = f"co_no={co_no}"
+    pts = pq.read_table(layer_dir("parcels-fgio", data) / part / "part.parquet",
                         columns=["parcel_id", "lon", "lat"])  # fmt: skip
     cols = ["parcel_id", "no_res_unts", "tot_lvg_area", "dor_uc"]
-    nal = pq.read_table(layer_dir("nal-dor", data) / "co_no=11" / "part.parquet",
+    nal = pq.read_table(layer_dir("nal-dor", data) / part / "part.parquet",
                         columns=cols)  # fmt: skip
     lon = pts.column("lon").to_numpy(zero_copy_only=False).astype(float)
     lat = pts.column("lat").to_numpy(zero_copy_only=False).astype(float)
@@ -442,11 +461,12 @@ def _pooled_info(pooled: dict[str, Any]) -> dict[str, Any]:
 
 
 def build(
-    spec: dict[str, list[str]], years: Any = YEARS
+    spec: dict[str, list[str]], years: Any = YEARS, county: str = FIPS
 ) -> tuple[fitted.Fitted, dict[str, Any]]:
-    """Measure everything the real file holds from the fit-year pairs: the draws at
-    the registered beta point, the pooled shock sd, beta_cap, alpha per draw at each
-    sweep beta (stacked fit-year atoms 1/Y), the new-plat line and the WP3 inputs."""
+    """Measure everything the real file of county (FIPS, default Alachua) holds from
+    its fit-year pairs: the draws at the registered beta point, the pooled shock sd,
+    beta_cap, alpha per draw at each sweep beta (stacked fit-year atoms 1/Y), the
+    new-plat line and the WP3 inputs."""
     missing = [y for y in years if str(y) not in spec]
     if missing:
         raise ValueError(f"the pairs file has no fit-year pair for {missing}")
@@ -456,10 +476,11 @@ def build(
     rule = ea.cell_rule()
     brule = protocol.beta_rule()
     prior = protocol.e_prior()
-    tg, _ = targets(years)
-    ys = [year_pair(spec[str(y)], rule) for y in years]
+    co_no = county_of(county)[0]
+    tg, _ = targets(years, county)
+    ys = [year_pair(spec[str(y)], rule, co_no) for y in years]
     full_k, live = keep_live(fy.stack([y["pair"] for y in ys]))
-    kw: dict[str, Any] = {"counties": [FIPS], "seed": seed,
+    kw: dict[str, Any] = {"counties": [county], "seed": seed,
                           "e_ppf": protocol.e_ppf(prior), "beta": brule.point,
                           "shares": (0.0, 0.0, 1.0)}  # fmt: skip
     u0 = hd.build(s, shock_sd=0.0, **kw).u
@@ -479,8 +500,8 @@ def build(
     h0 = float(np.mean([y["area"].h0_sqft for y in ys]))
     e0s = smooth_e0(full_k, in_cell[live], u, sm, sd, h0, _sqft(s))
     t5 = time.perf_counter()
-    wp3 = _wp3_inputs(data_dir() / "current", tg, years)
-    f = assemble(county=FIPS, by_beta=by, pooled=pooled, smooth_by=sm, seed=seed,
+    wp3 = _wp3_inputs(data_dir() / "current", tg, years, county)
+    f = assemble(county=county, by_beta=by, pooled=pooled, smooth_by=sm, seed=seed,
                  points=hd.POINTS, shock_sd=sd,
                  shock_sd_by_class=sd_by, target_new_plat=tg.new_plat[0].tolist(),
                  nb_k=wp3["nb_k"], upb=wp3["upb"], rho_y=wp3["rho_y"],
@@ -504,7 +525,8 @@ def build(
 def cli(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
     spec = json.loads(Path(args.pairs).read_text(encoding="utf-8"))
-    f, info = build(spec, tuple(getattr(args, "years", None) or YEARS))
+    f, info = build(spec, tuple(getattr(args, "years", None) or YEARS),
+                    getattr(args, "county", None) or FIPS)  # fmt: skip
     out = fitted.write(f, args.out or fitted.FITTED)
     info["file"] = str(out)
     info["wall_s"] = round(time.perf_counter() - t0, 1)

@@ -153,14 +153,57 @@ def test_a_changed_vintage_is_refused_and_writes_no_lock_row(
 
 
 @pytest.mark.parametrize("counties", [None, [12], [11, 12]])
-def test_only_alachua_is_fetched(
+def test_only_alachua_is_fetched_off_the_server(
     env: Path, monkeypatch: pytest.MonkeyPatch, counties: list[int] | None
 ) -> None:
-    monkeypatch.setenv("B2P_STATEWIDE", "1")  # still refused: Alachua only (TL10)
+    # Step 2 A (team lead 2026-11-28): other counties only on the statewide server
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
     monkeypatch.setenv("B2P_DOR_PORTAL_URL", "http://127.0.0.1:9")
     with pytest.raises(ValueError, match="Alachua"):
         fetch_layer(ID, counties)
     assert not lock_path().exists()
+
+
+def test_on_the_server_each_county_gets_its_own_pin_partition(
+    env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setenv("B2P_MAPDATA_VINTAGES", "2018F,2019F")
+    body = files(tmp_path / "s2")
+    body["2019F/baker_2019pin.zip"] = pin_zip(
+        tmp_path / "b19", "baker_2019pin", ["K1"], dt.date(2019, 4, 1),
+        (2019, 4, 1, 9, 0, 0),
+    )  # fmt: skip
+    body["2018F/BAKER_PIN.zip"] = b"listed only"
+    routes = portal(MAPDATA, body, {"2018F/BAKER_PIN.zip": BIG})
+    with local_server(routes, Logged) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11, 12])
+    folder = layer_dir(ID, env)
+    a = pq.read_table(folder / "co_no=11" / "part.parquet").to_pylist()
+    b = pq.read_table(folder / "co_no=12" / "part.parquet").to_pylist()
+    assert {r["co_no"] for r in a} == {11} and {r["co_no"] for r in b} == {12}
+    assert [r["parcel_id"] for r in b] == ["K1"]
+    cat = read_catalogue_file(folder / "co_no=12" / "part.parquet")
+    assert cat is not None
+    # Baker's 2018F zip is over the 100 MB cap: skipped with its size, never fetched
+    big = [s for s in cat.skipped if s.vintage == "2018F"]
+    assert big and "100,000,000" in big[0].reason
+    rows = read_lock(lock_path()).entries
+    by = {(r.source, r.county_fips) for r in rows}
+    assert (f"{ID}-2019f", "12003") in by and (f"{ID}-2018f", "12003") not in by
+    assert verify_lock(lock_path(), env) == []
+
+
+def test_pin_zip_names_match_any_spelling_of_the_county() -> None:
+    from b2p.registry import fetch_function
+
+    is_pin = fetch_function(ID, REAL_LAYERS).__globals__["is_pin"]
+    assert is_pin("alachua_2019pin.zip") and not is_pin("baker_2019pin.zip")
+    assert is_pin("Baker_pin.zip", 12) and is_pin("BAKER_2024PIN.shp.zip", 12)
+    assert is_pin("st_johns_pin.zip", 65) and is_pin("StJohns_2020pin.zip", 65)
+    assert is_pin("miami-dade_pin.zip", 23) and is_pin("dade_pin.zip", 23)
+    assert not is_pin("alachua_pin.zip", 12)
 
 
 def test_verify_reports_a_vintage_row_that_differs_from_the_catalogue(

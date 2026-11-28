@@ -81,6 +81,10 @@ class Served(BaseHTTPRequestHandler):
             end = q["$filter"].split("policyEffectiveDate le '")[1][:10]
             assert "$orderby" not in q  # a past window is queried unsorted
             rows = nfip_rows(int(end[:4]))
+            fips = q["$filter"].split("censusGeoid ge '")[1][:5]
+            if fips != "12001":  # Step 2 A: another county gets its own tracts
+                rows = [r | {"censusGeoid": fips + str(r["censusGeoid"])[5:]}
+                        for r in rows][:1]  # fmt: skip
             body, kind = json.dumps({"NfipPolicies": rows}).encode(), "application/json"
         else:
             self.send_error(404)
@@ -299,3 +303,32 @@ def test_the_manifest_labels_the_excluded_negative_nfip_rows() -> None:
     assert "policyCost < 0" in limits and "_negative_rows" in limits
     assert "1 of 2,781" in limits and "-225 USD" in limits
     assert "nfip-policies still refuses them" in limits
+
+
+# --- Step 2 session A (team lead 2026-11-28): any county on the statewide server ---
+
+
+def test_each_county_gets_the_h15_rows_and_its_own_nfip_window(
+    tmp_path: Path, server: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alone = fetched(tmp_path, "alone")
+    server.seen.clear()
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    out = tmp_path / "two"
+    out.mkdir()
+    fetch_function(FIT, REAL_LAYERS)(out, [11, 12])
+    a = pq.read_table(out / "co_no=11" / "part.parquet")
+    assert a.equals(pq.read_table(alone))  # Alachua unchanged
+    rows = pq.read_table(out / "co_no=12" / "part.parquet").to_pylist()
+    assert {r["co_no"] for r in rows} == {12}
+    got = {(r["input_id"], r["measure"]): r for r in rows}
+    assert got[(f"{FIT}-h15-prime-2019", "prime_rate")]["value"] == pytest.approx(
+        PRIME[2019] / 100.0, abs=1e-12
+    )
+    # the fixture serves Baker one single-family policy and no multi-unit one
+    assert got[(f"{FIT}-nfip-2020", "single_family_rows")]["value"] == 1
+    mu = got[(f"{FIT}-nfip-2020", "multi_unit_per_unit")]
+    assert mu["value"] is None and "NOT FOUND" in mu["value_text"]
+    filters = [q["$filter"] for q in server.seen]
+    assert sum("censusGeoid ge '12003'" in f for f in filters) == len(YEARS)
+    assert sum("censusGeoid ge '12001'" in f for f in filters) == len(YEARS)

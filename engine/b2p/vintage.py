@@ -529,16 +529,18 @@ def read_catalogues(
     data: Path | None = None,
     pin: Pin | None = None,
     layers: tuple[str, ...] = (PARCELS, DATABOOK),
+    co_no: int = 11,
 ) -> dict[str, Catalogue]:
-    """Return the Alachua catalogue of each vintage layer in the pinned data; the
-    builder adds CENSUS (V15), inputs_for_origin reads only what it checks."""
+    """Return the catalogue of county co_no (default 11, Alachua) of each vintage
+    layer in the pinned data; the builder adds CENSUS (V15), inputs_for_origin reads
+    only what it checks."""
     from b2p.datalock import layer_dir
 
     found = {}
     for layer in layers:
-        for co_no, part in _partitions(layer_dir(layer, data, pin)):
+        for part_co, part in _partitions(layer_dir(layer, data, pin)):
             cat = read_catalogue_file(part)
-            if co_no == 11 and cat is not None:
+            if part_co == co_no and cat is not None:
                 found[layer] = cat
     return found
 

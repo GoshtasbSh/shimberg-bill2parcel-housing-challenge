@@ -2,7 +2,10 @@
 (06-DESIGN D-1.38, rent ending t-2 for origins 2020 to 2022) from the keyless
 sequence-based summary files on www2.census.gov, since the table-based files of those
 years answer HTTP 404 (census-vintages, V15). Session V20 made it (STATUS "V20 ACS
-2018-2020 (A2)"); b2p data fetch census-seq-vintages --counties 11 runs it.
+2018-2020 (A2)"); b2p data fetch census-seq-vintages --counties 11 runs it. Step 2
+session A (team lead 2026-11-28) made it take any county on the statewide server
+(B2P_STATEWIDE=1, b2p.fetch_scope): each file is downloaded once and each county's row
+goes to its own partition.
 
 Per year: the sequence/table lookup gives each table's sequence and start position,
 the Florida geography file gives the Alachua county row's LOGRECNO (SUMLEVEL 050,
@@ -27,6 +30,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.acs_summary import cell
 from b2p.download import Downloaded, download, is_loopback_url, safe_child, snapshot_of
+from b2p.fetch_scope import county_fips, fetch_counties
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
@@ -104,26 +108,41 @@ def positions(lookup: bytes) -> dict[str, tuple[int, int]]:
     return out
 
 
+def county_logrecnos(geo: bytes, codes: list[str]) -> dict[str, str]:
+    """Return {county code: LOGRECNO} of the county rows (SUMLEVEL 050, STATE 12,
+    component 00) of the given 3-digit codes; raise ValueError unless each code has
+    exactly one row."""
+    want = set(codes)
+    hits: dict[str, list[str]] = {c: [] for c in codes}
+    for r in csv.reader(io.StringIO(geo.decode("latin-1"))):
+        if (len(r) > 10 and r[2] == "050" and r[3] == "00" and r[9] == STATE
+                and r[10] in want):  # fmt: skip
+            hits[r[10]].append(r[4])
+    for code, found in hits.items():
+        if len(found) != 1:
+            who = "Alachua" if code == COUNTY else f"county {code}"
+            raise ValueError(f"{len(found)} {who} county rows in the geography file")
+    return {c: v[0] for c, v in hits.items()}
+
+
 def alachua_logrecno(geo: bytes) -> str:
     """Return the LOGRECNO of the Alachua county row (SUMLEVEL 050, STATE 12, COUNTY
     001, component 00); raise ValueError unless exactly one row matches."""
-    hits = [
-        r[4]
-        for r in csv.reader(io.StringIO(geo.decode("latin-1")))
-        if len(r) > 10 and r[2] == "050" and r[3] == "00" and r[9] == STATE
-        and r[10] == COUNTY
-    ]  # fmt: skip
-    if len(hits) != 1:
-        raise ValueError(f"{len(hits)} Alachua county rows in the geography file")
-    return hits[0]
+    return county_logrecnos(geo, [COUNTY])[COUNTY]
 
 
-def _row(text: str, logrec: str) -> list[str]:
-    hits = [f for f in (line.split(",") for line in text.splitlines())
-            if len(f) > 5 and f[5] == logrec and f[3] == "000"]  # fmt: skip
-    if len(hits) != 1:
-        raise ValueError(f"{len(hits)} rows for LOGRECNO {logrec}")
-    return hits[0]
+def _rows(text: str, logrecs: set[str]) -> dict[str, list[str]]:
+    """Return {LOGRECNO: row} of the given LOGRECNOs in one pass over a sequence
+    file (component 000); ValueError unless each has exactly one row."""
+    hits: dict[str, list[list[str]]] = {r: [] for r in logrecs}
+    for line in text.splitlines():
+        f = line.split(",")
+        if len(f) > 5 and f[5] in hits and f[3] == "000":
+            hits[f[5]].append(f)
+    for logrec, found in hits.items():
+        if len(found) != 1:
+            raise ValueError(f"{len(found)} rows for LOGRECNO {logrec}")
+    return {r: v[0] for r, v in hits.items()}
 
 
 def _cell(text: str) -> tuple[float | None, str | None]:
@@ -138,7 +157,11 @@ def _dated(got: Downloaded) -> AsOf:
     return got.last_modified if got.last_modified is not None else NOT_FOUND
 
 
-def _year(year: int, today: str) -> tuple[list[dict[str, Any]], list[VintageInput]]:
+def _year(
+    year: int, today: str, counties: list[int] | None = None
+) -> dict[int, tuple[list[dict[str, Any]], list[VintageInput]]]:
+    """Each county's rows and catalogue entries of one year (default Alachua)."""
+    counties = counties or [ALACHUA]
     lookup, lk = _get(LOOKUP.format(y=year), f"lookup-{year}.txt")
     folder = FOLDER.format(y=year)
     geo, gf = _get(f"{folder}/g{year}5fl.csv", f"g{year}5fl.csv")
@@ -150,9 +173,11 @@ def _year(year: int, today: str) -> tuple[list[dict[str, Any]], list[VintageInpu
                     sha256=gf.sha256, asof=_dated(gf)),
     ]  # fmt: skip
     where = positions(lookup)
-    logrec = alachua_logrecno(geo)
-    rows: list[dict[str, Any]] = []
-    items: list[VintageInput] = []
+    codes = {co: county_fips(co)[2:] for co in counties}
+    logrecs = county_logrecnos(geo, list(codes.values()))
+    out: dict[int, tuple[list[dict[str, Any]], list[VintageInput]]] = {
+        co: ([], []) for co in counties
+    }
     for table, n in TABLES:
         seq, start = where[table]
         name = f"{year}5fl{seq:04d}000.zip"
@@ -160,57 +185,67 @@ def _year(year: int, today: str) -> tuple[list[dict[str, Any]], list[VintageInpu
         with zipfile.ZipFile(io.BytesIO(body)) as z:
             text = {k: z.read(f"{k}{year}5fl{seq:04d}000.txt").decode("latin-1")
                     for k in "em"}  # fmt: skip
-        line = {k: _row(text[k], logrec) for k in "em"}
         file, iid = f"acs5-{table.lower()}", f"{LAYER}-acs5-{table.lower()}-{year}"
-        for i in range(1, n + 1):
-            for k in "em":
-                value, why = _cell(line[k][start - 1 + i - 1])
-                rows.append(
-                    {"co_no": ALACHUA, "input_id": iid, "file": file,
-                     "vintage": str(year), "measure": f"{table}_{k.upper()}{i:03d}",
-                     "value": value, "value_text": why}
-                )  # fmt: skip
         official = BASE + f"{folder}/{name}"
         asof: AsOf = got.last_modified if got.last_modified is not None else NOT_FOUND
-        items.append(
-            VintageInput(
-                input_id=iid, layer=LAYER, kind="acs-county-line", vintage=str(year),
-                roll_year=year, file=file, url=official, bytes=got.bytes,
-                sha256=got.sha256, asof=asof,
-                asof_evidence=_EVIDENCE.format(url=official, today=today),
-                rows=2 * n, distinct_ids=1,
-                http_last_modified="" if got.last_modified is None
-                else got.last_modified.isoformat(),
-                details={"logrecno": logrec, "sequence": seq, "start_position": start,
-                         "lookup_sha256": lk.sha256, "geo_sha256": gf.sha256,
-                         "geo_file": f"g{year}5fl.csv",
-                         "sha256_of": "the sequence zip as downloaded"},
-                support=support,
-            )
-        )  # fmt: skip
-    return rows, items
+        want = set(logrecs.values())
+        by = {k: _rows(text[k], want) for k in "em"}
+        for co, code in codes.items():
+            logrec = logrecs[code]
+            rows, items = out[co]
+            line = {k: by[k][logrec] for k in "em"}
+            for i in range(1, n + 1):
+                for k in "em":
+                    value, why = _cell(line[k][start - 1 + i - 1])
+                    rows.append(
+                        {"co_no": co, "input_id": iid, "file": file,
+                         "vintage": str(year),
+                         "measure": f"{table}_{k.upper()}{i:03d}",
+                         "value": value, "value_text": why}
+                    )  # fmt: skip
+            items.append(
+                VintageInput(
+                    input_id=iid, layer=LAYER, kind="acs-county-line",
+                    vintage=str(year), roll_year=year, file=file, url=official,
+                    bytes=got.bytes,
+                    sha256=got.sha256, asof=asof,
+                    asof_evidence=_EVIDENCE.format(url=official, today=today),
+                    rows=2 * n, distinct_ids=1,
+                    http_last_modified="" if got.last_modified is None
+                    else got.last_modified.isoformat(),
+                    details={"logrecno": logrec, "sequence": seq,
+                             "start_position": start, "lookup_sha256": lk.sha256,
+                             "geo_sha256": gf.sha256,
+                             "geo_file": f"g{year}5fl.csv",
+                             "sha256_of": "the sequence zip as downloaded"},
+                    support=support,
+                )
+            )  # fmt: skip
+    return out
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet with the 2018 to 2020 ACS lines."""
-    if counties is None or sorted(set(counties)) != [ALACHUA]:
-        raise ValueError(f"{LAYER} keeps Alachua only (--counties 11)")
+    """Write out_dir/co_no=<n>/part.parquet with the 2018 to 2020 ACS lines of each
+    county asked (Alachua only off the statewide server, b2p.fetch_scope)."""
+    numbers = fetch_counties(LAYER, counties)
     today = dt.date.today().isoformat()
-    records: list[dict[str, Any]] = []
-    done: list[VintageInput] = []
+    records: dict[int, list[dict[str, Any]]] = {co: [] for co in numbers}
+    done: dict[int, list[VintageInput]] = {co: [] for co in numbers}
     for year in YEARS:
-        rows, items = _year(year, today)
-        records += rows
-        done += items
+        for co, (rows, items) in _year(year, today, numbers).items():
+            records[co] += rows
+            done[co] += items
     folder = data_dir() / "tmp" / LAYER
     if folder.is_dir() and not any(folder.iterdir()):
         folder.rmdir()
-    schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=[]))
-    part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
-    part.parent.mkdir(parents=True)
-    with atomic_path(part) as dest:
-        pq.write_table(pa.Table.from_pylist(records, schema=schema), dest)
-    dates = [v.asof for v in done if isinstance(v.asof, dt.date)]
+    dates = []
+    for co in numbers:
+        schema = with_catalogue(SCHEMA, Catalogue(inputs=done[co], skipped=[]))
+        part = out_dir / f"co_no={co}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        with atomic_path(part) as dest:
+            pq.write_table(pa.Table.from_pylist(records[co], schema=schema), dest)
+        dates += [v.asof for v in done[co] if isinstance(v.asof, dt.date)]
     if not dates:
         raise ValueError(f"no fetched {LAYER} vintage has an as-of date; refused")
     return snapshot_of(out_dir, max(dates))

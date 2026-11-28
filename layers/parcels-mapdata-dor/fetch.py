@@ -2,7 +2,11 @@
 (2014F to 2024F) into co_no=11/part.parquet: vintage, fid, PARCELNO and WKB geometry in
 the file's own CRS, with a catalogue of every vintage (URL, raw sha256, as-of date from
 the dbf) in the Parquet metadata. Session V11b made it (06-DESIGN D-1.38); b2p data
-fetch parcels-mapdata-dor --counties 11 runs it, and the raw zips are deleted.
+fetch parcels-mapdata-dor --counties 11 runs it, and the raw zips are deleted. Step 2
+session A (team lead 2026-11-28) made it take any county on the statewide server
+(B2P_STATEWIDE=1, b2p.fetch_scope): each county's PIN zip (found by its name, any
+spelling) goes to its own partition. The 100 MB cap stays for every county: a larger
+zip is skipped with its size until the team lead approves it (TL10 part 1).
 """
 
 import datetime as dt
@@ -20,6 +24,7 @@ import shapely  # type: ignore[import-untyped]
 from b2p import dor_portal as portal
 from b2p import transient
 from b2p.download import DownloadError, check_zip, data_dir, safe_child, snapshot_of
+from b2p.fetch_scope import county_keys, county_name, fetch_counties, name_key
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.vintage import (
@@ -40,6 +45,19 @@ CAP = 100_000_000
 MAX_UNZIPPED = 1_000_000_000  # chosen: the largest Alachua shapefile seen was 125 MB
 KEEP = "PARCELNO"  # the only dbf field read (D-2.3: owner fields never leave the zip)
 _PIN = re.compile(r"alachua_(?:\d{4})?pin(?:\.shp)?\.zip", re.IGNORECASE)
+# Any county's PIN zip: <county name>_<optional year>pin.zip; the name is compared by
+# b2p.fetch_scope.name_key (spellings of other counties were not all read).
+_ANY_PIN = re.compile(r"(?P<name>.+?)_(?:\d{4})?pin(?:\.shp)?\.zip", re.IGNORECASE)
+
+
+def is_pin(name: str, co_no: int = ALACHUA) -> bool:
+    """True when a file name is the PIN zip of county co_no."""
+    if co_no == ALACHUA:
+        return _PIN.fullmatch(name) is not None
+    m = _ANY_PIN.fullmatch(name)
+    return m is not None and name_key(m["name"]) in county_keys(co_no)
+
+
 SCHEMA = pa.schema(
     [
         ("co_no", pa.int16()),
@@ -68,19 +86,32 @@ def _vintages() -> list[str]:
     return picked
 
 
-def _find(vintage: str, folders: set[str]) -> list[portal.Entry]:
-    """Return the Alachua PIN zips of a vintage folder, looking in its PIN subfolder
-    (2024F/2024F PIN) when the folder itself holds none; [] when no such folder."""
+def _find(
+    vintage: str, folders: set[str], co_no: int = ALACHUA,
+    cache: dict[str, list[portal.Entry]] | None = None,
+) -> list[portal.Entry]:  # fmt: skip
+    """Return the county's PIN zips of a vintage folder, looking in its PIN subfolder
+    (2024F/2024F PIN) when the folder itself holds none; [] when no such folder.
+    cache keeps each folder's listing, so 67 counties list it once."""
     if vintage not in folders:
         return []
+    cache = {} if cache is None else cache
+
+    def files(path: str) -> list[portal.Entry]:
+        if path not in cache:
+            cache[path] = portal.listing(path, "Files", LAYER)
+        return cache[path]
+
     folder = f"{FOLDER}/{vintage}"
-    hits = [e for e in portal.listing(folder, "Files", LAYER) if _PIN.fullmatch(e.name)]
+    hits = [e for e in files(folder) if is_pin(e.name, co_no)]
     if hits:
         return hits
-    for sub in portal.listing(folder, "Folders", LAYER):
+    key = f"{folder}#folders"
+    if key not in cache:
+        cache[key] = portal.listing(folder, "Folders", LAYER)
+    for sub in cache[key]:
         if sub.name.upper() == f"{vintage} PIN":
-            files = portal.listing(sub.url_path, "Files", LAYER)
-            hits += [e for e in files if _PIN.fullmatch(e.name)]
+            hits += [e for e in files(sub.url_path) if is_pin(e.name, co_no)]
     return hits
 
 
@@ -142,7 +173,9 @@ def _flat(wkb: pa.ChunkedArray) -> pa.Array:
     return pa.array(shapely.to_wkb(shapes), pa.binary())
 
 
-def _convert(path: Path, vintage: str, out: Path) -> tuple[int, int, dict[str, object]]:
+def _convert(
+    path: Path, vintage: str, out: Path, co_no: int = ALACHUA
+) -> tuple[int, int, dict[str, object]]:
     """Write one vintage's table to out; return rows, distinct ids and details."""
     shp, facts = _shapefile(path)
     source = f"/vsizip/{path}/{shp}"
@@ -156,7 +189,7 @@ def _convert(path: Path, vintage: str, out: Path) -> tuple[int, int, dict[str, o
     ids = table[KEEP].cast(pa.string())
     out_table = pa.table(
         {
-            "co_no": pa.array([ALACHUA] * n, pa.int16()),
+            "co_no": pa.array([co_no] * n, pa.int16()),
             "vintage": pa.array([vintage] * n, pa.string()),
             "fid": table["OGC_FID"].cast(pa.int64()),
             "parcel_id": ids,
@@ -192,25 +225,35 @@ def _details(d: dict[str, object]) -> dict[str, str | int | list[str]]:
     return keep
 
 
-def _one(vintage: str, folders: set[str], tmp: Path) -> VintageInput | SkippedVintage:
-    """Fetch and convert one vintage into tmp/<vintage>.parquet, or say why not."""
-    hits = _find(vintage, folders)
+def tmp_name(vintage: str, co_no: int = ALACHUA) -> str:
+    """The converted vintage's file in the tmp folder (one per county)."""
+    return f"{vintage}.parquet" if co_no == ALACHUA else f"{co_no}-{vintage}.parquet"
+
+
+def _one(
+    vintage: str, folders: set[str], tmp: Path, co_no: int = ALACHUA,
+    cache: dict[str, list[portal.Entry]] | None = None,
+) -> VintageInput | SkippedVintage:  # fmt: skip
+    """Fetch and convert one vintage of a county into tmp, or say why not."""
+    who = "Alachua" if co_no == ALACHUA else county_name(co_no)
+    hits = _find(vintage, folders, co_no, cache)
     if not hits:
         return SkippedVintage(
             layer=LAYER, vintage=vintage, file="pin", url=None, bytes=None,
             reason=(
-                f"NOT FOUND: no Alachua PIN zip in the Map Data {vintage} folder"
+                f"NOT FOUND: no {who} PIN zip in the Map Data {vintage} folder"
                 if vintage in folders
                 else f"NOT FOUND: the Map Data folder has no {vintage} folder"
             ),
         )  # fmt: skip
     if len(hits) > 1:
         names = [h.name for h in hits]
-        raise ValueError(f"{vintage}: {len(hits)} Alachua PIN zips {names}; refused")
+        raise ValueError(f"{vintage}: {len(hits)} {who} PIN zips {names}; refused")
     item = hits[0]
     url = portal.public_url(item.url_path)
     if item.size is not None and item.size > CAP:
         _warn(f"{vintage}: {item.name} is listed at {item.size:,} bytes; not fetched")
+        # the cap holds for every county (TL10 part 1); the skip names the size
         return SkippedVintage(
             layer=LAYER, vintage=vintage, file="pin", url=url, bytes=item.size,
             reason=(
@@ -219,13 +262,17 @@ def _one(vintage: str, folders: set[str], tmp: Path) -> VintageInput | SkippedVi
             ),
         )  # fmt: skip
     input_id = f"{LAYER}-{vintage.lower()}"
-    got = portal.download(item, f"{LAYER}/{vintage}.zip", CAP, locked_sha(input_id))
+    zname = f"{vintage}.zip" if co_no == ALACHUA else f"{co_no}-{vintage}.zip"
+    got = portal.download(item, f"{LAYER}/{zname}", CAP, locked_sha(input_id))
     try:
-        rows, distinct, facts = _convert(got.path, vintage, tmp / f"{vintage}.parquet")
+        rows, distinct, facts = _convert(
+            got.path, vintage, tmp / tmp_name(vintage, co_no), co_no
+        )
     finally:
         got.path.unlink(missing_ok=True)
     asof, evidence = _asof(facts)
-    _warn(f"{vintage}: {rows:,} parcels, {got.bytes:,} bytes, as-of {asof}")
+    label = vintage if co_no == ALACHUA else f"{who} {vintage}"
+    _warn(f"{label}: {rows:,} parcels, {got.bytes:,} bytes, as-of {asof}")
     return VintageInput(
         input_id=input_id, layer=LAYER, kind="mapdata-pin", vintage=vintage,
         roll_year=int(vintage[:4]), file="pin", url=url, bytes=got.bytes,
@@ -235,41 +282,51 @@ def _one(vintage: str, folders: set[str], tmp: Path) -> VintageInput | SkippedVi
     )  # fmt: skip
 
 
-def _check_counties(counties: list[int] | None) -> None:
-    if counties is None or sorted(set(counties)) != [ALACHUA]:
+def _check_counties(counties: list[int] | None) -> list[int]:
+    try:
+        return fetch_counties(LAYER, counties)
+    except ValueError as exc:
         raise ValueError(
-            f"{LAYER} fetches Alachua only (--counties 11), under the team lead's "
-            "approval TL10 part 1; no other county's PIN zip is fetched"
-        )
+            f"{exc}; under the team lead's approval TL10 part 1 no other county's PIN "
+            "zip is fetched here"
+        ) from exc
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet holding every fetched vintage."""
-    _check_counties(counties)
+    """Write out_dir/co_no=<n>/part.parquet holding every fetched vintage of each
+    county asked (Alachua only off the statewide server, b2p.fetch_scope)."""
+    numbers = _check_counties(counties)
     tmp = safe_child(data_dir(), f"tmp/{LAYER}")
     transient.make_folder(tmp, data_dir().resolve())
-    done: list[VintageInput] = []
-    skipped: list[SkippedVintage] = []
+    done: dict[int, list[VintageInput]] = {co: [] for co in numbers}
+    skipped: dict[int, list[SkippedVintage]] = {co: [] for co in numbers}
     try:
         folders = {e.name for e in portal.listing(FOLDER, "Folders", LAYER)}
-        for vintage in _vintages():
-            got = _one(vintage, folders, tmp)
-            (done if isinstance(got, VintageInput) else skipped).append(got)
-        if not done:
+        cache: dict[str, list[portal.Entry]] = {}
+        for co in numbers:
+            for vintage in _vintages():
+                got = _one(vintage, folders, tmp, co, cache)
+                if isinstance(got, VintageInput):
+                    done[co].append(got)
+                else:
+                    skipped[co].append(got)
+        if not any(done.values()):
             raise DownloadError(f"no Map Data vintage was fetched: {skipped}")
-        schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=skipped))
-        part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
-        part.parent.mkdir(parents=True)
-        with (
-            atomic_path(part) as dest,
-            pq.ParquetWriter(dest, schema, compression="zstd") as writer,
-        ):
-            for item in done:
-                writer.write_table(pq.read_table(tmp / f"{item.vintage}.parquet"))
+        for co in numbers:
+            cat = Catalogue(inputs=done[co], skipped=skipped[co])
+            schema = with_catalogue(SCHEMA, cat)
+            part = out_dir / f"co_no={co}" / "part.parquet"
+            part.parent.mkdir(parents=True)
+            with (
+                atomic_path(part) as dest,
+                pq.ParquetWriter(dest, schema, compression="zstd") as writer,
+            ):
+                for item in done[co]:
+                    writer.write_table(pq.read_table(tmp / tmp_name(item.vintage, co)))
     finally:
         for left in tmp.glob("*.parquet"):
             left.unlink(missing_ok=True)
-    return snapshot_of(out_dir, layer_date(done))
+    return snapshot_of(out_dir, layer_date([v for d in done.values() for v in d]))
 
 
 def layer_date(done: list[VintageInput]) -> dt.date:

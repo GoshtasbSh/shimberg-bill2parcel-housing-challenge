@@ -11,13 +11,21 @@ fiduciary names and addresses never leave the zip (D-2.3). The catalogue (b2p.vi
 kind nal-roll) records the URL, the raw zip sha256 and bytes, the as-of (the zip
 member date of the Alachua CSV, the earliest date the file itself gives) and the HTTP
 Last-Modified, so the registry writes one data.lock row for the vintage object.
+
+Step 2 session A (team lead 2026-11-28): on the statewide server (B2P_STATEWIDE=1,
+b2p.fetch_scope) the same zip is read once for every county asked, each county's CSV
+member to its own partition; B2P_NAL_PRIOR_VINTAGES (server only) names more vintages,
+whose listed size is recorded rather than pinned (the statewide run's written approval
+covers them, TL-6). Off the server only Alachua 2023F is fetched, as before.
 """
 
 import datetime as dt
+import os
 import re
 import sys
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
@@ -25,6 +33,7 @@ import pyarrow.csv as pcsv  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import dor_portal as portal
 from b2p.download import DownloadError, check_zip, snapshot_of
+from b2p.fetch_scope import county_name, fetch_counties, statewide
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.vintage import (
@@ -54,6 +63,7 @@ SUPERSEDED_SHA256 = {
     "2023F": "8b2501ee1498cd693acf466a2ad0959857dcfd3d749ce71d7f465d3a0b0e9bba",
 }
 CAP = 900_000_000
+SERVER_CAP = 3_000_000_000  # chosen: a statewide roll zip on the server (2023F 873 MB)
 MAX_UNZIPPED = 20_000_000_000  # chosen: 67 county CSVs, Alachua's 52 MB, Broward 353 MB
 ALACHUA, FIPS = 11, "12001"
 # The columns read (the 2023 layout has EXEMPTIONS "code;value" pairs, no EXMPT_01);
@@ -91,12 +101,16 @@ def _warn(text: str) -> None:
     print(f"{LAYER}: {text}", file=sys.stderr)
 
 
-def member_pattern(vintage: str) -> re.Pattern[str]:
-    """Return the name of the Alachua CSV in a statewide zip, as listed on 2026-11-09
-    (2023F\\NAL_2023_11Alachua_F.csv); the folder part is optional."""
+def member_pattern(vintage: str, co_no: int = ALACHUA) -> re.Pattern[str]:
+    """Return the name of a county's CSV in a statewide zip, as listed on 2026-11-09
+    (2023F\\NAL_2023_11Alachua_F.csv); the folder part is optional. Another county is
+    matched by its DOR number and any name spelling (NAL_2023_12<name>_F.csv), since
+    the number is unique and the name spellings were not all read."""
     year, roll = vintage[:4], vintage[4:]
+    name = "Alachua" if co_no == ALACHUA else r"[A-Za-z][A-Za-z .\-]*"
     return re.compile(
-        rf"(?:{year}{roll}[\\/])?NAL_{year}_11Alachua_{roll}\.csv", re.IGNORECASE
+        rf"(?:{year}{roll}[\\/])?NAL_{year}_{co_no:02d}{name}_{roll}\.csv",
+        re.IGNORECASE,
     )
 
 
@@ -111,11 +125,19 @@ def _number(table: pa.Table, column: str) -> pa.Array:
 def alachua_rows(path: Path, vintage: str) -> tuple[pa.Table, zipfile.ZipInfo]:
     """Return the Alachua rows of a checked statewide NAL zip and its CSV member; the
     member is read from the zip, never unpacked to disk."""
-    names = check_zip(path, MAX_UNZIPPED)
-    want = member_pattern(vintage)
+    return county_rows(path, vintage, ALACHUA, check_zip(path, MAX_UNZIPPED))
+
+
+def county_rows(
+    path: Path, vintage: str, co_no: int, names: list[str]
+) -> tuple[pa.Table, zipfile.ZipInfo]:
+    """Return one county's rows of a checked statewide NAL zip (names: its checked
+    member list) and its CSV member, read from the zip, never unpacked to disk."""
+    want = member_pattern(vintage, co_no)
+    who = "Alachua" if co_no == ALACHUA else county_name(co_no)
     hits = [n for n in names if want.fullmatch(n)]
     if len(hits) != 1:
-        raise DownloadError(f"{path.name}: {len(hits)} Alachua CSV members, not one")
+        raise DownloadError(f"{path.name}: {len(hits)} {who} CSV members, not one")
     options = pcsv.ConvertOptions(
         include_columns=list(SOURCE),
         column_types=dict.fromkeys(SOURCE, pa.string()),
@@ -131,12 +153,12 @@ def alachua_rows(path: Path, vintage: str) -> tuple[pa.Table, zipfile.ZipInfo]:
                 convert_options=options,
             )
     numbers = {c: _number(table, c) for c in NUMBERS}
-    if set(numbers["CO_NO"].to_pylist()) != {ALACHUA}:
-        raise ValueError(f"{hits[0]}: CO_NO is not 11 on every row")
+    if set(numbers["CO_NO"].to_pylist()) != {co_no}:
+        raise ValueError(f"{hits[0]}: CO_NO is not {co_no} on every row")
     exempt = pc.fill_null(table["EXEMPTIONS"], "")
     n = table.num_rows
     out = {
-        "co_no": pa.array([ALACHUA] * n, pa.int16()),
+        "co_no": pa.array([co_no] * n, pa.int16()),
         "vintage": pa.array([vintage] * n, pa.string()),
         "parcel_id": table["PARCEL_ID"],
         "roll": pa.array(["final" if vintage.endswith("F") else "other"] * n),
@@ -155,15 +177,42 @@ def asof_of(info: zipfile.ZipInfo) -> dt.date:
     return dt.datetime(*info.date_time).date()
 
 
-def _check(counties: list[int] | None) -> None:
-    if counties is None or sorted(set(counties)) != [ALACHUA]:
+def _check(counties: list[int] | None) -> list[int]:
+    try:
+        return fetch_counties(LAYER, counties)
+    except ValueError as exc:
         raise ValueError(
-            f"{LAYER} keeps Alachua only (--counties 11); the statewide zip is read "
-            "once for its Alachua rows under the team lead's OK of 2026-11-09"
+            f"{exc}; the statewide zip is read once for its Alachua rows under the "
+            "team lead's OK of 2026-11-09"
+        ) from exc
+
+
+def vintages() -> tuple[str, ...]:
+    """The vintages to fetch: 2023F, plus B2P_NAL_PRIOR_VINTAGES (comma list such as
+    2019F,2020F) on the statewide server only; refused off the server."""
+    raw = os.environ.get("B2P_NAL_PRIOR_VINTAGES", "").strip()
+    if not raw:
+        return VINTAGES
+    if not statewide():
+        raise ValueError(
+            "B2P_NAL_PRIOR_VINTAGES is for the statewide server (B2P_STATEWIDE=1); "
+            "here only 2023F is approved (team lead 2026-11-09)"
         )
+    picked = [v.strip().upper() for v in raw.split(",") if v.strip()]
+    bad = [v for v in picked if not re.fullmatch(r"20[0-9]{2}F", v)]
+    if bad:
+        raise ValueError(f"B2P_NAL_PRIOR_VINTAGES: {bad} are not final rolls (2019F)")
+    return tuple(sorted(set(VINTAGES) | set(picked)))
 
 
-def _one(vintage: str, tmp: str) -> tuple[pa.Table, VintageInput] | SkippedVintage:
+def _download(item: portal.Entry, dest: str, cap: int, locked: str | None) -> Any:
+    return portal.download(item, dest, cap, locked)
+
+
+def _one(
+    vintage: str, tmp: str, counties: list[int] | None = None
+) -> dict[int, tuple[pa.Table, VintageInput]] | SkippedVintage:
+    counties = counties or [ALACHUA]
     hits = [
         e for e in portal.listing(FOLDER, "Files", LAYER) if e.name == f"{vintage}.zip"
     ]
@@ -174,22 +223,41 @@ def _one(vintage: str, tmp: str) -> tuple[pa.Table, VintageInput] | SkippedVinta
         )  # fmt: skip
     item = hits[0]
     url = portal.public_url(item.url_path)
-    if item.size != LISTED_BYTES[vintage]:
+    approved = LISTED_BYTES.get(vintage)
+    if approved is None and not statewide():
+        raise DownloadError(f"{vintage}.zip has no approved size here; refused")
+    if approved is not None and item.size != approved:
         raise DownloadError(
             f"{vintage}.zip is listed at {item.size} bytes, not the "
-            f"{LISTED_BYTES[vintage]:,} the team lead approved; refused"
+            f"{approved:,} the team lead approved; refused"
         )
     iid = f"{LAYER}-{vintage.lower()}"
     locked = locked_sha(iid)
     if locked == SUPERSEDED_SHA256.get(vintage):
         locked = None  # the superseded post; the re-post's sha256 is locked next
-    got = portal.download(item, f"{tmp}/{vintage}.zip", CAP, locked)
+    dest = f"{tmp}/{vintage}.zip"
+    if approved is not None:
+        got = _download(item, dest, CAP, locked)
+    else:  # a server vintage: its listed size is recorded, not pinned
+        got = _download(item, dest, SERVER_CAP, locked)
+    tables: dict[int, tuple[pa.Table, zipfile.ZipInfo]] = {}
     try:
         if got.bytes != item.size:
             raise DownloadError(f"{vintage}.zip: {got.bytes} bytes, listed {item.size}")
-        table, info = alachua_rows(got.path, vintage)
+        names = check_zip(got.path, MAX_UNZIPPED)
+        for co in counties:
+            tables[co] = county_rows(got.path, vintage, co, names)
     finally:
         got.path.unlink(missing_ok=True)
+    return {co: _entry(vintage, item, url, got, iid, co, *tables[co])
+            for co in counties}  # fmt: skip
+
+
+def _entry(
+    vintage: str, item: portal.Entry, url: str, got: Any, iid: str, co: int,
+    table: pa.Table, info: zipfile.ZipInfo,
+) -> tuple[pa.Table, VintageInput]:  # fmt: skip
+    """One county's catalogue entry of a vintage."""
     asof = asof_of(info)
     stamp = dt.datetime(*info.date_time).isoformat(sep=" ")
     evidence = (
@@ -197,10 +265,16 @@ def _one(vintage: str, tmp: str) -> tuple[pa.Table, VintageInput] | SkippedVinta
         f"gives); HTTP Last-Modified {portal.http_date(got) or 'none'}; portal "
         f"TimeLastModified {item.modified}; the DOR posting date of the 2023 Final "
         "roll before this re-post is NOT FOUND, so the as-of is not before 2024-01-01"
+        if vintage == "2023F"
+        else f"zip member {info.filename} dated {stamp} (used: the earliest date the "
+        f"file gives); HTTP Last-Modified {portal.http_date(got) or 'none'}; portal "
+        f"TimeLastModified {item.modified}; the DOR first posting date of the "
+        f"{vintage[:4]} Final roll is NOT FOUND"
     )
     ids = int(pc.count_distinct(table["parcel_id"], mode="only_valid").as_py())
+    who = "Alachua" if co == ALACHUA else county_name(co)
     _warn(
-        f"{vintage}: {table.num_rows:,} Alachua rows, {got.bytes:,} bytes, as-of {asof}"
+        f"{vintage}: {table.num_rows:,} {who} rows, {got.bytes:,} bytes, as-of {asof}"
     )
     entry = VintageInput(
         input_id=iid, layer=LAYER, kind="nal-roll", vintage=vintage,
@@ -215,22 +289,29 @@ def _one(vintage: str, tmp: str) -> tuple[pa.Table, VintageInput] | SkippedVinta
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet with the Alachua rows of each vintage."""
-    _check(counties)
-    tables, done, skipped = [], [], []
-    for vintage in VINTAGES:
-        got = _one(vintage, LAYER)
+    """Write out_dir/co_no=<n>/part.parquet with each county's rows of each vintage
+    (Alachua 2023F only off the statewide server, b2p.fetch_scope)."""
+    numbers = _check(counties)
+    tables: dict[int, list[pa.Table]] = {co: [] for co in numbers}
+    done: dict[int, list[VintageInput]] = {co: [] for co in numbers}
+    skipped: list[SkippedVintage] = []
+    for vintage in vintages():
+        got = _one(vintage, LAYER, numbers)
         if isinstance(got, SkippedVintage):
             skipped.append(got)
             continue
-        tables.append(got[0])
-        done.append(got[1])
-    if not done:
+        for co, (table, entry) in got.items():
+            tables[co].append(table)
+            done[co].append(entry)
+    if not any(done.values()):
         raise DownloadError(f"no {LAYER} vintage was fetched: {skipped}")
-    schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=skipped))
-    part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
-    part.parent.mkdir(parents=True)
-    with atomic_path(part) as dest:
-        pq.write_table(pa.concat_tables(tables).cast(schema), dest, compression="zstd")
-    dates = [v.asof for v in done if isinstance(v.asof, dt.date)]
+    dates = []
+    for co in numbers:
+        schema = with_catalogue(SCHEMA, Catalogue(inputs=done[co], skipped=skipped))
+        part = out_dir / f"co_no={co}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        with atomic_path(part) as dest:
+            pq.write_table(pa.concat_tables(tables[co]).cast(schema), dest,
+                           compression="zstd")  # fmt: skip
+        dates += [v.asof for v in done[co] if isinstance(v.asof, dt.date)]
     return snapshot_of(out_dir, max(dates))

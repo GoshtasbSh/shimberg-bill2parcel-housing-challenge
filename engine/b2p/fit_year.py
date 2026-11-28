@@ -62,7 +62,7 @@ from b2p.download import snapshot_of
 from b2p.fit import CapacityPair
 from b2p.store import build_store, open_duckdb
 
-ALACHUA, FIPS = 11, "12001"
+ALACHUA, FIPS = 11, "12001"  # the default county (A3); any county via co_no=
 ROLLBACK_CUTOFF = "pin_roll_year"  # parcels.rollback_cutoff, V26 registers it
 # The derivation version in the cache key; 2 rolls the homestead back (checker LOW 4).
 RULE_VERSION = "fit-year-2"
@@ -83,6 +83,16 @@ HOMESTEAD_NOTE = (
 )
 _KEEP = ("geo",)  # non-layer folders the store reads (district point joins)
 META = "fit-year.json"
+
+
+def county_fips(co_no: int) -> str:
+    """The 5-digit FIPS of a DOR county number, from the active state pack."""
+    from b2p import states
+
+    fips = states.active().county_fips.get(co_no)
+    if fips is None:
+        raise ValueError(f"county {co_no} is not in the state pack")
+    return fips
 
 
 def cutoff_year(year: int) -> int:
@@ -109,6 +119,7 @@ class FitYear:
     protocol: dict[str, Any]
     cached: bool
     seconds: dict[str, float]
+    co_no: int = ALACHUA
 
 
 @dataclass(frozen=True)
@@ -119,8 +130,8 @@ class RunPair:
     seconds: float
 
 
-def _pin_item(src: Path, year: int) -> vt.VintageInput:
-    cats = vt.read_catalogues(src, pinned(src), (vt.PARCELS,))
+def _pin_item(src: Path, year: int, co_no: int = ALACHUA) -> vt.VintageInput:
+    cats = vt.read_catalogues(src, pinned(src), (vt.PARCELS,), co_no=co_no)
     cat = cats.get(vt.PARCELS)
     want = pin_vintage(year)
     hits = [v for v in (cat.inputs if cat else []) if v.vintage == want]
@@ -147,16 +158,22 @@ def _object_sha(folder: Path) -> str:
     return snapshot_of(folder, dt.date(2000, 1, 1)).sha256
 
 
-def _key_fields(year: int, src_lock: Path, layers: dict[str, Path]) -> dict[str, Any]:
+def _key_fields(
+    year: int, src_lock: Path, layers: dict[str, Path], co_no: int = ALACHUA
+) -> dict[str, Any]:
     """The cache key fields: year, rule version, the source data.lock sha and every
-    source object (its object sha, or the bytes' sha of a legacy folder)."""
+    source object (its object sha, or the bytes' sha of a legacy folder); the county
+    number too for a county other than Alachua (Alachua keys stay as they were)."""
     objects = {
         layer: folder.name if folder.parent.parent.name == "objects"
         else _object_sha(folder)
         for layer, folder in layers.items()
     }  # fmt: skip
-    return {"year": year, "rule_version": RULE_VERSION, "objects": objects,
-            "source_lock_sha": current_lock_sha(src_lock)}  # fmt: skip
+    fields = {"year": year, "rule_version": RULE_VERSION, "objects": objects,
+              "source_lock_sha": current_lock_sha(src_lock)}  # fmt: skip
+    if co_no != ALACHUA:
+        fields["co_no"] = co_no
+    return fields
 
 
 def _key(fields: dict[str, Any]) -> str:
@@ -174,7 +191,9 @@ def _link_tree(src: Path, dst: Path, skip: tuple[str, ...] = ()) -> None:
             os.link(entry, dst / entry.name)
 
 
-def _pin_rows(con: Any, pin_path: Path, vintage: str) -> tuple[pa.Table, int, int]:
+def _pin_rows(
+    con: Any, pin_path: Path, vintage: str, co_no: int = ALACHUA
+) -> tuple[pa.Table, int, int]:
     """The PIN rows of a vintage with a usable id (PARCEL_ID, geometry), the row
     count and the unusable-id count."""
     scan = "read_parquet('" + str(pin_path).replace("'", "''") + "')"
@@ -182,19 +201,21 @@ def _pin_rows(con: Any, pin_path: Path, vintage: str) -> tuple[pa.Table, int, in
         f"SELECT {vb.ID_SQL} AS PARCEL_ID, geometry FROM {scan} "  # noqa: S608
         "WHERE co_no = ? AND vintage = ? ORDER BY fid"
     )
-    raw = con.execute(sql, [ALACHUA, vintage]).to_arrow_table()
+    raw = con.execute(sql, [co_no, vintage]).to_arrow_table()
     usable = raw.filter(pc.is_valid(raw["PARCEL_ID"]))
     return usable, raw.num_rows, raw.num_rows - usable.num_rows
 
 
-def _parcels_table(raw: pa.Table, item: vt.VintageInput) -> pa.Table:
+def _parcels_table(
+    raw: pa.Table, item: vt.VintageInput, co_no: int = ALACHUA
+) -> pa.Table:
     from b2p.registry import fetch_function
 
     crs_text = str(item.details.get("crs") or item.details.get("prj_wkt") or "")
     if not crs_text:
         raise ValueError(f"{item.input_id}: no CRS in the catalogue")
     convert = fetch_function(PARCELS_LAYER).__globals__["parcels_table"]
-    return convert(ALACHUA, raw, "geometry", pyproj.CRS.from_user_input(crs_text))
+    return convert(co_no, raw, "geometry", pyproj.CRS.from_user_input(crs_text))
 
 
 _NAL_SQL = """
@@ -233,16 +254,16 @@ def _nal_table(con: Any, rolled: pa.Table, nal_path: Path) -> tuple[pa.Table, in
 
 
 def _write_layer(
-    work: Path, layer: str, table: pa.Table, src_folder: Path
+    work: Path, layer: str, table: pa.Table, src_folder: Path, co_no: int = ALACHUA
 ) -> tuple[Path, str]:
-    """Write the Alachua partition of a derived layer next to src's other counties
+    """Write the county's partition of a derived layer next to src's other counties
     (hard links) and return the folder and its object sha."""
     folder = work / layer
     folder.mkdir(parents=True)
     for part in sorted(src_folder.glob("co_no=*")):
-        if part.name != f"co_no={ALACHUA}":
+        if part.name != f"co_no={co_no}":
             shutil.copytree(part, folder / part.name, copy_function=os.link)
-    out = folder / f"co_no={ALACHUA}" / "part.parquet"
+    out = folder / f"co_no={co_no}" / "part.parquet"
     out.parent.mkdir()
     pq.write_table(table, out, compression="zstd", write_statistics=True)
     return folder, _object_sha(folder)
@@ -261,29 +282,29 @@ class _Source:
     fetched_at: dt.datetime | None
 
 
-def _source_of(layer: str, rows: dict[Any, LockRow]) -> _Source:
+def _source_of(layer: str, rows: dict[Any, LockRow], fips: str = FIPS) -> _Source:
     from b2p.manifests import classify_licence
     from b2p.registry import scan
 
-    row = rows.get((layer, FIPS))
+    row = rows.get((layer, fips))
     if row is not None:
         return _Source(str(row.url), row.last_edit_date, row.licence_text,
                        row.licence_class, row.fetched_at)  # fmt: skip
     m = next((s.manifest for s in scan() if s.id == layer), None)
     if m is None or m.source_url is None:
-        raise ValueError(f"{layer}: no data.lock row of {FIPS} and no manifest url")
+        raise ValueError(f"{layer}: no data.lock row of {fips} and no manifest url")
     return _Source(str(m.source_url), vt.NOT_FOUND, m.license,
                    classify_licence(m.license), None)  # fmt: skip
 
 
 def _derived_row(
     layer: str, folder: Path, base: _Source, url: str, date: Any, when: dt.datetime,
-    join_key: str,
+    join_key: str, co_no: int = ALACHUA,
 ) -> LockRow:  # fmt: skip
-    scope = folder / f"co_no={ALACHUA}"
+    scope = folder / f"co_no={co_no}"
     snap = snapshot_of(scope, dt.date(2000, 1, 1))
     return LockRow(
-        source=layer, county_fips=FIPS, url=url, last_edit_date=date,
+        source=layer, county_fips=county_fips(co_no), url=url, last_edit_date=date,
         rows=snap.rows, distinct_ids=distinct_ids(sorted(scope.rglob("*.parquet")),
                                                   join_key),
         sha256=snap.sha256, licence_text=base.licence_text,
@@ -315,59 +336,63 @@ def _cached(out: Path, key: str) -> dict[str, Any] | None:
     return got if ok else None
 
 
-def build(year: int, src: Path, src_lock: Path, out: Path) -> FitYear:
+def build(
+    year: int, src: Path, src_lock: Path, out: Path, co_no: int = ALACHUA
+) -> FitYear:
     """Build (or reuse) out/data, out/data.lock and out/fit-year.json for fit year y
-    from the source data folder and its data.lock; src and src_lock are only read.
-    Raise MissingVintage when the {y-1}F PIN roll was not fetched."""
+    of county co_no (default Alachua) from the source data folder and its data.lock;
+    src and src_lock are only read. Raise MissingVintage when the {y-1}F PIN roll was
+    not fetched."""
     t0 = time.perf_counter()
-    item = _pin_item(src, year)
+    fips = county_fips(co_no)
+    item = _pin_item(src, year, co_no)
     layers = _layers(src)
     for need in (vt.PARCELS, NAL_LAYER, PARCELS_LAYER):
         if need not in layers:
             raise FileNotFoundError(f"the fit-year folder needs the {need} layer")
-    fields = _key_fields(year, src_lock, layers)
+    fields = _key_fields(year, src_lock, layers, co_no)
     key = _key(fields)
     hit = _cached(out, key)
     if hit is not None:
+        check = {"check": round(time.perf_counter() - t0, 3)}
         return FitYear(year, out / "data", out / "data.lock", hit["lock_sha"],
-                       hit["protocol"], True,
-                       {"check": round(time.perf_counter() - t0, 3)})  # fmt: skip
+                       hit["protocol"], True, check, co_no)  # fmt: skip
     lock = read_lock(src_lock)
     rows = current_rows(lock)
-    nal_row = _source_of(NAL_LAYER, rows)
-    pin_row = _source_of(vt.PARCELS, rows)
+    nal_row = _source_of(NAL_LAYER, rows, fips)
+    pin_row = _source_of(vt.PARCELS, rows, fips)
     shutil.rmtree(out, ignore_errors=True)
     data = out / "data"
     work = out / "work"
     work.mkdir(parents=True)
-    pin_path = layers[vt.PARCELS] / f"co_no={ALACHUA}" / "part.parquet"
-    nal_path = layers[NAL_LAYER] / f"co_no={ALACHUA}" / "part.parquet"
+    pin_path = layers[vt.PARCELS] / f"co_no={co_no}" / "part.parquet"
+    nal_path = layers[NAL_LAYER] / f"co_no={co_no}" / "part.parquet"
     con = open_duckdb()
     try:
-        raw, pin_rows, unusable = _pin_rows(con, pin_path, item.vintage)
+        raw, pin_rows, unusable = _pin_rows(con, pin_path, item.vintage, co_no)
         rolled = vb.rolled_parcels(
-            con, pin_path, nal_path, cutoff_year(year), item.vintage
+            con, pin_path, nal_path, cutoff_year(year), item.vintage, co_no
         )
         nal, no_vacant = _nal_table(con, rolled, nal_path)
     finally:
         con.close()
     t1 = time.perf_counter()
-    parcels = _parcels_table(raw, item)
+    parcels = _parcels_table(raw, item, co_no)
     t2 = time.perf_counter()
     folders = {
         PARCELS_LAYER: _write_layer(
-            work, PARCELS_LAYER, parcels, layers[PARCELS_LAYER]
+            work, PARCELS_LAYER, parcels, layers[PARCELS_LAYER], co_no
         ),
-        NAL_LAYER: _write_layer(work, NAL_LAYER, nal, layers[NAL_LAYER]),
+        NAL_LAYER: _write_layer(work, NAL_LAYER, nal, layers[NAL_LAYER], co_no),
     }
     stamps = [r.fetched_at for r in (nal_row, pin_row) if r.fetched_at is not None]
     when = max(stamps) if stamps else dt.datetime(2000, 1, 1, tzinfo=dt.UTC)
     added = [
         _derived_row(PARCELS_LAYER, folders[PARCELS_LAYER][0], pin_row, str(item.url),
                      item.asof if isinstance(item.asof, dt.date) else vt.NOT_FOUND,
-                     when, _join_key(PARCELS_LAYER)),
+                     when, _join_key(PARCELS_LAYER), co_no),
         _derived_row(NAL_LAYER, folders[NAL_LAYER][0], nal_row, nal_row.url,
-                     nal_row.date, when, _join_key(NAL_LAYER)),
+                     nal_row.date, when, _join_key(NAL_LAYER), co_no),
     ]  # fmt: skip
     new_lock = DataLock(schema_version=1, entries=[*lock.entries, *added])
     lock_file = out / "data.lock"
@@ -407,21 +432,24 @@ def build(year: int, src: Path, src_lock: Path, out: Path) -> FitYear:
             "parcel_rows": parcels.num_rows,
         },
     }  # fmt: skip
+    if co_no != ALACHUA:
+        protocol["co_no"] = co_no
     seconds = {"derive": round(t1 - t0, 3), "polygons": round(t2 - t1, 3),
                "folder": round(t3 - t2, 3), "store": round(t4 - t3, 3)}  # fmt: skip
     meta = {"key": key, "key_fields": fields, "lock_sha": lock_sha,
             "protocol": protocol}  # fmt: skip
     (out / META).write_text(json.dumps(meta, sort_keys=True, indent=2) + "\n",
                             encoding="utf-8")  # fmt: skip
-    return FitYear(year, data, lock_file, lock_sha, protocol, False, seconds)
+    return FitYear(year, data, lock_file, lock_sha, protocol, False, seconds, co_no)
 
 
 def run_pair(
     fy: FitYear, scenarios: list[str], out: Path, scale: float = 1.1,
     envelope: Any = None,
 ) -> RunPair:  # fmt: skip
-    """Run the deterministic pipeline on the fit-year store at capacity_scale 1 and
-    scale (same settings otherwise) and pair the runs lot by lot."""
+    """Run the deterministic pipeline on the fit-year store of fy's county at
+    capacity_scale 1 and scale (same settings otherwise) and pair the runs lot by
+    lot."""
     from b2p.envelope import default_settings
     from b2p.fit import capacity_pair
     from b2p.pipeline import RunSettings, run_deterministic
@@ -430,7 +458,7 @@ def run_pair(
     env = envelope or default_settings()
     runs = [
         run_deterministic(
-            [ALACHUA], scenarios, out, fy.data,
+            [fy.co_no], scenarios, out, fy.data,
             RunSettings(envelope=dataclasses.replace(env, capacity_scale=s)),
         )
         for s in (1.0, scale)

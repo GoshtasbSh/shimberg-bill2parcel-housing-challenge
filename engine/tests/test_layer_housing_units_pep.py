@@ -189,3 +189,35 @@ def test_a_file_over_the_cap_is_refused(
     out.mkdir()
     with pytest.raises(Exception, match="100|bytes|large"):
         fetch(out, [11])
+
+
+# --- Step 2 session A (team lead 2026-11-28): any county on the statewide server ---
+
+
+def test_each_county_line_goes_to_its_own_partition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a").mkdir()
+    alone = fetched(tmp_path / "a")
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    out = tmp_path / "two"
+    out.mkdir()
+    fetch_function(PEP, REAL_LAYERS)(out, [11, 12])
+    assert pq.read_table(out / "co_no=11" / "part.parquet").equals(pq.read_table(alone))
+    rows = pq.read_table(out / "co_no=12" / "part.parquet").to_pylist()
+    assert {r["co_no"] for r in rows} == {12}
+    got = {r["year"]: r["value"] for r in rows if r["vintage"] == "2024"}
+    assert got[2024] == float(hu(2024) // 10)  # the Baker fixture line
+    cat = read_catalogue_file(out / "co_no=12" / "part.parquet")
+    assert cat is not None
+    assert {v.details["line"] for v in cat.inputs} == {".Baker County, Florida"}
+
+
+def test_a_county_missing_from_the_workbook_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    out = tmp_path / "three"
+    out.mkdir()
+    with pytest.raises(ValueError, match="0 Bay County lines"):
+        fetch_function(PEP, REAL_LAYERS)(out, [11, 13])

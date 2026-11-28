@@ -24,7 +24,7 @@ from b2p.datalock import (
 )
 from b2p.download import DownloadError
 from b2p.manifests import classify_licence
-from b2p.registry import fetch_layer
+from b2p.registry import fetch_function, fetch_layer
 from b2p.vintage import PRIOR_NAL, read_catalogue_file
 from synth import REAL_LAYERS, local_server
 from synth_nal import Portal
@@ -90,7 +90,10 @@ def test_the_approved_size_and_cap_are_this_one_file_only() -> None:
     # Team lead OK 2026-11-28: the DOR re-post of 2026-11-14 replaces the 11-09 file.
     assert 'LISTED_BYTES = {"2023F": 872_657_414}' in text
     assert "CAP = 900_000_000" in text
-    assert "B2P_STATEWIDE" not in text.replace("B2P_STATEWIDE is never", "")
+    # Step 2 A (team lead 2026-11-28): other counties and vintages only through the
+    # shared gate b2p.fetch_scope, never a direct read of the variable here
+    assert 'environ.get("B2P_STATEWIDE")' not in text
+    assert "fetch_counties(LAYER, counties)" in text
 
 
 def test_alachua_rows_only_one_lock_row_and_the_zip_is_deleted(
@@ -176,3 +179,45 @@ def test_a_locked_sha_that_is_not_the_superseded_one_still_refuses_new_bytes(
 def test_only_alachua_is_fetched(env: Path) -> None:
     with pytest.raises(ValueError, match="Alachua only"):
         fetch_layer(ID, [11, 12])
+
+
+# --- Step 2 session A (team lead 2026-11-28): any county on the statewide server ---
+
+
+def test_two_counties_read_from_one_zip_get_their_own_partitions(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    routes = portal(STAGING, {"NAL/2023F.zip": zip_bytes()})
+    with local_server(routes, Portal) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11, 12])
+    a = pq.read_table(layer_dir(ID, env) / "co_no=11" / "part.parquet").to_pylist()
+    b = pq.read_table(layer_dir(ID, env) / "co_no=12" / "part.parquet").to_pylist()
+    assert sorted(r["parcel_id"] for r in a) == ["00001-000-000", "00002-000-000"]
+    assert [(r["parcel_id"], r["co_no"]) for r in b] == [("99999-000-000", 12)]
+    rows = [r for r in read_lock(lock_path()).entries if r.source == f"{ID}-2023f"]
+    assert {r.county_fips for r in rows} == {"12001", "12003"}
+    assert verify_lock(lock_path(), env) == []
+
+
+def test_member_names_match_by_county_number() -> None:
+    g = fetch_function(ID, REAL_LAYERS).__globals__
+    pat = g["member_pattern"]
+    assert pat("2023F").fullmatch("2023F\\NAL_2023_11Alachua_F.csv")
+    assert pat("2023F", 23).fullmatch("NAL_2023_23Miami-Dade_F.csv")
+    assert pat("2023F", 65).fullmatch("2023F/NAL_2023_65St. Johns_F.csv")
+    assert not pat("2023F", 12).fullmatch("NAL_2023_11Alachua_F.csv")
+
+
+def test_more_vintages_only_on_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    g = fetch_function(ID, REAL_LAYERS).__globals__
+    monkeypatch.setenv("B2P_NAL_PRIOR_VINTAGES", "2019F,2020F")
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    with pytest.raises(ValueError, match="statewide server"):
+        g["vintages"]()
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    assert g["vintages"]() == ("2019F", "2020F", "2023F")
+    monkeypatch.setenv("B2P_NAL_PRIOR_VINTAGES", "2019S")
+    with pytest.raises(ValueError, match="final rolls"):
+        g["vintages"]()

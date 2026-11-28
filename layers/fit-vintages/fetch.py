@@ -1,7 +1,10 @@
 """This script fetches the fit-year vintage inputs of the backtest origins 2020 to 2025
 (06-DESIGN D-1.38, routed to V20 by STATUS "V19 WP1 lead decisions" W1-12) for
 Alachua: the H.15 bank prime loan rate of t-1 and the NFIP policies in force at the end
-of t-1. Session V20 made it; b2p data fetch fit-vintages --counties 11 runs it.
+of t-1. Session V20 made it; b2p data fetch fit-vintages --counties 11 runs it. Step 2
+session A (team lead 2026-11-28) made it take any county on the statewide server
+(B2P_STATEWIDE=1, b2p.fetch_scope): the national H.15 package is read once and copied
+into each county's partition; the NFIP window is queried per county.
 
 H.15: one Data Download Program package of the monthly series H15/H15/RIFSPBLP_N.M;
 origin t reads the November t-1 monthly average (the last month published before
@@ -31,6 +34,7 @@ import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.download import download, is_loopback_url, safe_child, snapshot_of
+from b2p.fetch_scope import county_fips, fetch_counties
 from b2p.insurance import (
     GROUPS,
     MULTI_UNIT_CODES,
@@ -204,12 +208,12 @@ def _columns(rows: list[dict[str, object]]) -> dict[str, Any]:
     }
 
 
-def window_query(mod: ModuleType, day: dt.date) -> str:
+def window_query(mod: ModuleType, day: dt.date, fips: str = FIPS) -> str:
     """The query of one window: the nfip-policies filter and fields, one page and no
     $orderby (the id sort of a past window runs past the server's 60 s limit, HTTP
     503, 2026-11-15; unsorted, 2,781 rows came back in 83 s)."""
     params = {
-        "$filter": mod.county_filter(FIPS, day),
+        "$filter": mod.county_filter(fips, day),
         "$select": ",".join(mod.SELECT),
         "$top": str(mod.PAGE),
         "$skip": "0",
@@ -218,22 +222,31 @@ def window_query(mod: ModuleType, day: dt.date) -> str:
     return urlencode(params, quote_via=quote, safe=",")
 
 
-def window_rows(mod: ModuleType, base: str, day: dt.date) -> list[dict[str, object]]:
-    """Every row of the Alachua window ending at day, in one unsorted page; a full
-    page is refused (unsorted pages are not a stable order to page through)."""
+def window_rows(
+    mod: ModuleType, base: str, day: dt.date, fips: str = FIPS
+) -> list[dict[str, object]]:
+    """Every row of the county's window ending at day (default Alachua), in one
+    unsorted page; a full page is refused (unsorted pages are not a stable order to
+    page through)."""
     root = data_dir()
-    dest = safe_child(root, f"tmp/{LAYER}/nfip-{day.isoformat()}.json")
+    name = (
+        f"nfip-{day.isoformat()}.json"
+        if fips == FIPS
+        else (f"nfip-{fips}-{day.isoformat()}.json")
+    )
+    dest = safe_child(root, f"tmp/{LAYER}/{name}")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    got = download(f"{base}{mod.PATH}?{window_query(mod, day)}", dest, root=root,
+    got = download(f"{base}{mod.PATH}?{window_query(mod, day, fips)}", dest, root=root,
                    max_bytes=mod.MAX_PAGE_BYTES, allow_local_http=is_loopback_url(base),
                    accept="application/json", timeout_s=NFIP_TIMEOUT_S)  # fmt: skip
     try:
-        rows: list[dict[str, object]] = mod.read_page(got.path.read_bytes(), FIPS)
+        rows: list[dict[str, object]] = mod.read_page(got.path.read_bytes(), fips)
     finally:
         got.path.unlink(missing_ok=True)
     if len(rows) >= mod.PAGE:
         raise ValueError(
-            f"the NFIP window ending {day} filled a whole page ({mod.PAGE} rows); "
+            f"the NFIP window of {fips} ending {day} filled a whole page "
+            f"({mod.PAGE} rows); "
             "an unsorted query cannot page, refused"
         )
     return rows
@@ -256,18 +269,19 @@ def _group(row: dict[str, object]) -> str | None:
 
 
 def _nfip_year(
-    mod: ModuleType, year: int, today: str
+    mod: ModuleType, year: int, today: str, co_no: int = ALACHUA
 ) -> tuple[list[dict[str, Any]], VintageInput]:
     base = _base("B2P_FIT_VINTAGES_NFIP_BASE_URL", mod.DEFAULT_BASE)
     day = dt.date(year, 12, 31)
-    got = window_rows(mod, base, day)
+    fips = county_fips(co_no)
+    got = window_rows(mod, base, day, fips)
     # A negative policyCost or policyCount (a refund-like row; 1 of 2,781 in the 2019
     # window, read 2026-11-15) is left out and counted, never summed: nfip_stats
     # refuses such rows (V14b), and the current-window layer has none. Builder
     # choice, `estimate`, for the lead to confirm.
     neg = [r for r in got if _negative(r)]
     kept = [r for r in got if not _negative(r)]
-    stats = nfip_stats(_columns(kept), day).get(FIPS, {}) if kept else {}
+    stats = nfip_stats(_columns(kept), day).get(fips, {}) if kept else {}
     iid = f"{LAYER}-nfip-{year}"
     rows: list[dict[str, Any]] = []
     for group in GROUPS:
@@ -280,7 +294,7 @@ def _nfip_year(
             ("negative_rows", float(sum(1 for r in neg if _group(r) == group))),
         ):
             rows.append(
-                {"co_no": ALACHUA, "input_id": iid, "file": "nfip-flood",
+                {"co_no": co_no, "input_id": iid, "file": "nfip-flood",
                  "vintage": str(year), "measure": f"{group}_{measure}",
                  "value": value,
                  "value_text": "" if value is not None
@@ -290,7 +304,7 @@ def _nfip_year(
         sorted(got, key=lambda r: json.dumps(r, sort_keys=True, default=str)),
         sort_keys=True, default=str, separators=(",", ":"),
     )  # fmt: skip
-    official = f"{mod.DEFAULT_BASE}{mod.PATH}?{window_query(mod, day)}"
+    official = f"{mod.DEFAULT_BASE}{mod.PATH}?{window_query(mod, day, fips)}"
     item = VintageInput(
         input_id=iid, layer=LAYER, kind="nfip-window", vintage=str(year),
         roll_year=year, file="nfip-flood", url=official, bytes=len(canon),
@@ -307,22 +321,25 @@ def _nfip_year(
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet with every fit-year vintage's rows."""
-    if counties is None or sorted(set(counties)) != [ALACHUA]:
-        raise ValueError(f"{LAYER} keeps Alachua only (--counties 11)")
+    """Write out_dir/co_no=<n>/part.parquet with every fit-year vintage's rows of each
+    county asked (Alachua only off the statewide server, b2p.fetch_scope)."""
+    numbers = fetch_counties(LAYER, counties)
     today = dt.date.today().isoformat()
-    records, done = _h15(today)
+    h15_rows, h15_items = _h15(today)
     mod = _nfip()
-    for year in YEARS:
-        rows, item = _nfip_year(mod, year, today)
-        records += rows
-        done.append(item)
+    for co in numbers:
+        records = [r | {"co_no": co} for r in h15_rows]  # national: one per county
+        done = list(h15_items)
+        for year in YEARS:
+            rows, item = _nfip_year(mod, year, today, co)
+            records += rows
+            done.append(item)
+        schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=[]))
+        part = out_dir / f"co_no={co}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        with atomic_path(part) as dest:
+            pq.write_table(pa.Table.from_pylist(records, schema=schema), dest)
     folder = data_dir() / "tmp" / LAYER
     if folder.is_dir() and not any(folder.iterdir()):
         folder.rmdir()
-    schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=[]))
-    part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
-    part.parent.mkdir(parents=True)
-    with atomic_path(part) as dest:
-        pq.write_table(pa.Table.from_pylist(records, schema=schema), dest)
     return snapshot_of(out_dir, dt.date.today())

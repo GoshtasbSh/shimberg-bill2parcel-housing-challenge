@@ -198,3 +198,61 @@ def test_an_11_month_file_with_another_survey_month_is_refused(
     finally:
         server.shutdown()
         server.server_close()
+
+
+# --- Step 2 session A (team lead 2026-11-28): any county on the statewide server ---
+
+
+def test_other_counties_need_the_statewide_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    with pytest.raises(ValueError, match="B2P_STATEWIDE=1"):
+        fetch_function(CENSUS, REAL_LAYERS)(Path("unused"), [12])
+
+
+def test_two_counties_get_their_own_partitions_and_alachua_is_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a").mkdir()
+    alone = fetched(tmp_path / "a")
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    out = tmp_path / "two"
+    out.mkdir()
+    fetch_function(CENSUS, REAL_LAYERS)(out, [11, 12])
+    # the Alachua partition holds the same rows as an Alachua-only fetch
+    assert pq.read_table(out / "co_no=11" / "part.parquet").equals(pq.read_table(alone))
+    part = out / "co_no=12" / "part.parquet"
+    rows = pq.read_table(part).to_pylist()
+    assert {r["co_no"] for r in rows} == {12}
+    got = {(r["input_id"], r["measure"]): r["value"] for r in rows}
+    assert got[(f"{CENSUS}-bps-11month-2022", "1-unit bldgs")] is not None
+    cat = read_catalogue_file(part)
+    assert cat is not None
+    # the synthetic ACS files have no Baker line: skipped NOT FOUND, never filled
+    acs = [
+        s for s in cat.skipped if s.file.startswith("acs5-") and "HTTP" not in s.reason
+    ]
+    assert acs and all(
+        "0500000US12003" in s.reason and "Baker" in s.reason for s in acs
+    )
+    assert not [v for v in cat.inputs if v.kind == "acs-county-line"]
+    bps_ids = {v.input_id for v in cat.inputs if v.kind.startswith("bps")}
+    assert f"{CENSUS}-bps-annual-2019" in bps_ids
+    # the partial 2019 11-month file lists Baker, but the annual file is used
+    assert f"{CENSUS}-bps-11month-2019" not in bps_ids
+    used = [s for s in cat.skipped if s.vintage == "2019" and s.file == "bps-11month"]
+    assert "one rule statewide" in used[0].reason
+    assert {v.details["county_fips"] for v in cat.inputs} == {"12003"}
+
+
+def test_a_statewide_fetch_locks_each_countys_vintages(
+    tmp_path: Path, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layers = copy_real_layers(tmp_path / "layers")
+    monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    fetch_layer(CENSUS, [11, 12], layers)
+    rows = read_lock(lock_path()).entries
+    assert {r.county_fips for r in rows if r.source == CENSUS} == {"12001", "12003"}
+    assert verify_lock(data=data) == []

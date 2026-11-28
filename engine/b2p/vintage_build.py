@@ -65,7 +65,7 @@ from b2p.store import open_duckdb
 if TYPE_CHECKING:
     import duckdb
 
-ALACHUA = 11
+ALACHUA = 11  # the default county (A3); any county via co_no=
 SEALED = tuple(range(2020, 2026))  # the sealed backtest origins (D-1.38)
 NAL = "nal-dor"
 # The NAL columns the builder reads; nothing else is selected (owner and name fields
@@ -115,10 +115,11 @@ class OriginSet:
     protocol: dict[str, Any]
 
 
-def _part(layer: str, data: Path, pin: Pin) -> Path:
-    path = layer_dir(layer, data, pin) / f"co_no={ALACHUA}" / "part.parquet"
+def _part(layer: str, data: Path, pin: Pin, co_no: int = ALACHUA) -> Path:
+    path = layer_dir(layer, data, pin) / f"co_no={co_no}" / "part.parquet"
     if not path.is_file():
-        raise FileNotFoundError(f"{layer}: no Alachua partition at {path}")
+        name = "Alachua" if co_no == ALACHUA else f"county {co_no}"
+        raise FileNotFoundError(f"{layer}: no {name} partition at {path}")
     return path
 
 
@@ -127,7 +128,10 @@ def _asof_text(asof: vt.AsOf | None) -> str:
 
 
 def _databook_cells(
-    con: duckdb.DuckDBPyConnection, path: Path, accepted: list[vt.VintageInput]
+    con: duckdb.DuckDBPyConnection,
+    path: Path,
+    accepted: list[vt.VintageInput],
+    co_no: int = ALACHUA,
 ) -> dict[tuple[str, str, str], dict[str, Any]]:
     """Return the read-sheet cells of the accepted Data Book workbooks (B3): each row's
     sheet as-of must equal the catalogue's, else the layer is inconsistent (raise)."""
@@ -143,7 +147,7 @@ def _databook_cells(
         )
         rows = con.execute(
             sql,
-            [ALACHUA, item.roll_year, file, list(sheets)],
+            [co_no, item.roll_year, file, list(sheets)],
         ).fetchall()
         for sheet, header, value, text, cell, asof in rows:
             want = dates.get(sheet, vt.NOT_FOUND)
@@ -176,12 +180,13 @@ def _census(
     pin: Pin,
     items: list[vt.VintageInput],
     layer: str = vt.CENSUS,
+    co_no: int = ALACHUA,
 ) -> dict[str, dict[str, float | None]]:
     """The measures of each read vintage input of a tidy vintage layer (census,
     fit-vintages), by input id."""
     if not items:
         return {}
-    path = _part(layer, data, pin)
+    path = _part(layer, data, pin, co_no)
     out: dict[str, dict[str, float | None]] = {}
     rows = con.execute(
         f"SELECT input_id, measure, value FROM {_scan(path)} "  # noqa: S608
@@ -283,6 +288,7 @@ def _parcels(
     attrs: str,
     rollback: int | None,
     pin_vintage: str,
+    co_no: int = ALACHUA,
 ) -> pa.Table:
     """Return the origin's parcel table (rules in the module docstring) before the
     rescale: jv_t and lnd_val_t are filled by rescale. rollback None rolls nothing
@@ -291,7 +297,7 @@ def _parcels(
         id_sql=_ID_SQL,
         pin=_scan(pin_path),
         attrs=attrs,
-        co=ALACHUA,
+        co=int(co_no),
         vacant=_VACANT_SQL.format(col="dor_uc"),
     )
     params = {"vintage": pin_vintage, "rollback": rollback}
@@ -308,12 +314,15 @@ def rolled_parcels(
     nal_path: Path,
     rollback: int,
     pin_vintage: str,
+    co_no: int = ALACHUA,
 ) -> pa.Table:
     """Return the parcel table of a PIN vintage joined to the current NAL and rolled
     back at ACT_YR_BLT >= rollback, by the origins' rule (module docstring), before
     any rescale. Session V20 WP3b reuses it for the fit-year atoms (STATUS "V20 WP3b
     cutoff correction": one rule for the fit and the backtest)."""
-    return _parcels(con, pin_path, _attrs_sql(nal_path, None), rollback, pin_vintage)
+    return _parcels(
+        con, pin_path, _attrs_sql(nal_path, None), rollback, pin_vintage, co_no
+    )
 
 
 def _scaled(values: pa.ChunkedArray, ratio: float | None) -> pa.Array:
@@ -475,6 +484,7 @@ def build_origin(
     strict: bool = False,
     con: duckdb.DuckDBPyConnection | None = None,
     prior_nal: bool = True,
+    co_no: int = ALACHUA,
 ) -> OriginSet:
     """Return the input set of one origin. strict raises LaterVintage for an as-of
     problem (inputs_for_origin, read-sheet scope); the default labels it. A missing
@@ -486,7 +496,7 @@ def build_origin(
     root = data or data_dir()
     pin = pin or pinned(root)
     layers = (vt.PARCELS, vt.DATABOOK, vt.CENSUS, vt.PRIOR_NAL, vt.FIT, vt.SEQ)
-    cats = vt.read_catalogues(root, pin, layers)
+    cats = vt.read_catalogues(root, pin, layers, co_no=co_no)
     census, census_missing = vt.census_for_origin(origin, cats)
     fit, fit_missing = vt.fit_for_origin(origin, cats)  # V20: H.15, NFIP (W1-12)
     census_missing = census_missing + fit_missing
@@ -505,20 +515,22 @@ def build_origin(
     con = con or open_duckdb()
     try:
         pin_item = next(v for v in got.inputs if v.kind == "mapdata-pin")
-        pin_path = _part(vt.PARCELS, root, pin)
-        nal_path = _part(NAL, root, pin)
+        pin_path = _part(vt.PARCELS, root, pin, co_no)
+        nal_path = _part(NAL, root, pin, co_no)
         _check_nal_columns(con, nal_path)
-        cells = _databook_cells(con, _part(vt.DATABOOK, root, pin), got.inputs)
+        cells = _databook_cells(
+            con, _part(vt.DATABOOK, root, pin, co_no), got.inputs, co_no
+        )
         year = origin - 1
         real = _cell(cells, "just_value", f"{year} Real Property Just Value")
         level = None if real["value"] is None else float(real["value"])
         current = _attrs_sql(nal_path, None)
-        rolled = _parcels(con, pin_path, current, origin - 1, pin_item.vintage)
+        rolled = _parcels(con, pin_path, current, origin - 1, pin_item.vintage, co_no)
         rolled, rolled_jv, rolled_ratio = rescale(rolled, level)
         prior_info: dict[str, Any] = {"input": None, "used": False}
         table, matched_jv, ratio = rolled, rolled_jv, rolled_ratio
         if prior is not None:
-            prior_path = _part(vt.PRIOR_NAL, root, pin)
+            prior_path = _part(vt.PRIOR_NAL, root, pin, co_no)
             _check_nal_columns(con, prior_path)
             prior_sql = _attrs_sql(prior_path, (prior_path, prior.vintage))
             prior_info = {
@@ -527,20 +539,24 @@ def build_origin(
                 "agreement": agreement(con, rolled, prior_sql, nal_path, origin),
             }  # fmt: skip
             if use_prior:
-                table = _parcels(con, pin_path, prior_sql, None, pin_item.vintage)
+                table = _parcels(
+                    con, pin_path, prior_sql, None, pin_item.vintage, co_no
+                )
                 table, matched_jv, ratio = rescale(table, level)
         unusable = f"count(*) FILTER (WHERE ({_ID_SQL}) IS NULL)"
         pins = _one(
             con,
             f"SELECT count(*), {unusable} FROM {_scan(pin_path)} "  # noqa: S608
             "WHERE co_no = ? AND vintage = ?",
-            [ALACHUA, pin_item.vintage],
+            [co_no, pin_item.vintage],
         )
-        values = _census(con, root, pin, [v for v in census if v.layer == vt.CENSUS])
+        values = _census(
+            con, root, pin, [v for v in census if v.layer == vt.CENSUS], co_no=co_no
+        )
         values |= _census(
-            con, root, pin, [v for v in census if v.layer == vt.SEQ], vt.SEQ
+            con, root, pin, [v for v in census if v.layer == vt.SEQ], vt.SEQ, co_no
         )
-        fit_values = _census(con, root, pin, fit, vt.FIT)
+        fit_values = _census(con, root, pin, fit, vt.FIT, co_no)
     finally:
         if own:
             con.close()
@@ -622,6 +638,8 @@ def build_origin(
         "estimate_fields": ["jv_current (rolled back)", "jv_t", "lnd_val_t",
                             "building fields of rolled-back parcels"],
     }  # fmt: skip
+    if co_no != ALACHUA:
+        protocol["co_no"] = co_no  # Alachua protocols stay byte-identical
     return OriginSet(origin=origin, parcels=table, protocol=protocol)
 
 
@@ -656,9 +674,10 @@ def build_all(
     origins: tuple[int, ...] = SEALED,
     data: Path | None = None,
     prior_nal: bool = True,
+    co_no: int = ALACHUA,
 ) -> list[Path]:
-    """Build and write every origin with one DuckDB connection and one pinned
-    generation, so all origins read the same data."""
+    """Build and write every origin of county co_no with one DuckDB connection and
+    one pinned generation, so all origins read the same data."""
     from b2p.registry import data_dir
 
     root = data or data_dir()
@@ -666,7 +685,10 @@ def build_all(
     con = open_duckdb()
     try:
         return [
-            write_origin(build_origin(t, root, pin, con=con, prior_nal=prior_nal), out)
+            write_origin(
+                build_origin(t, root, pin, con=con, prior_nal=prior_nal, co_no=co_no),
+                out,
+            )
             for t in origins
         ]
     finally:
@@ -683,9 +705,14 @@ def main(argv: list[str] | None = None) -> int:
         "--no-prior-nal", action="store_true",
         help="keep the rollback estimate even where a prior {t-1}F roll was fetched",
     )  # fmt: skip
+    parser.add_argument("--county", type=int, default=ALACHUA,
+                        help="DOR county number (default 11, Alachua)")  # fmt: skip
     args = parser.parse_args(argv)
     for folder in build_all(
-        args.out, tuple(args.origins), prior_nal=not args.no_prior_nal
+        args.out,
+        tuple(args.origins),
+        prior_nal=not args.no_prior_nal,
+        co_no=args.county,
     ):
         proto = json.loads((folder / "protocol.json").read_text())
         p = proto["parcels"]

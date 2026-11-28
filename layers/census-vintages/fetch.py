@@ -4,7 +4,10 @@ t-2 (Range requests on the table-based summary files) and the BPS county file of
 year to date through November (co<yy>11y.txt, "11-month", team lead 2026-11-09);
 for origins 2020 to 2022 also the annual t-1 file (co<yyyy>a.txt, round 3, team lead
 2026-11-09), since the 2019 to 2021 11-month files have no Alachua line.
-Session V15 made it; b2p data fetch census-vintages --counties 11 runs it.
+Session V15 made it; b2p data fetch census-vintages --counties 11 runs it. Step 2
+session A (team lead 2026-11-28) made it take any county on the statewide server
+(B2P_STATEWIDE=1, b2p.fetch_scope): each file is read once for all the counties asked,
+and each county gets its own partition and catalogue.
 
 Each vintage object is one catalogue entry (b2p.vintage, kind acs-county-line,
 bps-11month or bps-annual) with its URL, sha256, bytes, http_last_modified and as-of
@@ -28,6 +31,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.acs_summary import RangeStats, cell, read_lines
 from b2p.download import download, is_loopback_url, safe_child, snapshot_of
+from b2p.fetch_scope import county_fips, county_name, fetch_counties
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
@@ -44,6 +48,13 @@ from b2p.vintage import (
 
 LAYER = CENSUS
 ALACHUA, FIPS, GEO = 11, "12001", "0500000US12001"
+
+
+def geo_id(co_no: int) -> str:
+    """The ACS county GEO_ID of a DOR county number (0500000US + its FIPS)."""
+    return "0500000US" + county_fips(co_no)
+
+
 ORIGINS = range(2020, 2026)
 ACS_YEARS = tuple(t - 2 for t in ORIGINS)  # 5-year ending t-2: 2018 to 2023
 BPS_YEARS = tuple(t - 1 for t in ORIGINS)  # 11-month t-1: 2019 to 2024
@@ -134,39 +145,66 @@ def annual_layout(text: str, year: int) -> str:
 
 
 def _acs(
-    year: int, table: str, n: int, today: str
-) -> tuple[list[dict[str, Any]], VintageInput]:
+    year: int, table: str, n: int, today: str, counties: list[int]
+) -> dict[int, tuple[list[dict[str, Any]], VintageInput] | SkippedVintage]:
+    """Read the county lines of one ACS table and year in one pass (Range requests)
+    and return each county's rows and catalogue entry, or its skip when the file has
+    no line for it (NOT FOUND, nothing stands in)."""
     path = _acs_path(year, table)
     url = _base("B2P_CENSUS_VINTAGES_ACS_BASE_URL", ACS_BASE) + path
     official = ACS_BASE + path
     header = ["GEO_ID"] + [f"{table}_{k}{i:03d}" for i in range(1, n + 1) for k in "EM"]
     stats = RangeStats()
+    geos = {co: geo_id(co) for co in counties}
     found = read_lines(
-        url, header, [GEO], allow_local=is_loopback_url(url), stats=stats
-    )
-    fields = found.lines[GEO]
-    if fields is None:
-        raise ValueError(f"{url}: no Alachua line {GEO}")
-    file, iid = f"acs5-{table.lower()}", f"{LAYER}-acs5-{table.lower()}-{year}"
-    body = ("|".join(header) + "\n" + "|".join(fields) + "\n").encode("ascii")
-    rows = []
-    for name, text in zip(header[1:], fields[1:], strict=True):
-        value, why = cell(text)
-        rows.append(
-            {"co_no": ALACHUA, "input_id": iid, "file": file, "vintage": str(year),
-             "measure": name, "value": None if value is None else float(value),
-             "value_text": why}
-        )  # fmt: skip
-    item = VintageInput(
-        input_id=iid, layer=LAYER, kind="acs-county-line", vintage=str(year),
-        roll_year=year, file=file, url=official, bytes=stats.bytes,
-        sha256=hashlib.sha256(body).hexdigest(), asof=_asof(found.modified),
-        asof_evidence=_EVIDENCE.format(url=official, today=today), rows=len(rows),
-        distinct_ids=1, http_last_modified=_http(found.modified),
-        details={"geo_id": GEO, "file_bytes": found.size, "requests": stats.requests,
-                 "sha256_of": "the header row and the Alachua line as read"},
+        url, header, list(geos.values()), allow_local=is_loopback_url(url),
+        stats=stats,
     )  # fmt: skip
-    return rows, item
+    file, iid = f"acs5-{table.lower()}", f"{LAYER}-acs5-{table.lower()}-{year}"
+    out: dict[int, tuple[list[dict[str, Any]], VintageInput] | SkippedVintage] = {}
+    for co, geo in geos.items():
+        fields = found.lines[geo]
+        if fields is None:
+            if counties == [ALACHUA]:
+                raise ValueError(f"{url}: no Alachua line {GEO}")
+            out[co] = SkippedVintage(
+                layer=LAYER, vintage=str(year), file=file, url=official, bytes=None,
+                reason=f"NOT FOUND: {official} has no line {geo} "
+                f"({county_name(co)}); no other vintage stands in",
+            )  # fmt: skip
+            continue
+        body = ("|".join(header) + "\n" + "|".join(fields) + "\n").encode("ascii")
+        rows = []
+        for name, text in zip(header[1:], fields[1:], strict=True):
+            value, why = cell(text)
+            rows.append(
+                {"co_no": co, "input_id": iid, "file": file, "vintage": str(year),
+                 "measure": name, "value": None if value is None else float(value),
+                 "value_text": why}
+            )  # fmt: skip
+        what = (
+            "the header row and the Alachua line as read"
+            if co == ALACHUA
+            else f"the header row and the {county_name(co)} line as read"
+        )
+        details: dict[str, str | int | list[str]] = {
+            "geo_id": geo,
+            "file_bytes": found.size,
+            "requests": stats.requests,
+            "sha256_of": what,
+        }
+        if len(geos) > 1:
+            details["read_with"] = len(geos)  # bytes and requests of one shared read
+        item = VintageInput(
+            input_id=iid, layer=LAYER, kind="acs-county-line", vintage=str(year),
+            roll_year=year, file=file, url=official, bytes=stats.bytes,
+            sha256=hashlib.sha256(body).hexdigest(), asof=_asof(found.modified),
+            asof_evidence=_EVIDENCE.format(url=official, today=today),
+            rows=len(rows), distinct_ids=1, http_last_modified=_http(found.modified),
+            details=details,
+        )  # fmt: skip
+        out[co] = (rows, item)
+    return out
 
 
 def florida_counties(text: str) -> list[str]:
@@ -180,8 +218,10 @@ def florida_counties(text: str) -> list[str]:
 
 
 def _bps(
-    year: int, root: Path, today: str, annual: bool = False
-) -> tuple[list[dict[str, Any]], VintageInput] | SkippedVintage:
+    year: int, root: Path, today: str, counties: list[int], annual: bool = False
+) -> dict[int, tuple[list[dict[str, Any]], VintageInput] | SkippedVintage]:
+    """Download one BPS county file once and return each county's rows and catalogue
+    entry, or its skip when an 11-month file has no line for it."""
     name = annual_name(year) if annual else bps_name(year)
     file = "bps-annual" if annual else "bps-11month"
     url = _base("B2P_CENSUS_VINTAGES_BPS_BASE_URL", BPS_BASE) + f"/County/{name}"
@@ -195,56 +235,84 @@ def _bps(
         text = got.path.read_bytes().decode("ascii")
     finally:
         got.path.unlink(missing_ok=True)
-    counties = florida_counties(text)
-    if not annual and "001" not in counties:
-        # co1911y.txt to co2111y.txt (read 2026-11-09) list 26 of the 67 Florida
-        # counties and no Alachua line; origins 2020 to 2022 read the annual file
-        # instead (round 3, team lead 2026-11-09), so this entry stays skipped.
-        return SkippedVintage(
-            layer=LAYER, vintage=str(year), file=file, url=official, bytes=got.bytes,
-            reason=(
-                f"NOT FOUND: {name} (sha256 {got.sha256}, Last-Modified "
-                f"{_http(got.last_modified) or 'none'}) has no Alachua line; it lists "
-                f"{len(set(counties))} of 67 Florida counties; origin {year + 1} reads "
-                f"the annual {annual_name(year)} (team lead 2026-11-09)"
-                if year + 1 in ANNUAL_BPS_ORIGINS
-                else f"NOT FOUND: {name} (sha256 {got.sha256}, Last-Modified "
-                f"{_http(got.last_modified) or 'none'}) has no Alachua line; it lists "
-                f"{len(set(counties))} of 67 Florida counties; nothing stands in"
-            ),
-        )  # fmt: skip
-    body = text if annual else annual_layout(text, year)
-    parsed = [r for r in _bps_parser()(body, year) if r[1] == FIPS]
-    iid = f"{LAYER}-{file}-{year}"
-    rows = []
-    for _, _, structure, bldgs, units, value in parsed:
-        per = {"bldgs": bldgs, "units": units, "value_usd": value,
-               "value_per_unit": value / units if units else None}  # fmt: skip
-        for measure, v in per.items():
-            rows.append(
-                {"co_no": ALACHUA, "input_id": iid, "file": file,
-                 "vintage": str(year), "measure": f"{structure} {measure}",
-                 "value": None if v is None else float(v),
-                 "value_text": None if v is not None else "no units permitted"}
+    listed = florida_counties(text)
+    parsed_all: list[Any] | None = None
+    out: dict[int, tuple[list[dict[str, Any]], VintageInput] | SkippedVintage] = {}
+    for co in counties:
+        fips = county_fips(co)
+        place = "Alachua" if co == ALACHUA else county_name(co)
+        partial = year + 1 in ANNUAL_BPS_ORIGINS  # 26 of 67 counties (round 3)
+        if not annual and partial and fips[2:] in listed:
+            # one rule for every county: origins 2020 to 2022 read the annual file
+            # (team lead 2026-11-09), so a county the partial file lists is skipped too
+            out[co] = SkippedVintage(
+                layer=LAYER, vintage=str(year), file=file, url=official,
+                bytes=got.bytes,
+                reason=(
+                    f"not used: {name} (sha256 {got.sha256}) lists {place} but only "
+                    f"{len(set(listed))} of 67 Florida counties; origin {year + 1} "
+                    f"reads the annual {annual_name(year)} for every county (team "
+                    "lead 2026-11-09, one rule statewide)"
+                ),
             )  # fmt: skip
-    if annual:
-        details = {"county_fips": FIPS, "label": "annual",
-                   "months": f"January to December {year}",
-                   "survey_date": str(year), "used_by_origin": year + 1,
-                   "decision": "STATUS V15 BPS 2020-2022"}  # fmt: skip
-    else:
-        details = {"county_fips": FIPS, "label": "11-month",
-                   "months": f"January to November {year} (year to date)",
-                   "survey_date": f"{year}11"}  # fmt: skip
-    item = VintageInput(
-        input_id=iid, layer=LAYER, kind="bps-annual" if annual else "bps-11month",
-        vintage=str(year),
-        roll_year=year, file=file, url=official, bytes=got.bytes,
-        sha256=got.sha256, asof=_asof(got.last_modified),
-        asof_evidence=_EVIDENCE.format(url=official, today=today), rows=len(rows),
-        distinct_ids=1, http_last_modified=_http(got.last_modified), details=details,
-    )  # fmt: skip
-    return rows, item
+            continue
+        if not annual and fips[2:] not in listed:
+            # co1911y.txt to co2111y.txt (read 2026-11-09) list 26 of the 67 Florida
+            # counties and no Alachua line; origins 2020 to 2022 read the annual file
+            # instead (round 3, team lead 2026-11-09), so this entry stays skipped.
+            out[co] = SkippedVintage(
+                layer=LAYER, vintage=str(year), file=file, url=official,
+                bytes=got.bytes,
+                reason=(
+                    f"NOT FOUND: {name} (sha256 {got.sha256}, Last-Modified "
+                    f"{_http(got.last_modified) or 'none'}) has no {place} line; it "
+                    f"lists {len(set(listed))} of 67 Florida counties; origin "
+                    f"{year + 1} reads the annual {annual_name(year)} (team lead "
+                    "2026-11-09)"
+                    if year + 1 in ANNUAL_BPS_ORIGINS
+                    else f"NOT FOUND: {name} (sha256 {got.sha256}, Last-Modified "
+                    f"{_http(got.last_modified) or 'none'}) has no {place} line; it "
+                    f"lists {len(set(listed))} of 67 Florida counties; nothing stands "
+                    "in"
+                ),
+            )  # fmt: skip
+            continue
+        if parsed_all is None:
+            body = text if annual else annual_layout(text, year)
+            parsed_all = list(_bps_parser()(body, year))
+        parsed = [r for r in parsed_all if r[1] == fips]
+        iid = f"{LAYER}-{file}-{year}"
+        rows = []
+        for _, _, structure, bldgs, units, value in parsed:
+            per = {"bldgs": bldgs, "units": units, "value_usd": value,
+                   "value_per_unit": value / units if units else None}  # fmt: skip
+            for measure, v in per.items():
+                rows.append(
+                    {"co_no": co, "input_id": iid, "file": file,
+                     "vintage": str(year), "measure": f"{structure} {measure}",
+                     "value": None if v is None else float(v),
+                     "value_text": None if v is not None else "no units permitted"}
+                )  # fmt: skip
+        details: dict[str, str | int | list[str]]
+        if annual:
+            details = {"county_fips": fips, "label": "annual",
+                       "months": f"January to December {year}",
+                       "survey_date": str(year), "used_by_origin": year + 1,
+                       "decision": "STATUS V15 BPS 2020-2022"}  # fmt: skip
+        else:
+            details = {"county_fips": fips, "label": "11-month",
+                       "months": f"January to November {year} (year to date)",
+                       "survey_date": f"{year}11"}  # fmt: skip
+        out[co] = (rows, VintageInput(
+            input_id=iid, layer=LAYER, kind="bps-annual" if annual else "bps-11month",
+            vintage=str(year),
+            roll_year=year, file=file, url=official, bytes=got.bytes,
+            sha256=got.sha256, asof=_asof(got.last_modified),
+            asof_evidence=_EVIDENCE.format(url=official, today=today), rows=len(rows),
+            distinct_ids=1, http_last_modified=_http(got.last_modified),
+            details=details,
+        ))  # fmt: skip
+    return out
 
 
 def _missing(
@@ -257,50 +325,50 @@ def _missing(
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet with every fetched vintage's rows."""
-    if counties is None or sorted(set(counties)) != [ALACHUA]:
-        raise ValueError(f"{LAYER} keeps Alachua only (--counties 11)")
+    """Write out_dir/co_no=<n>/part.parquet with every fetched vintage's rows of each
+    county asked (Alachua only off the statewide server, b2p.fetch_scope)."""
+    numbers = fetch_counties(LAYER, counties)
     root = data_dir()
     today = dt.date.today().isoformat()
-    records: list[dict[str, Any]] = []
-    done: list[VintageInput] = []
-    skipped: list[SkippedVintage] = []
+    records: dict[int, list[dict[str, Any]]] = {co: [] for co in numbers}
+    done: dict[int, list[VintageInput]] = {co: [] for co in numbers}
+    skipped: dict[int, list[SkippedVintage]] = {co: [] for co in numbers}
+
+    def take(got: dict[int, Any]) -> None:
+        for co, one in got.items():
+            if isinstance(one, SkippedVintage):
+                skipped[co].append(one)
+            else:
+                records[co] += one[0]
+                done[co].append(one[1])
+
     for year in ACS_YEARS:
         for table, n in TABLES:
             try:
-                rows, item = _acs(year, table, n, today)
+                take(_acs(year, table, n, today, numbers))
             except urllib.error.HTTPError as err:
                 if err.code != 404:
                     raise
-                skipped.append(
-                    _missing(
-                        year,
-                        f"acs5-{table.lower()}",
-                        ACS_BASE + _acs_path(year, table),
-                        err,
-                    )
-                )
-                continue
-            records += rows
-            done.append(item)
+                miss = _missing(year, f"acs5-{table.lower()}",
+                                ACS_BASE + _acs_path(year, table), err)  # fmt: skip
+                for co in numbers:
+                    skipped[co].append(miss)
     # 11-month files of 2019 to 2024, then the annual files of 2019 to 2021 (round 3)
     jobs = [(y, "11-month") for y in BPS_YEARS] + [(y, "annual") for y in ANNUAL_YEARS]
     for year, label in jobs:
-        got = _bps(year, root, today, annual=label == "annual")
-        if isinstance(got, SkippedVintage):
-            skipped.append(got)
-            continue
-        records += got[0]
-        done.append(got[1])
+        take(_bps(year, root, today, numbers, annual=label == "annual"))
     folder = root / "tmp" / LAYER
     if folder.is_dir() and not any(folder.iterdir()):
         folder.rmdir()
-    schema = with_catalogue(SCHEMA, Catalogue(inputs=done, skipped=skipped))
-    part = out_dir / f"co_no={ALACHUA}" / "part.parquet"
-    part.parent.mkdir(parents=True)
-    with atomic_path(part) as dest:
-        pq.write_table(pa.Table.from_pylist(records, schema=schema), dest)
-    dates = [v.asof for v in done if isinstance(v.asof, dt.date)]
+    dates = []
+    for co in numbers:
+        cat = Catalogue(inputs=done[co], skipped=skipped[co])
+        schema = with_catalogue(SCHEMA, cat)
+        part = out_dir / f"co_no={co}" / "part.parquet"
+        part.parent.mkdir(parents=True)
+        with atomic_path(part) as dest:
+            pq.write_table(pa.Table.from_pylist(records[co], schema=schema), dest)
+        dates += [v.asof for v in done[co] if isinstance(v.asof, dt.date)]
     if not dates:
         raise ValueError(f"no fetched {LAYER} vintage has an as-of date; refused")
     return snapshot_of(out_dir, max(dates))

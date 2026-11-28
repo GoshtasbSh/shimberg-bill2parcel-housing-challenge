@@ -1802,7 +1802,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="fit years first-last (default 2016-2019; a rolling-origin refit for "
         "origin t uses 2016-(t-1), V20-rolling)",
     )  # fmt: skip
+    # Step 2 A (team lead 2026-11-28): any county's fit; one county only, Alachua
+    # unless the statewide server (A3), checked by _fit_county.
+    wf.add_argument(
+        "--county", type=_fit_county, default=None,
+        help="DOR county number to fit (default 11, Alachua; others only with "
+        "B2P_STATEWIDE=1)",
+    )  # fmt: skip
     return parser
+
+
+def _fit_county(text: str) -> str:
+    """Parse --county of b2p fit write-fitted: one DOR county number of the state
+    pack, returned as its FIPS; Alachua only off the statewide server (A3)."""
+    numbers = _county_list(text)
+    if len(numbers) != 1:
+        raise argparse.ArgumentTypeError("write-fitted fits one county at a time")
+    return states.active().county_fips[numbers[0]]
 
 
 def _fit_years(text: str) -> tuple[int, ...]:

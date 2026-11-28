@@ -278,3 +278,36 @@ def test_a_vintage_in_both_layers_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(vt.DuplicateVintage, match="both"):
         vt.census_for_origin(2020, {CENSUS: twin, SEQ: seq})
+
+
+# --- Step 2 session A (team lead 2026-11-28): any county on the statewide server ---
+
+
+def test_two_counties_get_their_own_rows_and_alachua_is_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a").mkdir()
+    alone = fetched(tmp_path / "a")
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    out = tmp_path / "two"
+    out.mkdir()
+    fetch_function(SEQ, REAL_LAYERS)(out, [11, 12])
+    assert pq.read_table(out / "co_no=11" / "part.parquet").equals(pq.read_table(alone))
+    part = out / "co_no=12" / "part.parquet"
+    rows = pq.read_table(part).to_pylist()
+    assert {r["co_no"] for r in rows} == {12}
+    got = {(r["input_id"], r["measure"]): r["value"] for r in rows}
+    assert got[(f"{SEQ}-acs5-b25031-2018", "B25031_E001")] == 1.0  # Baker's fixture row
+    cat = read_catalogue_file(part)
+    assert cat is not None
+    assert {v.details["logrecno"] for v in cat.inputs} == {OTHER}
+
+
+def test_a_county_without_a_geography_row_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    out = tmp_path / "three"
+    out.mkdir()
+    with pytest.raises(ValueError, match="0 county 005 county rows"):
+        fetch_function(SEQ, REAL_LAYERS)(out, [11, 13])
