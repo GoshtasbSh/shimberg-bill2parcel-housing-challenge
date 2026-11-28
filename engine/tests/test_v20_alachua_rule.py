@@ -73,7 +73,7 @@ class _Fetched(Exception):
 def test_a_layer_listing_a_download_over_100_mb_needs_allow_large(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # nal-prior-dor lists one 872,655,425-byte statewide zip (layers/nal-prior-dor)
+    # nal-prior-dor lists one 872,657,414-byte statewide zip (layers/nal-prior-dor)
     calls: list[str] = []
 
     def record(layer_id: str, *a: Any, **k: Any) -> Any:
@@ -83,7 +83,7 @@ def test_a_layer_listing_a_download_over_100_mb_needs_allow_large(
     monkeypatch.setattr(registry, "fetch_layer", record)
     assert cli.main(["data", "fetch", "nal-prior-dor"]) == 1
     err = capsys.readouterr().err
-    assert "100 MB" in err and "--allow-large" in err and "872,655,425" in err
+    assert "100 MB" in err and "--allow-large" in err and "872,657,414" in err
     assert calls == []  # refused before any fetch
     cli.main(["data", "fetch", "nal-prior-dor", "--allow-large"])
     assert calls == ["nal-prior-dor"]
@@ -110,7 +110,7 @@ def test_fetch_all_skips_over_100_mb_layers_unless_allow_large(
 def test_a_skipped_layer_names_the_command_that_fetches_it_on_purpose() -> None:
     state = next(s for s in registry.scan() if s.id == "nal-prior-dor")
     text = registry.skipped_problem(state)
-    assert "872,655,425" in text
+    assert "872,657,414" in text
     assert "b2p data fetch nal-prior-dor --counties 11 --allow-large" in text
 
 
@@ -154,7 +154,7 @@ def test_a_manifest_without_a_county_list_is_refused_not_allowed(
 def test_listed_over_tells_a_small_layer_from_an_over_cap_one(tmp_path: Path) -> None:
     # low 2: side by side, so dropping the size check (the surviving mutant) fails
     root = Path(__file__).resolve().parents[2] / "layers"
-    assert registry.listed_over("nal-prior-dor", layers=root) == 872_655_425
+    assert registry.listed_over("nal-prior-dor", layers=root) == 872_657_414
     assert registry.listed_over("counties-census", layers=root) is None  # 83,989,800
     assert registry.listed_over("zoning-rules", layers=root) is None  # no entry
     assert registry.listed_over("counties-census", 50_000_000, layers=root) == (

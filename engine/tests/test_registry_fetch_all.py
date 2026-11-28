@@ -207,7 +207,7 @@ def test_a_full_fetch_and_a_layer_under_the_cap_are_not_skipped(
 
 
 def test_the_repo_sample_fetch_skips_the_statewide_prior_nal_zip() -> None:
-    # G1: the real nal-prior-dor layer lists the statewide 2023F zip (872,655,425
+    # G1: the real nal-prior-dor layer lists the statewide 2023F zip (872,657,414
     # bytes, layers/nal-prior-dor/fetch.py LISTED_BYTES), and make fetch-sample asks
     # for the capped sample fetch; no other repo layer lists a download over the cap.
     from b2p.registry import SAMPLE_MAX_BYTES, scan
@@ -220,7 +220,7 @@ def test_the_repo_sample_fetch_skips_the_statewide_prior_nal_zip() -> None:
         and s.manifest.download is not None
         and s.manifest.download.listed_bytes > SAMPLE_MAX_BYTES
     }
-    assert over == {"nal-prior-dor": 872_655_425}
+    assert over == {"nal-prior-dor": 872_657_414}
     makefile = (root / "Makefile").read_text(encoding="utf-8")
     assert "\tuv run b2p data fetch --all --counties 11 --sample\n" in makefile
 

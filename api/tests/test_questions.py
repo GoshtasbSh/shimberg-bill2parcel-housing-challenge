@@ -132,3 +132,14 @@ def test_a_pieces_compile_asks_own_questions_and_leaves_out_skipped_ones(
     assert "custom_owner" in log["coverage_table"][D1]
     assert "parking" not in log["coverage_table"][D1]
     assert answer.CATCH_ALL in log["coverage_table"][D1]
+
+
+@pytest.mark.parametrize("pid", ["nosuchproject", "%2E%2E", "a..b", "x" * 300])
+def test_an_unknown_or_bad_project_id_is_404_and_writes_nothing(
+    client: Any, pid: str
+) -> None:
+    # Security review 2026-11-25: the routes resolve the project folder through
+    # store.project_dir (id pattern, inside the projects root, project.json exists).
+    assert client.get(f"/api/projects/{pid}/questions").status_code in (404, 422)
+    r = client.put(f"/api/projects/{pid}/questions", json={"skipped": [], "custom": []})
+    assert r.status_code in (404, 422)

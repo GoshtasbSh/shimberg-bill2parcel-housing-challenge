@@ -13,7 +13,15 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 import yaml
-from b2p.datalock import layer_dir, lock_path, read_lock, verify_lock
+from b2p.datalock import (
+    LockRow,
+    append_rows,
+    current_rows,
+    layer_dir,
+    lock_path,
+    read_lock,
+    verify_lock,
+)
 from b2p.download import DownloadError
 from b2p.manifests import classify_licence
 from b2p.registry import fetch_layer
@@ -23,7 +31,8 @@ from synth_nal import Portal
 from synth_vintage import portal
 
 ID = PRIOR_NAL
-STAGING = "/property/dataportal/Documents/PTO Data Portal/~Public Records/~NAL-Temp"
+# DOR moved the staging folder from ~NAL-Temp (404 on 2026-11-28) to ~NAL-Temp2.
+STAGING = "/property/dataportal/Documents/PTO Data Portal/~Public Records/~NAL-Temp2"
 HEAD = (
     "CO_NO,PARCEL_ID,ASMNT_YR,DOR_UC,JV,LND_VAL,LND_SQFOOT,TOT_LVG_AREA,ACT_YR_BLT,"
     "EFF_YR_BLT,NO_RES_UNTS,NO_BULDNG,TAX_AUTH_CD,JV_HMSTD,EXEMPTIONS,OWN_NAME,"
@@ -57,7 +66,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     shutil.copytree(REAL_LAYERS / ID, layers / ID)
     body = zip_bytes()
     script = layers / ID / "fetch.py"  # the synthetic zip's size stands in for the real
-    text = script.read_text("utf-8").replace("872_655_425}", f"{len(body)}}}")
+    text = script.read_text("utf-8").replace("872_657_414}", f"{len(body)}}}")
     script.write_text(text, "utf-8")
     entry = {"id": ID, "name": "x", "consumer_steps": []}
     (layers / "index.yaml").write_text(yaml.safe_dump({"layers": [entry]}), "utf-8")
@@ -78,7 +87,8 @@ def test_the_licence_is_the_reviewed_nal_dor_text() -> None:
 def test_the_approved_size_and_cap_are_this_one_file_only() -> None:
     text = (REAL_LAYERS / ID / "fetch.py").read_text("utf-8")
     assert 'VINTAGES = ("2023F",)' in text
-    assert 'LISTED_BYTES = {"2023F": 872_655_425}' in text
+    # Team lead OK 2026-11-28: the DOR re-post of 2026-11-14 replaces the 11-09 file.
+    assert 'LISTED_BYTES = {"2023F": 872_657_414}' in text
     assert "CAP = 900_000_000" in text
     assert "B2P_STATEWIDE" not in text.replace("B2P_STATEWIDE is never", "")
 
@@ -98,7 +108,7 @@ def test_alachua_rows_only_one_lock_row_and_the_zip_is_deleted(
     assert row.last_edit_date == dt.date(2026, 10, 29)  # the member date
     assert (row.rows, row.distinct_ids, row.county_fips) == (2, 2, "12001")
     assert row.licence_class == "public-record"
-    assert str(row.url).endswith("~NAL-Temp/NAL/2023F.zip")
+    assert str(row.url).endswith("~NAL-Temp2/NAL/2023F.zip")
     part = layer_dir(ID, env) / "co_no=11" / "part.parquet"
     table = pq.read_table(part)
     assert not [c for c in table.column_names if "own" in c or "addr" in c]
@@ -117,13 +127,50 @@ def test_a_listed_size_other_than_the_approved_one_is_refused(
     env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     routes = portal(
-        STAGING, {"NAL/2023F.zip": zip_bytes()}, {"NAL/2023F.zip": 872_655_426}
+        STAGING, {"NAL/2023F.zip": zip_bytes()}, {"NAL/2023F.zip": 872_655_425}
     )
     with local_server(routes, Portal) as base:
         monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
         with pytest.raises(DownloadError, match="approved"):
             fetch_layer(ID, [11])
     assert not lock_path().exists() or ID not in lock_path().read_text()
+
+
+OLD_SHA = "8b2501ee1498cd693acf466a2ad0959857dcfd3d749ce71d7f465d3a0b0e9bba"
+
+
+def _locked(sha: str) -> None:
+    row = LockRow(
+        source=f"{ID}-2023f", county_fips="12001",
+        url="https://floridarevenue.com/x/2023F.zip",
+        last_edit_date=dt.date(2026, 10, 29), rows=1, distinct_ids=1, sha256=sha,
+        licence_text="public record (Florida Department of Revenue property tax roll "
+        "data portal)", licence_class="public-record",
+        fetched_at=dt.datetime(2026, 11, 9, tzinfo=dt.UTC),
+    )  # fmt: skip
+    append_rows(lock_path(), [row])
+
+
+def test_the_superseded_2026_11_09_file_is_replaced_once_by_the_re_post(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _locked(OLD_SHA)
+    body = zip_bytes()
+    with local_server(portal(STAGING, {"NAL/2023F.zip": body}), Portal) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11])
+    rows = current_rows(read_lock(lock_path()))
+    assert rows[(f"{ID}-2023f", "12001")].sha256 == hashlib.sha256(body).hexdigest()
+
+
+def test_a_locked_sha_that_is_not_the_superseded_one_still_refuses_new_bytes(
+    env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _locked("0" * 64)
+    with local_server(portal(STAGING, {"NAL/2023F.zip": zip_bytes()}), Portal) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        with pytest.raises(DownloadError):
+            fetch_layer(ID, [11])
 
 
 def test_only_alachua_is_fetched(env: Path) -> None:

@@ -2327,6 +2327,30 @@
       "sha256": "d3cae01b3d2f0af6bcaf46ec4e5328079bd6072b90d5d29f957394ce61209599",
       "source": "rents-acs",
       "url": "https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25031.dat"
+    },
+    {
+      "county_fips": "12001",
+      "distinct_ids": 106745,
+      "fetched_at": "2026-11-28T18:45:41Z",
+      "last_edit_date": "2026-11-14",
+      "licence_class": "public-record",
+      "licence_text": "public record (Florida Department of Revenue property tax roll data portal)",
+      "rows": 106745,
+      "sha256": "f8315899b329497ea2e8053452882c0d250f398f0998b0909446d18455b48058",
+      "source": "nal-prior-dor",
+      "url": "https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp2/NAL"
+    },
+    {
+      "county_fips": "12001",
+      "distinct_ids": 106745,
+      "fetched_at": "2026-11-28T18:45:41Z",
+      "last_edit_date": "2026-11-14",
+      "licence_class": "public-record",
+      "licence_text": "public record (Florida Department of Revenue property tax roll data portal)",
+      "rows": 106745,
+      "sha256": "de51a19afdb132d5f5886e4c5894dfeb71955d7abe903c4dccf3e11131c75314",
+      "source": "nal-prior-dor-2023f",
+      "url": "https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp2/NAL/2023F.zip"
     }
   ],
   "schema_version": 1

@@ -715,7 +715,7 @@ The parcel joins carry one walk network distance per stop class (D-1.29, D-1.37)
 Florida DOR NAL prior-year roll 2023F, Alachua rows. Session V15 (round 2) added this layer under the team lead's written OK of 2026-11-09 (one statewide download): the statewide staging zip https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp/NAL/2023F.zip (872,655,425 bytes) is read once for its Alachua CSV and deleted. b2p.vintage_build reads it at backtest origin 2024 in place of the rollback estimate, labelled, and compares the two. The manifest `layers/nal-prior-dor/manifest.yaml` is its record.
 
 - Fetch: `b2p data fetch nal-prior-dor --counties 11` (one statewide download; repeat only with the team lead's OK).
-- Source: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp/NAL (2023F.zip, 872,655,425 B)
+- Source: https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/~Public%20Records/~NAL-Temp2/NAL (2023F.zip, 872,657,414 B since the DOR re-post of 2026-11-14, was 872,655,425 B; folder ~NAL-Temp until DOR moved it, re-read 2026-11-28)
 - License: public record (Florida Department of Revenue property tax roll data portal); the nal-dor public-record text word for word.
 - Refresh: none; a prior-year roll is a fixed past input (06-DESIGN D-1.38), a changed zip is refused by its locked sha256
 - As-of: the zip member date of the Alachua CSV, 2026-10-29 (the file was re-posted 2026-11-03); the earlier posting date is NOT FOUND, so the strict rule refuses it for origin 2024.

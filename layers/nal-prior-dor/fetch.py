@@ -37,12 +37,22 @@ from b2p.vintage import (
 )
 
 LAYER = PRIOR_NAL
-FOLDER = f"{portal.ROOT}/~Public Records/~NAL-Temp/NAL"
+# DOR moved the staging folder from ~NAL-Temp (404 when re-read 2026-11-28) to
+# ~NAL-Temp2, which lists every year 2002F to 2026S.
+FOLDER = f"{portal.ROOT}/~Public Records/~NAL-Temp2/NAL"
 # Team lead written OK, 2026-11-09: this one vintage only (other years wait for the
 # statewide server, A3). The listing gave 872,655,425 bytes on 2026-11-09; the cap is
 # raised for this one fetch only, and a listed size other than that is refused.
 VINTAGES = ("2023F",)
-LISTED_BYTES = {"2023F": 872_655_425}
+# Team lead OK 2026-11-28 ("Yes, accept it"): DOR re-posted 2023F.zip on 2026-11-14
+# (Alachua member dated 2026-11-14, 106,745 rows, one more parcel), so the approved size
+# is the re-post's 872,657,414 bytes. The 2026-11-09 file (872,655,425 bytes) is
+# superseded: a lock row holding its sha256 is replaced once by the re-post's row;
+# any other locked sha256 still refuses changed bytes.
+LISTED_BYTES = {"2023F": 872_657_414}
+SUPERSEDED_SHA256 = {
+    "2023F": "8b2501ee1498cd693acf466a2ad0959857dcfd3d749ce71d7f465d3a0b0e9bba",
+}
 CAP = 900_000_000
 MAX_UNZIPPED = 20_000_000_000  # chosen: 67 county CSVs, Alachua's 52 MB, Broward 353 MB
 ALACHUA, FIPS = 11, "12001"
@@ -170,7 +180,10 @@ def _one(vintage: str, tmp: str) -> tuple[pa.Table, VintageInput] | SkippedVinta
             f"{LISTED_BYTES[vintage]:,} the team lead approved; refused"
         )
     iid = f"{LAYER}-{vintage.lower()}"
-    got = portal.download(item, f"{tmp}/{vintage}.zip", CAP, locked_sha(iid))
+    locked = locked_sha(iid)
+    if locked == SUPERSEDED_SHA256.get(vintage):
+        locked = None  # the superseded post; the re-post's sha256 is locked next
+    got = portal.download(item, f"{tmp}/{vintage}.zip", CAP, locked)
     try:
         if got.bytes != item.size:
             raise DownloadError(f"{vintage}.zip: {got.bytes} bytes, listed {item.size}")
