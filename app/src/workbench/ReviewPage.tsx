@@ -818,6 +818,7 @@ export default function ReviewPage(): React.JSX.Element {
           <>
             {noticeEl}
             <ExtractionCheck
+              folded
               draft={draft}
               log={d.log}
               lines={d.lines ?? undefined}
@@ -846,6 +847,7 @@ export default function ReviewPage(): React.JSX.Element {
           setFocusId(ruleId); // after open, which pins the old focus
         }}
         onRestore={(ruleId) => void patch(ruleId, approveBody(draft.hash, reviewer), false)}
+        onDecide={(keep, drop) => void decide(keep, drop)}
       />
     ) : null;
 

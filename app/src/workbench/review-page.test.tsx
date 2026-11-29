@@ -500,17 +500,18 @@ describe("team lead 2026-11-23: one scroll through the bill and every rule, appr
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("filters to the rules that change the numbers and to the rejected or edited ones", async () => {
-    const draftNc = { ...draft(ordered), not_consumed: ["field_s_9"] };
-    mount(fake(base({ [`GET ${P}/draft`]: ok(draftNc), [`GET ${P}/bill/lines`]: ok(LINES) }, ordered)));
+  it("four tabs: Rules found in the bill, Approved and Rejected keep their rules (no conflict: no question asked)", async () => {
+    mount(fake(base({ [`GET ${P}/bill/lines`]: ok(LINES) }, ordered)));
     const list = await screen.findByLabelText("Rules, in bill order");
     const ids = () => [...list.querySelectorAll("article")].map((a) => a.getAttribute("data-rule"));
-    fireEvent.click(screen.getByRole("button", { name: /^Changes the numbers/ }));
-    expect(ids()).toEqual(["S-1", "S-2", "S-3"]);
-    fireEvent.click(screen.getByRole("button", { name: /^Rejected or edited/ }));
-    expect(ids()).toEqual(["S-2", "S-3"]);
-    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(screen.getByRole("tab", { name: /^Rules found in the bill/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: /^Approved/ }));
+    expect(ids()).toEqual(["S-1", "S-3", "S-9"]);
+    fireEvent.click(screen.getByRole("tab", { name: /^Rejected/ }));
+    expect(ids()).toEqual(["S-2"]);
+    fireEvent.click(screen.getByRole("tab", { name: /^Rules found in the bill/ }));
     expect(ids()).toHaveLength(4);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("Restore on a rejected rule sends an approve with the draft hash", async () => {
@@ -570,27 +571,41 @@ describe("team lead 2026-11-23: one scroll through the bill and every rule, appr
 
 // Lead, step 4 of the extraction proof plan (2026-11-23): the AI extraction check reads GET /compile/log and the draft's conflicts; a
 // conflict card's "Keep this value" approves that rule and rejects the other, each PATCH on the hash the previous one returned.
-describe("AI extraction check", () => {
-  it("shows coverage and keeps one value of a conflict by approve then reject", async () => {
-    const rules = [rule("r001", "pending", { field: "height_max_stories", value: 3 }), rule("r002", "pending", { field: "height_max_stories", value: 10 })];
-    const conflicted = { ...draft(rules), conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001", "r002"], resolved: false }] };
-    const log = { status: "ok", provider: "navigator", model: "m", prompt_version: "pieces-v1", pieces: 2, coverage: { rules: 2, none: 72, "not answered": 0 }, not_answered: [] };
+describe("Conflicts tab (team lead 2026-11-29)", () => {
+  const rules = [rule("r001", "pending", { field: "height_max_stories", value: 3 }), rule("r002", "pending", { field: "height_max_stories", value: 10 }), rule("r003", "pending")];
+  const conflicted = { ...draft(rules), conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001", "r002"], resolved: false }] };
+  const log = { status: "ok", provider: "navigator", model: "m", prompt_version: "pieces-v1", pieces: 2, coverage: { rules: 2, none: 72, "not answered": 0 }, not_answered: [] };
+
+  it("opens on Conflicts, shows the conflict as a group of cards, and keeps one value by approve then reject", async () => {
     let n = 0;
-    const t = fake(
-      base({
-        [`GET ${P}/draft`]: ok(conflicted),
-        [`GET ${P}/compile/log`]: ok(log),
-        [`PATCH ${RULE}`]: () => ok({ ...conflicted, hash: (++n === 1 ? H2 : "3".repeat(64)) }),
-      }, rules),
-    );
+    const t = fake(base({ [`GET ${P}/draft`]: ok(conflicted), [`GET ${P}/compile/log`]: ok(log), [`PATCH ${RULE}`]: () => ok({ ...conflicted, hash: (++n === 1 ? H2 : "3".repeat(64)) }) }, rules));
     mount(t);
-    const box = await screen.findByRole("region", { name: "AI extraction check" });
-    expect(box.textContent).toMatch(/2 pieces/);
+    const list = await screen.findByLabelText("Conflicts, in bill order");
+    expect(screen.getByRole("tab", { name: /^Conflicts/ })).toHaveAttribute("aria-selected", "true");
+    expect([...list.querySelectorAll("article")].map((a) => a.getAttribute("data-rule"))).toEqual(["r001", "r002"]);
+    const group = within(list).getByRole("group", { name: /Height max stories in 125.01055: 2 different values/ });
+    expect(within(group).getAllByText("Conflict: needs your decision")).toHaveLength(2);
+    expect(screen.getByText(/2 pieces × 37 questions/)).toBeInTheDocument();
     await signIn();
-    fireEvent.click(within(box).getByRole("button", { name: "Keep this value (r002)" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Keep this value (r002)" }));
     await waitFor(() => expect(writes(t)).toHaveLength(2));
     const [a, b] = writes(t);
     expect([a.path.split("/").pop(), (a.body as { action: string }).action, (a.body as { base_hash: string }).base_hash]).toEqual(["r002", "approve", H1]);
     expect([b.path.split("/").pop(), (b.body as { action: string }).action, (b.body as { base_hash: string }).base_hash]).toEqual(["r001", "reject", H2]);
+  });
+
+  it("leaving Conflicts while one is open asks first with the reasons; Stay keeps the tab, anyway switches", async () => {
+    mount(fake(base({ [`GET ${P}/draft`]: ok(conflicted) }, rules)));
+    await screen.findByLabelText("Conflicts, in bill order");
+    fireEvent.click(screen.getByRole("tab", { name: /^Approved/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Check the conflicts first" });
+    expect(dialog.textContent).toMatch(/never approved by default/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stay on Conflicts" }));
+    expect(screen.getByRole("tab", { name: /^Conflicts/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: /^Approved/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Show Approved anyway" }));
+    expect(screen.getByRole("tab", { name: /^Approved/ })).toHaveAttribute("aria-selected", "true");
+    const list = screen.getByLabelText("Rules, in bill order");
+    expect([...list.querySelectorAll("article")].map((a) => a.getAttribute("data-rule"))).toEqual(["r003"]);
   });
 });

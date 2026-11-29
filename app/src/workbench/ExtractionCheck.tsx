@@ -23,6 +23,9 @@ type Props = {
   lines?: BillLine[];
   /** One value of a conflict decided like any rule card, or brought up in the bill reader. */
   onRule?: (ruleId: string, act: RuleAct) => void;
+  /** The review page (team lead 2026-11-29): the conflicts live in the review tabs, so this block shows only how the AI read the
+   * bill, folded under one summary line. */
+  folded?: boolean;
 };
 export type RuleAct = "approve" | "edit" | "reject" | "show";
 const CONTEXT = 1; // lines shown above and below a quote's own lines
@@ -262,10 +265,30 @@ function ConflictCard({ c, rules, canAct, busy, whyId, onDecide, lines, onRule }
   );
 }
 
-export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide, lines, onRule }: Props): React.JSX.Element | null {
+export function ExtractionCheck({ draft, log, canAct, busy, whyId, onDecide, lines, onRule, folded = false }: Props): React.JSX.Element | null {
   const headId = useId();
   const conflicts = draft.conflicts ?? [];
   const pieces = log?.pieces ? log : null;
+  if (folded) {
+    if (!pieces) return null;
+    const c = pieces.coverage ?? {};
+    const asked = (c.rules ?? 0) + (c.none ?? 0) + (c["not answered"] ?? 0);
+    const q = pieces.pieces ? Math.round(asked / pieces.pieces) : 0;
+    const n = draft.rules_file.rules.length;
+    return (
+      <details className="wb-xcheck folded">
+        <summary>
+          <h2 id={headId}>How the AI read the bill</h2>
+          <span>{`${pieces.pieces} pieces × ${q} questions = ${asked} answers; ${c.rules ?? 0} answers held rules, ${n} rules in all (one answer can hold several)`}</span>
+        </summary>
+        <section aria-labelledby={headId}>
+          <Coverage log={pieces} />
+          <ByQuestion log={pieces} />
+          <NoRule log={pieces} />
+        </section>
+      </details>
+    );
+  }
   if (!pieces && !conflicts.length) return null;
   const open = conflicts.filter((c) => !c.resolved).length;
   return (
