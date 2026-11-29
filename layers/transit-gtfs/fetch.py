@@ -235,6 +235,32 @@ def fetch_feeds(
     return snapshot_of(out_dir, max(dates))
 
 
+def register_feeds(counties: list[int]) -> dict[int, list[tuple[str, str]]]:
+    """Step 2 C: the feeds of other counties, from the GTFS licence register (the
+    collector's entries, tools/gtfs_csv.py): only feeds whose licence allows derived
+    use (derived_use_allowed true, D-1.37); Alachua keeps FEEDS."""
+    from b2p import fetch_scope, gtfs_licences
+
+    reg = gtfs_licences.load_register()
+    out: dict[int, list[tuple[str, str]]] = {}
+    for co in counties:
+        if co in FEEDS:
+            continue
+        fips = fetch_scope.county_fips(co)
+        feeds = [(a.feed_id, a.feed_url) for a in reg.agencies
+                 if a.county_fips == fips and a.feed_id
+                 and a.derived_use_allowed is True]  # fmt: skip
+        if feeds:
+            out[co] = feeds
+    return out
+
+
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=NN/part.parquet for the requested counties' feeds."""
-    return fetch_feeds(out_dir, FEEDS, counties)
+    """Write out_dir/co_no=NN/part.parquet for the requested counties' feeds; other
+    counties than Alachua only on the statewide server (A3), from the register."""
+    if counties is None or set(counties) <= set(FEEDS):
+        return fetch_feeds(out_dir, FEEDS, counties)
+    from b2p import fetch_scope
+
+    wanted = fetch_scope.fetch_counties("transit-gtfs", counties)
+    return fetch_feeds(out_dir, FEEDS | register_feeds(wanted), wanted)

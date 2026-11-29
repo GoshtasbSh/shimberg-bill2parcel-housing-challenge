@@ -680,6 +680,8 @@ def proforma(
             unit_sqft = np.where(sale, sale_sqft, p["unit_sqft_multi"])
         found = resolve(fee_ctx, option, unit_sqft)
         known, complete = found.per_unit, found.complete
+        if found.estimated.any():  # Step 2 C (D-1.20): the not_found state median
+            known = known + found.estimate_per_unit
         missing, texts = found.missing, found.missing_texts
     else:
         known, complete = np.zeros(n), np.zeros(n, dtype=bool)

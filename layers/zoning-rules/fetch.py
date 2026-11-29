@@ -5,15 +5,20 @@ It checks every district and field (a cited value needs its ordinance section, U
 access date; NOT FOUND has no value and a reason; ADU status is one of four words),
 expands each district to one row per zoning-verified zone code and field and writes
 co_no=11/part.parquet. Session V11a made it; b2p data fetch zoning-rules --counties 11
-runs it, and it downloads nothing.
+runs it, and it downloads nothing. Step 2 session C (team lead 2026-11-28) added the
+other counties: on the statewide server (B2P_STATEWIDE=1) a county's table is
+counties/<fips>.yaml, made from the data collector's CSV by tools/zoning_csv.py; a
+county without one is skipped (its parcels keep the zoning-proxy fallback).
 """
 
 import datetime as dt
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
+from b2p import fetch_scope
 from b2p.download import snapshot_of
 from b2p.manifests import Snapshot
 from b2p.options import BY_NAME
@@ -21,6 +26,12 @@ from b2p.rules import read_yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 TABLE = Path(__file__).with_name("rules.yaml")
+# Step 2 C: the other counties' tables, counties/<county fips>.yaml.
+COUNTY_TABLES = Path(__file__).with_name("counties")
+LAYER = "zoning-rules"
+# A jurisdiction key of another county (tools/zoning_csv.py): its fips, a colon and
+# its order in the collector's table ("12003:01"); Alachua keeps the ZONECODE prefixes.
+OTHER_KEY = re.compile(r"^12\d{3}:\d{2}$")
 CLASSES = Path(__file__).parent.parent / "zoning-verified" / "classes.yaml"
 ALACHUA = 11  # DOR CO_NO; 2026 NAL/SDF/NAP Users Guide, Field 1 county numbers
 ALACHUA_FIPS = "12001"
@@ -75,6 +86,11 @@ ADU_WORDS = frozenset({"allowed", "allowed with limits", "not allowed", "unknown
 Text = Annotated[str, StringConstraints(min_length=1)]
 Https = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
+
+
+def _key_ok(key: str) -> bool:
+    """An Alachua ZONECODE prefix (JURISDICTIONS) or another county's key."""
+    return key in JURISDICTIONS or OTHER_KEY.fullmatch(key) is not None
 
 
 class Rule(BaseModel):
@@ -171,7 +187,7 @@ class District(BaseModel):
 
     @model_validator(mode="after")
     def _complete(self) -> "District":
-        if self.jurisdiction not in JURISDICTIONS:
+        if not _key_ok(self.jurisdiction):
             raise ValueError(f"unknown jurisdiction key {self.jurisdiction!r}")
         missing = [f for f in FIELDS if f not in self.fields]
         if missing:
@@ -233,11 +249,15 @@ class Jurisdiction(BaseModel):
 
     key: Text
     name: Text
-    zoning_map: ZoningMap
+    # Step 2 C: another county's jurisdiction may have no cited map (NOT FOUND).
+    zoning_map: ZoningMap | None = None
 
     @model_validator(mode="after")
     def _known(self) -> "Jurisdiction":
-        if JURISDICTIONS.get(self.key) != self.name:
+        if self.key in JURISDICTIONS:
+            if JURISDICTIONS[self.key] != self.name or self.zoning_map is None:
+                raise ValueError(f"unknown jurisdiction {self.key!r} {self.name!r}")
+        elif OTHER_KEY.fullmatch(self.key) is None:
             raise ValueError(f"unknown jurisdiction {self.key!r} {self.name!r}")
         return self
 
@@ -260,7 +280,7 @@ class ParkingStall(BaseModel):
 
     @model_validator(mode="after")
     def _known(self) -> "ParkingStall":
-        if self.jurisdiction not in JURISDICTIONS:
+        if not _key_ok(self.jurisdiction):
             raise ValueError(f"unknown jurisdiction key {self.jurisdiction!r}")
         if '"' not in self.quote:
             raise ValueError("a parking stall needs a quote of the code")
@@ -287,7 +307,7 @@ class Compatibility(BaseModel):
 
     @model_validator(mode="after")
     def _known_jurisdiction(self) -> "Compatibility":
-        if self.jurisdiction not in JURISDICTIONS:
+        if not _key_ok(self.jurisdiction):
             raise ValueError(f"unknown jurisdiction key {self.jurisdiction!r}")
         return self
 
@@ -307,6 +327,8 @@ class StoryHeight(BaseModel):
 class RulesTable(BaseModel):
     model_config = _STRICT
 
+    # Step 2 C: the county the table covers (Alachua's rules.yaml leaves it out).
+    county_fips: Annotated[str, StringConstraints(pattern=r"^12\d{3}$")] = ALACHUA_FIPS
     researched_on: dt.date
     checked_on: dt.date
     jurisdictions: tuple[Jurisdiction, ...]
@@ -333,14 +355,24 @@ def read_table(path: Path = TABLE, classes: Path = CLASSES) -> RulesTable:
     keys = [j.key for j in table.jurisdictions]
     if len(keys) != len(set(keys)):
         raise ValueError(f"a jurisdiction appears twice in {path.name}")
-    known, seen, codes = verified_codes(classes), set(), set()
+    alachua = table.county_fips == ALACHUA_FIPS
+    if any((k in JURISDICTIONS) != alachua for k in keys):
+        raise ValueError(f"{path.name}: jurisdiction keys of another county")
+    if not alachua and any(not k.startswith(table.county_fips + ":") for k in keys):
+        raise ValueError(f"{path.name}: every key starts with {table.county_fips}:")
+    # Alachua's zone codes join the zoning-verified classes; another county's codes
+    # are its zoning map's district codes (no verified classes yet).
+    known = verified_codes(classes) if alachua else None
+    seen, codes = set(), set()
     for d in table.districts:
+        if not alachua and d.jurisdiction not in keys:
+            raise ValueError(f"{d.district}: jurisdiction {d.jurisdiction} not listed")
         if (d.jurisdiction, d.district) in seen:
             raise ValueError(f"{d.jurisdiction} {d.district} appears twice")
         seen.add((d.jurisdiction, d.district))
         for code in d.zone_codes:
             full = d.jurisdiction + code
-            if full not in known:
+            if known is not None and full not in known:
                 raise ValueError(f"zone code {full} is not in zoning-verified classes")
             if full in codes:
                 raise ValueError(f"zone code {full} is joined by two districts")
@@ -387,12 +419,17 @@ SCHEMA = pa.schema(
 def rule_rows(table: RulesTable) -> pa.Table:
     """Return one row per district, zone code (NULL when none joins) and field."""
     records = []
+    fips = getattr(table, "county_fips", ALACHUA_FIPS)
+    co_no = fetch_scope.county_no(fips)
+    names_of = JURISDICTIONS | {
+        j.key: j.name for j in getattr(table, "jurisdictions", ())
+    }
     for d in table.districts:
         base = {
-            "co_no": ALACHUA,
-            "county_fips": ALACHUA_FIPS,
+            "co_no": co_no,
+            "county_fips": fips,
             "jurisdiction_key": d.jurisdiction,
-            "jurisdiction": JURISDICTIONS[d.jurisdiction],
+            "jurisdiction": names_of[d.jurisdiction],
             "district": d.district,
             "district_name": d.name,
             "code_version": d.code_version,
@@ -426,19 +463,39 @@ def rule_rows(table: RulesTable) -> pa.Table:
     return pa.Table.from_pylist(records, schema=SCHEMA)
 
 
-def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=11/part.parquet; any other county is refused."""
-    wanted = [ALACHUA] if counties is None else sorted(set(counties))
-    if wanted != [ALACHUA]:
+def table_of(co_no: int, folder: Path = COUNTY_TABLES) -> Path | None:
+    """The rules table of a county: Alachua's rules.yaml, another county's
+    counties/<fips>.yaml, or None when the collector has not covered it."""
+    if co_no == ALACHUA:
+        return TABLE
+    path = folder / f"{fetch_scope.county_fips(co_no)}.yaml"
+    return path if path.exists() else None
+
+
+def fetch(out_dir: Path, counties: list[int] | None = None,
+          folder: Path = COUNTY_TABLES) -> Snapshot:  # fmt: skip
+    """Write out_dir/co_no=NN/part.parquet for every asked county with a table;
+    Alachua only off the statewide server (A3). A county with no table is skipped
+    (zoning-proxy covers it); none written is refused."""
+    wanted = fetch_scope.fetch_counties(LAYER, [ALACHUA] if counties is None
+                                        else counties)  # fmt: skip
+    written: list[RulesTable] = []
+    for co in wanted:
+        path = table_of(co, folder)
+        if path is None:
+            continue
+        table = read_table(path)
+        if table.county_fips != fetch_scope.county_fips(co):
+            raise ValueError(f"{path.name} is the table of {table.county_fips}")
+        part = out_dir / f"co_no={co:02d}" / "part.parquet"
+        try:
+            part.parent.mkdir(parents=True)
+        except FileExistsError as err:
+            raise ValueError(f"{out_dir} already has co_no={co:02d}") from err
+        pq.write_table(rule_rows(table), part)
+        written.append(table)
+    if not written:
         raise ValueError(
-            f"zoning-rules has rows for county {ALACHUA} only (Alachua); counties "
-            f"{wanted} were asked for; the old data is kept"
+            f"zoning-rules has no table for counties {wanted}; the old data is kept"
         )
-    table = read_table(TABLE)
-    part = out_dir / f"co_no={ALACHUA:02d}" / "part.parquet"
-    try:
-        part.parent.mkdir(parents=True)
-    except FileExistsError as err:
-        raise ValueError(f"{out_dir} already has co_no={ALACHUA:02d}") from err
-    pq.write_table(rule_rows(table), part)
-    return snapshot_of(out_dir, table.checked_on)
+    return snapshot_of(out_dir, max(t.checked_on for t in written))

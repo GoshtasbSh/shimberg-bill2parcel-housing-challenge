@@ -28,6 +28,16 @@ def county_fips(co_no: int) -> str:
     return fips
 
 
+def county_no(fips: str) -> int:
+    """The DOR county number of a 5-digit FIPS, from the active state pack."""
+    from b2p import states
+
+    for co, f in states.active().county_fips.items():
+        if f == fips:
+            return co
+    raise ValueError(f"county {fips!r} is not in the state pack")
+
+
 def county_name(co_no: int, full: bool = False) -> str:
     """The county's name as the state pack holds it (the Census NAME, such as
     "Miami-Dade"), or with " County" after it when full (every Florida county is a

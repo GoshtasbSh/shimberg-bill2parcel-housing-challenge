@@ -64,7 +64,7 @@ from b2p.envelope import (
     cannot_bind,
     fit,
 )
-from b2p.fees import FeeContext, fee_context, read_fee_rows
+from b2p.fees import FeeContext, fee_context, only_counties, read_fee_rows
 from b2p.fields import NOT_READ
 from b2p.funnel import OptionStages, funnel, funnel_by_option, stages_of
 from b2p.hardcost import hard_cost_report, per_parcel, read_hard_cost
@@ -1073,14 +1073,20 @@ def insurance_report(
     ins: "insurance_mod.InsuranceInputs",
     params: Mapping[str, float],
     terms: Mapping[str, InsuranceTerms] | None,
+    fips: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Return run.json's insurance block (V14b WP2, D-1.18): sources, formulas, the
     NFIP aggregates per county and group, and per option whether its insurance uses
-    a PROXY (proxy: wind used, or NFIP for apartments) on any parcel of the run."""
+    a PROXY (proxy: wind used, or NFIP for apartments) on any parcel of the run.
+    Step 2 C: not_found names, per county of fips, each NOT FOUND part (only when a
+    county has one, so a run with every part found keeps its block)."""
     block = ins.report(float(params["wind_insurance_multiplier"]))
     block["proxy"] = {
         o: bool(terms is not None and np.any(terms[o].proxy)) for o in RUN_OPTIONS
     }
+    missing = insurance_mod.not_found_parts(ins, fips)
+    if missing:
+        block["not_found"] = missing
     return block
 
 
@@ -2100,9 +2106,13 @@ def run_deterministic_with_parcels(
             # rows of every county, a few thousand; the fallback levels pool them).
             hard_table = read_hard_cost(con, states.active().county_region)
             # V13 D-1.20: the impact-fee rows of the run's counties, once per run.
-            fee_rows = read_fee_rows(con, [COUNTY_FIPS[n] for n in numbers])
+            # Step 2 C (D-1.20): the whole state layer, for the not_found fallback
+            # (a state median needs found rows of two counties or more); the run's
+            # counties are filtered from it (one read).
+            fee_state = read_fee_rows(con, list(COUNTY_FIPS.values()))
+            fee_rows = only_counties(fee_state, [COUNTY_FIPS[n] for n in numbers])
             if "impact_fees" in hidden:  # V25b: the fees layer is off in this variant
-                fee_rows = None
+                fee_rows = fee_state = None
             # V14a D-1.16, D-1.44: the SDF sale numbers, once per run (None: no SDF).
             sale_stats = read_sales_stats(
                 con, states.active().county_region, COUNTY_FIPS
@@ -2140,7 +2150,8 @@ def run_deterministic_with_parcels(
     hard, _ = per_parcel(
         hard_table, parcels.column("county_fips").to_numpy(zero_copy_only=False)
     )
-    fee_ctx = fee_context(parcels, fee_rows)  # each parcel's fee area, once per run
+    # each parcel's fee area, once per run
+    fee_ctx = fee_context(parcels, fee_rows, state_rows=fee_state)
     deed = deed_stamp_rates(parcels)  # V13 D-1.16: the state pack rate, once per run
     sales = _sales_inputs(  # V14a: None without SDF data
         sale_stats, parcels, None if hard_table is None else hard_table.year
@@ -2517,8 +2528,11 @@ def run_deterministic_with_parcels(
             # V14b WP2 (D-1.18): what insurance this run uses, and its terms.
             "insurance_source": insurance_mod.insurance_source(ins_inputs),
             "insurance": insurance_report(
-                ins_inputs, pro_forma_params(assumption_set), ins
-            ),
+                ins_inputs,
+                pro_forma_params(assumption_set),
+                ins,
+                [COUNTY_FIPS[n] for n in numbers],
+            ),  # fmt: skip
             # V13 D-1.11: BPS hard cost per unit per county and class of this run.
             "hard_cost": hard_cost_report(
                 hard_table, [COUNTY_FIPS[n] for n in numbers]

@@ -171,10 +171,17 @@ def test_fetch_deletes_the_raw_zip_whether_or_not_the_feed_is_read(
 
 
 def test_fetch_refuses_a_county_with_no_listed_feed(
-    routes: dict[str, bytes], tmp_path: Path
+    routes: dict[str, bytes], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(ValueError, match="no GTFS feed is listed for county 12"):
+    # Step 2 C: another county only on the statewide server (A3), and there only
+    # with a licensed feed in the register
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    with pytest.raises(ValueError, match="Alachua only"):
         run(tmp_path, [12])
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    (tmp_path / "server").mkdir()
+    with pytest.raises(ValueError, match="no GTFS feed is listed for county 12"):
+        run(tmp_path / "server", [12])
 
 
 def test_fetch_without_counties_reads_every_listed_feed(

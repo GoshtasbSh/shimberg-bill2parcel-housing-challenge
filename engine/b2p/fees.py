@@ -9,9 +9,12 @@ a list of missing parts, never a fallback. Session V13 made it (ARCH-9, D-1.12, 
 Every basis is charged per dwelling unit, so an option's fee on a parcel is units x
 the per-unit known_sum this module returns. Water and sewer rows are utility capital
 charges, not impact fees: they never enter known_sum and are reported apart.
-D-1.20's not_found fallback (presence gate x the state same-purpose median of found
-rows, `estimate`) is NOT FOUND here: the layer holds Alachua rows only, and a median
-of one county is not a state median, so a not_found row stays a missing part.
+D-1.20's not_found fallback (Step 2 session C, team lead 2026-11-28, plan question 4
+(b)): a not_found part takes the state same-purpose median of the found rows of the
+state layer (one value per dwelling unit at the option's unit size), labelled
+`estimate` with presence unknown, its p10 and p90 kept for the Sobol range. It needs
+found rows from at least MIN_FALLBACK_COUNTIES counties: a median of one county is not
+a state median, so with Alachua rows only a not_found row stays a missing part.
 TAX_AUTH_CD stacking (D-1.20) is not applied: no fee row carries a taxing authority
 (the layer keys rows by county, place and applies_in only).
 """
@@ -19,7 +22,7 @@ TAX_AUTH_CD stacking (D-1.20) is not applied: no fee row carries a taxing author
 import math
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 import numpy as np
@@ -49,6 +52,20 @@ _COLUMNS = (
     "tiers",
 )
 NO_DATA = "no impact fee data given"
+# Design choice (`estimate`): a state median needs found rows of two counties or more.
+MIN_FALLBACK_COUNTIES = 2
+
+
+@dataclass(frozen=True)
+class Fallback:
+    """The state same-purpose fallback of one category and housing type: the median,
+    p10 and p90 per dwelling unit of the found rows, their count and counties."""
+
+    median: float
+    p10: float
+    p90: float
+    rows: int
+    counties: int
 
 
 @dataclass(frozen=True)
@@ -124,6 +141,17 @@ def read_fee_rows(con: Any, county_fips: Sequence[str]) -> FeeRows | None:
     )
 
 
+def only_counties(rows: FeeRows | None, county_fips: Sequence[str]) -> FeeRows | None:
+    """The rows of the given counties, in their order (read_fee_rows of the state
+    filtered, so a run reads the layer once; Step 2 C)."""
+    if rows is None:
+        return None
+    want = set(county_fips)
+    keep = [i for i, c in enumerate(rows.county_fips) if c in want]
+    return FeeRows(**{f.name: tuple(getattr(rows, f.name)[i] for i in keep)
+                      for f in fields(FeeRows)})  # fmt: skip
+
+
 @dataclass(frozen=True)
 class FeeContext:
     """What the pro forma needs to resolve fees: the rows and each parcel's area.
@@ -145,6 +173,9 @@ class FeeContext:
     cache: dict[tuple[str, float], "OptionFees"] = field(
         default_factory=dict, compare=False, repr=False
     )
+    # Step 2 C (D-1.20): the state layer's rows for the not_found fallback; None
+    # gives no fallback (every not_found part stays missing).
+    state_rows: FeeRows | None = None
 
 
 def fee_context(
@@ -152,9 +183,11 @@ def fee_context(
     rows: FeeRows | None,
     erc_per_unit: Mapping[tuple[str, str], float] | None = None,
     fee_types: Mapping[str, str | None] | None = None,
+    state_rows: FeeRows | None = None,
 ) -> FeeContext:
     """Return the FeeContext of the parcels (county_fips, place_geoid columns): one
-    dictionary encode, once per run."""
+    dictionary encode, once per run. state_rows (the whole state layer) turns on the
+    not_found fallback."""
     n = parcels.num_rows
     fips = pc.fill_null(pc.cast(parcels.column("county_fips"), pa.string()), "")
     place = pc.cast(parcels.column("place_geoid"), pa.string())
@@ -165,15 +198,17 @@ def fee_context(
     ).combine_chunks()
     if n == 0:
         return FeeContext(
-            rows, np.zeros(0, np.int64), (), erc_per_unit or {}, fee_types
-        )
+            rows, np.zeros(0, np.int64), (), erc_per_unit or {}, fee_types,
+            state_rows=state_rows,
+        )  # fmt: skip
     enc = key.dictionary_encode()
     areas = tuple(
         (a, None if b == "\x1e" else b)
         for a, b in (str(v).split("\x1f") for v in enc.dictionary.to_pylist())
     )
     area = np.asarray(enc.indices.to_numpy(zero_copy_only=False), dtype=np.int64)
-    return FeeContext(rows, area, areas, erc_per_unit or {}, fee_types)
+    return FeeContext(rows, area, areas, erc_per_unit or {}, fee_types,
+                      state_rows=state_rows)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -192,6 +227,12 @@ class OptionFees:
     missing_texts: tuple[str, ...]
     utility_per_unit: Array
     utility_complete: Array
+    # Step 2 C (D-1.20): the not_found fallback per dwelling unit (0 where none), its
+    # p10 and p90 (the Sobol range), and where it was used; complete is False there.
+    estimate_per_unit: Array = field(default_factory=lambda: np.zeros(0))
+    estimate_low: Array = field(default_factory=lambda: np.zeros(0))
+    estimate_high: Array = field(default_factory=lambda: np.zeros(0))
+    estimated: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
 
 
 # A unit-size term of a found row, evaluated per parcel: ("sqft", amount, cap) is
@@ -208,6 +249,8 @@ class _Group:
     utility: float
     utility_missing: tuple[str, ...]
     utility_terms: tuple[_Term, ...]
+    estimate: tuple[float, float, float] = (0.0, 0.0, 0.0)  # median, p10, p90 sums
+    estimated: bool = False
 
 
 _NUM = r"([\d,]+(?:\.\d+)?)"
@@ -296,6 +339,46 @@ def _term(term: _Term, sqft: Array) -> Array:
     return np.asarray(b[np.searchsorted(a, sqft, side="right") - 1], dtype=np.float64)
 
 
+def state_fallback(
+    rows: FeeRows | None,
+    option: str,
+    fee_type: str | None,
+    sqft: float,
+    erc: Mapping[tuple[str, str], float],
+) -> dict[str, Fallback]:
+    """Return category -> Fallback over the found impact-fee rows of the state layer
+    of fee_type, each row's amount per dwelling unit at sqft per unit (rows whose
+    amount needs what is NOT FOUND are left out); only categories with found rows
+    from MIN_FALLBACK_COUNTIES counties or more."""
+    if rows is None or fee_type is None:
+        return {}
+    ok = math.isfinite(sqft) and sqft > 0
+    vals: dict[str, list[tuple[float, str]]] = {}
+    for i in range(len(rows.status)):
+        cat = rows.category[i]
+        if (rows.status[i] != "found" or cat in UTILITY_CATEGORIES
+                or rows.housing_type[i] != fee_type
+                or rows.applies_in[i] == "not_stated"
+                or math.isnan(rows.amount[i])):  # fmt: skip
+            continue
+        v, _ = _part_value(rows.basis[i], rows.amount[i], rows.tiers[i], ok,
+                           erc.get((option, cat)))  # fmt: skip
+        if v is None:
+            continue
+        if isinstance(v, tuple):
+            v = float(_term(v, np.array([sqft]))[0])
+        vals.setdefault(cat, []).append((float(v), rows.county_fips[i]))
+    out = {}
+    for cat, xs in sorted(vals.items()):
+        counties = len({c for _, c in xs})
+        if counties < MIN_FALLBACK_COUNTIES:
+            continue
+        a = np.array([v for v, _ in xs])
+        p10, med, p90 = (float(x) for x in np.percentile(a, [10, 50, 90]))
+        out[cat] = Fallback(med, p10, p90, len(xs), counties)
+    return out
+
+
 def _resolve_group(
     rows: FeeRows | None,
     fips: str,
@@ -304,6 +387,7 @@ def _resolve_group(
     fee_type: str | None,
     sqft_ok: bool,
     erc: Mapping[tuple[str, str], float],
+    fallback: Mapping[str, Fallback] | None = None,
 ) -> _Group:
     """Return the per-unit fees of one area and option (D-1.20 stacking), with the
     unit-size terms left for resolve; sqft_ok False: parcels with no unit sq ft."""
@@ -333,6 +417,8 @@ def _resolve_group(
         for i in hit
     ):
         out[False][1].append(f"{own} impact fees not researched")
+    est = [0.0, 0.0, 0.0]
+    estimated = False
     parts: dict[tuple[str, str], list[int]] = {}
     for i in hit:
         parts.setdefault((rows.jurisdiction[i], rows.category[i]), []).append(i)
@@ -358,6 +444,16 @@ def _resolve_group(
         status = rows.status[i]
         if status == "none_levied":
             continue  # 0 from a quoted official sentence (manifest status rules)
+        fb = (fallback or {}).get(cat) if status == "not_found" else None
+        if fb is not None and cat not in UTILITY_CATEGORIES:
+            est = [est[0] + fb.median, est[1] + fb.p10, est[2] + fb.p90]
+            estimated = True
+            acc[1].append(
+                f"{name}: not_found, state median estimate ${fb.median:,.0f} per unit "
+                f"(p10 ${fb.p10:,.0f} to p90 ${fb.p90:,.0f}, {fb.rows} rows of "
+                f"{fb.counties} counties); presence unknown"
+            )
+            continue
         if status != "found":
             acc[1].append(f"{name}: {status or 'no status'}")
             continue
@@ -379,8 +475,9 @@ def _resolve_group(
             acc[0] += value
     imp, util = out[False], out[True]
     return _Group(
-        imp[0], tuple(imp[1]), tuple(imp[2]), util[0], tuple(util[1]), tuple(util[2])
-    )
+        imp[0], tuple(imp[1]), tuple(imp[2]), util[0], tuple(util[1]), tuple(util[2]),
+        (est[0], est[1], est[2]), estimated,
+    )  # fmt: skip
 
 
 def resolve(ctx: FeeContext, option: str, unit_sqft: float | Array) -> OptionFees:
@@ -407,11 +504,20 @@ def _resolve(ctx: FeeContext, option: str, unit_sqft: float | Array) -> OptionFe
     n = ctx.area.size
     sq = np.broadcast_to(np.asarray(unit_sqft, dtype=np.float64), (n,))
     bad = ~(sq > 0)  # NaN too
+    fallback: dict[str, Fallback] = {}
+    if ctx.state_rows is not None:
+        # one unit size for the state median: the option's, or the median of the
+        # parcels' positive sizes when it varies by parcel (estimate)
+        pos = sq[sq > 0]
+        one = float(np.median(pos)) if pos.size else math.nan
+        fallback = state_fallback(ctx.state_rows, option, fee_type, one,
+                                  ctx.erc_per_unit)  # fmt: skip
     groups = [
-        _resolve_group(ctx.rows, fips, place, option, fee_type, ok, ctx.erc_per_unit)
+        _resolve_group(ctx.rows, fips, place, option, fee_type, ok, ctx.erc_per_unit,
+                       fallback)
         for fips, place in ctx.areas
         for ok in (True, False)
-    ]
+    ]  # fmt: skip
     at = ctx.area * 2 + bad
     known = np.array([g.known for g in groups] or [0.0])[at]
     util = np.array([g.utility for g in groups] or [0.0])[at]
@@ -429,6 +535,7 @@ def _resolve(ctx: FeeContext, option: str, unit_sqft: float | Array) -> OptionFe
     texts_of = ["; ".join(g.missing) for g in groups]
     texts = tuple(dict.fromkeys(texts_of))
     code = np.array([texts.index(t) for t in texts_of] or [0], dtype=np.int32)
+    est = np.array([g.estimate for g in groups] or [(0.0, 0.0, 0.0)])[at]
     out = OptionFees(
         per_unit=known,
         complete=complete[at],
@@ -436,8 +543,14 @@ def _resolve(ctx: FeeContext, option: str, unit_sqft: float | Array) -> OptionFe
         missing_texts=texts or ("",),
         utility_per_unit=util,
         utility_complete=util_complete[at],
+        estimate_per_unit=np.ascontiguousarray(est[:, 0]),
+        estimate_low=np.ascontiguousarray(est[:, 1]),
+        estimate_high=np.ascontiguousarray(est[:, 2]),
+        estimated=np.array([g.estimated for g in groups] or [False])[at],
     )
-    for array in (out.per_unit, out.complete, out.missing, out.utility_per_unit):
+    for array in (out.per_unit, out.complete, out.missing, out.utility_per_unit,
+                  out.estimate_per_unit, out.estimate_low, out.estimate_high,
+                  out.estimated):  # fmt: skip
         array.flags.writeable = False
     out.utility_complete.flags.writeable = False
     return out

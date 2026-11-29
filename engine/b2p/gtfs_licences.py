@@ -53,6 +53,10 @@ from b2p.manifests import CountyFips, LicenceClass, classify_licence
 from b2p.rules import HttpsUrl, Slug, read_yaml
 
 REGISTER = REPO / "layers" / "transit-gtfs" / "licences.yaml"
+# Step 2 session C (team lead 2026-11-28): the other counties' entries, one file per
+# county (counties/<fips>.yaml: schema_version and agencies), made from the data
+# collector's transit-gtfs.csv by tools/gtfs_csv.py; merged into the default register.
+COUNTY_REGISTERS = REGISTER.parent / "counties"
 NOT_FOUND: Literal["NOT FOUND"] = "NOT FOUND"
 # Classes whose terms allow a derived product (D-2.4): public-record and fetch-only are
 # no licence, so they never allow bus headway; refused and unclassified never do.
@@ -182,16 +186,51 @@ def parse_register(data: object) -> Register:
     return Register.model_validate(data)
 
 
+class CountyRegister(BaseModel):
+    """counties/<fips>.yaml: one county's agencies (Step 2 C)."""
+
+    model_config = _STRICT
+
+    schema_version: Literal[1]
+    county_fips: CountyFips
+    agencies: tuple[Agency, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _one_county(self) -> CountyRegister:
+        if any(a.county_fips != self.county_fips for a in self.agencies):
+            raise ValueError(f"an agency of another county in {self.county_fips}")
+        return self
+
+
 @functools.lru_cache(maxsize=8)
-def _cached(path: str, mtime_ns: int, size: int) -> Register:
-    return parse_register(read_yaml(Path(path)))
+def _cached(path: str, mtime_ns: int, size: int,
+            extra: tuple[tuple[str, int, int], ...] = ()) -> Register:  # fmt: skip
+    reg = parse_register(read_yaml(Path(path)))
+    if not extra:
+        return reg
+    agencies = list(reg.agencies)
+    own = {a.county_fips for a in reg.agencies}
+    for name, _, _ in extra:
+        part = CountyRegister.model_validate(read_yaml(Path(name)))
+        if Path(name).stem != part.county_fips or part.county_fips in own:
+            raise ValueError(f"{Path(name).name}: a county file of {part.county_fips} "
+                             "that is not its name or is already listed")  # fmt: skip
+        own.add(part.county_fips)
+        agencies += part.agencies
+    return parse_register(reg.model_dump() | {"agencies": [a.model_dump() for a in
+                                                            agencies]})  # fmt: skip
 
 
 def load_register(path: Path | None = None) -> Register:
-    """Read and check the register (cached until the file changes)."""
+    """Read and check the register (cached until a file changes); the default one
+    also merges the county files of COUNTY_REGISTERS."""
+    extra: tuple[tuple[str, int, int], ...] = ()
+    if path is None and COUNTY_REGISTERS.is_dir():
+        extra = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size)
+                      for f in sorted(COUNTY_REGISTERS.glob("12*.yaml")))  # fmt: skip
     path = path or REGISTER
     st = path.stat()
-    return _cached(str(path), st.st_mtime_ns, st.st_size)
+    return _cached(str(path), st.st_mtime_ns, st.st_size, extra)
 
 
 def county_fips(county: int | str) -> str:

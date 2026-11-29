@@ -175,9 +175,13 @@ def test_fetch_writes_one_row_per_zone_code_and_field(
     assert codes == {"0103SF", None}
 
 
-def test_fetch_refuses_any_county_but_alachua(layers: Path, tmp_path: Path) -> None:
+def test_fetch_refuses_any_county_but_alachua(
+    layers: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Step 2 C: other counties only on the statewide server (rule A3)
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
     write(layers, table([district()]))
-    with pytest.raises(ValueError, match="county 11 only"):
+    with pytest.raises(ValueError, match="Alachua only"):
         fetch_function(LAYER, layers)(tmp_path, [11, 13])
 
 

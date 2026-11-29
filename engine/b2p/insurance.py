@@ -8,6 +8,7 @@ net operating income, never a development cost.
 """
 
 import datetime as dt
+import math
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from typing import Any, NamedTuple
@@ -185,6 +186,36 @@ class InsuranceInputs:
             "operating_expense_share": "excluding insurance (TL9); whether Terner's "
             "0.30 includes insurance is NOT FOUND (N7)",
         }
+
+
+def not_found_parts(
+    ins: "InsuranceInputs | None", fips: Sequence[str]
+) -> dict[str, list[str]]:
+    """Return county fips -> the NOT FOUND insurance parts of a wired source (Step 2
+    session C, the V14b follow-up): the flood groups with no NFIP value and a missing
+    OIR row. Every parcel of such a county and group is not computed (V20-overlap);
+    this names why. Counties with every part found are left out."""
+    out: dict[str, list[str]] = {}
+    if ins is None:
+        return out
+    for f in sorted(set(fips)):
+        parts = []
+        if ins.nfip is not None:
+            for g in GROUPS:
+                if not math.isfinite(ins.nfip.get(f, {}).get(g, GroupStat(0, 0, 0))
+                                     .per_unit):  # fmt: skip
+                    parts.append(
+                        f"flood insurance NOT FOUND: no NFIP policy for {g} options "
+                        "in this county; those options are not computed"
+                    )
+        if ins.wind is not None and not math.isfinite(ins.wind.get(f, math.nan)):
+            parts.append(
+                "wind insurance NOT FOUND: no OIR premium row for this county; every "
+                "option is not computed"
+            )
+        if parts:
+            out[f] = parts
+    return out
 
 
 def insurance_source(ins: "InsuranceInputs | None") -> str:
