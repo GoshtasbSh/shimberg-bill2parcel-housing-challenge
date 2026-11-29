@@ -192,6 +192,13 @@ def smooth_e0(pair: fit.CapacityPair, mask: Any, u: hazard.Draws, by: dict[str, 
                 smooth.five_year_total(smooth.held(pb, plus), a, b, sd).sum(),
             ]
         t0, t1, th = (tot / u.n).tolist()
+        if min(h0_sqft + sqft * t for t in (t0, t1, th)) <= 0:
+            # Step 2 E: no treated floor-area stock and no units, so e is undefined
+            out[k] = {"e": None, "capacity_bound": None, "option_switch": None,
+                      "u0_five_year": t0, "u1_five_year": t1,
+                      "reason": "no treated floor-area stock (h0 0) and no five-year "
+                                "units, so e is undefined"}  # fmt: skip
+            continue
         r = smooth.e_of(t0, t1, th, h0_sqft, sqft)
         out[k] = {"e": r.e, "capacity_bound": r.capacity_bound,
                   "option_switch": r.e - r.capacity_bound,
@@ -204,6 +211,12 @@ def _rows(alpha: Any) -> list[list[float]]:
     return rows
 
 
+HELD_OUT_LABEL = (
+    "held out of the pool (validation fold, protocol validation_rule): shock sd, "
+    "shares and beta cap from the training counties"
+)
+
+
 def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
              smooth_by: dict[str, Any],
              seed: int, points: int,
@@ -212,13 +225,18 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
              rho_y: dict[str, Any], e_prior_high: float, data_lock_sha: str,
              code_sha: str, years: Any = YEARS,
              pool: Any = None, own_shock_sd: float | None = None,
+             held_out: bool = False,
              ) -> fitted.Fitted:  # fmt: skip
     """The real Fitted record (planted False): alpha_draws = the beta 0 rows. pool
     (b2p.fit_pool.Pool, stage 2) sets the shared shock sd label, the shares and the
     fit counties; None is the one-county file, unchanged."""
     from b2p import fit_pool
 
-    pooled_run = pool is not None and len(pool.counties) > 1
+    # held_out (Step 2 E, a validation fold): the county is refitted under a pool of
+    # its fold's training counties, which it is not one of; its file lists them with
+    # it and says so (fit_counties must hold the file's own county).
+    pooled_run = pool is not None and (len(pool.counties) > 1 or held_out)
+    counties = sorted({*pool.counties, county}) if pooled_run else [county]
     zero = by_beta[repr(0.0)]
     c = hazard.CLASSES
     mean0 = np.nanmean(np.where(np.isfinite(zero), zero, np.nan), axis=0)[0]
@@ -247,6 +265,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
                 if pooled_run
                 else []
             ),
+            *([f"{HELD_OUT_LABEL} {', '.join(pool.counties)}"] if held_out else []),
         ],  # fmt: skip
         data_lock_sha=data_lock_sha,
         code_sha=code_sha,
@@ -257,7 +276,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
         shock_shares_label=(
             fit_pool.SHARES_LABEL if pooled_run else fitted.SHARES_ONE_COUNTY
         ),
-        fit_counties=list(pool.counties) if pooled_run else [county],
+        fit_counties=counties,
         new_plat_units_per_year=[float(x) for x in target_new_plat],
         new_plat_label=fitted.NEW_PLAT_LABEL,
         shock_sd_label=(
@@ -269,7 +288,8 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
             {"own_shock_sd": repr(float(own_shock_sd)), "beta_cap": fit_pool.CAP_LABEL}
             if pooled_run and own_shock_sd is not None
             else {}
-        ),
+        )
+        | ({"held_out_of_pool": json.dumps(list(pool.counties))} if held_out else {}),
         shock_sd_by_class=[float(x) for x in shock_sd_by_class],
         shock_sd_by_class_label=fitted.SHOCK_BY_CLASS_LABEL,
         planted=False,
@@ -326,8 +346,13 @@ def _wp3_inputs(
                                last_year=int(fit_years[-1]))  # fmt: skip
     i = up.counties.index(county)
     use = [years.index(y) for y in tg.years]
+    bldgs = bps.bldgs[use]
     share1 = se.rows[0].share[use]
-    obs = bps.bldgs[use] * share1
+    # Step 2 E: a class with no BPS buildings in a year has no share to read (0 / 0)
+    # and nothing to count: 0, exact. A NaN share where BPS counts buildings is
+    # still refused (wp3_checked). Alachua's shares are all finite (unchanged).
+    share1 = np.where((bldgs == 0) & ~np.isfinite(share1), 0.0, share1)
+    obs = bldgs * share1
     with np.errstate(divide="ignore", invalid="ignore"):
         mean_b = np.where(up.value[i] > 0, tg.mean / up.value[i], np.nan)
     nb = fi.nb_dispersion(obs, mean_b)
@@ -445,6 +470,8 @@ def pooled_shock(pairs: list[fit.CapacityPair], full: fit.CapacityPair, u: hazar
         ok = np.isfinite(var[d]) & (w > 0)
         if ok.any():
             per.append(math.sqrt(float((w[ok] * var[d, ok]).sum() / w[ok].sum())))
+    if not per:
+        return math.nan, by  # build refuses it at stage 1 (Step 2 E)
     return float(np.mean(per)), by
 
 
@@ -491,13 +518,16 @@ def build(
     years: Any = YEARS,
     county: str = FIPS,
     pool: Any = None,
+    held_out: bool = False,
 ) -> tuple[fitted.Fitted, dict[str, Any]]:
     """Measure everything the real file of county (FIPS, default Alachua) holds from
     its fit-year pairs: the draws at the registered beta point, the pooled shock sd,
     beta_cap, alpha per draw at each sweep beta (stacked fit-year atoms 1/Y), the
     new-plat line and the WP3 inputs. pool (b2p.fit_pool.Pool, stage 2) fixes the
     shock sd, the shares and the beta cap shared by the pooled counties (protocol
-    pool_rule); the county's own sd is still measured and kept in notes."""
+    pool_rule); the county's own sd is still measured and kept in notes. held_out
+    (Step 2 E, a leave-county-out or leave-region-out fold): the county is refitted
+    under the pool of its fold's training counties, which must not hold it."""
     missing = [y for y in years if str(y) not in spec]
     if missing:
         raise ValueError(f"the pairs file has no fit-year pair for {missing}")
@@ -509,7 +539,7 @@ def build(
     prior = protocol.e_prior()
     co_no = county_of(county)[0]
     if pool is not None:
-        if county not in pool.counties or list(years) != list(pool.years):
+        if (county in pool.counties) == held_out or list(years) != list(pool.years):
             raise ValueError(
                 f"the pool is of {pool.counties} on fit years "
                 f"{pool.years}, not {county} on {list(years)}"
@@ -519,11 +549,24 @@ def build(
     tg, _ = targets(years, county)
     ys = [year_pair(spec[str(y)], rule, co_no) for y in years]
     full_k, live = keep_live(fy.stack([y["pair"] for y in ys]))
+    if full_k.base.size == 0:
+        raise ValueError(
+            f"refused: county {county} has no live atom in fit years {list(years)} "
+            "(no parcel option passes eligibility in any year), so it cannot be "
+            "fitted; read the fit-year stores' eligibility reasons"
+        )
     kw: dict[str, Any] = {"counties": [county], "seed": seed,
                           "e_ppf": protocol.e_ppf(prior), "beta": brule.point,
                           "shares": (0.0, 0.0, 1.0)}  # fmt: skip
     u0 = hd.build(s, shock_sd=0.0, **kw).u
     own, sd_by = pooled_shock([keep_live(y["pair"])[0] for y in ys], full_k, u0, tg)
+    if pool is None and not math.isfinite(own):
+        # Step 2 E: a clear refusal, not shock_sd NaN far down the chain
+        raise ValueError(
+            f"refused: county {county}: no draw has a fitted alpha in two or more fit "
+            "years of a class with a target, so its own shock sd cannot be measured "
+            "(stage 1)"
+        )
     sd = own if pool is None else float(pool.shock_sd)
     if pool is not None:
         kw["shares"] = tuple(float(x) for x in pool.shares)
@@ -550,7 +593,7 @@ def build(
                  e_prior_high=prior.params["high"],
                  data_lock_sha=current_lock_sha(lock_path()),
                  code_sha=_code_sha(), years=years,
-                 pool=pool, own_shock_sd=own)  # fmt: skip
+                 pool=pool, own_shock_sd=own, held_out=held_out)  # fmt: skip
     info = {"beta_cap": bcap, "betas": betas, "shock_sd": sd, "draws": int(u.n),
             "atoms_kept": int(full_k.base.size), "unfit_cells_at_0": int(
                 np.isnan(by[repr(0.0)]).any(axis=0).sum()),

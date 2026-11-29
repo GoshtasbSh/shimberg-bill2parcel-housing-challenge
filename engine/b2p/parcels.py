@@ -712,17 +712,19 @@ def _summary(
     }
 
 
-def _verified(points: np.ndarray, tree: PointIndex, table: pa.Table | None) -> Columns:
+def _verified(
+    points: np.ndarray, tree: PointIndex, table: pa.Table | None, co_no: int = 11
+) -> Columns:
     """Class, confidence and reason of the covering zoning polygon, all read from
-    classes.yaml by its zone code at build time, so editing the table cannot split
+    the county's class table (Alachua classes.yaml; another county its zoning-rules
+    table, Step 2 E) by its zone code at build time, so editing the table cannot split
     them (the stored zclass is not used). Classed codes only, smallest area, lowest id;
     mixed lists the classes when covering classed polygons disagree; code is the
     picked polygon's zone code (V12)."""
     keys = ("zclass", "confidence", "reason", "mixed", "code")
     if table is None:
         return {k: [None] * len(points) for k in keys}
-    rule = _rule("zoning-verified")
-    classes, coded = rule.load_classes(), rule.code_confidence()
+    classes, coded = _rule("zoning-verified").class_tables(co_no)
     codes = table["zone_code"].to_pylist()
     keep = [i for i, c in enumerate(codes) if c in classes]
     table, codes = table.take(pa.array(keep, pa.int64())), [codes[i] for i in keep]
@@ -779,7 +781,9 @@ def verified_code_counts(data: Path, co_no: int) -> dict[str, int]:
     has = np.isfinite(lon) & np.isfinite(lat)
     points = np.full(len(keep), None, dtype=object)
     points[has] = shapely.points(lon[has], lat[has])
-    found = _verified(points, PointIndex(points), _part(data, "zoning-verified", co_no))
+    found = _verified(
+        points, PointIndex(points), _part(data, "zoning-verified", co_no), co_no
+    )
     counts: dict[str, int] = {}
     for code in found["code"]:
         if code:
@@ -941,7 +945,9 @@ def _county(
     with ThreadPoolExecutor(max_workers=7) as pool:
         jobs = [
             pool.submit(proxy),
-            pool.submit(_verified, points, tree, _part(data, "zoning-verified", co_no)),
+            pool.submit(
+                _verified, points, tree, _part(data, "zoning-verified", co_no), co_no
+            ),
             pool.submit(_flood, points, tree, _part(data, "flood-nfhl", co_no)),
         ]
         nearest = pool.submit(_nearest_stop, lon, lat, gtfs)

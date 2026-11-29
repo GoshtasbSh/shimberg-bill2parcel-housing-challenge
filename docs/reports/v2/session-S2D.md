@@ -128,7 +128,8 @@ adds one median lookup on its cdf. The pooled fit is unchanged (the mask is off)
 
 ## NEXT
 
-Step 3 on the server once the data arrives: 67 county fits, pool, folds, statewide
-run (TL-6).
+Goal (team lead 2026-11-28): the code is ready to run any Florida county, and
+Florida, as well as it runs Alachua. No statewide run is planned or started. Next is
+a readiness check on this Mac with Alachua and synthetic counties only.
 
-READY: unblocks Step 3 (server)
+READY: unblocks the readiness check

@@ -17,11 +17,13 @@ import argparse
 import functools
 import hashlib
 import json
+import logging
 import math
 import re
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -29,7 +31,7 @@ from typing import Any
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import yaml
 
-from b2p import states
+from b2p import fetch_scope, states
 from b2p.io import atomic_write
 from b2p.parcels import layer_rule, verified_code_counts
 from b2p.rules import read_yaml
@@ -43,6 +45,7 @@ from b2p.scenario import (
     BaselineTable,
 )
 
+log = logging.getLogger(__name__)
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "assumptions" / "baseline-zoning.yaml"
 LAYERS = REPO / "layers"
@@ -741,12 +744,62 @@ def min_lot_area(fields: Mapping[str, Any], label: str) -> Any:
     return _unreadable(rule, "min_lot_size", label)
 
 
+def approval_from_use_table(fields: Mapping[str, Any], label: str) -> Any:
+    """Step 2 E: by-right approval derived from the collector's use-table fields
+    (its form has no approval_by_right): true where the cited permitted_options
+    names an option or the cited sf_detached_by_right is true, the same use-table
+    "P" Alachua's cited approval_by_right rows quote; else NOT FOUND. Never false."""
+    listed = fields.get("permitted_options")
+    if listed is not None and listed.status == "cited" and str(listed.value).strip():
+        why = (
+            f"the cited use table permits {listed.value} by right "
+            "(permitted_options), so residential approval is by right"
+        )
+        return _derived(True, listed, label, why)
+    sf = fields.get("sf_detached_by_right")
+    if sf is not None and sf.status == "cited" and sf.value == "true":
+        why = (
+            "the cited use table permits a single-family dwelling by right "
+            "(sf_detached_by_right true), so residential approval is by right"
+        )
+        return _derived(True, sf, label, why)
+    return _v11c(fields, "approval_by_right", "by-right approval", label)
+
+
+def sf_from_use_table(fields: Mapping[str, Any], label: str) -> Any:
+    """Step 2 E, collector tables: the cited sf_detached_by_right; else derived from
+    the cited permitted_options, the full list of types the use table permits by
+    right (the collector's form): true when it names single_family_detached, false
+    when it does not; else as sf_detached_by_right."""
+    rule = fields.get("sf_detached_by_right")
+    listed = fields.get("permitted_options")
+    if (rule is None or rule.status != "cited") and (
+        listed is not None and listed.status == "cited"
+    ):
+        names = {n.strip() for n in str(listed.value).split(",")}
+        has = "single_family_detached" in names
+        why = (
+            f"the cited use table permits {listed.value} by right (permitted_options, "
+            f"the full by-right list), which {'names' if has else 'does not name'} "
+            "single_family_detached"
+        )
+        return _derived(has, listed, label, why)
+    return sf_detached_by_right(fields, label)
+
+
 def district_values(
-    district: Any, cls: str, floor: float | None = None, story: StoryHeight = None
+    district: Any,
+    cls: str,
+    floor: float | None = None,
+    story: StoryHeight = None,
+    derive_approval: bool = False,
 ) -> dict[str, Any]:
     """Return the eight baseline keys and the ADU fields of one district and class;
     floor is the lowest cited per-unit parking rate of its jurisdiction's code, story
-    the feet-per-story estimate (rules.yaml story_height_ft; V11e WP3 rest)."""
+    the feet-per-story estimate (rules.yaml story_height_ft; V11e WP3 rest);
+    derive_approval (another county's collector table, Step 2 E) reads by-right
+    approval and the single-family permission from the use-table fields
+    (approval_from_use_table, sf_from_use_table)."""
     label = f"{district.jurisdiction} {district.district}"
     f = district.fields
     status = f["adu_status"]
@@ -763,9 +816,17 @@ def district_values(
         "lot_coverage_max": _v11c(f, "lot_coverage_max", "lot coverage", label),
         "height_max_stories": stories(f["max_height"], label, story),
         "parking_min_per_unit": parking(f, cls, label, floor),
-        "approval_by_right": _v11c(f, "approval_by_right", "by-right approval", label),
+        "approval_by_right": (
+            approval_from_use_table(f, label)
+            if derive_approval and f["approval_by_right"].status != "cited"
+            else _v11c(f, "approval_by_right", "by-right approval", label)
+        ),
         "setbacks": setbacks(f, label),
-        "sf_detached_by_right": sf_detached_by_right(f, label),
+        "sf_detached_by_right": (
+            sf_from_use_table(f, label)
+            if derive_approval
+            else sf_detached_by_right(f, label)
+        ),
         "min_lot_area": min_lot_area(f, label),
     }
     listed = permitted_options(f, label)  # V11e b1: only where a list was quoted
@@ -819,10 +880,13 @@ def pick_rows(
     classes: Mapping[str, str],
     counts: Mapping[str, int] | None,
     story: StoryHeight = None,
+    co_no: int = ALACHUA,
 ) -> list[dict[str, Any]]:
     """Return one row per jurisdiction and class: the district holding the most
     verified parcels of that class (Session 04 rule); ties, or no counts, go to the
-    district with more cited keys, then the district name."""
+    district with more cited keys, then the district name. co_no is the county of
+    the districts (another county's collector table derives by-right approval)."""
+    derive = co_no != ALACHUA
     cells: dict[tuple[str, str], list[tuple[int, int, str, Any, dict[str, Any]]]] = (
         defaultdict(list)
     )
@@ -835,7 +899,7 @@ def pick_rows(
                 for c in d.zone_codes
                 if classes[d.jurisdiction + c] == cls
             )
-            values = district_values(d, cls, floors.get(d.jurisdiction), story)
+            values = district_values(d, cls, floors.get(d.jurisdiction), story, derive)
             cells[(d.jurisdiction, cls)].append(
                 (n, _cited_count(values), d.district, d, values)
             )
@@ -848,7 +912,7 @@ def pick_rows(
             rule += ", tie broken by most cited keys then name"
         rows.append(
             {
-                "jurisdiction": f"{ALACHUA:02d}-{jur}",
+                "jurisdiction": f"{co_no:02d}-{jur}",
                 "zoning_class": cls,
                 "district": d.district,
                 "district_name": d.name,
@@ -869,26 +933,34 @@ def code_rows(
     counts: Mapping[str, int] | None,
     picked: Iterable[Mapping[str, Any]],
     story: StoryHeight = None,
+    co_no: int = ALACHUA,
 ) -> list[dict[str, Any]]:
     """Return one row per zone code of every district that is not its class pick but
     was read for its own unit answer: a cited per-lot unit cap (a number, or
     per_lot_cap none with a quote) or a cited by-right answer (V11d WP4; Gainesville
     U2 cites by-right use and a per-building, not per-lot, count). Its parcels then
     take their own district's values, not the pick's; a NOT FOUND value in it still
-    falls to the class PROXY (D-1.40 order), never to the pick."""
+    falls to the class PROXY (D-1.40 order), never to the pick.
+
+    Another county (co_no not Alachua, Step 2 E): the data collector read every
+    district, so every district that is not its class pick gets its own rows."""
+    other = co_no != ALACHUA
     taken = {(r["jurisdiction"], r["zoning_class"], r["district"]) for r in picked}
     districts = list(districts)
     floors = parking_floors(districts)
     out = []
     for d in districts:
         cap = d.fields["max_units_by_right"]
-        if cap.status != "cited" and d.fields["approval_by_right"].status != "cited":
+        researched = (
+            cap.status == "cited" or d.fields["approval_by_right"].status == "cited"
+        )
+        if not (other or researched):
             continue
         for cls in classes_of(d, classes):
-            jur = f"{ALACHUA:02d}-{d.jurisdiction}"
+            jur = f"{co_no:02d}-{d.jurisdiction}"
             if (jur, cls, d.district) in taken:
                 continue
-            values = district_values(d, cls, floors.get(d.jurisdiction), story)
+            values = district_values(d, cls, floors.get(d.jurisdiction), story, other)
             for c in d.zone_codes:
                 code = d.jurisdiction + c
                 if classes.get(code) != cls:
@@ -901,15 +973,23 @@ def code_rows(
                         "district_name": d.name,
                         "zone_codes": [code],
                         "parcels": (counts or {}).get(code, 0),
-                        "pick": "own zone code row (V11d WP4): this district cites "
-                        "its own per-lot unit cap, so its parcels do not take the "
-                        "class pick",
+                        "pick": OWN_COUNTY if other else OWN_CAP,
                         "zone_code": code,
                         **values,
                     }
                 )
     out.sort(key=lambda r: r["zone_code"])
     return out
+
+
+OWN_CAP = (
+    "own zone code row (V11d WP4): this district cites its own per-lot unit cap, so "
+    "its parcels do not take the class pick"
+)
+OWN_COUNTY = (
+    "own zone code row (Step 2 E): the data collector read this district, so its "
+    "parcels take its own values, not the class pick"
+)
 
 
 def proxies(
@@ -1003,13 +1083,118 @@ def place_geoids(places: Path, names: Mapping[str, str]) -> dict[str, tuple[str,
     return out
 
 
+COUNTY_TABLES = LAYERS / "zoning-rules" / "counties"
+UNINCORPORATED_NAME = re.compile(r"\(unincorporated\)\s*$", re.I)
+MUNICIPAL_PREFIX = re.compile(r"^(?:city|town|village) of\s+", re.I)
+
+
+@dataclass(frozen=True)
+class CountyPart:
+    """One other county's share of the baseline (Step 2 E): its jurisdictions, rows,
+    code rows and the jurisdictions left out with the reason (their parcels keep the
+    class PROXY)."""
+
+    co_no: int
+    jurisdictions: list[dict[str, Any]]
+    rows: list[dict[str, Any]]
+    code_rows: list[dict[str, Any]]
+    skipped: dict[str, str]
+
+
+def county_tables(folder: Path = COUNTY_TABLES) -> list[Any]:
+    """The other counties' zoning-rules tables (counties/<fips>.yaml), FIPS order;
+    none off the statewide server (A3 keeps them there)."""
+    if not folder.is_dir():
+        return []
+    rules = layer_rule("zoning-rules")
+    return [rules.read_table(p) for p in sorted(folder.glob("12*.yaml"))]
+
+
+def census_places(places: Path) -> dict[str, str]:
+    """Census place NAME -> GEOID of the active state (names are unique in it)."""
+    fips = states.active().state_fips
+    table = pq.read_table(places, columns=["place_geoid", "name"])
+    out: dict[str, str] = {}
+    for geoid, name in zip(
+        table["place_geoid"].to_pylist(), table["name"].to_pylist(), strict=True
+    ):
+        if geoid.startswith(fips):
+            if name in out:
+                raise ValueError(f"place name {name!r} names two places-census rows")
+            out[name] = geoid
+    return out
+
+
+def county_part(
+    table: Any,
+    counts: Mapping[str, int] | None,
+    places: Mapping[str, str],
+    places_read: str,
+) -> CountyPart:
+    """Jurisdictions and rows of one other county's collector table: a name ending
+    "(unincorporated)" is the county's unincorporated area; any other jurisdiction is
+    a municipality matched by its name (City, Town or Village of removed) to one
+    Census place, else left out with the reason. Rows as Alachua's (pick_rows), and
+    every other district gets its own code rows (code_rows)."""
+    from b2p.fetch_scope import county_no
+
+    co = county_no(table.county_fips)
+    classes = {
+        c: v[0] for c, v in layer_rule("zoning-verified").county_classes(table).items()
+    }
+    skipped: dict[str, str] = {}
+    jurisdictions = []
+    uninc_seen = False
+    for j in table.jurisdictions:
+        item: dict[str, Any] = {
+            "id": f"{co:02d}-{j.key}",
+            "co_no": co,
+            "key": j.key,
+            "name": j.name,
+        }
+        if UNINCORPORATED_NAME.search(j.name):
+            if uninc_seen:
+                skipped[j.key] = "a second unincorporated jurisdiction"
+                continue
+            uninc_seen = True
+            item["kind"] = "unincorporated"
+        else:
+            census = MUNICIPAL_PREFIX.sub("", j.name).strip()
+            geoid = places.get(census)
+            if geoid is None:
+                skipped[j.key] = f"no places-census place named {census!r}"
+                continue
+            item |= {
+                "kind": "municipality",
+                "place_geoid": geoid,
+                "place_source": (
+                    f"layers/places-census (Census TIGER/Line 2025 "
+                    f"tl_2025_{states.active().state_fips}_place.zip, NAME {census!r}, "
+                    f"snapshot {places_read})"
+                ),
+            }
+        item["zone_codes"] = sorted(c for c in classes if c.startswith(j.key))
+        jurisdictions.append(item)
+    kept = {j["key"] for j in jurisdictions}
+    districts = [d for d in table.districts if d.jurisdiction in kept]
+    rows = pick_rows(districts, classes, counts, None, co)
+    own = code_rows(districts, classes, counts, rows, None, co)
+    add_parking_stalls([*rows, *own], table.parking_stalls, co)
+    for key, why in sorted(skipped.items()):
+        log.warning("county %s %s left out of the baseline: %s",
+                    table.county_fips, key, why)  # fmt: skip
+    return CountyPart(co, jurisdictions, rows, own, skipped)
+
+
 def build(
     counts: Mapping[str, int] | None,
     places: Mapping[str, tuple[str, str]],
     places_read: str,
     rules: Path = RULES,
+    others: Iterable[CountyPart] = (),
 ) -> dict[str, Any]:
-    """Return the baseline table as data (validated by BaselineTable)."""
+    """Return the baseline table as data (validated by BaselineTable); others adds
+    the other counties' parts (Step 2 E; none off the statewide server)."""
     table = layer_rule("zoning-rules").read_table(rules)
     est = table.story_height_ft  # V11e WP3 rest: the labelled feet-per-story estimate
     story: StoryHeight = None if est is None else (est.value, est.sensitivity)
@@ -1051,9 +1236,24 @@ def build(
         "proxy": proxies(table.districts, classes),
     }
     by_code = code_rows(table.districts, classes, counts, data["rows"], story)
+    add_parking_stalls([*data["rows"], *by_code], table.parking_stalls)
+    parts = list(others)
+    if parts:
+        data["title"] = (
+            "Baseline local zoning per jurisdiction and class, Alachua County and "
+            f"{len(parts)} other counties"
+        )
+        data["source"] += (
+            " and layers/zoning-rules/counties/<fips>.yaml (data collector tables) for "
+            f"counties {', '.join(f'{p.co_no:02d}' for p in parts)}"
+        )
+        for p in parts:
+            data["jurisdictions"] += p.jurisdictions
+            data["rows"] += p.rows
+            by_code += p.code_rows
+        by_code.sort(key=lambda r: r["zone_code"])
     if by_code:
         data["code_rows"] = by_code
-    add_parking_stalls([*data["rows"], *by_code], table.parking_stalls)
     if table.compatibility:  # V11e WP3 rest: cited rules, values as in rules.yaml
         data["compatibility"] = [compatibility(c) for c in table.compatibility]
     BaselineTable.model_validate(data)
@@ -1084,11 +1284,13 @@ def compatibility(rule: Any) -> dict[str, Any]:
     }
 
 
-def add_parking_stalls(rows: list[dict[str, Any]], stalls: Iterable[Any]) -> None:
+def add_parking_stalls(
+    rows: list[dict[str, Any]], stalls: Iterable[Any], co_no: int = ALACHUA
+) -> None:
     """Give every row of a jurisdiction with a cited stall size its stall area in sq
     ft (V11e WP2): width x depth, derived from the cited section; rows of other
     jurisdictions get none (NOT FOUND for the engine, no surface-parking bound)."""
-    by_jur = {f"{ALACHUA:02d}-{s.jurisdiction}": s for s in stalls}
+    by_jur = {f"{co_no:02d}-{s.jurisdiction}": s for s in stalls}
     for row in rows:
         stall = by_jur.get(row["jurisdiction"])
         if stall is None:
@@ -1164,8 +1366,22 @@ def main(argv: list[str] | None = None) -> None:
         j.key: j.name
         for j in layer_rule("zoning-rules").read_table(RULES).jurisdictions
     }
-    places = place_geoids(data / "places-census" / "places-census.parquet", names)
-    write(build(verified_code_counts(data, ALACHUA), places, read), args.out)
+    place_file = data / "places-census" / "places-census.parquet"
+    places = place_geoids(place_file, names)
+    others = []
+    tables = county_tables()
+    if tables:
+        named = census_places(place_file)
+        for t in tables:
+            co = fetch_scope.county_no(t.county_fips)
+            part = data / "zoning-verified" / f"co_no={co:02d}" / "part.parquet"
+            # no fetched map: no counts, the most cited district is the pick
+            counts = verified_code_counts(data, co) if part.is_file() else None
+            others.append(county_part(t, counts, named, read))
+    write(
+        build(verified_code_counts(data, ALACHUA), places, read, others=others),
+        args.out,
+    )
 
 
 if __name__ == "__main__":

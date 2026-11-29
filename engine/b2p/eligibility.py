@@ -354,6 +354,14 @@ def _sf_permission(
         "zoning class " + class_text[no] + " does not permit a single-family "
         f"dwelling by right {when}"
     )
+    if not flag:
+        # Step 2 E: switch off, a NOT FOUND permission refuses with its reason (it
+        # had none: an empty reason on a not_allowed parcel)
+        gone = sf_nf & allowed
+        why[gone] = (
+            "zoning class " + class_text[gone] + ": whether a single-family dwelling "
+            f"is permitted by right is NOT FOUND {when}"
+        )
     allowed = allowed & sf & ~sf_nf
     if flag:
         add = sf_nf & known

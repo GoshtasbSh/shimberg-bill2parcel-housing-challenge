@@ -424,22 +424,31 @@ def shrink_files(
     bps: Path,
     regions: Mapping[str, str],
     unshrunk_names: Sequence[str],
+    held_out: Sequence[str] = (),
 ) -> tuple[list[fitted.Fitted], dict[str, Any]]:
     """The stage-2 files of every pooled county with alpha shrunk (SHRINK_LABEL) in
     alpha_draws and every beta of alpha_draws_by_beta, alpha_pooled_2_4_by_beta and
-    alpha_smooth_by_beta. One county: returned unchanged."""
+    alpha_smooth_by_beta. One county: returned unchanged.
+
+    held_out (Step 2 E, a validation fold): those counties' files were refitted under
+    the pool held out of it (fit_write.build held_out); only the pool's counties
+    estimate the RPC and state cells (shrink_cells fit mask, session D)."""
     files = sorted(files, key=lambda f: f.county_fips)
     counties = [f.county_fips for f in files]
-    if counties != pool_.counties:
+    out_ = sorted(held_out)
+    if set(out_) & set(pool_.counties) or counties != sorted([*pool_.counties, *out_]):
         raise ValueError(f"shrink: the files {counties} are not the pool's counties "
-                         f"{pool_.counties}")  # fmt: skip
+                         f"{pool_.counties} and the held-out {out_}")  # fmt: skip
     for f in files:
+        want = sorted({*pool_.counties, f.county_fips})
+        fc = pool_.counties if f.county_fips not in out_ else want
         if (f.shock_sd, list(f.shock_shares), f.fit_counties) != (
             pool_.shock_sd,
             pool_.shares,
-            pool_.counties,
+            fc,
         ):
             raise ValueError(f"shrink: {f.county_fips} was not refitted under the pool")
+    fit = [c not in out_ for c in counties] if out_ else None
     if len(files) == 1:
         return list(files), {"shrunk": False, "reason": "one county"}
     keys = _same(files, "sweep betas", lambda f: list(f.alpha_draws_by_beta or {}))
@@ -457,17 +466,17 @@ def shrink_files(
     for k in keys:
         a = np.stack([np.asarray(w3[0][k][f.county_fips])
                       for f, w3 in zip(files, sweeps, strict=True)])  # fmt: skip
-        by[k] = shrink_cells(a, per, rpc)[0]
+        by[k] = shrink_cells(a, per, rpc, fit)[0]
         p = np.stack(
             [
                 np.asarray(w3[1][k][f.county_fips])
                 for f, w3 in zip(files, sweeps, strict=True)
             ]
         )[:, :, None]
-        pooled[k] = shrink_cells(p, v24, rpc)[0][:, :, 0]
+        pooled[k] = shrink_cells(p, v24, rpc, fit)[0][:, :, 0]
         s = np.stack([np.asarray(w3[2][k][f.county_fips])
                       for f, w3 in zip(files, sweeps, strict=True)])  # fmt: skip
-        smooth[k], ws = shrink_cells(s, sm, rpc)
+        smooth[k], ws = shrink_cells(s, sm, rpc, fit)
         w_mean[k] = {c: [float(x) for x in ws[i].mean(axis=0)]
                      for i, c in enumerate(counties)}  # fmt: skip
     out = []
