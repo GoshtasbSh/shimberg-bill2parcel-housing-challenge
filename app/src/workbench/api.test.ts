@@ -18,6 +18,18 @@ function recorder(status = 200, body: unknown = {}) {
 const header = (init: RequestInit, name: string) => (init.headers as Record<string, string> | undefined)?.[name];
 
 describe("workbench API module", () => {
+  it("uploads a bill file as multipart form data with no JSON content type (Step 2 E)", async () => {
+    const { calls, api } = recorder(201, {});
+    const file = new File([new Uint8Array([37, 80, 68, 70])], "bill.pdf", { type: "application/pdf" });
+    await api.billFile("p1", file);
+    const { url, init } = calls[0];
+    expect(url).toBe("/api/projects/p1/bill");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).get("file")).toBeInstanceOf(File);
+    expect(header(init, "content-type")).toBeUndefined();
+    expect(header(init, "x-b2p-client")).toBe("app");
+  });
   it("sends x-b2p-client: app on every non-GET request and never on a GET", async () => {
     const { calls, api } = recorder(201, {});
     await api.createProject("t");

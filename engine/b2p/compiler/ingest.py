@@ -7,6 +7,7 @@ Session 07 made it, the first stage of the bill compiler.
 
 import datetime as dt
 import hashlib
+import math
 import re
 import stat
 import time
@@ -22,6 +23,8 @@ from typing import Literal
 from pydantic import BaseModel
 
 from b2p import states
+from b2p.compiler.billcheck import BillCheck as BillCheck  # re-exported (b2p.public)
+from b2p.compiler.billcheck import check as bill_check
 from b2p.transport import BadRedirect, DownloadError, Guard, open_url, wire_budget
 
 Format = Literal["bill", "statute"]
@@ -85,6 +88,8 @@ class BillText(BaseModel):
     sha256: str
     metadata: BillMetadata
     warnings: list[str] = []
+    # Step 2 E: is it a bill, a statute or neither, and which state it names.
+    check: BillCheck | None = None
 
 
 def _sha(data: bytes) -> str:
@@ -107,8 +112,18 @@ def _bill_text(text: str, source: str, digest: str) -> BillText:
         raise IngestError("empty", f"{_label(source)} holds no text")
     fmt = detect_format(text)
     meta = detect_metadata(text, fmt)
+    found = bill_check(
+        text,
+        number_column(_content_lines(text)) is not None,
+        states.active().name,
+    )
     result = BillText(
-        text=text, format=fmt, source=source, sha256=digest, metadata=meta
+        text=text,
+        format=fmt,
+        source=source,
+        sha256=digest,
+        metadata=meta,
+        check=found,
     )
     unit = _sunset_unit(" ".join(text.split()), fmt) if fmt == "statute" else None
     if unit in _PART_UNITS:
@@ -252,8 +267,11 @@ def ingest(
 def check_url(url: str) -> None:
     """Allow only https URLs on the state pack's bill hosts, with no port or user."""
     pack = states.active()
+    hosts = ", ".join(pack.bill_hosts)
     refused = IngestError(
-        "url_not_allowed", f"{url!r} is not an allowed {pack.name} URL"
+        "url_not_allowed",
+        f"{url!r} is not an allowed {pack.name} URL: use an https:// address on "
+        f"{hosts}, or paste the bill text",
     )
     if not url.isprintable() or " " in url:
         raise refused
@@ -334,6 +352,40 @@ def _site_check_cookie(data: bytes, url: str) -> str | None:
     return "fls_st=" + value.decode("ascii")
 
 
+RETRY_429_MAX_S = 15.0  # the longest Retry-After wait honoured per retry
+# Waits before each retry after a 429 with no readable Retry-After (live test
+# 2026-11-28: flsenate.gov's limiter answered 429 in bursts, 200 seconds later).
+RETRY_429_WAITS_S = (2.0, 5.0, 10.0, 15.0)
+_sleep = time.sleep
+
+
+def _download_once_more_on_429(
+    url: str, handlers: Sequence[urllib.request.BaseHandler], deadline: float
+) -> tuple[bytes, str]:
+    """_download, asking again after a 429 (a site's rate limiter) up to
+    len(RETRY_429_WAITS_S) times. Each wait is the Retry-After seconds (capped at
+    RETRY_429_MAX_S) or the next RETRY_429_WAITS_S step, while the deadline allows;
+    the last 429 is raised as it came."""
+    for step in (*RETRY_429_WAITS_S, None):
+        try:
+            return _download(url, handlers, deadline)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 429 or step is None:
+                raise
+            try:
+                told = exc.headers.get("Retry-After") if exc.headers else None
+                wait = step if told is None else float(told)
+            except (TypeError, ValueError):
+                wait = step
+            if not math.isfinite(wait):  # Retry-After: nan or inf
+                wait = step
+            wait = min(max(wait, 0.0), RETRY_429_MAX_S)
+            if _clock() + wait >= deadline:
+                raise
+            _sleep(wait)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 def fetch_url(
     url: str, *, handlers: Sequence[urllib.request.BaseHandler] = ()
 ) -> bytes:
@@ -345,7 +397,7 @@ def fetch_url(
     check_url(url)
     deadline = _clock() + FETCH_TOTAL_S
     try:
-        data, final = _download(url, handlers, deadline)
+        data, final = _download_once_more_on_429(url, handlers, deadline)
         if (cookie := _site_check_cookie(data, url)) is not None:
             # final passed check_url inside _download.
             data, _ = _download(final, handlers, deadline, cookie)
@@ -366,6 +418,12 @@ def fetch_url(
     ) as exc:
         status = getattr(exc, "code", None)
         why = f"HTTP {status}" if status else type(exc).__name__
+        if status == 429:
+            why += (
+                ": the site is still limiting requests after "
+                f"{len(RETRY_429_WAITS_S)} retries; wait a minute and fetch again, "
+                "or upload the bill PDF"
+            )
         raise IngestError("fetch_failed", f"could not fetch {url} ({why})") from exc
     check_size(len(data), url)
     return data

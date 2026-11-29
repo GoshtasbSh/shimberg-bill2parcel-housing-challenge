@@ -349,7 +349,8 @@ def test_a_paste_over_50_mb_as_utf_8_is_refused_with_too_large(
     response = client.post(f"/api/projects/{pid}/bill/text", json={"text": wide})
     assert response.status_code == 413
     assert response.json()["code"] == "too_large"
-    narrow = "An act relating to " + "e" * 1981
+    # two bill marks (a title and a numbered section), so only the size is tested
+    narrow = "An act relating to " + "e" * 1981 + "\nSection 1. e"
     response = client.post(f"/api/projects/{pid}/bill/text", json={"text": narrow})
     assert response.status_code == 201
 
@@ -402,6 +403,96 @@ def test_an_allowed_url_is_fetched_through_a_fake_handler_and_stored(
     assert (info["kind"], info["url"]) == ("url", ALLOWED)
     assert info["stored_name"].endswith(".pdf")
     assert (bill_dir(settings, pid) / info["stored_name"]).read_bytes() == PDF
+
+
+def test_a_pasted_url_with_surrounding_spaces_is_fetched_trimmed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A copied address often carries a space or newline around it (live test
+    2026-11-28); the server trims it before the host check, never inside it."""
+    fake = FakeHTTPS(PDF)
+    monkeypatch.setattr(projects, "URL_HANDLERS", (fake,))
+    pid = new_project(client)
+    response = client.post(f"/api/projects/{pid}/bill/url",
+                           json={"url": f"  {ALLOWED}\n"})  # fmt: skip
+    assert response.status_code == 201
+    assert fake.asked == [ALLOWED] and response.json()["url"] == ALLOWED
+
+
+def test_a_refused_url_says_what_an_allowed_one_looks_like(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mistyped scheme (ttps://, live test 2026-11-28) is refused with the form an
+    allowed address takes, not only "not allowed"."""
+    monkeypatch.setattr(projects, "URL_HANDLERS", (FakeHTTPS(PDF),))
+    pid = new_project(client)
+    typo = "ttps://www.flsenate.gov/Session/Bill/2024/328"
+    response = client.post(f"/api/projects/{pid}/bill/url", json={"url": typo})
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "url_not_allowed"
+    assert "https://" in body["reason"] and "www.flsenate.gov" in body["reason"]
+
+
+HANDBOOK = (
+    "Housing Challenge handbook, Benchmark Policy Scenarios, 1. Accessory Dwelling "
+    "Units (ADUs).\nAssume detached and semi-detached ADUs of at least 600 square "
+    "feet are allowed, and no additional parking is required.\n"
+)
+TEXAS = (
+    "SYNTHETIC TEST BILL\nBy: Example H.B. No. 9999\nA BILL TO BE ENTITLED\n"
+    "AN ACT relating to accessory dwelling units.\n"
+    "BE IT ENACTED BY THE LEGISLATURE OF THE STATE OF TEXAS:\n"
+    "SECTION 1. Chapter 211, Local Government Code, is amended.\n"
+    "SECTION 2. This Act takes effect September 1, 2027.\n"
+)
+
+
+def test_a_text_that_is_not_a_bill_is_refused_with_the_reason(
+    client: TestClient,
+) -> None:
+    """Two handbook sentences are not a bill (live test 2026-11-28): refused, with
+    the marks a bill has, and nothing is stored."""
+    pid = new_project(client)
+    response = client.post(f"/api/projects/{pid}/bill/text", json={"text": HANDBOOK})
+    assert response.status_code == 422
+    assert response.json()["code"] == "not_a_bill"
+    assert "does not read as a bill" in response.json()["reason"]
+    assert client.get(f"/api/projects/{pid}").json()["bill"] is None
+
+
+def test_a_bill_web_page_url_points_to_its_bill_text_link(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bill's web page names its number but holds no text (live test 2026-11-28):
+    refused as not a bill, with a pointer to the page's Bill Text PDF link."""
+    page = b"<html><body><h1>SB 962</h1><p>Bill status and history</p></body></html>"
+    monkeypatch.setattr(projects, "URL_HANDLERS", (FakeHTTPS(page),))
+    pid = new_project(client)
+    url = "https://www.flsenate.gov/Session/Bill/2025/962"
+    response = client.post(f"/api/projects/{pid}/bill/url", json={"url": url})
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "not_a_bill" and "/BillText/" in body["reason"]
+    assert client.get(f"/api/projects/{pid}").json()["bill"] is None
+
+
+def test_another_states_bill_is_named_and_refused_until_its_pack_exists(
+    client: TestClient,
+) -> None:
+    pid = new_project(client)
+    response = client.post(f"/api/projects/{pid}/bill/text", json={"text": TEXAS})
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "state_not_supported"
+    assert "Texas" in body["reason"] and "Florida" in body["reason"]
+
+
+def test_a_stored_bill_carries_its_check(client: TestClient) -> None:
+    pid = new_project(client)
+    info = upload(client, pid, "adu.txt", ADU).json()
+    assert info["check"]["kind"] == "bill" and info["check"]["state"] == "Florida"
+    assert "bill title" in info["check"]["marks"]
 
 
 def test_replacing_the_bill_clears_the_draft_but_keeps_committed_versions(

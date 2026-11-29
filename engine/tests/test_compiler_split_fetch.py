@@ -243,3 +243,59 @@ def test_a_statute_fetch_passes_the_site_check_and_caches_the_real_page(
     )
     assert "166.04151" in text
     assert (tmp_path / "166.04151-2026.html").read_bytes() == PAGE
+
+
+def test_a_429_is_asked_again_with_backoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A site's rate limiter (HTTP 429, live test 2026-11-28) is asked again after
+    its Retry-After (capped) or the backoff steps; after the last step it says to
+    wait and try again."""
+    import urllib.error
+
+    from b2p.compiler import ingest
+
+    calls: list[str] = []
+    waits: list[float] = []
+
+    def fake(url: str, handlers: object, deadline: float, cookie: object = None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(
+                url, 429, "Too Many Requests", {"Retry-After": "60"}, None
+            )  # type: ignore[arg-type]
+        return b"%PDF-1.4 synthetic", url
+
+    monkeypatch.setattr(ingest, "_download", fake)
+    monkeypatch.setattr(ingest, "_sleep", waits.append)
+    url = "https://www.flsenate.gov/Session/Bill/2024/328/BillText/er/PDF"
+    assert ingest.fetch_url(url) == b"%PDF-1.4 synthetic"
+    assert len(calls) == 2 and waits == [ingest.RETRY_429_MAX_S]
+
+    calls.clear()
+    waits.clear()
+
+    def always(url: str, handlers: object, deadline: float, cookie: object = None):
+        calls.append(url)
+        raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ingest, "_download", always)
+    with pytest.raises(ingest.IngestError, match="still limiting requests"):
+        ingest.fetch_url(url)
+    assert waits == list(ingest.RETRY_429_WAITS_S)
+    assert len(calls) == len(ingest.RETRY_429_WAITS_S) + 1
+
+    calls.clear()
+    waits.clear()
+
+    def odd(url: str, handlers: object, deadline: float, cookie: object = None):
+        calls.append(url)
+        if len(calls) == 1:  # a Retry-After that is not a finite number
+            raise urllib.error.HTTPError(
+                url, 429, "Too Many Requests", {"Retry-After": "nan"}, None
+            )  # type: ignore[arg-type]
+        return b"%PDF-1.4 synthetic", url
+
+    monkeypatch.setattr(ingest, "_download", odd)
+    assert ingest.fetch_url(url) == b"%PDF-1.4 synthetic"
+    assert waits == [ingest.RETRY_429_WAITS_S[0]]

@@ -108,6 +108,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
     ),
     "b2p.compiler.ingest": (
         "HTML_START",
+        "BillCheck",
         "BillMetadata",
         "BillText",
         "IngestError",
@@ -323,6 +324,7 @@ if TYPE_CHECKING:
     )
     from b2p.compiler.ingest import (
         HTML_START,
+        BillCheck,
         BillMetadata,
         BillText,
         IngestError,
@@ -536,6 +538,7 @@ __all__ = [
     "Ask",
     "AssumptionSet",
     "BetaSweepRow",
+    "BillCheck",
     "BillMetadata",
     "BillText",
     "BoxIndex",

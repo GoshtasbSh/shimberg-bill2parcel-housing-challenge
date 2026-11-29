@@ -95,12 +95,14 @@ export function liveTransport(fetcher: typeof fetch = (...a) => fetch(...a)): Tr
       const qs = req.query ? `?${new URLSearchParams(req.query).toString()}` : "";
       const headers: Record<string, string> = { accept: "application/json" };
       if (req.method !== "GET") Object.assign(headers, CLIENT_HEADER);
-      if (req.body !== undefined) headers["content-type"] = "application/json";
+      // A file upload (FormData) sets its own multipart boundary; every other body is JSON.
+      const form = typeof FormData !== "undefined" && req.body instanceof FormData;
+      if (req.body !== undefined && !form) headers["content-type"] = "application/json";
       if (req.key !== undefined) headers[KEY_HEADER] = req.key;
       const res = await fetcher(`${API_BASE}${req.path.replace(/^\/api/, "")}${qs}`, {
         method: req.method,
         headers,
-        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        body: req.body === undefined ? undefined : form ? (req.body as FormData) : JSON.stringify(req.body),
         credentials: "same-origin",
       });
       const text = await res.text();
@@ -155,6 +157,12 @@ export function workbenchApi(t: Transport) {
     saveQuestions: (id: string, body: ProjectQuestions) => call<ProjectQuestions>("PUT", `${P}/questions`, { project_id: id }, { body }),
     billText: (id: string, text: string) => call<BillInfo>("POST", `${P}/bill/text`, { project_id: id }, { body: { text } }),
     billUrl: (id: string, url: string) => call<BillInfo>("POST", `${P}/bill/url`, { project_id: id }, { body: { url } }),
+    // Step 2 E (team lead 2026-11-28): any PDF, text or HTML file from the computer; the API checks it is a bill.
+    billFile: (id: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return call<BillInfo>("POST", `${P}/bill`, { project_id: id }, { body: form });
+    },
     // V28b (A1-2): with the user's choice the body names the provider and the key goes in the header of this one request.
     // Step 6: the AI roles ride in the same body; with none set the server uses its default roles.
     compile: (id: string, auth: { provider?: ProviderChoice; key?: string; roles?: Roles } = {}) => {

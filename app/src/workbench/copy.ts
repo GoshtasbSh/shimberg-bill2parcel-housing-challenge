@@ -99,6 +99,8 @@ export const NEW_COPY = {
   billText: "Bill text",
   billUrl: "Bill address (URL)",
   fetchBill: "Fetch the bill",
+  billFile: "Bill file (PDF, text or HTML) from your computer",
+  uploadBill: "Upload the bill",
   quoteChecked: "Quote found word for word",
   quoteNotChecked: "Quote not checked yet",
   fakeProvider: "fake replay",

@@ -111,7 +111,7 @@ echo "   label: $LABEL"
 json_post check-project POST /api/projects '{"title":"Walkthrough no-model check"}'
 expect 201
 CHECK=$(py 'd["id"]' "$BODY")
-json_post check-paste POST "/api/projects/$CHECK/bill/text" '{"text":"A short bill text that no fixture holds, for the walkthrough."}'
+json_post check-paste POST "/api/projects/$CHECK/bill/text" '{"text":"An act relating to a walkthrough check that no fixture holds.\nSection 1. Nothing."}'
 expect 201
 json_post check-compile POST "/api/projects/$CHECK/compile" '{}'
 if [ "$STATUS" != 409 ] || [ "$(py 'd["code"]' "$BODY")" != no_model ]; then
@@ -212,7 +212,7 @@ call too-large POST "/api/projects/$UP/bill" -F "file=@$WORK/files/big.pdf;type=
 expect 413
 
 step "13. a traversal file name gets a generated stored name"
-printf 'A small text bill uploaded under a hostile name.\n' > "$WORK/files/plain.txt"
+printf 'An act relating to a small text bill uploaded under a hostile name.\nSection 1. Nothing.\n' > "$WORK/files/plain.txt"
 call traversal POST "/api/projects/$UP/bill" -F "file=@$WORK/files/plain.txt;filename=../../evil.pdf;type=application/pdf"
 expect 201
 STORED=$(py 'd["stored_name"]' "$BODY")

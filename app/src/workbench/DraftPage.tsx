@@ -1,4 +1,4 @@
-// W2 Draft rules (AI) and W2b provider refused (/workbench/projects/:id/draft): add the bill (POST /bill/text or /bill/url), start a compile
+// W2 Draft rules (AI) and W2b provider refused (/workbench/projects/:id/draft): add the bill (POST /bill with a file, /bill/text or /bill/url), start a compile
 // (POST /compile, 202, then poll GET /jobs/{job_id}), the job's steps, Stop (POST /jobs/{id}/cancel) and the drafted rules so far.
 // W2b renders the ApiError {code, reason, items} of a refused compile, from the synchronous 409 or from a failed job, exactly as sent.
 // Session F5 made it (WP1). The model only proposes rules; a person decides every one on the review page.
@@ -50,6 +50,8 @@ function BillForm({ id, onDone }: { id: string; onDone: () => void }): React.JSX
   const api = useApi();
   const tid = useId();
   const uid = useId();
+  const fid = useId();
+  const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -69,6 +71,11 @@ function BillForm({ id, onDone }: { id: string; onDone: () => void }): React.JSX
   return (
     <Empty text={NEW_COPY.emptyDraft}>
       {error ? <ErrorBox error={error} compact /> : null}
+      <form className="wb-form" onSubmit={(e) => void send(e, () => (file ? api.billFile(id, file) : Promise.reject(new Error(NEW_COPY.billFile))))}>
+        <label htmlFor={fid}>{NEW_COPY.billFile}</label>
+        <input id={fid} type="file" accept=".pdf,application/pdf,.txt,text/plain,.html,.htm,text/html" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <Button kind="primary" size="m" type="submit" disabled={busy || !file}>{NEW_COPY.uploadBill}</Button>
+      </form>
       <form className="wb-form" onSubmit={(e) => void send(e, () => api.billText(id, text))}>
         <label htmlFor={tid}>{NEW_COPY.billText}</label>
         <textarea id={tid} rows={6} value={text} onChange={(e) => setText(e.target.value)} />

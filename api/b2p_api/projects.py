@@ -465,6 +465,25 @@ def read_bill_file(path: Path, settings: Settings | None = None) -> BillText:
     return read_bill(ingest.read_file(path), str(path), settings=settings)
 
 
+def refuse_non_bill(text: BillText) -> None:
+    """Refuse a text that is not a bill or a statute, and a bill or statute of a
+    state without a state pack (Step 2 E, team lead 2026-11-28: any PDF is read,
+    then checked); a text naming no state is read under the active pack."""
+    found = text.check
+    if found is None:
+        return
+    if found.kind == "not_a_bill":
+        raise Refusal(422, "not_a_bill", _sentence(found.reason))
+    if found.other_state:
+        raise Refusal(
+            422,
+            "state_not_supported",
+            f"This is a {found.state} {found.kind}. Bill2Parcel reads and runs "
+            f"{found.pack} bills only today; another state needs its own state pack "
+            "(parcels, zoning and permits).",
+        )
+
+
 def store_bill(
     s: Settings,
     project_id: str,
@@ -492,6 +511,7 @@ def store_bill(
         text = read_bill(data, url or stored, with_text=False, settings=s)
     except IngestError as exc:
         raise _ingest_refusal(exc) from None
+    refuse_non_bill(text)
     info = BillInfo(
         stored_name=stored,
         original_name=display_name(original),
@@ -502,6 +522,7 @@ def store_bill(
         uploaded_at=dt.datetime.now(dt.UTC),
         metadata=text.metadata,
         warnings=text.warnings,
+        check=text.check,
     )
     bills = folder / "bill"
     with store.project_lock(project_id):
@@ -556,12 +577,28 @@ def paste_bill(project_id: str, body: BillPaste, s: SettingsDep) -> BillInfo:
 def url_bill(project_id: str, body: BillUrl, s: SettingsDep) -> BillInfo:
     """Fetch a bill from an allowed Florida URL (checked first) and store it."""
     store.project_dir(s, project_id)
+    # A copied address often carries a space or newline around it (live test
+    # 2026-11-28): trimmed here; check_url still refuses any space inside it.
+    url = body.url.strip()
     try:
-        check_url(body.url)
-        data = fetch_url(body.url, handlers=URL_HANDLERS)
+        check_url(url)
+        data = fetch_url(url, handlers=URL_HANDLERS)
     except IngestError as exc:
         raise _ingest_refusal(exc) from None
-    return store_bill(s, project_id, data, original=body.url, url=body.url)
+    try:
+        return store_bill(s, project_id, data, original=url, url=url)
+    except Refusal as exc:
+        # A bill's web page names its number but holds no text (live test
+        # 2026-11-28): point to the page's bill text link.
+        if exc.error.code == "not_a_bill" and "/billtext/" not in url.lower():
+            raise Refusal(
+                exc.status,
+                exc.error.code,
+                exc.error.reason + " This address looks like a bill's web page, not "
+                "its text: open the page's Bill Text tab and use the PDF link (an "
+                "address with /BillText/ in it), or upload the PDF.",
+            ) from None
+        raise
 
 
 class BillLine(BaseModel):

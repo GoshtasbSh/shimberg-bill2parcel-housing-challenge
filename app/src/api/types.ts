@@ -1562,12 +1562,33 @@ export interface components {
             uncapped_today?: components["schemas"]["Level"] | null;
         };
         /**
+         * BillCheck
+         * @description Whether a text is a bill, a statute or neither, the marks found, and the state
+         *     it names (None: none or a tie).
+         */
+        BillCheck: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bill" | "statute" | "not_a_bill";
+            /** Marks */
+            marks: string[];
+            /** Pack */
+            pack?: string | null;
+            /** Reason */
+            reason: string;
+            /** State */
+            state: string | null;
+        };
+        /**
          * BillInfo
          * @description The stored bill; original_name is for display only and never used as a path.
          */
         BillInfo: {
             /** Bytes */
             bytes: number;
+            check?: components["schemas"]["BillCheck"] | null;
             /**
              * Kind
              * @enum {string}

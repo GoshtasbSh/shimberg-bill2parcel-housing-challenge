@@ -32,7 +32,8 @@ BILLS = Path(__file__).resolve().parents[2] / "engine/tests/fixtures/compiler/bi
 ADU = (BILLS / "synthetic-adu.txt").read_bytes()
 NAVIGATOR_URL = "https://api.ai.it.ufl.edu/v1"
 SENTINEL = "sk-test-SENTINEL-api-0000"
-OTHER = b"An act relating to something new; Section 1. Nothing.\n"
+# Two bill marks (a title and a numbered section) pass the bill check (Step 2 E).
+OTHER = b"An act relating to something new.\nSection 1. Nothing.\n"
 
 
 @pytest.fixture

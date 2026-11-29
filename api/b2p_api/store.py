@@ -17,7 +17,7 @@ import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from b2p.public import BillMetadata, atomic_write
+from b2p.public import BillCheck, BillMetadata, atomic_write
 from pydantic import BaseModel, ConfigDict
 
 from b2p_api.app import Refusal, Settings
@@ -49,6 +49,9 @@ class BillInfo(BaseModel):
     uploaded_at: dt.datetime
     metadata: BillMetadata | None
     warnings: list[str]
+    # Step 2 E: bill, statute or neither, and the state it names (None: stored
+    # before the check existed).
+    check: BillCheck | None = None
 
 
 class DraftInfo(BaseModel):

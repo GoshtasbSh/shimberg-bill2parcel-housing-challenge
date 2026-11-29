@@ -965,12 +965,77 @@
         "title": "BetaSweepRow",
         "type": "object"
       },
+      "BillCheck": {
+        "description": "Whether a text is a bill, a statute or neither, the marks found, and the state\nit names (None: none or a tie).",
+        "properties": {
+          "kind": {
+            "enum": [
+              "bill",
+              "statute",
+              "not_a_bill"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "marks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "array"
+          },
+          "pack": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "kind",
+          "marks",
+          "state",
+          "reason"
+        ],
+        "title": "BillCheck",
+        "type": "object"
+      },
       "BillInfo": {
         "description": "The stored bill; original_name is for display only and never used as a path.",
         "properties": {
           "bytes": {
             "title": "Bytes",
             "type": "integer"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "enum": [
