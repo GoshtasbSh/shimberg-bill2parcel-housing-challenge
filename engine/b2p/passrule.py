@@ -294,8 +294,9 @@ def load(*, path: Any = None, sha_path: Any = None) -> dict[str, Any]:
 # under it.
 # lead approved 2026-11-22, option_class_rule 2.0.0 smooth, e0 re-measured
 # on FGIO 2026-11-18; re-registered 2026-11-28 with pool_rule 1.0.0 (Step 2
-# session B, team lead approval; no Alachua value changes)
-APPROVED_SHA = "7a7a139852084a5cec2b99d45b5144299149b73b27f5de27a517ad099fcf9938"
+# session B, team lead approval; no Alachua value changes); again 2026-11-28 with
+# validation_rule 1.0.0 (Step 2 session D; no Alachua value changes)
+APPROVED_SHA = "481e67de44001f0349a5e5307ada0bfe8d56a9ae0cfa6e21b930035500031953"
 
 
 def require_sealed_read(

@@ -410,6 +410,56 @@ def pool_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> str:
     return version
 
 
+# Step 2 session D (team lead 2026-11-28): the spatial validation of Phase S.
+VALIDATION_RULE_VERSION = "1.0.0"
+_VALIDATION_TEXT = ("label", "folds", "scoring", "binomial_coverage", "mase")
+_MORAN_TEXT = ("residual", "weights", "statistic", "p_value", "seed_rule", "knn_rule",
+               "family")  # fmt: skip
+
+
+@dataclass(frozen=True)
+class ValidationRule:
+    """The registered validation_rule numbers (b2p.folds, b2p.moran)."""
+
+    version: str
+    nominal_coverage: float
+    permutations: int
+    seed: int
+    knn: int
+    alpha: float
+    min_counties: int
+
+
+def validation_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> ValidationRule:
+    """Return the registered validation_rule; refuse an edited protocol, a missing
+    block, another version, a missing method text or a number out of range."""
+    check(path, sha_path)
+    data: Any = parse_yaml(path.read_text(encoding="utf-8"), path.name)
+    raw = data.get("validation_rule") if isinstance(data, dict) else None
+    if not isinstance(raw, dict) or not isinstance(raw.get("moran"), dict):
+        raise ValueError("protocol: no validation_rule is registered")
+    version = str(raw.get("version"))
+    if version != VALIDATION_RULE_VERSION:
+        raise ValueError(
+            f"validation_rule version must be {VALIDATION_RULE_VERSION}: {version!r}"
+        )
+    m = raw["moran"]
+    for k, src in [(k, raw) for k in _VALIDATION_TEXT] + [(k, m) for k in _MORAN_TEXT]:
+        if not isinstance(src.get(k), str) or not src[k].strip():
+            raise ValueError(f"validation_rule: {k} must be a registered text")
+    rule = ValidationRule(
+        version=version, nominal_coverage=float(raw["nominal_coverage"]),
+        permutations=int(m["permutations"]), seed=int(m["seed"]),
+        knn=int(m["knn_check"]), alpha=float(m["family_alpha"]),
+        min_counties=int(m["min_counties"]),
+    )  # fmt: skip
+    if not (0 < rule.nominal_coverage < 1 and 0 < rule.alpha < 1
+            and rule.permutations >= 99 and rule.knn >= 1
+            and rule.min_counties >= 3):  # fmt: skip
+        raise ValueError(f"validation_rule: a number is out of range: {rule}")
+    return rule
+
+
 def _num(x: float) -> float | str | None:
     """A class elasticity for YAML: NaN (no units today) is null, -inf (the class
     empties at +10%) is the text "class emptied"."""

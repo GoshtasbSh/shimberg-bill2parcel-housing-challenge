@@ -79,7 +79,7 @@ def test_reproduce_still_matches_after_the_ref(folder: Path, data: Path) -> None
 
 
 def test_concurrent_adds_keep_every_ref(folder: Path) -> None:
-    ids = ["sobol_saltelli_jansen", "tornado_oat", "mase_vs_naive"] * 4
+    ids = list(analyses.REGISTRY) * 4  # every registered analysis (Step 2 D adds two)
     errors: list[BaseException] = []
 
     def add(i: str) -> None:

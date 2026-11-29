@@ -51,6 +51,32 @@ CITATIONS: Mapping[str, str] = MappingProxyType(
             "Hyndman and Koehler (2006) Int. J. Forecasting 22(4):679-688, section 3 "
             "(MASE against the naive forecast)"
         ),
+        # Step 2 session D (team lead 2026-11-28): opened and quoted 2026-11-28 by
+        # the session's research helper (docs/reports/v2/session-S2D.md).
+        "S2D-kupiec": (
+            "Kupiec (1995) Techniques for verifying the accuracy of risk measurement "
+            "models, FEDS 95-24 (J. Derivatives 3(2)), printed p.19 eq. (6): "
+            "proportion-of-failures likelihood ratio, chi-square 1 df; "
+            "https://fraser.stlouisfed.org/docs/publications/bog_feds/feds_1995-024.pdf"
+        ),
+        "S2D-moran": (
+            "PySAL esda.Moran (https://pysal.org/esda/stable/generated/esda.Moran.html "
+            "and esda/moran.py): I = n / S0 x z'Wz / z'z; esda/significance.py "
+            "calculate_significance: pseudo p = (M + 1) / (R + 1); R spdep moran.mc "
+            "(R/moran.R) the same rank rule"
+        ),
+        "S2D-weights": (
+            "libpysal API (https://pysal.org/libpysal/dev/api.html) Queen: polygons "
+            "that share at least one vertex; KNN: k nearest neighbours; R spdep "
+            "poly2nb queen=TRUE (one shared boundary point), nb2listw style W (row "
+            "standardised), knearneigh"
+        ),
+        "S2D-holm": (
+            "R stats p.adjust, method holm, citing Holm (1979) Scand. J. Statist. "
+            "6(2):65-70 (https://stat.ethz.ch/R-manual/R-devel/library/stats/html/"
+            "p.adjust.html); source src/library/stats/R/p.adjust.R: pmin(1, "
+            "cummax((n + 1 - i) * p[o]))"
+        ),
     }
 )
 

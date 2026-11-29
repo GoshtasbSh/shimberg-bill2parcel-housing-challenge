@@ -25,11 +25,12 @@ def test_the_v17_sections_the_v20_pre_registration_and_v26_pass_rule() -> None:
     """V17's three sections plus V20's thresholds, beta_source, e_prior (WP3c FIX3,
     test_e_prior.py) and beta_floor (test_preregistration.py); V26 adds pass_rule and
     V20-fit option_class_rule (test_fit_write.py); Step 2 B adds pool_rule
-    (test_fit_pool.py)."""
+    (test_fit_pool.py), Step 2 D validation_rule (test_validation_folds.py)."""
     assert set(protocol()) == {
         "schema_version", "axes", "dims", "methods_default",
         "thresholds", "beta_source", "e_prior", "adu_rate", "e0_treated_area",
-        "beta_rule", "pass_rule", "option_class_rule", "pool_rule", "beta_floor",
+        "beta_rule", "pass_rule", "option_class_rule", "pool_rule",
+        "validation_rule", "beta_floor",
     }  # fmt: skip
 
 

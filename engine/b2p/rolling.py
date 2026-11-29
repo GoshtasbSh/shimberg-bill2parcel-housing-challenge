@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 from scipy import stats  # type: ignore[import-untyped]
 
-from b2p import hazard, passrule, smooth
+from b2p import analyses, hazard, passrule, smooth
 
 Array = np.ndarray
 C = len(hazard.CLASSES)
@@ -91,6 +91,40 @@ class CellScore:
     crps_model: float
     crps_persistence: float
     upto: int
+    # Step 2 session D (protocol validation_rule): the predictive median buildings
+    # and its MASE-scaled absolute error (None when the naive scale is 0)
+    median: int = 0
+    scaled_error: float | None = None
+
+
+# MASE (Hyndman and Koehler 2006, section 3; analysis mase_vs_naive): the point
+# forecast is the predictive median (the absolute-error point), the naive in-sample
+# scale the mean absolute one-year change of the 5 BPS years before the origin (the
+# persistence window). Step 2 session D, protocol validation_rule.
+MASE_NOTE = (
+    "MASE vs the naive forecast (Hyndman and Koehler 2006, section 3): predictive "
+    "median buildings, scaled by the mean absolute one-year change of the 5 BPS years "
+    "before the origin; a cell whose 5 years are constant has no scale and is not "
+    "counted; diagnostic only, never the gate"
+)
+
+
+def predictive_median(f: Array) -> int:
+    """Return the smallest count whose cdf is at least 0.5 (f the cdf at 0..upto,
+    which reaches 1 within TAIL)."""
+    hit = np.flatnonzero(np.asarray(f) >= 0.5)
+    if hit.size == 0:
+        raise ValueError("the predictive cdf never reaches 0.5 within upto")
+    return int(hit[0])
+
+
+def scaled_error(y: int, point: int, members: Sequence[int]) -> float | None:
+    """Return |y - point| over the naive scale of members (analyses.mase on one
+    cell), None when members are constant (scale 0)."""
+    try:
+        return analyses.mase(np.array([y]), np.array([point]), np.asarray(members))
+    except ValueError:
+        return None
 
 
 def _upto(means: Array, size: float, y: int, members: Sequence[int]) -> int:
@@ -118,12 +152,15 @@ def score_cell(
     f = passrule.nb_mixture_cdf(means, size, upto)
     u = float(passrule.randomized_pit(f, np.array([int(y)]), rng)[0])
     fp = passrule.empirical_cdf(np.asarray(members, dtype=int), upto)
+    med = predictive_median(f)
     return CellScore(
         pit=u,
         covered=bool(passrule.covered80(np.array([u]))[0]),
         crps_model=passrule.crps_units(f, int(y), float(upb)),
         crps_persistence=passrule.crps_units(fp, int(y), float(upb)),
         upto=upto,
+        median=med,
+        scaled_error=scaled_error(int(y), med, members),
     )
 
 
@@ -200,7 +237,9 @@ def score_origin(
                       "pit": s.pit, "covered": s.covered,
                       "crps_model": s.crps_model,
                       "crps_persistence": s.crps_persistence,
-                      "median_units": float(np.median(fc.units[:, c]))})  # fmt: skip
+                      "median_units": float(np.median(fc.units[:, c])),
+                      "median_buildings": s.median,
+                      "scaled_error": s.scaled_error})  # fmt: skip
         model.append(s.crps_model)
         pers.append(s.crps_persistence)
         cov.append(s.covered)
@@ -233,6 +272,28 @@ def _blocks(rows: list[dict[str, Any]]) -> dict[str, Any]:
         out[name] = {"cells": len(cov),
                      "coverage": float(np.mean(cov)) if cov else None}  # fmt: skip
     return out
+
+
+def mase_block(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """MASE per class and pooled: the mean scaled error of the scored cells with a
+    naive scale (Hyndman and Koehler 2006, section 3), with the cells counted and
+    those left out (constant 5 years); MASE below 1 beats the naive forecast."""
+    per: dict[str, Any] = {}
+    every: list[float] = []
+    for name in hazard.CLASSES:
+        cells = [c for r in rows if r["run"] for c in r["cells"]
+                 if c["class"] == name and c["scored"]]  # fmt: skip
+        errs = [c["scaled_error"] for c in cells if c.get("scaled_error") is not None]
+        every += errs
+        per[name] = {"cells": len(errs), "no_scale": len(cells) - len(errs),
+                     "mase": float(np.mean(errs)) if errs else None}  # fmt: skip
+    return {
+        "analysis": analyses.ref("mase_vs_naive"),
+        "note": MASE_NOTE,
+        "classes": per,
+        "pooled": {"cells": len(every),
+                   "mase": float(np.mean(every)) if every else None},
+    }  # fmt: skip
 
 
 def _pooled(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -289,6 +350,7 @@ def run(
         "origins": rows,
         "blocks": _blocks(rows),
         "pooled": _pooled(rows),
+        "mase": mase_block(rows),
     }
 
 

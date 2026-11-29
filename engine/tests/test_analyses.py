@@ -34,7 +34,13 @@ def run_design(d: int, n: int, r: int, groups: list[list[int]]) -> analyses.Sobo
 
 def test_registry_entries_are_complete_and_cited() -> None:
     reg = analyses.REGISTRY
-    assert set(reg) == {"tornado_oat", "sobol_saltelli_jansen", "mase_vs_naive"}
+    assert set(reg) == {
+        "tornado_oat",
+        "sobol_saltelli_jansen",
+        "mase_vs_naive",
+        "binomial_coverage",
+        "residual_moran",
+    }  # Step 2 D
     analyses.check(reg)
     assert reg["sobol_saltelli_jansen"].citation_ids == ("A1-5a-8b",)
     assert reg["mase_vs_naive"].citation_ids == ("A1-5a-10",)
@@ -43,10 +49,12 @@ def test_registry_entries_are_complete_and_cited() -> None:
         assert e.contract and e.version == "1.0.0"
 
 
-def test_binomial_coverage_and_pit_are_not_registered() -> None:
-    # Kupiec 1995 / Christoffersen 1998 and Czado 2009 not opened (A2-M11).
-    assert "binomial_coverage" not in analyses.REGISTRY
+def test_pit_is_not_registered_and_binomial_cites_kupiec_only() -> None:
+    # Czado 2009 not opened (A2-M11); Kupiec 1995 opened in Step 2 D, Christoffersen
+    # 1998 not opened, so never cited.
     assert "pit" not in analyses.REGISTRY
+    assert analyses.REGISTRY["binomial_coverage"].citation_ids == ("S2D-kupiec",)
+    assert all("Christoffersen" not in v for v in methods.CITATIONS.values())
 
 
 def test_an_entry_without_a_citation_row_is_refused() -> None:
@@ -113,7 +121,7 @@ def test_cache_key_and_store(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="run_hash"):
         analyses.cache_key("../x", "mase_vs_naive")
     with pytest.raises(KeyError):
-        analyses.cache_key("ab" * 32, "binomial_coverage")
+        analyses.cache_key("ab" * 32, "pit")  # not registered
 
 
 def test_ref_names_a_registered_analysis_at_its_version() -> None:

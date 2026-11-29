@@ -1826,6 +1826,18 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("--bps", type=Path, default=None, help="permits-bps parquet")
     sh.add_argument("--out", type=Path, default=None,
                     help="folder (default validation/fitted)")  # fmt: skip
+    # Step 2 session D (team lead 2026-11-28, protocol validation_rule): the
+    # leave-county-out and leave-region-out folds of the statewide server.
+    fo = fit_sub.add_parser("folds", help="leave-county-out or leave-region-out "
+                            "fold plan with parcel shares")  # fmt: skip
+    fo.add_argument("--kind", choices=("county", "region"), required=True)
+    fo.add_argument(
+        "--parcels",
+        type=Path,
+        required=True,
+        help='json {"<fips>": parcel count} of the fold counties',
+    )
+    fo.add_argument("--out", type=Path, required=True, help="plan json to write")
     return parser
 
 
@@ -1853,6 +1865,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "sensitivity":
         return _other_county_run(args.folder, "sensitivity") or _sensitivity(args)
     if args.command == "fit":
+        if args.action == "folds":
+            from b2p import folds
+
+            return folds.cli_plan(args)
         if args.action in ("pool", "shrink"):
             from b2p import fit_pool
 

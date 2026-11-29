@@ -521,6 +521,31 @@ pool_rule:
   beta_cap: "the smallest stage-1 county beta cap (10 / sd(g), D-1.39 b), so every county's sweep shares its betas and stays inside its own cap"
   alpha_shrinkage: "county to RPC to state empirical Bayes per draw, class and sweep beta on the log-odds scale, the SAIPE weight of b2p.sales (sampling variance / (sampling variance + between variance)), the between variance by precision-weighted DerSimonian-Laird moments (the b2p.sales moments let one county with little history set it to 0); a county cell's sampling variance (1/m + k)/T, m its mean fit-year BPS buildings, k the NB overdispersion, T the fit years (pooled 2-4 cell: summed buildings, the larger k); the RPC cell is the mean of its counties, variance their spread / n; zero-history cells take the RPC value (D-1.3); unfit cells stay unfit"
 
+# The spatial validation of Phase S (06-DESIGN D-1.9; Step 2 session D, team lead
+# 2026-11-28; b2p.folds, b2p.moran, b2p.rolling, b2p.analyses). Run on the statewide
+# server only; every result is a diagnostic, never the gate or the sealed read.
+validation_rule:
+  version: 1.0.0
+  label: "team lead approval 2026-11-28 (PLAN-STEP2 session D); design choices, estimate"
+  folds: "leave-county-out for the shared keys (pool step shock sd, shares, beta cap: b2p fit pool on the other counties, the held-out county refitted under them); leave-region-out for the tuned keys (alpha shrinkage: the RPC and state cells and both between variances estimated on the counties outside the held-out regional planning council, s.186.512(1)(a)-(j) F.S., states/fl.yaml); every county held out exactly once; each fold carries its parcel share"
+  scoring: "each held-out county's rolling-origin backtest (b2p.rolling, origins of pass_rule) under its fold's refit; pooled coverage of the central 80% interval over all held-out cells and the parcel-weighted coverage (fold coverage x parcel share, shares renormalised over folds with a scored cell)"
+  binomial_coverage: "Kupiec (1995) proportion-of-failures LR, x = cells outside the central 80% interval, p* = 0.2, chi-square 1 df; exact two-sided binomial p as a check; cells of one origin are not independent, so diagnostic only"
+  nominal_coverage: 0.8
+  mase: "Hyndman and Koehler (2006) section 3: predictive median buildings, scaled by the mean absolute one-year change of the 5 BPS years before the origin (the persistence window); a constant window has no scale and is not counted"
+  moran:
+    residual: "per county, class and block (pass_rule blocks 2020-21, 2022-25) the mean normal score Phi^-1(PIT) of the scored cells, PIT clipped to [1e-12, 1 - 1e-12]"
+    weights: "queen contiguity (at least one shared vertex) on the county layer of app/src/map/geo/fl.topo.json (Census cb_2025_us_county_500k, EPSG:6439, coverage-simplified at 400 m with shared arcs), row-standardised (style W); a county with no neighbour among the tested counties is dropped"
+    statistic: "global Moran's I = n / S0 x z'Wz / z'z"
+    permutations: 9999
+    p_value: "pseudo p = (M + 1) / (R + 1), M the permutations with I at least the observed (alternative greater: alike residuals in neighbouring counties)"
+    seed: 20261128
+    seed_rule: "test k of the family in CLASSES x blocks order draws from SeedSequence([seed, k])"
+    knn_check: 4
+    knn_rule: "the same test on the 4 nearest county centroids (metres, ties by FIPS order), Holm within its own family; reported as a check, the queen family decides"
+    family: "the 4 classes x 2 blocks, Holm step-down (R stats p.adjust holm)"
+    family_alpha: 0.05
+    min_counties: 3
+
 # The beta floor e0 per option-rule method id (06-DESIGN D-1.39 (a); AMENDMENT-A2 A2-M6).
 # e0 is measured on fit-year vintage atoms with alpha refitted at beta = 0 (b2p.fit.floor),
 # written here by b2p.protocol.register_e0 before the beta sweep is registered and before

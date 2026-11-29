@@ -5,9 +5,11 @@ label) and an input contract; results are cached by (run_hash, id@version). It h
 the Saltelli design and the Saltelli first-order / Jansen total-order Sobol estimators
 with replicate standard errors (Puy, Lo Piano, Saltelli and Levin 2022, Tables 1-2;
 AMENDMENT-A1 A1-5a row 8b) and MASE against the naive forecast (Hyndman and Koehler
-2006, section 3; A1-5a row 10). binomial_coverage and PIT are not registered until
-their papers are opened. No new statistic: any result is a diagnostic only, never the
-gate. Session V26 (WP3) made it.
+2006, section 3; A1-5a row 10). Step 2 session D (team lead 2026-11-28) adds
+binomial_coverage (Kupiec 1995 eq. (6), opened 2026-11-28) and residual_moran
+(b2p.moran). PIT is not registered until its paper is opened, and Christoffersen
+(1998) is not cited (not opened). No new statistic: any result is a diagnostic only,
+never the gate. Session V26 (WP3) made it.
 """
 
 import json
@@ -18,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy import stats  # type: ignore[import-untyped]
+from scipy.special import xlogy  # type: ignore[import-untyped]
 
 from b2p import methods
 from b2p.draws import sobol_uniforms
@@ -51,6 +55,19 @@ REGISTRY: Mapping[str, Analysis] = {
         "mase_vs_naive", "1.0.0", ("A1-5a-10",),
         "observed and forecast counts of the backtest origins and the fit-year "
         "series for the naive scale; diagnostic only, never the gate",
+    ),
+    # Step 2 session D (team lead 2026-11-28, protocol validation_rule)
+    "binomial_coverage": Analysis(
+        "binomial_coverage", "1.0.0", ("S2D-kupiec",),
+        "covered and scored cell counts of the backtest (central 80% interval); "
+        "Kupiec proportion-of-failures LR against the nominal rate; diagnostic only, "
+        "never the gate (cells of one origin are not independent)",
+    ),
+    "residual_moran": Analysis(
+        "residual_moran", "1.0.0", ("S2D-moran", "S2D-weights", "S2D-holm"),
+        "per county, class and block the mean normal score of the backtest PIT; "
+        "Moran's I on queen weights (row-standardised, 9,999 permutations), kNN-4 "
+        "check, Holm across classes x blocks (D-1.9); diagnostic only",
     ),
 }  # fmt: skip
 
@@ -166,6 +183,34 @@ def mase(actual: Array, forecast: Array, train: Array) -> float:
         raise ValueError("refused: the naive in-sample scale is 0 (constant series)")
     err = np.abs(np.asarray(actual, float) - np.asarray(forecast, float))
     return float(err.mean()) / scale
+
+
+def binomial_coverage(covered: int, n: int, nominal: float) -> dict[str, Any]:
+    """Coverage test of n scored cells, covered of them inside the central interval
+    of nominal coverage: Kupiec's proportion-of-failures likelihood ratio LR =
+    -2 ln[(1 - p*)^(n - x) p*^x] + 2 ln[(1 - x/n)^(n - x) (x/n)^x], x = n - covered
+    failures, p* = 1 - nominal, chi-square 1 df (Kupiec 1995 eq. (6)); 0 ln 0 = 0.
+    The exact two-sided binomial p (scipy.stats.binomtest) is given as a check (a
+    design choice, no opened source). Refuse n < 1 or covered outside 0..n."""
+    if n < 1 or not 0 <= covered <= n:
+        raise ValueError(f"refused: covered {covered} of n {n}")
+    if not 0.0 < nominal < 1.0:
+        raise ValueError(f"refused: nominal coverage {nominal}")
+    x = n - covered
+    ps = 1.0 - nominal
+    ph = x / n
+    lr = float(-2.0 * (xlogy(n - x, 1.0 - ps) + xlogy(x, ps))
+               + 2.0 * (xlogy(n - x, 1.0 - ph) + xlogy(x, ph)))  # fmt: skip
+    lr = max(lr, 0.0)  # rounding below 0 at x / n = p*
+    return {
+        "cells": int(n),
+        "covered": int(covered),
+        "coverage": covered / n,
+        "nominal": float(nominal),
+        "kupiec_lr": lr,
+        "kupiec_p": float(stats.chi2.sf(lr, 1)),
+        "exact_p": float(stats.binomtest(int(covered), int(n), nominal).pvalue),
+    }
 
 
 def ref(analysis_id: str) -> str:

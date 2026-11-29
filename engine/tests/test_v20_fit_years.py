@@ -73,7 +73,7 @@ def test_the_cli_takes_fit_years_and_defaults_to_the_v20_fit() -> None:
 
 def test_the_registered_fit_file_is_unchanged_by_the_parameter() -> None:
     # the default label is the one in the committed fitted file (f3349e13, rebound
-    # to d3f4ec28 by Step 2 session B: protocol_sha only)
+    # by Step 2 sessions B and D: protocol_sha only)
     root = Path(__file__).resolve().parents[2]
     path = next((root / "validation/fitted").glob("12001-*.json"))
     import json

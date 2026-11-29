@@ -296,6 +296,34 @@ def test_the_tool_refuses_an_empty_origin_list(
     assert "no origins" in capsys.readouterr().err
 
 
+def test_the_tool_keeps_alachua_only_off_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Step 2 session D: a held-out county of a fold, read only on the server (A3)
+    tool = _tool()
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    monkeypatch.setattr(tool, "data_dir", _no_read)
+    argv = ["--out", str(tmp_path), "--real-ok", "--county", "12003"]
+    assert tool.main(argv) == 2
+    assert "rule A3" in capsys.readouterr().err
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    with pytest.raises(_Read):
+        tool.main(argv)
+
+
+def test_mase_block_counts_cells_with_and_without_a_scale() -> None:
+    cells = [
+        {"class": "1-unit", "scored": True, "scaled_error": 0.5},
+        {"class": "1-unit", "scored": True, "scaled_error": None},
+        {"class": "5+ units", "scored": True, "scaled_error": 1.5},
+    ]
+    got = rolling.mase_block([{"run": True, "cells": cells}])
+    assert got["classes"]["1-unit"] == {"cells": 1, "no_scale": 1, "mase": 0.5}
+    assert got["classes"]["2-units"]["mase"] is None
+    assert got["pooled"] == {"cells": 2, "mase": 1.0}
+    assert got["analysis"] == "mase_vs_naive@1.0.0"
+
+
 def test_empty_years_and_origins_are_clear_refusals(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no years"):
         rolling.read_counts(_bps(tmp_path), "12001", [])

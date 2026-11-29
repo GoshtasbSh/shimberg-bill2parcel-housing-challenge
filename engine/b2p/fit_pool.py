@@ -336,26 +336,41 @@ def _mean_var(x: Any) -> tuple[Any, Any, Any]:
     return mean, var, n
 
 
-def shrink_cells(alpha: Any, var: Any, county_rpc: Sequence[str]) -> tuple[Any, Any]:
+def shrink_cells(
+    alpha: Any, var: Any, county_rpc: Sequence[str], fit: Any = None
+) -> tuple[Any, Any]:
     """Shrink alpha (counties, draws, classes) county to RPC to state, per draw and
     class; var (counties, classes) is each county cell's sampling variance (inf: no
     history). The RPC cell is the mean of its counties' alphas with history, its
     variance their spread / n (inf with fewer than two); the state cell is the mean
     over counties with history. A zero-history cell (alpha -inf or var inf) takes the
     RPC value, or keeps -inf when no level has history; an unfit cell (NaN) stays
-    NaN and is left out of the means. Returns (alpha, weight on the prior)."""
+    NaN and is left out of the means. Returns (alpha, weight on the prior).
+
+    fit (counties,) bool, Step 2 session D (leave-county-out, leave-region-out;
+    protocol validation_rule): only these counties estimate the RPC and state cells
+    and both between variances; the others are shrunk toward them with their own
+    direct value and variance, as a held-out county. A held-out RPC (no fit county)
+    takes the state cell as its prior. None: every county (the pooled fit)."""
     a = np.asarray(alpha, dtype=np.float64)
     v = np.broadcast_to(np.asarray(var, dtype=np.float64)[:, None, :], a.shape)
     reg = np.asarray(county_rpc, dtype=object)
     has = np.isfinite(a) & np.isfinite(v)
     d = np.where(has, a, np.nan)
     vv = np.where(has, v, np.inf)
+    if fit is None:
+        de, ve = d, vv  # the pooled fit: unchanged arrays
+    else:
+        m = np.asarray(fit, dtype=bool).reshape((-1,) + (1,) * (a.ndim - 1))
+        if m.shape[0] != a.shape[0] or not m.any():
+            raise ValueError("shrink: fit must mark one or more of the counties")
+        de, ve = np.where(m, d, np.nan), np.where(m, vv, np.inf)
     rids = sorted(set(reg))
-    state = _mean_var(d)[0]  # (draws, classes)
+    state = _mean_var(de)[0]  # (draws, classes)
     rpc_d = np.full((len(rids),) + a.shape[1:], np.nan)
     rpc_v = np.full_like(rpc_d, np.inf)
     for i, r in enumerate(rids):
-        mean, spread, n = _mean_var(d[reg == r])
+        mean, spread, n = _mean_var(de[reg == r])
         rpc_d[i] = mean
         rpc_v[i] = np.where(n >= 2, spread / np.maximum(n, 1), np.inf)
     rpc_est = np.empty_like(rpc_d)
@@ -370,7 +385,7 @@ def shrink_cells(alpha: Any, var: Any, county_rpc: Sequence[str]) -> tuple[Any, 
     w = np.empty_like(a)
     for idx in np.ndindex(a.shape[1:]):
         sl = (slice(None),) + idx
-        tau = between_variance(d[sl], vv[sl])
+        tau = between_variance(de[sl], ve[sl])
         out[sl], w[sl] = shrink(d[sl], vv[sl], prior[sl], tau)
     # unfit stays unfit; a cell with no history and no prior keeps its value (-inf)
     out = np.where(np.isnan(a), np.nan, out)
@@ -494,7 +509,7 @@ def _regions() -> dict[str, str]:
     return dict(states.active().county_region)
 
 
-def _gate(counties: Sequence[str]) -> None:
+def statewide_gate(counties: Sequence[str]) -> None:
     """Alachua only off the statewide server (rule A3), as every fetch and fit."""
     from b2p import fetch_scope
 
@@ -508,7 +523,7 @@ def _gate(counties: Sequence[str]) -> None:
 def cli_pool(args: Any) -> int:
     """b2p fit pool: the shared settings of the stage-1 files, written to --out."""
     paths = [Path(p) for p in args.files]
-    _gate([p.stem.partition("-")[0] for p in paths])
+    statewide_gate([p.stem.partition("-")[0] for p in paths])
     p = pool(paths, Path(args.bps) if args.bps else _bps_default(), _regions())
     out = write_pool(p, Path(args.out))
     print(json.dumps({"pool": str(out), "counties": len(p.counties),
@@ -520,7 +535,7 @@ def cli_pool(args: Any) -> int:
 def cli_shrink(args: Any) -> int:
     """b2p fit shrink: the stage-2 files with alpha shrunk, written to --out."""
     p = read_pool(Path(args.pool))
-    _gate(p.counties)
+    statewide_gate(p.counties)
     paths = [Path(x) for x in args.files]
     files = [_load(x, protocol.PROTOCOL, protocol.SHA_FILE, False) for x in paths]
     names = {f.county_fips: x.name for f, x in zip(files, paths, strict=True)}
