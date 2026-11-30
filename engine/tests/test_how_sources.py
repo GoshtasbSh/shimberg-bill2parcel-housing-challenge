@@ -84,3 +84,39 @@ def test_every_equation_cites_a_source_or_the_design_choice_label() -> None:
 def test_no_em_dash_in_the_sources() -> None:
     blob = repr(hazard.how_sources())
     assert "\u2014" not in blob and "\u2013" not in blob
+
+
+# Live test 2026-11-30 BUG-28 (fix round F2): the How it works page speaks in the same
+# plain words as the Methods tab: the generated file carries no internal decision id,
+# the logit steps cite Train, and the default option rule is not called a design choice.
+_INTERNAL_ID = r"\bD-\d+\.\d+|A1-5a|A2-M\d|AMENDMENT-A\d|protocol\.yaml|team lead, 2026"
+
+
+def test_the_generated_how_it_works_text_is_plain() -> None:
+    import re
+
+    text = tool().render()
+    body = text.split("export const MODEL_EQUATIONS", 1)[1]
+    assert re.findall(_INTERNAL_ID, body) == []
+    eqs = tool().plain_sources()["equations"]
+    weigh = next(e for e in eqs if "weighs in" in e["title"])
+    assert "eq. 3.6 p.36" in weigh["source"] and "eq. 3.10 p.55" in weigh["source"]
+    assert "design choice" not in weigh["source"].lower()
+    margin = eqs[0]["source"]
+    assert "Dashboard-Brief-Final.pdf" in margin and "endnote 24 p.22" in margin
+    five = next(e for e in eqs if "five years" in e["title"])
+    assert "(1 - (1 - P_adu)^5) x (1 - P)^5" in five["formula"]
+    rows = {r["method"]: r for r in tool().plain_sources()["methods"]}
+    assert rows["smooth_max"]["status"] == "sourced"
+    assert "eq. 3.10 p.55" in rows["smooth_max"]["citation"]
+    assert "team estimate" in rows["bebr_identity"]["citation"]
+    assert rows["max_units"]["status"] == methods.DESIGN_CHOICE
+
+
+def test_the_plain_text_has_one_source_with_the_methods_tab() -> None:
+    from b2p.public import method_catalog
+
+    cat = {e["title"]: e for e in method_catalog()["equations"]}
+    for e in tool().plain_sources()["equations"]:
+        assert e["source"] == cat[e["title"]]["source"], e["title"]
+        assert e["formula"] == cat[e["title"]]["formula"], e["title"]

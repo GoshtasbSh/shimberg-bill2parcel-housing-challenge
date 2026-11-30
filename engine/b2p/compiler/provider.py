@@ -20,6 +20,7 @@ import json
 import os
 import re
 import string
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -373,6 +374,56 @@ def _content(body: bytes, host: str) -> str:
     return content
 
 
+_usage_seen = threading.local()
+
+
+def _count(value: object) -> int | None:
+    """A token count the host gave: a whole number of 0 or more, else None."""
+    ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return value if ok else None  # type: ignore[return-value]
+
+
+def _usage(body: bytes) -> tuple[int | None, int | None, int | None]:
+    """(prompt, completion, total) tokens from the host reply's "usage" object
+    (OpenAI prompt_tokens/completion_tokens/total_tokens; Anthropic input_tokens/
+    output_tokens). A count the host does not give is None; nothing is estimated and
+    no content is read (live test 2026-11-30 BUG-15)."""
+    try:
+        usage = json.loads(body).get("usage")
+    except (ValueError, RecursionError, AttributeError):
+        return None, None, None
+    if not isinstance(usage, dict):
+        return None, None, None
+    prompt = _count(usage.get("prompt_tokens", usage.get("input_tokens")))
+    done = _count(usage.get("completion_tokens", usage.get("output_tokens")))
+    total = _count(usage.get("total_tokens"))
+    if total is None and prompt is not None and done is not None:
+        total = prompt + done
+    return prompt, done, total
+
+
+def take_usage() -> tuple[int | None, int | None, int | None] | None:
+    """The (prompt, completion, total) tokens of the last host reply this thread read
+    through chat_provider, or None when no reply came since the last call. Reading
+    clears it, so a request that never reached a host cannot reuse an old count."""
+    seen = getattr(_usage_seen, "value", None)
+    _usage_seen.value = None
+    return seen
+
+
+# J10 round 3 (live test 2026-11-30 BUG-15): HTTP posts this thread sent through
+# chat_provider since take_posts last read them, the json_object re-post after a
+# refused schema and posts that failed included. A count only: nothing else changes.
+_posts_seen = threading.local()
+
+
+def take_posts() -> int:
+    """The HTTP posts this thread sent since the last call; reading clears it."""
+    seen = int(getattr(_posts_seen, "value", 0))
+    _posts_seen.value = 0
+    return seen
+
+
 def parse_content(content: str) -> dict[str, object]:
     """Parse the model text as one JSON object (a code fence allowed) or raise."""
     text = content.strip()
@@ -562,6 +613,7 @@ def chat_provider(
 
     def post(request: ChatRequest, response_format: dict[str, Any] | None) -> bytes:
         """One call; raises _SchemaRefused when a json_schema is refused by name."""
+        _posts_seen.value = getattr(_posts_seen, "value", 0) + 1
         body = build(config.model, request, response_format)
         deadline = time.monotonic() + timeout_s
         # One HTTP guard (ARCH-6): the watchdog shuts the socket at the deadline,
@@ -633,6 +685,7 @@ def chat_provider(
             raw = post(request, response_format)
         if modes is not None:
             modes[mode] += 1
+        _usage_seen.value = _usage(raw)
         key = config.api_key
         if key.get_secret_value() and key.get_secret_value().encode("utf-8") in raw:
             raise AnswerError("answer echoes the credential")
@@ -647,6 +700,38 @@ def chat_provider(
 
 MAX_MODELS = 500
 
+# Live test 2026-11-30 BUG-3: the Settings readers pick chat models only. A host's own
+# model type field decides when the host gives one: Together "type" (chat, language,
+# code, image, embedding, moderation, rerank, ...), Mistral
+# "capabilities.completion_chat", OpenRouter "architecture.output_modalities" (each
+# host's list-models API reference). Anthropic's "type" is always "model" and says
+# nothing. With no such field, a name list of known non-chat families drops the model
+# (an estimate from model names, not a host field): image (flux, dall-e, gpt-image,
+# imagen, stable diffusion, sdxl), speech (whisper, kokoro, tts, transcribe),
+# embeddings, rerankers and moderation models.
+NON_CHAT_TYPES = frozenset(
+    {"embedding", "image", "audio", "moderation", "rerank", "transcribe", "tts"}
+)
+NON_CHAT_NAME = re.compile(
+    r"embed|whisper|kokoro|flux|dall-e|gpt-image|imagen|stable-diffusion|sdxl"
+    r"|moderation|transcribe|rerank|(?:^|[-_./:])tts(?:[-_./:0-9]|$)"
+)
+
+
+def is_chat_model(entry: Mapping[str, Any]) -> bool:
+    """True when one GET /models entry is a chat model (see NON_CHAT_TYPES)."""
+    kind = entry.get("type")
+    if isinstance(kind, str) and kind.lower() in NON_CHAT_TYPES:
+        return False
+    caps = entry.get("capabilities")
+    if isinstance(caps, dict) and caps.get("completion_chat") is False:
+        return False
+    arch = entry.get("architecture")
+    out = arch.get("output_modalities") if isinstance(arch, dict) else None
+    if isinstance(out, list) and "text" not in out:
+        return False
+    return NON_CHAT_NAME.search(str(entry["id"]).lower()) is None
+
 
 def list_models(
     config: ProviderConfig,
@@ -655,7 +740,8 @@ def list_models(
     handlers: Sequence[urllib.request.BaseHandler] = (),
 ) -> list[str]:
     """The model ids the host's GET /models lists (OpenAI-compatible and Anthropic
-    both answer {"data": [{"id": ...}]}), sorted, at most MAX_MODELS. Step 6 of the
+    both answer {"data": [{"id": ...}]}), chat models only (is_chat_model), sorted,
+    at most MAX_MODELS. Step 6 of the
     extraction proof plan: the Settings roles pick from this live list. The same
     guard as a chat call (allowlisted host, size cap, deadline, no redirect)."""
     endpoint = check_base_url(config.base_url)
@@ -691,7 +777,11 @@ def list_models(
         raise ProviderError(failure)
     try:
         data = json.loads(raw)
-        ids = [str(m["id"]) for m in data["data"] if isinstance(m, dict)]
+        ids = [
+            str(m["id"])
+            for m in data["data"]
+            if isinstance(m, dict) and is_chat_model(m)
+        ]
     except (ValueError, KeyError, TypeError) as exc:
         raise ProviderError(f"{endpoint.host} sent no model list") from exc
     return sorted(set(ids))[:MAX_MODELS]

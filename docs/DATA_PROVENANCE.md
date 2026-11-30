@@ -300,7 +300,7 @@ Each layer's fetch converts the source to Parquet with the fields below, keyed b
 - Fetch: `None`; coverage: none.
 - Join key: parcel_id.
 - Fields kept (0): .
-- Used by engine steps: pro_forma.
+- Used by engine steps: none.
 
 ## `rents-acs`
 
@@ -618,6 +618,7 @@ Quoted from each layer manifest's known_limits.
 ## `property-insurance`
 
 - No statewide parcel-level insurance source chosen yet.
+- NOT FOUND: no property insurance premium is read from this layer, and the pro forma does not use it. The pro forma reads flood insurance from nfip-policies (OpenFEMA NFIP Redacted Policies v3) and wind insurance from oir-premiums (OIR average homeowners premium, PROXY) in b2p.insurance (D-1.18). Where a parcel's insurance part is NOT FOUND, its option is not computed, never priced at $0 insurance (V20-overlap).
 
 ## `rents-acs`
 

@@ -3,6 +3,8 @@
 // rows; the page never subtracts two percentiles and makes no diff call. Session F5 made it (WP3); Publish stays locked (V28 owns the unlock).
 // Session V27 (F6): the lever sliders (GET levers, V25 evaluate, saved points, the job lane; one lever moves at a time and the figure shows
 // the shown point), the exact-point chip (hidden while re-running) and the D-3.2 re-running line. The between-points job stays figma only.
+// Live test 2026-11-30 (J6, BUG-31 and BUG-32): Not modeled scenarios, the legacy stamp, the never-blank levers tab, missing-input reasons,
+// the baseline level beside the Census BPS permits the run read, the tier legend and county names.
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router";
 import { vocabLabel } from "../api/vocab";
@@ -26,7 +28,7 @@ import { COPY, NEW_COPY, RUN_FIGMA, RUN_FIGMA_RERUNNING } from "./copy";
 import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor } from "./Shell";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
-import { TierMap } from "./TierMap";
+import { TierLegend, TierMap } from "./TierMap";
 import { countyTotal, MapCanvas, PlaceCard, PlaceRank, usePlaceMap } from "./PlaceMap";
 import "./workbench.css";
 
@@ -36,6 +38,26 @@ const FIG = `${C}/Frame[0]/Figure (live)[0]`;
 
 /** A whole number as the engine sent it, grouped ("1,234", "-56"); formatting only, no arithmetic on two values. */
 export const num = (n: number): string => Math.round(n).toLocaleString("en-US");
+
+/**
+ * J6: RunDetail and county fields the API sends since job J3 (api/b2p_api/runs.py), read through these local types so the page compiles
+ * before and after the OpenAPI types are regenerated (types.ts is generated, never hand-edited).
+ */
+type NotModeled = { scenario: string; approved: number; clauses: Array<{ id: string; field: string; clause: string }> };
+type BpsAnchor = { county_fips: string; first_year: number; last_year: number; units: number; per_year: number; ceiling_per_year: number; ceiling_binding: string; source_urls: string[] };
+type RunExtras = {
+  legacy_model?: string | null;
+  not_modeled?: NotModeled[];
+  missing_inputs?: Array<{ scenario: string; field: string; parcels: number }>;
+  bps_anchors?: BpsAnchor[];
+  // F2 (J-SIM heavy tail): per scenario, the mean of the state's today and bill level draws, read by the API from outcome_draws.parquet.
+  level_means?: Record<string, { today: number; bill: number }>;
+};
+const extras = (run: RunDetail): RunExtras => run as RunExtras;
+const countyName = (r: CountyResult): string | null => r.county_name ?? null;
+const MISSING_TOP = 5;
+/** J6 BUG-31: the scenario's not-modeled row (no approved clause reaches the model), or null; figma mode draws none. */
+const notModeledOf = (run: RunDetail, scenario: string): NotModeled | null => (FIGMA ? null : ((extras(run).not_modeled ?? []).find((n) => n.scenario === scenario) ?? null));
 
 export function headline(s: StateResult): string {
   return partialPrefix(s) + NEW_COPY.headline(num(Math.abs(s.median)), num(s.p10), num(s.p90), s.median < 0);
@@ -71,7 +93,7 @@ export function RunStrip({ s, figmaKey }: { s: StateResult; figmaKey?: string })
 
 const backtestText = (b: boolean | null): string => (b === null ? vocabLabel("terms", "not_backtested") : b ? vocabLabel("stamp", "backtest_passed") : vocabLabel("stamp", "backtest_not_passed"));
 
-function Counties({ rows }: { rows: CountyResult[] }): React.JSX.Element {
+function Counties({ rows, notModeled = false }: { rows: CountyResult[]; notModeled?: boolean }): React.JSX.Element {
   const cap = useId();
   if (!rows.length) return <Empty text={NEW_COPY.emptyCounties} />;
   return (
@@ -84,12 +106,12 @@ function Counties({ rows }: { rows: CountyResult[] }): React.JSX.Element {
         <tbody>
           {rows.map((r) => (
             <tr key={r.county_fips}>
-              <th scope="row">{r.county_fips}</th>
-              <td>{r.median === null ? (r.no_estimate_reason ?? "") : num(r.median)}</td>
-              <td>{r.p10 === null || r.p90 === null ? "" : `${num(r.p10)} to ${num(r.p90)}`}</td>
+              <th scope="row">{countyName(r) ? `${countyName(r)} (${r.county_fips})` : r.county_fips}</th>
+              <td>{notModeled ? NEW_COPY.notModeledCell : r.median === null ? (r.no_estimate_reason ?? "") : num(r.median)}</td>
+              <td>{notModeled || r.p10 === null || r.p90 === null ? "" : `${num(r.p10)} to ${num(r.p90)}`}</td>
               <td>{vocabLabel("coverage_tier", r.coverage_tier)}</td>
               <td>{backtestText(r.backtest_pass)}</td>
-              <td>{num(r.parcels_affected)}</td>
+              <td>{notModeled ? "" : num(r.parcels_affected)}</td>
             </tr>
           ))}
         </tbody>
@@ -97,9 +119,6 @@ function Counties({ rows }: { rows: CountyResult[] }): React.JSX.Element {
     </div>
   );
 }
-
-// The engine's last funnel stage is a key (engine/b2p/aggregate.py LAST_STAGE); the page says what it is (lead walk 2026-11-23).
-const STAGE_LABEL: Record<string, string> = { permits_authorized_median: "homes permitted under the bill, 5 years (median)" };
 
 /** Lead walk 2026-11-23: one county's ADU line (adu.json, D-1.41) in words; ADUs are never part of the permits change above it. */
 function aduLine(r: NonNullable<RunDetail["adu"]>[number]): string {
@@ -110,13 +129,53 @@ function aduLine(r: NonNullable<RunDetail["adu"]>[number]): string {
   return `${r.units_basis}: ${dir}; in 8 of 10 futures between ${num(whole(r.p10))} and ${num(whole(r.p90))}. ${r.label}.`;
 }
 
-function Funnel({ stages }: { stages: FunnelStage[] }): React.JSX.Element {
+/** J6 BUG-32 (2): the top NOT FOUND fields behind "missing inputs" with their parcel counts, largest first; "" when the run sent none. */
+function missingWhy(run: RunDetail, scenario: string): string {
+  const rows = (extras(run).missing_inputs ?? []).filter((r) => r.scenario === scenario);
+  const top = [...rows].sort((a, b) => b.parcels - a.parcels).slice(0, MISSING_TOP);
+  return top.length ? NEW_COPY.missingWhy(top.map((r) => `${r.field} ${num(r.parcels)}`).join("; ")) : "";
+}
+
+function Funnel({ stages, why }: { stages: FunnelStage[]; why: string }): React.JSX.Element {
   const head = useId();
   return (
     <section className="wb-card wb-funnel" aria-labelledby={head}>
       <h2 id={head}>{NEW_COPY.funnel}</h2>
-      <ul>{stages.map((f) => <li key={f.name}><span>{STAGE_LABEL[f.name] ?? f.name}</span><strong>{num(f.count)}</strong></li>)}</ul>
+      <ul>{stages.map((f) => <li key={f.name}><span>{f.name}</span><strong>{num(f.count)}</strong></li>)}</ul>
+      {why ? <p className="wb-fnote">{why}</p> : null}
     </section>
+  );
+}
+
+/**
+ * J6 BUG-32 (4): the baseline level (homes permitted without the bill, the engine's today band) with its calibration state, and each
+ * Census BPS anchor the run's demand ceiling read with its source files. Values as the API sent them; none derived from two others.
+ */
+function Baseline({ run, s, names, notModeled }: { run: RunDetail; s: StateResult; names: Map<string, string>; notModeled: boolean }): React.JSX.Element | null {
+  const x = extras(run);
+  const anchors = x.bps_anchors ?? [];
+  const bill = notModeled ? null : (s.bill ?? null); // round 2: a not-modeled scenario's bill level is no tested effect
+  if (!s.today && !bill && !anchors.length && !x.legacy_model) return null;
+  const mean = x.level_means?.[s.scenario]?.today;
+  const billMean = x.level_means?.[s.scenario]?.bill;
+  const calib = x.legacy_model ? NEW_COPY.uncalibrated : anchors.length ? NEW_COPY.calibrated : NEW_COPY.noBps;
+  return (
+    <>
+      {s.today ? <p className="wb-fnote">{NEW_COPY.baselineLevel(num(s.today.median), num(s.today.p10), num(s.today.p90), run.manifest.horizon_years, mean === undefined ? undefined : num(mean))}</p> : null}
+      {bill ? <p className="wb-fnote">{NEW_COPY.billLevel(num(bill.median), num(bill.p10), num(bill.p90), run.manifest.horizon_years, billMean === undefined ? undefined : num(billMean))}</p> : null}
+      <p className="wb-fnote">{calib}</p>
+      {anchors.map((a) => (
+        <p key={a.county_fips} className="wb-fnote">
+          {NEW_COPY.bpsAnchor(names.get(a.county_fips) ?? a.county_fips, a.first_year, a.last_year, num(a.units), num(a.per_year))} {NEW_COPY.bpsCeiling(num(a.ceiling_per_year), a.ceiling_binding)}
+          {a.source_urls.map((u) => (
+            <Fragment key={u}>
+              {" "}
+              <a href={u} target="_blank" rel="noreferrer">{/co(\d{4})a\.txt/.exec(u)?.[1] ?? NEW_COPY.bpsSource}</a>
+            </Fragment>
+          ))}
+        </p>
+      ))}
+    </>
   );
 }
 
@@ -160,13 +219,17 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
   const counties = useLoad(() => api.runCounties(projectId, run.manifest.run_id, scenario), [api, projectId, run.manifest.run_id, scenario]);
   const funnel = useLoad(() => api.runFunnel(projectId, run.manifest.run_id, scenario), [api, projectId, run.manifest.run_id, scenario]);
   const navigate = useNavigate();
+  const rows = counties.state === "ready" ? counties.data : [];
+  const names = new Map(rows.flatMap((r) => (countyName(r) ? [[r.county_fips, countyName(r) as string] as const] : [])));
   const s0 = run.state.find((x) => x.scenario === scenario) ?? null;
   // F6: a settled point other than the run's own replaces the run's median and range (each value as the engine sent it for that point).
   const s = s0 && live.shown && live.shown.median !== null && live.shown.p10 !== null && live.shown.p90 !== null ? { ...s0, median: live.shown.median, p10: live.shown.p10, p90: live.shown.p90 } : s0;
+  // J6 BUG-31: no approved clause of this scenario reaches the model, so its 0 is no tested effect: no range, strip or exact chip.
+  const nm = notModeledOf(run, scenario);
   const o = live.busy ? 1 : 0; // the re-running frame puts its line first, so the overline and reset rows move down one
   const Undo = FIGMA_ICONS.undo;
   const over = FIGMA ? RUN_FIGMA.overline : NEW_COPY.overline(run.manifest.horizon_years);
-  const head = s ? designOr(frame, FIG, headline(s)) : "";
+  const head = nm ? (nm.approved === 0 ? NEW_COPY.notModeledNone : NEW_COPY.notModeled(nm.clauses.length, nm.approved)) : s ? designOr(frame, FIG, headline(s)) : "";
   const resetText = FIGMA ? designOr(frame, `${FIG}/Frame[${o + 1}]`, "") : s0 ? NEW_COPY.leverReset(num(s0.median)) : "";
   // V30 (LEAD DECISION 2026-11-16): "not passed" only for a backtest that ran; pooled false with no county result is "not run yet".
   const runBt = runBacktestState(s?.pooled_gate_passed, counties.state === "ready" ? counties.data.map((r) => r.backtest_pass) : []);
@@ -188,13 +251,18 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
       <div className="wb-fover" {...fk(k(`${FIG}/Frame[${o}]`))}>
         <span className="wb-over" {...fk(k(`${FIG}/Frame[${o}]/${over}[0]`))}>{over}</span>
         <span className="wb-fline" aria-hidden="true" {...fk(k(`${FIG}/Frame[${o}]/Frame[0]`))} />
-        {live.busy ? null : (
+        {live.busy || nm ? null : (
           <span className="wb-fchip" {...fk(k(`${FIG}/Frame[${o}]/Frame[1]`))}>
             <span {...fk(k(`${FIG}/Frame[${o}]/Frame[1]/${EXACT}[0]`))}>{EXACT}</span>
           </span>
         )}
       </div>
       <p className="wb-rhead" {...fk(k(`${FIG}/${head}[0]`))}>{head}</p>
+      {nm && nm.clauses.length ? (
+        <ul className="wb-fnote" aria-label={NEW_COPY.notModeledList}>
+          {nm.clauses.map((c) => <li key={c.id}>{`${c.field}: ${c.clause}`}</li>)}
+        </ul>
+      ) : null}
       {FIGMA || live.reset ? (
         <p className="wb-freset" {...fk(k(`${FIG}/Frame[${o + 1}]`))}>
           <Undo size={14} {...fk(k(`${FIG}/Frame[${o + 1}]/Icon/undo[0]`))} />
@@ -205,31 +273,31 @@ function useScenario({ projectId, run, scenario, k, frame, live }: { projectId: 
           )}
         </p>
       ) : null}
-      <RunStrip s={s} figmaKey={k(`${FIG}/Futures strip (20 dots)[0]`)} />
+      {nm ? null : <RunStrip s={s} figmaKey={k(`${FIG}/Futures strip (20 dots)[0]`)} />}
+      {FIGMA ? null : <Baseline run={run} s={s0 ?? s} names={names} notModeled={nm !== null} />}
       {FIGMA ? <SweepBlock run={run} scenario={scenario} /> : null}
       {FIGMA ? <p className="wb-fnote" {...fk(k(`${FIG}/${RUN_FIGMA.holds}[0]`))}>{RUN_FIGMA.holds}</p> : null}
     </>
   ) : (
     <Empty text={NEW_COPY.emptyResults} />
   );
-  const rows = counties.state === "ready" ? counties.data : [];
   const map = <TierMap rows={rows} figmaKey={k(`${C}/Frame[1]/Frame[0]/Map/Florida counties[0]`)} />;
   const tables = FIGMA ? null : (
     <>
       {counties.state === "error" ? <ErrorBox error={counties.error} /> : counties.state === "pending" ? <Pending /> : <Counties rows={rows} />}
-      {funnel.state === "error" ? <ErrorBox error={funnel.error} /> : funnel.state === "ready" && funnel.data.length ? <Funnel stages={funnel.data} /> : null}
+      {funnel.state === "error" ? <ErrorBox error={funnel.error} /> : funnel.state === "ready" && funnel.data.length ? <Funnel stages={funnel.data} why="" /> : null}
     </>
   );
   const sweep = <SweepBlock run={run} scenario={scenario} />;
-  const countiesEl = counties.state === "error" ? <ErrorBox error={counties.error} /> : counties.state === "pending" ? <Pending /> : <Counties rows={rows} />;
-  const funnelEl = funnel.state === "error" ? <ErrorBox error={funnel.error} /> : funnel.state === "ready" && funnel.data.length ? <Funnel stages={funnel.data} /> : <p className="wb-fnote">No funnel for this scenario.</p>;
+  const countiesEl = counties.state === "error" ? <ErrorBox error={counties.error} /> : counties.state === "pending" ? <Pending /> : <Counties rows={rows} notModeled={nm !== null} />;
+  const funnelEl = funnel.state === "error" ? <ErrorBox error={funnel.error} /> : funnel.state === "ready" && funnel.data.length ? <Funnel stages={funnel.data} why={missingWhy(run, scenario)} /> : <p className="wb-fnote">No funnel for this scenario.</p>;
   return { figure, map, tables, sweep, countiesEl, funnelEl, county: countyLabel(rows), navigate };
 }
 
 /** The county the place map names: the run's only county, else "the run's counties". */
-function countyLabel(rows: Array<{ county_fips: string }>): string {
+function countyLabel(rows: CountyResult[]): string {
   const names: Record<string, string> = { "12001": "Alachua" };
-  return rows.length === 1 ? (names[rows[0].county_fips] ?? `county ${rows[0].county_fips}`) : "the run's counties";
+  return rows.length === 1 ? (countyName(rows[0]) ?? names[rows[0].county_fips] ?? `county ${rows[0].county_fips}`) : "the run's counties";
 }
 
 const HOLDS = vocabLabel("terms", "no_feedback");
@@ -356,7 +424,9 @@ function useLevers({ api, projectId, run, scenario, frame, k }: { api: Workbench
       {live.region}
     </>
   );
-  return { view, panel, has: cards.length > 0 };
+  // J6 BUG-32 (1): settled once the levers answered (a 404 is a run with no levers route).
+  const settled = levers.state === "ready" || (levers.state === "error" && levers.error instanceof ApiError && levers.error.status === 404);
+  return { view, panel, has: cards.length > 0, settled };
 }
 
 const jobTextOf = (state: string): string => (["queued", "running", "done", "failed", "cancelled"].includes(state) ? jobTextFor(state as JobState) : state);
@@ -422,7 +492,9 @@ function LiveResults({ projectId, run, scenario, select, levers, sc, title }: { 
   const [tab, setTab] = useState<Tab>("levers");
   const tabIds = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const ready = pm.state === "ready" && pm.data.shapes.length > 0 ? pm.data : null;
+  // J6 round 2: a not-modeled scenario has no per-place change, so no rank, change layer or place card; the tier map and a note stay.
+  const nm = notModeledOf(run, scenario);
+  const ready = !nm && pm.state === "ready" && pm.data.shapes.length > 0 ? pm.data : null;
   const shape = ready?.shapes.find((s) => s.id === picked) ?? null;
   const parcels = (city?: string) => `/workbench/projects/${encodeURIComponent(projectId)}/parcels${city ? `?q=${encodeURIComponent(city)}` : ""}`;
   const review = `/workbench/projects/${encodeURIComponent(projectId)}/review`;
@@ -440,8 +512,15 @@ function LiveResults({ projectId, run, scenario, select, levers, sc, title }: { 
     tabRefs.current[n]?.focus();
   };
   const assumptions = (run.manifest.assumptions as { version?: string } | undefined)?.version;
+  const legacy = extras(run).legacy_model ?? null;
+  const noSweep = run.beta_sweep_status === "not_applicable";
   return (
     <div className="rr">
+      {legacy ? (
+        <div className="wb-err" role="alert">
+          <p className="wb-err-head">{legacy}</p>
+        </div>
+      ) : null}
       <header className="rr-head">
         <div className="rr-title">
           <h1 className="wb-h1 rr-h1">{title}</h1>
@@ -477,7 +556,9 @@ function LiveResults({ projectId, run, scenario, select, levers, sc, title }: { 
           ) : (
             <div className="rr-tier">
               {layerSwitch ? <div className="rr-tier-top">{layerSwitch}</div> : null}
+              {nm ? <p className="wb-fnote">{NEW_COPY.notModeledMap}</p> : null}
               {sc.map}
+              <TierLegend />
               <p className="wb-fnote">{COPY.tierNote}</p>
             </div>
           )}
@@ -506,7 +587,9 @@ function LiveResults({ projectId, run, scenario, select, levers, sc, title }: { 
           {tab === "levers" ? (
             <>
               {sc.sweep}
+              {noSweep ? <p className="wb-fnote">{NEW_COPY.sweepNone(Boolean(legacy))}</p> : null}
               {levers.panel}
+              {levers.settled && !levers.has ? <p className="wb-fnote">{NEW_COPY.leversNone(Boolean(legacy))}</p> : null}
             </>
           ) : tab === "funnel" ? (
             sc.funnelEl

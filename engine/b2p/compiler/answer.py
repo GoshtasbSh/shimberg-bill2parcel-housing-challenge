@@ -8,12 +8,14 @@ approve where pieces give one field different values. The lead made it for step 
 the extraction proof plan (2026-11-23).
 """
 
+import datetime as dt
 import hashlib
 import json
 import re
+import threading
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast, get_args
@@ -22,7 +24,7 @@ from pydantic import BaseModel
 
 from b2p import states
 from b2p.compiler.extract import Proposal, make_proposal
-from b2p.compiler.pieces import Ledger, Piece
+from b2p.compiler.pieces import FRONT, Ledger, Piece
 from b2p.compiler.provider import (
     AnswerError,
     Ask,
@@ -33,6 +35,7 @@ from b2p.compiler.provider import (
     recording_key,
 )
 from b2p.compiler.questions import (
+    CUSTOM_PREFIX,
     CatchAll,
     Condition,
     Op,
@@ -52,9 +55,12 @@ from b2p.rules import Narrowing, Rule
 
 # Bump whenever the prompt text or answer format changes; recordings are keyed by it,
 # and by the rendered question list, so an edited question never replays old answers.
+# v7 (fix round 1, HB 399 live test 2026-11-30): each number and condition its own
+# rule, no rule from the title summary, custom questions answer only their own rule
+# and a yes or no as a JSON bool;
 # v6: the parking question also offers adu_parking_spaces (lead walk 2026-11-25);
 # v5: definitions and cited bill paragraphs sent.
-PROMPT_VERSION = "pieces-v6"
+PROMPT_VERSION = "pieces-v7"
 CATCH_ALL = "no_question_fits"
 Status = Literal["rules", "none", "not answered"]
 _OPS = list(get_args(Op))
@@ -165,6 +171,15 @@ Never invent, compute, convert or infer a number; never use outside knowledge. \
 Number words become digits ("one-quarter" -> 0.25, "three" -> 3). A date needs \
 year, month and day stated.
 
+A definition or condition that states numbers (a site size, a count of rooms or \
+units, a share, a number of years) gives one rule per number, under a listed field \
+or condition when one fits, else a clear name of your own, with threshold true when \
+the number decides whether the rule applies. A limit on who or what a rule covers \
+(only existing structures, only uses already permitted, only one class of \
+applicant) is its own rule, and the note of the main rule names that limit. The \
+bill's title summary ("An act relating to ...; requiring ...") is not law: never a \
+rule.
+
 Questions (id, question; each field as name | type | unit | stated units | ops | \
 meaning):
 {{QUESTIONS}}\
@@ -185,6 +200,9 @@ class PieceProposal(Proposal):
     disputed: bool = False
     # Reasons the verifier rejects it for (the rule stays in the draft, rejected).
     problems: list[str] = []
+    # Fix round 1 (2026-11-30): plain reasons a person must decide the rule; the
+    # draft note says NEEDS_REVIEW and rule_conflicts holds it from default approval.
+    review: list[str] = []
 
 
 class Value(BaseModel):
@@ -261,11 +279,22 @@ def _condition_line(c: Condition) -> str:
     )
 
 
+# BUG-17 (2026-11-30): a user's own question matched 7 of 8 pieces that held a
+# related rule, not the asked one, and one answer was the quote as text.
+CUSTOM_RULE = (
+    "  (your question) found is true only when the piece states the asked rule "
+    "itself, not a related rule, a definition or a cross-reference; a yes or no "
+    "question takes the value JSON true or false, never text."
+)
+
+
 def _question_block(q: Question) -> str:
     free = ", ".join(o for o in q.ops if o not in _REF_OPS) or "set"
     lines = [_field_line(f, q.ops) for f in q.fields]
     lines += [_condition_line(c) for c in q.conditions]
     lines.append(f"  otherwise any snake_case name | ops: {free}")
+    if q.id.startswith(CUSTOM_PREFIX):
+        lines.append(CUSTOM_RULE)
     return f"[{q.id}] {q.ask}\n" + "\n".join(lines)
 
 
@@ -668,6 +697,9 @@ _BY_RIGHT = re.compile(
 )
 
 
+_THIS_SECTION = re.compile(r"\bthis section\b", re.IGNORECASE)
+
+
 def _sentence_of(quote: str, text: str) -> str:
     """The sentence of the piece that holds the quote, else the quote itself."""
     needle = normalize_ws(quote)
@@ -747,6 +779,10 @@ def _normalized(
             "the quote has no words of administrative approval (approved "
             "administratively, no hearing): approval_by_right not used"
         )
+    section = _section(piece.id)
+    if field == "sunset_date" and section and _THIS_SECTION.search(quote):
+        # BUG-21 (HB 399 s. 163.31803(4), 2026-11-30): not the whole act's sunset.
+        notes.append(f"this sunset covers s. {section} only, not the whole act")
     if (
         op in _REF_OPS
         and field in REFERENCE_TABLES
@@ -761,6 +797,66 @@ def _normalized(
             f"reference table and {field} not used"
         )
     return rule, notes
+
+
+# Fix round 1 (HB 399 live test, 2026-11-30). A rule the engine reads, a yes/no rule,
+# a rule of a narrow class of applicant, a ban whose value reads against its words, or
+# an exempt_ field without exemption words in its sentence is never approved by
+# default: the draft note says NEEDS_REVIEW with the reasons (BUG-18, -20, -24).
+NEEDS_REVIEW = "NEEDS REVIEW"
+YES_NO_REVIEW = "yes/no rule: check the value against the bill words"
+_NARROW = re.compile(
+    r"\blarge destination resorts?\b|\b(?:minor )?special exceptions?\b|\bvariances?\b",
+    re.IGNORECASE,
+)
+_BAN_FIELD = re.compile(
+    r"(?:^|_)(?:prohibit\w*|bans?|banned|may_not|shall_not|must_not|not_allowed|"
+    r"forbid\w*)(?:_|$)"
+)
+_NEGATION = re.compile(
+    r"\b(?:may|shall|must|can)\s+not\b|\bcannot\b|\bprohibit\w*|\bforbid\w*",
+    re.IGNORECASE,
+)
+
+
+def bool_review(field: str, value: object, quote: str) -> list[str]:
+    """The review reasons of a yes/no value: every one waits for a person, and a ban
+    field whose value reads against its quote's may not or shall not wording is named
+    (also run on a yes/no read from words, J10 final round)."""
+    if not isinstance(value, bool):
+        return []
+    out = [YES_NO_REVIEW]
+    if _BAN_FIELD.search(field) and value != bool(_NEGATION.search(quote)):
+        words = "says" if _NEGATION.search(quote) else "has no"
+        out.append(
+            f"polarity: {field} is {value} but the quote {words} may not or "
+            "shall not wording"
+        )
+    return out
+
+
+def _review(
+    field: str, value: object, quote: str, note: str | None, piece: Piece
+) -> list[str]:
+    """The plain reasons a person must decide this rule; empty when none holds."""
+    out: list[str] = []
+    if field in REGISTRY:
+        out.append(f"the engine reads {field}: a person must approve it")
+    sentence = _sentence_of(quote, piece.after)
+    found = {
+        m.group(0).lower().removesuffix("s")
+        for m in _NARROW.finditer(f"{quote} {note or ''} {sentence}")
+    }
+    # "special exception" inside "minor special exception" is named once.
+    narrow = sorted(n for n in found if not any(n != o and n in o for o in found))
+    if narrow:
+        out.append(f"narrow scope: check before approve ({' and '.join(narrow)})")
+    out += bool_review(field, value, quote)
+    if field.startswith("exempt_") and not _EXCLUDES.search(
+        f"{sentence} {piece.parent_context}"
+    ):
+        out.append(f"{field}: no exemption words in the quote's sentence")
+    return out
 
 
 def _problems(field: str, quote: str, piece: Piece) -> list[str]:
@@ -821,14 +917,18 @@ def _rules(
         column = None
         if field in _DISTANCE_FIELDS:
             column = DISTANCE_TO.get(str(raw.get("distance_to")))
+        note = "; ".join(notes) or None
         found.append(
             PieceProposal(
-                **{**base.model_dump(), "note": "; ".join(notes) or None},
+                **{**base.model_dump(), "note": note},
                 question=qid,
                 op=op,
                 reference=ref,
                 distance_column=column,
                 problems=_problems(field, base.evidence_quote, piece),
+                review=_review(
+                    base.field, base.value, base.evidence_quote, note, piece
+                ),
             )
         )
     return found, errors
@@ -1120,33 +1220,124 @@ _UPON_LAW_NOTE = (
 )
 
 
+# Fix round 1 (HB 399, 2026-11-30): a bill section that opens "Effective January 1,
+# 2027," dates that section; code writes it when no reader did. A section without its
+# own date takes the act's "upon becoming a law" (BUG-11, BUG-22 item 4).
+_BILL_PIECE = re.compile(r"Section (\d{1,3})")
+_OWN_DATE = re.compile(
+    r"(?:Section \d{1,3}\.\s+)?"
+    rf"(?:Except as otherwise expressly provided in this act, )?(Effective "
+    rf"({_MONTH} \d{{1,2}}, \d{{4}}))"
+)
+
+
+def _and(numbers: list[str]) -> str:
+    return (
+        numbers[0]
+        if len(numbers) == 1
+        else f"{', '.join(numbers[:-1])} and {numbers[-1]}"
+    )
+
+
+def _code_rule(
+    piece: Piece, book: QuestionBook, field: str, value: object, quote: str, note: str
+) -> list[PieceProposal]:
+    raw: dict[str, object] = {
+        "kind": "date",
+        "field": field,
+        "op": "set",
+        "value": value,
+        "unit": "none",
+        "reference": None,
+        "threshold": False,
+        "narrowing": None,
+        "evidence_quote": quote,
+        "confidence": 1.0,
+        "note": note,
+    }
+    rules, _ = _rules({"question": CATCH_ALL, "rules": [raw]}, None, piece, book)
+    return [_with_votes(p, ["code"], False) for p in rules]
+
+
 def _code_rules(
     ledger: Ledger, found: list[PieceProposal], book: QuestionBook
 ) -> list[PieceProposal]:
     """Rules code writes from fixed wording, on a piece where no rule gives the law
     a date; each is voted "code" and goes through the same checks as the AI's."""
     dated = {p.clause_id for p in found if p.field in _LAW_DATES}
+    heads = [
+        (m.group(1), p) for p in ledger.pieces if (m := _BILL_PIECE.fullmatch(p.id))
+    ]
+    undated = [n for n, p in heads if not _OWN_DATE.match(p.after.lstrip())]
     out: list[PieceProposal] = []
+    for number, piece in heads:
+        own = _OWN_DATE.match(piece.after.lstrip())
+        if own is None or piece.id in dated:
+            continue
+        try:
+            day = dt.datetime.strptime(own.group(2), "%B %d, %Y").date()
+        except ValueError:
+            continue
+        note = f"written by code: Section {number} of the bill opens with its own date"
+        out += _code_rule(
+            piece, book, "effective_date", day.isoformat(), own.group(1), note
+        )
     for piece in ledger.pieces:
         hit = _UPON_LAW.search(piece.after)
         if hit is None or piece.id in dated:
             continue
-        raw: dict[str, object] = {
-            "kind": "date",
-            "field": "effective_upon_becoming_law",
-            "op": "set",
-            "value": True,
-            "unit": "none",
-            "reference": None,
-            "threshold": False,
-            "narrowing": None,
-            "evidence_quote": hit.group(0),
-            "confidence": 1.0,
-            "note": _UPON_LAW_NOTE,
-        }
-        rules, _ = _rules({"question": CATCH_ALL, "rules": [raw]}, None, piece, book)
-        out += [_with_votes(p, ["code"], False) for p in rules]
+        note = _UPON_LAW_NOTE
+        if len(undated) > 1 and _BILL_PIECE.fullmatch(piece.id):
+            note += (
+                f"; it covers Sections {_and(undated)}, which name no date of their own"
+            )
+        out += _code_rule(
+            piece, book, "effective_upon_becoming_law", True, hit.group(0), note
+        )
     return out
+
+
+# Live test 2026-11-30 BUG-14: progress(stage, done, total) after each piece is read
+# by every reader ("reading") and after each disputed piece the tie-breaker read
+# ("tie-break"). It runs under a lock, so calls come in order; it must be cheap.
+Progress = Callable[[str, int, int], None]
+
+
+def _progressed(
+    read: Callable[[Piece, Reader], _Read],
+    stage: str,
+    pieces: list[Piece],
+    per_piece: int,
+    progress: Progress | None,
+    owner: dict[str, str] | None = None,
+) -> Callable[[tuple[Piece, Reader]], _Read]:
+    """Wrap one read so a piece counts as done once all its reads ended; a piece
+    asked in parts (owner maps a part to its piece) counts once, when all its parts
+    are read (J10 round 2)."""
+    if progress is None:
+        return lambda job: read(job[0], job[1])
+    whose = owner or {}
+    left: dict[str, int] = {}
+    for p in pieces:
+        key = whose.get(p.id, p.id)
+        left[key] = left.get(key, 0) + per_piece
+    total = len(left)
+    done = 0
+    guard = threading.Lock()
+    progress(stage, 0, total)
+
+    def one(job: tuple[Piece, Reader]) -> _Read:
+        nonlocal done
+        got = read(job[0], job[1])
+        key = whose.get(job[0].id, job[0].id)
+        with guard:
+            left[key] -= 1
+            if left[key] == 0:
+                done += 1
+                progress(stage, done, total)
+        return got
+
+    return one
 
 
 def answer_all(
@@ -1161,6 +1352,8 @@ def answer_all(
     first_label: str = "first reader",
     workers: int = 4,
     inside: dict[str, str] | None = None,
+    progress: Progress | None = None,
+    part_of: dict[str, str] | None = None,
 ) -> Answers:
     """Ask every piece. With a second reader, both read every piece in parallel and
     vote on each model-field rule (field, op, value, table, distance): a rule both
@@ -1171,6 +1364,33 @@ def answer_all(
     it."""
     shapes = (build_system_prompt(book), response_format(book))
     inside = inside or {p.id: p.after for p in ledger.pieces}
+    if any(p.id == FRONT for p in ledger.pieces):
+        # BUG-18 (2026-11-30): the title summary is not law (r079 came from it), so
+        # the front matter is not asked; its row is "none" for every question.
+        rest = ledger.model_copy(
+            update={"pieces": [p for p in ledger.pieces if p.id != FRONT]}
+        )
+        got = answer_all(
+            rest,
+            book,
+            ask,
+            target,
+            outside=outside,
+            second=second,
+            tiebreak=tiebreak,
+            first_label=first_label,
+            workers=workers,
+            inside=inside,
+            progress=progress,
+        )
+        front: dict[str, Status] = dict.fromkeys(
+            [q.id for q in book.questions] + [CATCH_ALL], "none"
+        )
+        counts = dict(got.counts)
+        counts["none"] = counts.get("none", 0) + len(front)
+        return got.model_copy(
+            update={"coverage": {FRONT: front, **got.coverage}, "counts": counts}
+        )
     owner = {part.id: p.id for p in ledger.pieces for part in _parts(p)}
     if len(owner) != len(ledger.pieces):
         asked = ledger.model_copy(
@@ -1187,6 +1407,8 @@ def answer_all(
             first_label=first_label,
             workers=workers,
             inside=inside,
+            progress=progress,
+            part_of=owner,
         )
         whole = [
             p.model_copy(update={"clause_id": owner[p.clause_id]})
@@ -1208,10 +1430,15 @@ def answer_all(
     first = Reader(first_label, ask, target)
     readers = [first] + ([second] if second else [])
     jobs = [(piece, r) for piece in ledger.pieces for r in readers]
+
+    def read(piece: Piece, reader: Reader) -> _Read:
+        return _read(piece, book, reader, outside, shapes, inside)
+
+    reading = _progressed(
+        read, "reading", ledger.pieces, len(readers), progress, part_of
+    )
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        reads = list(
-            pool.map(lambda j: _read(j[0], book, j[1], outside, shapes, inside), jobs)
-        )
+        reads = list(pool.map(reading, jobs))
     by_piece: dict[str, list[_Read]] = {}
     for (piece, _), one in zip(jobs, reads, strict=True):
         by_piece.setdefault(piece.id, []).append(one)
@@ -1251,13 +1478,11 @@ def answer_all(
     if pending:
         votes_c: dict[str, set[tuple[object, ...]]] = {}
         if tiebreak is not None:
+            breaking = _progressed(
+                read, "tie-break", disputed_pieces, 1, progress, part_of
+            )
             with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-                tie = list(
-                    pool.map(
-                        lambda p: _read(p, book, tiebreak, outside, shapes, inside),
-                        disputed_pieces,
-                    )
-                )
+                tie = list(pool.map(breaking, [(p, tiebreak) for p in disputed_pieces]))
             for piece, (found_c, _, errs_c) in zip(disputed_pieces, tie, strict=True):
                 votes_c[piece.id] = set(_model(found_c))
                 errors += [f"{tiebreak.label}: {e}" for e in errs_c]
@@ -1326,7 +1551,9 @@ class RuleConflict(BaseModel):
     resolved: bool
     # "values": rules give one field different values. "readers" (step 6): one rule
     # only one AI reader gave and the tie-breaker did not confirm.
-    kind: Literal["values", "readers"] = "values"
+    # "review" (fix round 1, 2026-11-30): a rule the compiler flagged NEEDS_REVIEW
+    # (the engine reads it, a yes/no value, a narrow scope, a ban's polarity).
+    kind: Literal["values", "readers", "review"] = "values"
 
 
 def rule_conflicts(
@@ -1371,4 +1598,21 @@ def rule_conflicts(
                 kind="readers",
             )
         )
+    held = {i for c in out for i in c.rule_ids}
+    for r in rules:
+        # Fix round 1 (2026-11-30): a rule the compiler flagged NEEDS_REVIEW waits for
+        # a person (approve, edit or reject); never approved by default at commit.
+        if r.status == "rejected" or r.id in held or NEEDS_REVIEW not in (r.note or ""):
+            continue
+        out.append(
+            RuleConflict(
+                section=_section(r.citation.clause),
+                field=r.field,
+                narrowing=r.narrowing,
+                rule_ids=[r.id],
+                resolved=r.status in ("approved", "edited"),
+                kind="review",
+            )
+        )
+        held.add(r.id)
     return out

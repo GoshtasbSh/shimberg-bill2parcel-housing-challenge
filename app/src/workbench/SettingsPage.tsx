@@ -2,7 +2,7 @@
 // NaviGator default, Anthropic Claude, an allowlisted OpenAI-compatible host, a local loopback model in local mode, None), the key field
 // and "Where your key goes". The key moves at once into keyStore.ts (page memory only) and the input is cleared; the page keeps only
 // whether a key is held and its last four characters. Session V28b made it (WP1); v3-c chose W8, so W8b is never built.
-import { useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { CompileLog, Project, Providers } from "../api/workbench";
 import { Button } from "../kit/Controls";
@@ -10,9 +10,9 @@ import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { designOr, FIGMA, keyer, useApi, useLoad } from "./client";
 import { NAV, SETTINGS } from "./copy";
-import { readLastProject } from "./Entry";
+import { forgetProject, isGone, readLastProject } from "./Entry";
 import { sideState, useProjectData } from "./ProjectPage";
-import { Shell, trayFor, type SideState } from "./Shell";
+import { providersOnce, Shell, trayFor, type SideState } from "./Shell";
 import { ErrorBox, Pending } from "./states";
 import { AiSetup } from "./AiSetup";
 import { type Choice, forgetAllKeys, keyState, subscribe } from "./keyStore";
@@ -60,7 +60,43 @@ export function rows(p: Providers): Row[] {
 
 export default function SettingsPage(): React.JSX.Element {
   const id = FIGMA ? DESIGN_PROJECT : readLastProject();
-  return id ? <WithProject id={id} /> : <SettingsShell project={null} side={{}} log={null} />;
+  if (!id) return <SettingsShell project={null} side={{}} log={null} />;
+  return FIGMA ? <WithProject id={id} /> : <Remembered id={id} />;
+}
+
+/** Live test 2026-11-30 BUG-5: the remembered id is asked for only when GET /projects lists it, and dropped when it is absent.
+ *  Round 2 perf: the page and its providers load at once; only the sidebar waits for the list, then for the project. */
+function Remembered({ id }: { id: string }): React.JSX.Element {
+  const api = useApi();
+  const list = useLoad(() => api.listProjects(), [api]);
+  const [data, setData] = useState<ProjectBundle | null>(null);
+  const listed = list.state === "ready" && list.data.some((p) => p.id === id);
+  const gone = list.state === "ready" && !listed;
+  useEffect(() => {
+    if (gone) forgetProject();
+  }, [gone]);
+  return (
+    <>
+      {listed ? <ProjectLoader id={id} onData={setData} /> : null}
+      {data && listed ? <SettingsShell project={data.project} side={sideState(data)} log={data.log} jobs={data.jobs} /> : <SettingsShell project={null} side={{}} log={null} />}
+    </>
+  );
+}
+
+type ProjectBundle = Extract<ReturnType<typeof useProjectData>, { state: "ready" }>["data"];
+
+/** Loads the project of a listed id and hands it up; a 404 (it vanished since the list) drops the remembered id. */
+function ProjectLoader({ id, onData }: { id: string; onData: (d: ProjectBundle) => void }): null {
+  const load = useProjectData(id);
+  const missing = load.state === "error" && isGone(load.error);
+  useEffect(() => {
+    if (missing) forgetProject();
+  }, [missing]);
+  const data = load.state === "ready" ? load.data : null;
+  useEffect(() => {
+    if (data) onData(data);
+  }, [data, onData]);
+  return null;
 }
 
 function WithProject({ id }: { id: string }): React.JSX.Element {
@@ -71,7 +107,7 @@ function WithProject({ id }: { id: string }): React.JSX.Element {
 
 function SettingsShell({ project, side, log, jobs = null }: { project: Project | null; side: SideState; log: CompileLog | null; jobs?: Parameters<typeof trayFor>[0] }): React.JSX.Element {
   const api = useApi();
-  const providers = useLoad<Providers>(() => api.listProviders(), [api]);
+  const providers = useLoad<Providers>(async () => (await providersOnce(api)) ?? api.listProviders(), [api]);
   return (
     <Shell frame={FRAME} active="settings" project={project} side={side} title={NAV.settings} tray={trayFor(jobs)} contentClass="wb-settings">
       {providers.state === "pending" ? <Pending /> : providers.state === "error" ? <ErrorBox error={providers.error} /> : FIGMA ? <Picker p={providers.data} /> : <Live p={providers.data} log={log} />}

@@ -2,6 +2,8 @@
 // answer, and conflict cards that a person must decide (keep one value, or keep both); never approved by default. Written first by
 // the lead for step 4 of the extraction proof plan (2026-11-23).
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { CompileLog, DraftView } from "../api/workbench";
 import { ExtractionCheck } from "./ExtractionCheck";
@@ -200,5 +202,31 @@ describe("conflict cards: read each value in the bill, then decide it like any r
   it("without the bill lines the quote alone is shown", () => {
     render(<ExtractionCheck draft={withLines()} log={log} canAct busy={false} whyId="w" onDecide={vi.fn()} onRule={vi.fn()} />);
     expect(screen.getByRole("group", { name: /height_max_stories/ }).textContent).toMatch(/3 stories/);
+  });
+});
+
+// Fix round 1 (2026-11-30, BUG-20/24): a "review" hold is one rule the code keeps for a person; the card shows why in plain words and
+// keeps or rejects it, never "approved by default". CSS checks for BUG-25 (3) and (6) sit here as they need no page.
+describe("review holds and review styles", () => {
+  it("a review hold card shows the reasons and keeps or rejects the rule", () => {
+    const d = draft();
+    const r = { ...d.rules_file.rules[0], note: "NEEDS REVIEW: yes/no rule: check the value against the bill words" };
+    const one = { ...d, rules_file: { ...d.rules_file, rules: [r] }, conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001"], resolved: false, kind: "review" }] } as unknown as DraftView;
+    const onDecide = vi.fn();
+    render(<ExtractionCheck draft={one} log={log} canAct busy={false} whyId="w" onDecide={onDecide} />);
+    const card = screen.getByRole("group", { name: /height_max_stories/ });
+    expect(card.textContent).toMatch(/A yes or no rule: check the value against the bill words\./);
+    expect(card.textContent).not.toMatch(/(?<!never )approved by default/);
+    fireEvent.click(within(card).getByRole("button", { name: /Keep this rule/ }));
+    expect(onDecide).toHaveBeenCalledWith(["r001"], []);
+  });
+
+  it("merged rows wrap their rule ids, and a rejected quote is not drawn like the bill's deleted text", () => {
+    const css = readFileSync(join(__dirname, "workbench.css"), "utf8");
+    // The last block of a selector wins in the cascade, so read every block of it.
+    const rule = (sel: string): string => [...css.matchAll(new RegExp(`(?:^|[},])${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`, "gm"))].map((m) => m[1]).join(";");
+    expect(rule(".wq-exl mark.rej")).not.toMatch(/line-through/);
+    expect(rule(".wq-rowf code")).not.toMatch(/nowrap/);
+    expect(rule(".wq-row")).not.toMatch(/minmax\(1[34]0px/);
   });
 });

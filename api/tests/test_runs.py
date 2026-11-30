@@ -1632,13 +1632,16 @@ def test_run_detail_shows_the_runs_warnings(
     """Lead: a fitted file of another data.lock is a warning the run detail shows."""
     pid = run_project
     a = run_done(client, pid, seed=15)
-    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["warnings"] == []
+    # J3 BUG-30: a 1.x run's legacy stamp leads its warnings
+    first = client.get(f"/api/projects/{pid}/runs/{a}").json()
+    stamp = first["legacy_model"]
+    assert stamp and first["warnings"] == [stamp]
     path = run_folder(settings, pid, a) / "manifest.json"
     m = json.loads(path.read_text(encoding="utf-8"))
     w = f"12001: fitted on data lock {'c' * 64}, run on {'b' * 64}"
     m["warnings"] = [w]
     path.write_text(json.dumps(m), encoding="utf-8")
-    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["warnings"] == [w]
+    assert client.get(f"/api/projects/{pid}/runs/{a}").json()["warnings"] == [stamp, w]
 
 
 def test_run_detail_shows_the_runs_fit_notes(

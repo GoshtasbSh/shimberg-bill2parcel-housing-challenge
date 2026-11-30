@@ -8,7 +8,9 @@ committed version file is created once and never written over.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import hashlib
 import json
 import re
 import unicodedata
@@ -452,7 +454,8 @@ def _patched(rule: Rule, body: RulePatch) -> Rule:
             "bill, so it cannot be approved or edited.",
         )
     data = rule.model_dump()
-    data.update(reviewer=body.reviewer, reviewed_at=_now())
+    # J10 round 2: a person's action replaces a default approval (approval None).
+    data.update(reviewer=body.reviewer, reviewed_at=_now(), approval=None)
     if body.action == "approve":
         data["status"] = "approved"
     elif body.action == "reject":
@@ -462,6 +465,16 @@ def _patched(rule: Rule, body: RulePatch) -> Rule:
         )
     else:
         data["status"] = "edited"
+        # Live test 2026-11-30 BUG-25: an edit's reason stays on the rule (with the
+        # reviewer and time) and goes into the committed changelog.
+        # J10 final round: an edit with no reason after an earlier reason marks
+        # itself, so an older reason is never listed for this edit.
+        why = body.reason
+        if why is None and EDITED in (rule.note or ""):
+            why = NO_REASON
+        if why is not None:
+            added = f"{EDITED} {why}"
+            data["note"] = f"{rule.note}; {added}" if rule.note else added
         if "value" in body.model_fields_set:
             data["value"] = body.value
         if body.unit is not None:
@@ -527,6 +540,10 @@ def _create_once(path: Path, text: str) -> None:
 
 STATUSES = ("pending", "approved", "edited", "rejected")
 DEFAULT_NOTE = "approved by default at commit (no reviewer action)"
+EDITED = "reviewer edited:"
+NO_REASON = "(no reason given)"
+# BUG-26 (2026-11-30): a commit held by rules the compiler flagged NEEDS REVIEW.
+REVIEW_HOLD = "approve, edit or reject each flagged rule"
 
 
 def number_unquoted(rule: Rule) -> bool:
@@ -538,7 +555,7 @@ def number_unquoted(rule: Rule) -> bool:
 
 
 def _approve_pending(
-    rf: RulesFile, reviewer: str, disputed: Sequence[str] = ()
+    rf: RulesFile, disputed: Sequence[str] = ()
 ) -> tuple[RulesFile, int]:
     """Approve each pending rule whose quote was found, marked DEFAULT_NOTE; a rule
     that cannot be approved (its quote is missing, its number is not in its quote,
@@ -554,8 +571,14 @@ def _approve_pending(
         ):
             data = rule.model_dump()
             note = f"{rule.note}; {DEFAULT_NOTE}" if rule.note else DEFAULT_NOTE
+            # BUG-26 (2026-11-30): no person checked it, so it names no reviewer and
+            # no review time; the commit record names who committed.
             data.update(
-                status="approved", reviewer=reviewer, reviewed_at=_now(), note=note
+                status="approved",
+                approval="default",
+                reviewer=None,
+                reviewed_at=None,
+                note=note,
             )
             rule = Rule.model_validate(data)
             done += 1
@@ -574,14 +597,22 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
         defaulted = 0
         disputed = disputed_of(s, project)
         if body.approve_pending and counts["pending"]:
-            rf, defaulted = _approve_pending(rf, body.reviewer, disputed)
+            rf, defaulted = _approve_pending(rf, disputed)
         open_conflicts = [c for c in conflicts_of(rf, disputed) if not c.resolved]
         if open_conflicts:
+            held = sum(1 for c in open_conflicts if c.kind == "review")
+            what = []
+            if held < len(open_conflicts):
+                what.append(
+                    f"{len(open_conflicts) - held} conflicts need a reviewer: keep "
+                    "one value (reject the others) or keep both (approve each)."
+                )
+            if held:
+                what.append(f"{held} rules are flagged for review: {REVIEW_HOLD}.")
             raise Refusal(
                 409,
                 "rules_conflict",
-                f"{len(open_conflicts)} conflicts need a reviewer: keep one value "
-                "(reject the others) or keep both (approve each).",
+                " ".join(what),
                 [
                     f"{c.field} in {c.section or 'the bill'}: rules "
                     + ", ".join(c.rule_ids)
@@ -619,29 +650,79 @@ def commit_rules(project_id: str, body: CommitRequest, s: SettingsDep) -> RulesV
                 f"default {defaulted}, edited {counts['edited']}, rejected "
                 f"{counts['rejected']})"
             )
+        since = max((v.committed_at for v in project.rules_versions), default=None)
+        reasons = _reasons(rf, since)
+        if reasons:
+            note = f"{note}; reasons: {reasons}"
         entry = ChangelogEntry(version=body.version, date=today, note=note)
         data["version"] = body.version
+        data["changelog"] = _lineage(s, project, data["changelog"])
         data["changelog"].append(entry.model_dump(mode="json"))
         committed = RulesFile.model_validate(data)
         name = f"{rules_id}-{body.version}.yaml"
         (folder / "rules").mkdir(exist_ok=True)
+        path = folder / "rules" / name
+        # BUG-26 item 5 (2026-11-30): the version is not recorded (checked above), so
+        # a file of that name is what a commit that crashed before saving its record
+        # left behind; it is replaced, never refused. The lock keeps this one commit.
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+        text = serialize_draft(committed)
         try:
-            _create_once(folder / "rules" / name, serialize_draft(committed))
+            _create_once(path, text)
         except FileExistsError:
             raise Refusal(409, "version_exists", exists) from None
-        if defaulted:  # the draft shows them approved too, only once the commit holds
-            save_draft(s, project, rf)
         record = RulesVersion(
             version=body.version,
             hash=rules_hash(committed),
+            file_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
             file=f"rules/{name}",
             note=body.note,
             committed_at=_now(),
             reviewer=body.reviewer,
         )
         project.rules_versions.append(record)
+        # The record is saved before the draft: a crash between them leaves the
+        # version committed and the draft as it was, never a draft ahead of it.
         store.save_project(s, project)
+        if defaulted:  # the draft shows them approved too, only once the commit holds
+            save_draft(s, project, rf)
     return record
+
+
+def _reasons(rf: RulesFile, since: dt.datetime | None = None) -> str:
+    """The reviewer's edit reasons of a draft for the committed changelog: rules
+    edited after the last committed version (since) only, each reason whole (the
+    edit reason ends the note, so a ";" inside it stays), joined by " | "."""
+    out = []
+    for rule in rf.rules:
+        note = rule.note or ""
+        if rule.status != "edited" or EDITED not in note:
+            continue
+        if since is not None and (
+            rule.reviewed_at is None or rule.reviewed_at <= since
+        ):
+            continue
+        why = note.rsplit(EDITED, 1)[1].strip()
+        if why == NO_REASON:
+            continue
+        out.append(f"{rule.id} edited by {rule.reviewer}: {why}")
+    return " | ".join(out)
+
+
+def _lineage(
+    s: Settings, project: Project, draft_log: list[dict[str, object]]
+) -> list[dict[str, object]]:
+    """BUG-26 item 4 (2026-11-30): the changelog of the last committed version, then
+    the draft's entries it does not hold yet, so every version carries its history."""
+    if not project.rules_versions:
+        return draft_log
+    try:
+        last = RulesFile.model_validate(read_yaml(committed_path(s, project)))
+    except (OSError, YamlError, ValidationError, Refusal):
+        return draft_log  # an unreadable older file: the draft's own history
+    before = [e.model_dump(mode="json") for e in last.changelog]
+    return before + [e for e in draft_log if e not in before]
 
 
 @router.get("/projects/{project_id}/rules")

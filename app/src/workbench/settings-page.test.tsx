@@ -82,6 +82,7 @@ describe("W8 Settings: AI provider", () => {
     expect(document.body.innerHTML).not.toContain(CANARY);
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(CANARY);
     fireEvent.change(within(screen.getByRole("group", { name: "Reader 1" })).getByLabelText("AI host"), { target: { value: "anthropic" } });
+    fireEvent.change(within(screen.getByRole("group", { name: "Reader 1" })).getByLabelText("Model"), { target: { value: "synthetic-model" } });
     expect(compileAuth()).toEqual({ provider: { base_url: "https://claude.example.test/v1", model: "synthetic-model" }, key: CANARY });
     expect(keyState()).toMatchObject({ hasKey: true, tail: CANARY.slice(-4) });
     expect(screen.getByText(/Each key is sent only to its own host \(claude.example.test\)/)).toBeTruthy();

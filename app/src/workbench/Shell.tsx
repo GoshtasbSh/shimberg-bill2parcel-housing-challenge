@@ -5,16 +5,17 @@
 // Session V28b (WP1) linked Settings (/workbench/settings) and made the AI pill live from the in-memory key holder (keyStore.ts).
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import type { Job, Project, ProjectSummary } from "../api/workbench";
+import type { Job, Project, ProjectSummary, Providers, WorkbenchApi } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { GlyphText } from "../kit/GlyphText";
 import { Brand } from "../kit/Marks";
 import { ThemeSwitch } from "../kit/ThemeSwitch";
 import { Button } from "../kit/Controls";
-import { FIGMA, keyer, useApi } from "./client";
+import { FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, PILL } from "./copy";
-import { keyState, subscribe } from "./keyStore";
+import { currentRoles, keyState, subscribe, unreadyReason } from "./keyStore";
+import { readerLines } from "./readers";
 import { ErrorBox } from "./states";
 
 type IconName = keyof typeof FIGMA_ICONS;
@@ -131,29 +132,44 @@ function Switcher({ k, project }: { k: (p?: string) => string | undefined; proje
   );
 }
 
-function NavItem({ s, k, base, active, side, sub }: { s: (typeof SECTIONS)[number]; k: (p?: string) => string | undefined; base: string; active: NavId; side: SideState; sub?: React.ReactNode }): React.JSX.Element | null {
+function NavItem({ s, k, base, active, side, sub, hasProject = true }: { s: (typeof SECTIONS)[number]; k: (p?: string) => string | undefined; base: string; active: NavId; side: SideState; sub?: React.ReactNode; hasProject?: boolean }): React.JSX.Element | null {
   const label = NAV[s.id];
   const nk = `Workbench sidebar[0]/nav ${label}[0]`;
   const Glyph = FIGMA_ICONS[s.icon];
   const Ok = FIGMA_ICONS["check-circle"];
   const ok = (s.id === "bill" && side.bill) || (s.id === "draft" && side.draft) || (s.id === "data" && side.data);
   // Live (team lead 2026-11-29) the review badge counts what the review page counts: decisions first, then rules approved by default.
-  const reviewLive = !FIGMA && s.id === "review" ? (side.toDecide ? `${side.toDecide} to decide` : side.left ? `${side.left} not reviewed` : null) : null;
+  const reviewLive = !FIGMA && s.id === "review" ? (side.toDecide ? NEW_COPY.decisionsLeft(side.toDecide) : side.left ? `${side.left} not reviewed` : null) : null;
   const badge = reviewLive ? reviewLive : s.id === "review" && side.left ? `${side.left} left` : s.id === "review" && side.left === 0 && side.decided ? `${side.decided} decided` : s.id === "results" && side.runs ? `${side.runs} runs` : null;
   const inner = (
     <>
       <Glyph size={18} {...fk(k(`${nk}/Icon/${s.icon}[0]`))} />
       <span className="wb-navl"><span {...fk(k(`${nk}/${label}[0]`))}>{label}</span></span>
-      {badge ? <span className={`wb-badge${s.id === "review" ? " warn" : ""}`} {...fk(k(`${nk}/Frame[1]`))}><span {...fk(k(`${nk}/Frame[1]/${badge}[0]`))}>{badge}</span></span> : null}
+      {badge ? <span className={`wb-badge${s.id === "review" ? " warn" : ""}`} title={reviewLive && side.toDecide ? NEW_COPY.decisionsLeftWhy(side.toDecide) : undefined} {...fk(k(`${nk}/Frame[1]`))}><span {...fk(k(`${nk}/Frame[1]/${badge}[0]`))}>{badge}</span></span> : null}
       {ok ? <Ok size={14} className="wb-ok" {...fk(k(`${nk}/Icon/check-circle[${s.icon === "check-circle" ? 1 : 0}]`))} /> : null}
     </>
   );
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   // WP3: Results opens the latest run; with no run there is nothing to open, so live it is not rendered (never a dead link).
-  const to = s.id === "results" && side.latestRun ? `/runs/${encodeURIComponent(side.latestRun)}` : s.to;
+  // Live test 2026-11-30 BUG-9 (J11): live, Bill opens the bill panel on the Draft rules page (figma mode keeps the design's project URL).
+  const to = s.id === "results" && side.latestRun ? `/runs/${encodeURIComponent(side.latestRun)}` : !FIGMA && s.id === "bill" ? "/draft#bill" : s.to;
   const href = to !== null && to.startsWith("/workbench") ? to : `${base}${to}`;
+  // Live test 2026-11-30 BUG-2/BUG-8: with no project open the project pages (/workbench/draft and the rest) have no route, so those
+  // items are shown disabled with the reason; Project tasks is the home page, Settings is global.
+  if (!FIGMA && !hasProject && to !== null && s.id !== "tasks" && !to.startsWith("/workbench")) {
+    return (
+      <li>
+        <span className="wb-navi" role="link" aria-disabled="true" title={NEW_COPY.needsProject} style={{ opacity: 0.55, cursor: "not-allowed", position: "relative" }} {...fk(k(nk))}>
+          {inner}
+          <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>{NEW_COPY.needsProject}</span>
+        </span>
+      </li>
+    );
+  }
   // V31 (e, QA 2026-11-23): a link to the page the user is on is the current page, so Bill (the project URL, like Project tasks) says so.
-  const current = s.id === active || (to !== null && href === pathname) ? "page" : undefined;
+  // Round 2 a11y: on /draft#bill the Bill link is the current page and Draft rules is not, so exactly one item is current.
+  const billOpen = !FIGMA && active === "draft" && hash === "#bill";
+  const current = (s.id === "bill" && !FIGMA ? billOpen : s.id === "draft" && billOpen ? false : s.id === active || (to !== null && (href === pathname || href === `${pathname}${hash}`))) ? "page" : undefined;
   // Only the active section draws the pill (lead 2026-11-23: Bill shares the project URL, so two pills showed and w1 sat 2 px low).
   const on = s.id === active ? true : undefined;
   // Team lead 2026-11-29: the active section may hold its own navigation (Review rules: the questions), nested under its link.
@@ -174,20 +190,45 @@ export function SideMenu({ k, project, active, side, sub }: { k: (p?: string) =>
       <div className="wb-gap8" aria-hidden="true" />
       <nav aria-label={NEW_COPY.sections}>
         <ul className="wb-nav">
-          {SECTIONS.map((s) => <NavItem key={s.id} s={s} k={k} base={base} active={active} side={side} sub={sub} />)}
+          {SECTIONS.map((s) => <NavItem key={s.id} s={s} k={k} base={base} active={active} side={side} sub={sub} hasProject={project !== null} />)}
         </ul>
       </nav>
     </>
   );
 }
 
+/** GET /llm/providers once per api object (every page mounts a Shell); a failure leaves the pill on the held choices alone. */
+const providerCache = new WeakMap<object, Promise<Providers | null>>();
+export const providersOnce = (api: WorkbenchApi): Promise<Providers | null> => {
+  let p = providerCache.get(api);
+  if (!p) {
+    p = api.listProviders().catch(() => null);
+    providerCache.set(api, p);
+  }
+  return p;
+};
+const NO_PROVIDERS: Providers = { hosts: [], local_mode: false, default: { kind: "replay", host: null, model: "replay", server_key: false }, scores: [], roles: { second: null, tiebreak: null } };
+
 /** The live AI pill: which provider drafting uses in this tab and whether a key of the user's is held (never the key). */
 function LivePill(): React.JSX.Element {
+  const api = useApi();
   const st = useSyncExternalStore(subscribe, keyState);
+  const roles = useSyncExternalStore(subscribe, currentRoles);
+  const providers = useLoad<Providers | null>(() => providersOnce(api), [api]);
   const Key = FIGMA_ICONS.key;
   const c = st.choice;
-  const name = c === null ? PILL.serverDefault : c.id === "none" ? PILL.off : PILL.name("label" in c ? c.label : "");
-  const sub = c !== null && c.id === "none" ? PILL.offSub : st.hasKey ? COPY.aiKey : PILL.noKey;
+  const held = Object.keys(st.hosts).length > 0;
+  const second = roles.second !== null || roles.tiebreak !== null;
+  // Live test 2026-11-30 BUG-1 (round 2): with reader 2 or 3 set, the count, names and key hosts come from readerLines(), the same lines the
+  // draft dialog shows, so a reader that would run as None (reader 1 off, or reader 1 off the server host) is never counted.
+  const lines = readerLines(providers.state === "ready" && providers.data ? providers.data : NO_PROVIDERS, st, roles).filter((l) => l.host !== null);
+  const hostName = (l: { name: string }): string => l.name.split(" · ")[0];
+  const names = [...new Set(lines.map(hostName))];
+  const keyed = [...new Set(lines.filter((l) => l.host !== null && l.host in st.hosts).map(hostName))];
+  const multi = second && c?.id !== "none" && lines.length > 1;
+  const name = multi ? PILL.readers(lines.length) : c === null ? PILL.serverDefault : c.id === "none" ? PILL.off : PILL.name("label" in c ? c.label : "");
+  const lacking = lines.find((l) => l.problem !== null && l.problem.startsWith("Needs your "));
+  const sub = unreadyReason() ?? (multi ? `${names.join(", ")}; ${lacking ? lacking.problem : keyed.length ? PILL.keysHeld : PILL.noKey}` : c !== null && c.id === "none" ? PILL.offSub : c === null && held ? PILL.keysHeld : st.hasKey ? COPY.aiKey : PILL.noKey);
   const here = useLocation().pathname === "/workbench/settings"; // V31 (f): the pill is a link to Settings
   return (
     <Link className="wb-ai" to="/workbench/settings" aria-current={here ? "page" : undefined}>

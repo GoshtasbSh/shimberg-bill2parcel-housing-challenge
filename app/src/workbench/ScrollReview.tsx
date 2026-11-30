@@ -6,9 +6,10 @@
 // R reject. The figma-mode W3/M8 frames keep the earlier one-rule layout; this file draws only the live page.
 // Team lead 2026-11-29: four tabs on top (Conflicts, Rules found in the bill, Approved, Rejected). Conflicts is the first tab and
 // uses the same bill-and-cards layout; leaving it while a conflict is open asks first, with the reasons.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { DraftView, Rule } from "../api/workbench";
 import { BillReader } from "./BillReader";
+import { decisionCount, kindOf, reviewReasons } from "./byQuestion";
 import { Modal } from "./Modal";
 import { valueText } from "./review";
 
@@ -153,7 +154,7 @@ function Card({ r, on, uses, inConflict, off, why, onPick, onAct, onRestore, lea
         ) : (
           <>
             {lead}
-            {held && r.status === "pending" ? (
+            {held && r.status === "pending" && !lead ? (
               <button type="button" className="wrv-btn" disabled={off} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onRestore(r.id); }} aria-label={`Approve ${r.id}`}>Approve</button>
             ) : null}
             <button type="button" className="wrv-btn" disabled={off} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onAct(r.id, "edit"); }} aria-label={`Edit ${r.id}`}>Edit</button>
@@ -168,26 +169,36 @@ function Card({ r, on, uses, inConflict, off, why, onPick, onAct, onRestore, lea
 /** One conflict as a group of rule cards, decided in place. */
 function ConflictGroup({ c, of, card, off, why, onDecide }: { c: Conflict; of: Rule[]; card: (r: Rule, lead?: React.ReactNode) => React.JSX.Element; off: boolean; why: string | undefined; onDecide?: Props["onDecide"] }): React.JSX.Element {
   const headId = useId();
-  const readers = c.kind === "readers";
+  // Fix round 1 (2026-11-30): "review" is one rule the code holds for a person (a ban's polarity, a value the engine reads, a narrow
+  // scope, a yes/no rule); like a readers conflict it is kept or rejected alone, and it shows the reasons in plain words.
+  const kind = kindOf(c);
+  const readers = kind === "readers";
+  const review = kind === "review";
+  const single = readers || review;
   const ids = of.map((r) => r.id);
-  const title = readers ? `${fieldWords(c.field)} in ${c.section ?? "the bill"}: AI readers disagree` : `${fieldWords(c.field)} in ${c.section ?? "the bill"}: ${of.length} different values`;
+  const reasons = review ? [...new Set(of.flatMap((r) => reviewReasons(r.note)))] : [];
+  const where = `${fieldWords(c.field)} in ${c.section ?? "the bill"}`;
+  const title = readers ? `${where}: AI readers disagree` : review ? `${where}: needs a person` : `${where}: ${of.length} different values`;
   const say = c.resolved
     ? "Decided by a reviewer."
     : readers
       ? "Only one AI reader found this rule and the tie-breaker did not confirm it. Keep it or reject it."
-      : "The bill gives this one thing different values here. Keep the right value (the others are rejected), or keep all if they apply to different cases.";
+      : review
+        ? "The code holds this rule for a person: it is never approved by default. Read the quote, then approve, edit or reject it."
+        : "The bill gives this one thing different values here. Keep the right value (the others are rejected), or keep all if they apply to different cases.";
   const keep = (r: Rule): React.ReactNode =>
     c.resolved || !onDecide ? undefined : (
-      <button type="button" className="wrv-btn keep" disabled={off} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onDecide([r.id], readers ? [] : ids.filter((x) => x !== r.id)); }}>
-        {readers ? `Keep this rule (${r.id})` : `Keep this value (${r.id})`}
+      <button type="button" className="wrv-btn keep" disabled={off} aria-describedby={why} onClick={(e) => { e.stopPropagation(); onDecide([r.id], single ? [] : ids.filter((x) => x !== r.id)); }}>
+        {review ? `Approve this rule (${r.id})` : readers ? `Keep this rule (${r.id})` : `Keep this value (${r.id})`}
       </button>
     );
   return (
     <section role="group" aria-labelledby={headId} className={`wrv-group${c.resolved ? " done" : ""}`}>
       <h3 id={headId} className="wrv-ghead">{title}</h3>
       <p className={`wrv-gsay ${c.resolved ? "ok" : "warn"}`}>{say}</p>
+      {reasons.length ? <ul className="wq-reasons" aria-label="Why a person must check it">{reasons.map((x) => <li key={x}>{x}</li>)}</ul> : null}
       {of.map((r) => card(r, keep(r)))}
-      {!c.resolved && !readers && onDecide && ids.length > 1 ? (
+      {!c.resolved && !single && onDecide && ids.length > 1 ? (
         <button type="button" className="wrv-btn wrv-keepall" disabled={off} aria-describedby={why} onClick={() => onDecide(ids, [])}>
           {ids.length > 2 ? `Keep all ${ids.length} (they apply to different cases)` : "Keep both (they apply to different cases)"}
         </button>
@@ -212,6 +223,13 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
   }, [conflicts, byId]);
   const checks = useMemo(() => all.filter(needsCheck), [all]);
   const openCount = conflicts.filter((c) => !c.resolved).length;
+  // The same gate as the desktop review page (BUG-23): open decisions refuse the commit, so Commit is disabled and points at the Blocked line.
+  const left = useMemo(() => decisionCount(draft), [draft]);
+  const blockedId = useId();
+  const gated =
+    left.total > 0 && isValidElement<{ disabled?: boolean; "aria-describedby"?: string }>(commit)
+      ? cloneElement(commit, { disabled: true, "aria-describedby": commit.props["aria-describedby"] ?? blockedId })
+      : commit;
   const [filter, setFilter] = useState<Filter>(() => (openCount || checks.length ? "conflicts" : "all"));
   const [ask, setAsk] = useState<Filter | null>(null);
   // The cards in the order they are drawn (a rule in two conflicts is drawn twice; keys move by its first card).
@@ -348,7 +366,10 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
           <p className="wrv-help">Decide the conflicts first. Every other rule is approved unless you edit or reject it. Keys: J or K to move, E to edit, R to reject.</p>
         </div>
         <div className="wrv-who">{reviewerField}</div>
-        <div className="wrv-commit">{commit}</div>
+        <div className="wrv-commit">
+          {gated}
+          {left.total ? <p className="wq-blocked" id={blockedId}>{`Blocked: ${left.total} ${left.total === 1 ? "decision" : "decisions"} left (${left.conflicts} ${left.conflicts === 1 ? "conflict" : "conflicts"}, ${left.checks} ${left.checks === 1 ? "check" : "checks"})`}</p> : null}
+        </div>
         {notice}
       </section>
       <div className="wrv-tabs" role="tablist" aria-label="Rules to show">

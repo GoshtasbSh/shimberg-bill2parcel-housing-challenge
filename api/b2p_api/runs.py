@@ -32,6 +32,7 @@ from b2p.public import (
     BETA_SWEEP_FILE,
     COUNTY_FIPS,
     DEFAULT_SCENARIOS,
+    DETERMINISTIC,
     OUTCOME_DRAWS_FILE,
     PLACE_UNIT_FILE,
     RESULT_FILES,
@@ -315,6 +316,56 @@ class RunSummary(BaseModel):
     footer: str
 
 
+class NotModeled(BaseModel):
+    """A scenario no approved clause reaches (BUG-31): its count of approved clauses
+    and every one of them, none simulated, so its 0 is not a tested effect."""
+
+    scenario: str
+    approved: int
+    # each the manifest's rules_simulated not_simulated row: id, field and clause
+    # (the bill section), the engine's RecordedRule
+    clauses: list[dict[str, str]]
+
+
+class MissingInput(BaseModel):
+    """Parcels of a scenario's "missing inputs" funnel row that lack one field."""
+
+    scenario: str
+    field: str
+    parcels: int
+
+
+class BpsAnchor(BaseModel):
+    """The observed Census BPS permits a run's demand ceiling read for one county
+    (b2p.ceiling, D-1.14): the years, the total units, units per year, the ceiling
+    used and which side bound it, and the Census source files."""
+
+    county_fips: str
+    first_year: int
+    last_year: int
+    units: int
+    per_year: float
+    ceiling_per_year: float
+    ceiling_binding: str
+    source_urls: list[str]
+
+
+class LevelMeans(BaseModel):
+    """The mean of one scenario's state level draws, today and bill, at the horizon
+    end (live test 2026-11-30 fix round F2, J-SIM heavy-tail note): read from the
+    run's outcome_draws.parquet, the draws the median and 80% band come from."""
+
+    today: float
+    bill: float
+
+
+class CountyRow(CountyResult):
+    """One county result with its Census county name (counties-census layer) beside
+    the FIPS (BUG-32 (8)); None when the store has no name for it."""
+
+    county_name: str | None = None
+
+
 class RunDetail(BaseModel):
     """One run: its frozen manifest, status, cheap staleness and state results.
     V21 3b: a 2.x run's beta sensitivity sweep (its own job, queued after the run):
@@ -339,6 +390,25 @@ class RunDetail(BaseModel):
     # Lead walk 2026-11-23: the run's ADU line (adu.json, 2.x, D-1.41). ADUs are never
     # part of the permits headline, so an ADU bill reads 0 there; [] when absent.
     adu: list[AduResult] = Field(default_factory=list)
+    # Live test 2026-11-30 (fix round 1, job J3). BUG-30: the stamp of a run on a 1.x
+    # assumption set (LEGACY_MODEL), also the first warning; None on a 2.x run.
+    legacy_model: str | None = None
+    # BUG-31: the scenarios whose every approved clause is recorded but not simulated
+    # (no clause reaches the model), with those clauses; [] when every scenario is
+    # modeled.
+    not_modeled: list[NotModeled] = Field(default_factory=list)
+    # BUG-32 (2): per scenario, the parcels counted under "missing inputs" by each
+    # NOT FOUND field; a parcel missing several fields counts under each.
+    missing_inputs: list[MissingInput] = Field(default_factory=list)
+    # BUG-32 (3): the median five-year bill permits per scenario, the engine's last
+    # funnel row (LAST_STAGE), which the funnel no longer lists as a stage.
+    bill_permits_median: dict[str, int] = Field(default_factory=dict)
+    # BUG-32 (4): the observed Census BPS permits the run's demand ceiling read
+    # (its own run.log line), with the source files; [] when the run read none.
+    bps_anchors: list[BpsAnchor] = Field(default_factory=list)
+    # Fix round F2 (J-SIM heavy-tail note): per scenario, the mean of the state's
+    # today and bill level draws beside the medians; {} when the run kept no draws.
+    level_means: dict[str, LevelMeans] = Field(default_factory=dict)
 
 
 class InputCheck(BaseModel):
@@ -538,6 +608,183 @@ def read_state(folder: Path) -> list[StateResult]:
     """The run's state.json rows (cached); 409 run_unreadable when missing or damaged.
     V20-implint: the public reader the parcel card uses (it imported _results)."""
     return _results(folder, "state.json", _STATE)
+
+
+# --- live test 2026-11-30, fix round 1 (job J3): run payload labels ------------------
+# BUG-30: the stamp of a run on a 1.x assumption set. Its homes come from the retired
+# provisional take-up rates (06-DESIGN D-1.1 replaced them by the fitted hazard), so
+# the run read 8.87 homes in 5 years for Alachua against 11,648 Census BPS units
+# permitted 2021-2025 (live test BUG-30).
+LEGACY_MODEL = (
+    "Legacy provisional take-up, not fitted, baseline far below BPS: this run used "
+    "assumption set {id} {version} (1.x), whose take-up rates are estimates retired "
+    "by the design; its homes count is not a forecast. Rerun on the fitted 2.x set."
+)
+# F2 round 2 (guard finding): sample mode (Settings.sample, the synthetic fixture
+# workspace) always runs the illustrative 1.x set, so a demo user cannot rerun on 2.x;
+# its run gets this label in place of LEGACY_MODEL.
+SAMPLE_MODEL = (
+    "Sample data, illustrative 1.x model, not a forecast: this run used synthetic "
+    "parcels and assumption set {id} {version}, whose take-up rates are estimates."
+)
+# The engine's last funnel row (b2p.aggregate.LAST_STAGE): the median five-year bill
+# permits, a level, not a parcel stage; the funnel routes leave it out (BUG-32 (3)).
+LAST_STAGE = "permits_authorized_median"
+OPTIONS_FILE = "options.parquet"
+NOT_RECORDED = "not recorded"
+# One NOT FOUND field per comma item of the options column missing, such as
+# "baseline lot_coverage_max NOT FOUND (other)"; a bare item ("living_area") is the
+# field itself; a missing_inputs row with no text counts under NOT_RECORDED. The
+# store groups the parcels by missing text (about 55 texts on real Alachua) and the
+# texts are parsed here: about 45 ms against about 500 ms for a per-row regex.
+_MISSING_SQL = """
+SELECT missing, list(DISTINCT co_no::VARCHAR || '/' || parcel_id)
+FROM read_parquet(?)
+WHERE in_scope AND status_bill = 'missing_inputs'
+GROUP BY missing
+"""
+_NOT_FOUND = re.compile(r"([a-z][a-z0-9_]*) NOT FOUND")
+# b2p.ceiling.CeilingBasis.line: the run.log line of a ceiling that read observed BPS
+_CEILING_LINE = re.compile(
+    r"^demand ceiling (\d{5}): ([\d,.]+) units per year \(binding: (\w+); "
+    r"BEBR identity [^;]*; observed BPS (\d{4})-(\d{4}) ([\d,]+) over L = \d+",
+    re.M,
+)
+# The Census BPS annual county files the permits-bps layer reads (layers/permits-bps)
+BPS_URL = "https://www2.census.gov/econ/bps/County/co{year}a.txt"
+
+
+def legacy_model_of(m: RunManifest, *, sample: bool = False) -> str | None:
+    """LEGACY_MODEL for a run on a 1.x assumption set (SAMPLE_MODEL in sample mode),
+    else None."""
+    version = str(m.assumptions.version)
+    if int(version.split(".")[0]) >= 2:
+        return None
+    text = SAMPLE_MODEL if sample else LEGACY_MODEL
+    return text.format(id=m.assumptions.id, version=version)
+
+
+def not_modeled_of(rules: Any) -> list[NotModeled]:
+    """The scenarios of rules ({scenario: ScenarioRules or its JSON}) whose every
+    approved rule is recorded but not simulated, or that record an empty approved
+    list (approved 0, no clauses: F2 round 2), in scenario order."""
+    out: list[NotModeled] = []
+    for scenario, r in sorted((rules or {}).items()):
+        row = r if isinstance(r, dict) else r.model_dump(mode="json")
+        approved = list(row.get("approved") or [])
+        clauses = [{k: str(c[k]) for k in ("id", "field", "clause")}
+                   for c in row.get("not_simulated") or []]  # fmt: skip
+        if not approved and "approved" in row:  # nothing approved reaches the model
+            out.append(NotModeled(scenario=scenario, approved=0, clauses=[]))
+        elif approved and set(approved) <= {c["id"] for c in clauses}:
+            out.append(NotModeled(scenario=scenario, approved=len(approved),
+                                  clauses=clauses))  # fmt: skip
+    return out
+
+
+def missing_reasons_of(paths: Sequence[Path]) -> list[tuple[str, int]]:
+    """(field, parcels) per NOT FOUND field over the options files of one scenario
+    (one per chunk): in-scope parcels with a missing_inputs option under the bill."""
+    if not paths:
+        return []
+    con = duckdb.connect()
+    try:
+        rows = con.execute(_MISSING_SQL, [[str(p) for p in paths]]).fetchall()
+    finally:
+        con.close()
+    parcels: dict[str, set[str]] = {}
+    for text, ids in rows:
+        for item in str(text).split(", ") if text else [None]:
+            found = _NOT_FOUND.search(item) if item else None
+            name = found.group(1) if found else (item or "").strip() or NOT_RECORDED
+            parcels.setdefault(name, set()).update(ids)
+    return sorted((f, len(ids)) for f, ids in parcels.items())
+
+
+def _missing_inputs(folder: Path, scenarios: Sequence[str]) -> list[MissingInput]:
+    out: list[MissingInput] = []
+    for sc in scenarios:
+        paths = sorted((folder / DETERMINISTIC).glob(f"*/{sc}/{OPTIONS_FILE}"))
+        if not paths:
+            continue
+        found = tuple(paths)
+
+        def load(_: Path, ps: tuple[Path, ...] = found) -> list[tuple[str, int]]:
+            return missing_reasons_of(ps)
+
+        try:
+            rows = cached("missing", paths[0], load)
+        except (OSError, duckdb.Error):
+            continue  # an unreadable or older options file: no reasons, no refusal
+        out += [MissingInput(scenario=sc, field=f, parcels=n) for f, n in rows]
+    return out
+
+
+def _level_means(path: Path) -> dict[str, LevelMeans]:
+    try:
+        draws = read_outcome_draws(path.parent)
+    except (OSError, ValueError):  # a damaged file (ArrowInvalid is a ValueError)
+        return {}  # no means, never a refusal of the whole run
+    if draws is None:
+        return {}
+    out: dict[str, LevelMeans] = {}
+    for (scenario, county), diff in draws.diff.items():
+        today = draws.today.get((scenario, county))
+        if county != "" or today is None:  # "" is the state row (b2p.outcome_draws)
+            continue
+        # bill per draw = today + (bill minus today), as b2p.aggregate stores it
+        out[scenario] = LevelMeans(
+            today=float(today.mean()), bill=float((today + diff).mean())
+        )
+    return out
+
+
+def level_means_of(folder: Path) -> dict[str, LevelMeans]:
+    """Each scenario's state level means (LevelMeans), read once per draws file
+    (cached by its stamp); {} for a run with no outcome_draws.parquet (before V30).
+    No run file is written."""
+    path = folder / OUTCOME_DRAWS_FILE
+    if not path.is_file():
+        return {}
+    return cached("level_means", path, _level_means)
+
+
+def bps_anchors_of(log: Path) -> list[BpsAnchor]:
+    """The observed BPS anchors of a run from its run.log ceiling lines; [] when the
+    ceiling read no observed permits or the log is missing."""
+    try:
+        text = log.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out: list[BpsAnchor] = []
+    for fips, annual, binding, first, last, units in _CEILING_LINE.findall(text):
+        a, b = int(first), int(last)
+        total = int(units.replace(",", ""))
+        out.append(BpsAnchor(
+            county_fips=fips, first_year=a, last_year=b, units=total,
+            per_year=round(total / (b - a + 1), 1),
+            ceiling_per_year=float(annual.replace(",", "")),
+            ceiling_binding=binding,
+            source_urls=[BPS_URL.format(year=y) for y in range(a, b + 1)],
+        ))  # fmt: skip
+    return out
+
+
+def _county_names(s: Settings) -> dict[str, str]:
+    """{fips: Census county name} from the store's counties view; {} when absent."""
+    try:
+        cur = store.store_cursor(s)
+        try:
+            rows = cur.execute("SELECT county_fips, name FROM counties").fetchall()
+        finally:
+            cur.close()
+    except (OSError, duckdb.Error):
+        return {}
+    return {str(f): str(n) for f, n in rows if f is not None and n is not None}
+
+
+def _without_last_stage(stages: Sequence[FunnelStage]) -> list[FunnelStage]:
+    return [f for f in stages if f.name != LAST_STAGE]
 
 
 def scenario_of(m: RunManifest, value: str) -> str:
@@ -1298,8 +1545,15 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
     project = store.read_project(s, project_id)
     reasons = stale_reasons(m, current_snapshots(s), assumption_facts(s))
     sweep_status, sweep = beta_sweep_of(folder)
-    state = _results(folder, "state.json", _STATE)
+    saved = _results(folder, "state.json", _STATE)
     adu = _results(folder, "adu.json", _ADU) if (folder / "adu.json").exists() else []
+    # J3 BUG-32 (3): the funnel lists parcel stages only; the median permits row is
+    # kept in bill_permits_median (copies: the cached rows are shared)
+    state = [r.model_copy(update={"funnel": _without_last_stage(r.funnel)})
+             for r in saved]  # fmt: skip
+    medians = {r.scenario: f.count for r in saved for f in r.funnel
+               if f.name == LAST_STAGE}  # fmt: skip
+    legacy = legacy_model_of(m, sample=s.sample)
     return RunDetail(
         manifest=m,
         status=run_status(project, run_id),
@@ -1309,7 +1563,7 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
         label=s.label,
         beta_sweep_status=sweep_status,
         beta_sweep=sweep,
-        warnings=list(m.warnings),
+        warnings=([legacy] if legacy else []) + list(m.warnings),
         fit_notes=list(m.fit_notes),
         demand_limited_labels=[
             f"{r.scenario}: {r.demand_limited_label}"
@@ -1317,19 +1571,28 @@ def get_run(project_id: str, run_id: str, s: SettingsDep) -> RunDetail:
             if r.demand_limited_label is not None
         ],
         adu=adu,
+        legacy_model=legacy,
+        not_modeled=not_modeled_of(m.rules_simulated),
+        missing_inputs=_missing_inputs(folder, list(m.scenarios)),
+        bill_permits_median=medians,
+        bps_anchors=bps_anchors_of(folder / "run.log"),
+        level_means=level_means_of(folder),
     )
 
 
 @router.get("/projects/{project_id}/runs/{run_id}/counties")
 def get_counties(
     project_id: str, run_id: str, scenario: str, s: SettingsDep
-) -> list[CountyResult]:
-    """Return the county results of one of the run's scenarios."""
+) -> list[CountyRow]:
+    """Return the county results of one of the run's scenarios, each with its
+    Census county name (J3 BUG-32 (8))."""
     _, folder, m = project_run(s, project_id, run_id)
     name = scenario_of(m, scenario)
-    return [
+    rows = [
         r for r in _results(folder, "counties.json", _COUNTIES) if r.scenario == name
     ]
+    names = _county_names(s) if rows else {}
+    return [CountyRow(**dict(r), county_name=names.get(r.county_fips)) for r in rows]
 
 
 class PlaceUnitRow(Level):
@@ -1395,7 +1658,8 @@ def get_funnel(
 ) -> list[FunnelStage]:
     """Return the eligibility funnel of one of the run's scenarios."""
     _, folder, m = project_run(s, project_id, run_id)
-    return _results(folder, "funnel.json", _FUNNELS).get(scenario_of(m, scenario), [])
+    stages = _results(folder, "funnel.json", _FUNNELS).get(scenario_of(m, scenario), [])
+    return _without_last_stage(stages)  # J3 BUG-32 (3): parcel stages only
 
 
 @router.get("/projects/{project_id}/runs/{run_id}/check")

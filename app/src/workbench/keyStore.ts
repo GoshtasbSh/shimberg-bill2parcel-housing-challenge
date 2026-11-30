@@ -19,7 +19,16 @@ export type HostCheck =
 export type LocalServer = { label: string; base_url: string };
 /** hosts: the last four characters of each held key (by host name, or by base url for a local server); checks: each connection's
  * last key check (never a key); locals: the local model servers added in this tab. */
-export type KeyState = { choice: Choice | null; hasKey: boolean; tail: string | null; hosts: Record<string, string>; checks: Record<string, HostCheck>; locals: LocalServer[] };
+export type KeyState = {
+  choice: Choice | null;
+  hasKey: boolean;
+  tail: string | null;
+  hosts: Record<string, string>;
+  checks: Record<string, HostCheck>;
+  locals: LocalServer[];
+  /** Readers (1, 2, 3) whose host is chosen but whose model is not: each holds the host's base url. Present only when one waits. */
+  pending?: Partial<Record<1 | 2 | 3, string>>;
+};
 /** Step 6: reader 2 or 3 as set: a host and model, "none" (no such reader), or null (the server's default reader). */
 export type Role = { label: string; base_url: string; model: string } | "none" | null;
 export type Roles = { second: Role; tiebreak: Role };
@@ -38,6 +47,7 @@ let choice: Choice | null = null;
 let roles: Roles = { second: null, tiebreak: null };
 let checks: Record<string, HostCheck> = {};
 let locals: LocalServer[] = [];
+let pending: Partial<Record<1 | 2 | 3, string>> = {};
 let snapshot: KeyState = { choice: null, hasKey: false, tail: null, hosts: {}, checks: {}, locals: [] };
 const listeners = new Set<() => void>();
 
@@ -56,13 +66,34 @@ function changed(): void {
   const k = choice !== null && "host" in choice ? (keyOfUrl(choice.base_url) ?? null) : null;
   const hosts: Record<string, string> = {};
   for (const [h, v] of keys) hosts[h] = v.slice(-4);
-  snapshot = { choice, hasKey: k !== null, tail: k === null ? null : k.slice(-4), hosts, checks, locals };
+  snapshot = { choice, hasKey: k !== null, tail: k === null ? null : k.slice(-4), hosts, checks, locals, ...(Object.keys(pending).length ? { pending } : {}) };
   for (const l of listeners) l();
+}
+
+function dropPending(slot: 1 | 2 | 3): void {
+  if (slot in pending) {
+    const { [slot]: _gone, ...rest } = pending;
+    pending = rest;
+  }
+}
+
+/** Marks a reader as "host chosen, model not picked yet" (baseUrl) or clears it (null): a real not-ready state, so a draft is refused. */
+export function holdPending(slot: 1 | 2 | 3, baseUrl: string | null): void {
+  if (baseUrl === null) dropPending(slot);
+  else pending = { ...pending, [slot]: baseUrl };
+  changed();
+}
+
+/** A plain reason when a reader has its host chosen but no model picked (nothing may be sent), else null. */
+export function unreadyReason(): string | null {
+  const slot = ([1, 2, 3] as const).find((n) => n in pending);
+  return slot === undefined ? null : `Reader ${slot} has no model picked.`;
 }
 
 /** Picks reader 1 (null = the server default). Held keys are kept: the user forgets them on Settings. */
 export function holdChoice(next: Choice | null): void {
   choice = next;
+  dropPending(1);
   changed();
 }
 
@@ -81,9 +112,15 @@ export function forgetHostKey(host: string): void {
   holdHostKey(host, "");
 }
 
-/** Forgets every held key at once (None on Settings, or "Forget all keys"). */
+/** Forgets every held key at once (None on Settings, or "Forget all keys"). A reader that sat on a keyed host falls back to the
+ *  server default with its key (live test 2026-11-30 BUG-1); None and local model servers (no key needed) stay as set. */
 export function forgetAllKeys(): void {
   keys = new Map();
+  const isLocal = (u: string): boolean => locals.some((l) => l.base_url === u);
+  if (choice !== null && "host" in choice && !isLocal(choice.base_url)) choice = null;
+  pending = Object.fromEntries(Object.entries(pending).filter(([, u]) => isLocal(u as string))) as typeof pending;
+  const back = (r: Role): Role => (r === null || r === "none" || isLocal(r.base_url) ? r : null);
+  if (roles.second !== null || roles.tiebreak !== null) roles = { second: back(roles.second), tiebreak: back(roles.tiebreak) };
   const next: Record<string, HostCheck> = {};
   for (const [h, c] of Object.entries(checks)) if (!(c.state === "ok" && c.by === "you")) next[h] = c;
   checks = next;
@@ -125,6 +162,8 @@ export function removeLocal(baseUrl: string): void {
 }
 
 export function holdRoles(next: Roles): void {
+  if (next.second !== roles.second) dropPending(2);
+  if (next.tiebreak !== roles.tiebreak) dropPending(3);
   roles = next;
   changed();
 }

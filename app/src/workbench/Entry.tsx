@@ -3,13 +3,13 @@
 // results; New bill opens the create form and lands on the draft page (W2). Session F5 made the entry (WP1); Session V28 (BN-4)
 // replaced its jump to the last-opened project with this list, where that project (a per-viewer localStorage convenience) is
 // highlighted instead. No Figma frame: built from F1 components and tokens, gated by keyboard and 390 px checks.
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import type { LayerOut, ProjectSummary, RunSummary } from "../api/workbench";
+import { ApiError, type LayerOut, type ProjectSummary, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { dayMonth, FIGMA, useApi, useLoad } from "./client";
 import { COPY, DASH, NEW_COPY, runStatusLive } from "./copy";
-import { CreateForm } from "./Shell";
+import { CreateForm, Shell, trayFor } from "./Shell";
 import { Empty, ErrorState, Pending } from "./states";
 import "./workbench.css";
 
@@ -31,6 +31,18 @@ export function rememberProject(id: string): void {
     /* storage blocked (private window, policy): nothing is highlighted */
   }
 }
+
+/** Live test 2026-11-30 BUG-5: a remembered id the API no longer knows (404, or absent from GET /projects) is dropped. */
+export function forgetProject(): void {
+  try {
+    window.localStorage.removeItem(LAST_PROJECT_KEY);
+  } catch {
+    /* storage blocked: nothing was remembered */
+  }
+}
+
+/** True when the failure is the API saying the project does not exist. */
+export const isGone = (e: unknown): boolean => e instanceof ApiError && e.status === 404;
 
 type Row = { project: ProjectSummary; runs: RunSummary[] };
 type StepState = "done" | "open" | "blocked";
@@ -127,26 +139,38 @@ function Dashboard(): React.JSX.Element {
     ]);
     return { rows: projects.map((project, i) => ({ project, runs: runs[i] as RunSummary[] })), layers: layers as LayerOut[] | null };
   }, [api]);
-  if (list.state === "pending") return <div className="wb-solo"><Pending /></div>;
-  if (list.state === "error") return <div className="wb-solo"><ErrorState error={list.error} /></div>;
-  const { rows, layers } = list.data;
   const last = readLastProject();
+  const rows = list.state === "ready" ? list.data.rows : null;
+  const gone = rows !== null && last !== null && !rows.some((r) => r.project.id === last);
+  useEffect(() => {
+    if (gone) forgetProject();
+  }, [gone]);
+  // BUG-2: the same shell as every page, so the sidebar, theme switch and AI pill show while the list loads.
+  // Figma mode has no w0 frame: it keeps the bare page.
+  const frame = (body: React.ReactNode, listing = false) =>
+    FIGMA ? (listing ? <main className="wb-solo wb-dash">{body}</main> : <div className="wb-solo">{body}</div>) : (
+      <Shell frame="w0" active="tasks" project={null} side={{}} title={DASH.title} tray={trayFor(null)}>{listing ? <div className="wb-dash">{body}</div> : body}</Shell>
+    );
+  if (list.state === "pending") return frame(<Pending />);
+  if (list.state === "error") return frame(<ErrorState error={list.error} />);
+  const { rows: all, layers } = list.data;
   const form = <CreateForm autoFocus to={(id) => `/workbench/projects/${encodeURIComponent(id)}/draft`} />;
-  return (
-    <main className="wb-solo wb-dash">
+  return frame(
+    <>
       <div className="wb-dash-head">
         <h1 className="wb-h1">{DASH.title}</h1>
-        {rows.length ? <Button kind="primary" size="m" aria-expanded={creating} onClick={() => setCreating((c) => !c)}>{DASH.newBill}</Button> : null}
+        {all.length ? <Button kind="primary" size="m" aria-expanded={creating} onClick={() => setCreating((c) => !c)}>{DASH.newBill}</Button> : null}
       </div>
-      {rows.length ? <p className="wb-dash-lead">{DASH.lead}</p> : null}
-      {creating && rows.length ? <div className="wb-dash-new card">{form}</div> : null}
-      {rows.length ? (
+      {all.length ? <p className="wb-dash-lead">{DASH.lead}</p> : null}
+      {creating && all.length ? <div className="wb-dash-new card">{form}</div> : null}
+      {all.length ? (
         <ul className="wb-bills" aria-label={DASH.listLabel}>
-          {rows.map((r) => <BillRow key={r.project.id} row={r} layers={layers} last={r.project.id === last} tz={api.timeZone} />)}
+          {all.map((r) => <BillRow key={r.project.id} row={r} layers={layers} last={r.project.id === last && !gone} tz={api.timeZone} />)}
         </ul>
       ) : (
         <Empty text={NEW_COPY.emptyProjects}>{form}</Empty>
       )}
-    </main>
+    </>,
+    true,
   );
 }

@@ -23,7 +23,7 @@ import { BillReader } from "./BillReader";
 import { ScrollReview } from "./ScrollReview";
 import { ExtractionCheck } from "./ExtractionCheck";
 import { MeaningFields } from "./MeaningFields";
-import { buildQuestions } from "./byQuestion";
+import { buildQuestions, decisionCount, stableOrder } from "./byQuestion";
 import { QuestionNav, QuestionReview } from "./QuestionReview";
 import "./workbench.css";
 
@@ -102,6 +102,7 @@ function ReviewerField({ value, onChange, whyId, error }: { value: string; onCha
       <label htmlFor={id}>{NEW_COPY.reviewerName}</label>
       <input id={id} type="text" autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error.length ? true : undefined} aria-describedby={!valid || error.length ? whyId : undefined} />
       {!valid && !FIGMA ? <p className="wb-why" id={whyId}>{NEW_COPY.needReviewer}</p> : null}
+      {valid && !error.length && !FIGMA ? <p className="wb-why ok" role="status">{NEW_COPY.reviewerSet(value.trim())}</p> : null}
       {error.length && valid ? <p className="wb-why bad" id={whyId}>{error.join(" ")}</p> : null}
     </div>
   );
@@ -426,7 +427,7 @@ function RejectDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule
   );
 }
 
-function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, options, onSave }: DlgProps & { rule: Rule; options: RuleOptions | null; onSave: (value: string, unit: string | null, meaning: Meaning) => void }): React.JSX.Element {
+function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, options, onSave }: DlgProps & { rule: Rule; options: RuleOptions | null; onSave: (value: string, unit: string | null, meaning: Meaning, reason: string) => void }): React.JSX.Element {
   const fieldId = useId();
   const valueId = useId();
   const unitId = useId();
@@ -487,12 +488,12 @@ function EditDialog({ frame, k, busy, error, onClose, onPending, ruleIds, rule, 
       ) : (
         <>
           <textarea id={whyId} className="wb-ta" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} aria-describedby={sentId} />
-          <p className="wb-why" id={sentId}>{NEW_COPY.editNotSent}</p>
+          <p className="wb-why" id={sentId}>{NEW_COPY.editReasonSent}</p>
         </>
       )}
       <p className="wb-dlgsmall warn" {...fk(k(`Dialog[0]/${saveNote}[0]`))}>{saveNote}</p>
       <DialogError error={error} ruleIds={ruleIds} onPending={onPending} inline={["value", "unit"]} />
-      <Actions k={k} at="Dialog[0]/Frame[3]" cancel={REVIEW.cancel} okLabel={ok} okDisabled={!FIGMA && busy} onOk={() => onSave(value, unit === "" ? null : unit, meaning)} onCancel={onClose} />
+      <Actions k={k} at="Dialog[0]/Frame[3]" cancel={REVIEW.cancel} okLabel={ok} okDisabled={!FIGMA && busy} onOk={() => onSave(value, unit === "" ? null : unit, meaning, FIGMA ? "" : why.trim())} onCancel={onClose} />
     </Modal>
   );
 }
@@ -659,6 +660,7 @@ export default function ReviewPage(): React.JSX.Element {
   const [params, setParams] = useSearchParams();
   const whyId = useId();
   const undecidedId = useId();
+  const blockedId = useId();
   const figmaRead = useRef(FIGMA && !phone); // the W3 frame draws Read checked; the M8 frame draws it unchecked
   const reload = load.reload;
   const refresh = useCallback(async (): Promise<void> => {
@@ -671,7 +673,16 @@ export default function ReviewPage(): React.JSX.Element {
   const ordered = useMemo(() => (draft ? queueOrder(draft.rules_file.rules) : []), [draft]);
   const focused = ordered.find((r) => r.id === focusId) ?? ordered.find((r) => r.status === "pending") ?? null;
   const canAct = reviewerOk(reviewer);
-  const byQ = useMemo(() => (draft && data ? buildQuestions(draft, data.questions ?? null, data.log, data.options) : []), [draft, data]);
+  // The question order of the first build of each load stays put while decisions patch the draft (BUG-23: stable numbers, same URL q).
+  const qOrder = useRef<{ data: Data; ids: string[] } | null>(null);
+  const byQ = useMemo(() => {
+    if (!draft || !data) return [];
+    const prev = qOrder.current?.data === data ? qOrder.current.ids : null;
+    const out = stableOrder(buildQuestions(draft, data.questions ?? null, data.log, data.options), prev);
+    if (!prev) qOrder.current = { data, ids: out.map((q) => q.info.id) };
+    return out;
+  }, [draft, data]);
+  const left = useMemo(() => (draft ? decisionCount(draft).total : 0), [draft]);
   const held = useMemo(() => new Set((draft?.conflicts ?? []).filter((c) => !c.resolved).flatMap((c) => c.rule_ids)), [draft]);
 
   if (!data) {
@@ -834,7 +845,7 @@ export default function ReviewPage(): React.JSX.Element {
         dialog === "reject" ? (
           <RejectDialog {...dlg} rule={focused} onReject={(reason) => void patch(focused.id, rejectBody(draft.hash, reviewer, reason), true).then(afterDialogWrite)} />
         ) : (
-          <EditDialog {...dlg} rule={focused} options={d.options} onSave={(value, unit, meaning) => void patch(focused.id, editBody(draft.hash, reviewer, value, unit, meaning), true).then(afterDialogWrite)} />
+          <EditDialog {...dlg} rule={focused} options={d.options} onSave={(value, unit, meaning, reason) => void patch(focused.id, reason ? { ...editBody(draft.hash, reviewer, value, unit, meaning), reason } : editBody(draft.hash, reviewer, value, unit, meaning), true).then(afterDialogWrite)} />
         )
       ) : null
     ) : null;
@@ -959,8 +970,10 @@ export default function ReviewPage(): React.JSX.Element {
           whyId={whyId}
           reviewerField={reviewerField}
           notice={noticeEl}
+          blockedId={blockedId}
           commit={
-            <Button kind="primary" disabled={!canAct || busy || total(draft) === 0} aria-describedby={!canAct ? whyId : undefined} onClick={() => open("commit")}>
+            // Blocked: open decisions (conflicts, review holds, checks) refuse the commit, so the button is disabled and says why (BUG-23 (3)).
+            <Button kind="primary" disabled={!canAct || busy || total(draft) === 0 || left > 0} aria-describedby={!canAct ? whyId : left > 0 ? blockedId : undefined} onClick={() => open("commit")}>
               {REVIEW.commitRules(version)}
             </Button>
           }

@@ -7,7 +7,8 @@ import { lazy, Suspense, type ComponentType } from "react";
 import type { AppRoute } from "./types";
 
 function Loading(): React.JSX.Element {
-  return <main aria-busy="true" style={{ padding: 24 }} />;
+  // The page chunk is still loading, so the shell (a lazy chunk too) cannot draw yet; each page draws the shell itself once it arrives.
+  return <main aria-busy="true" style={{ padding: 24 }}><p role="status">Loading the workbench…</p></main>;
 }
 
 // V28b: one lazy page per route in one helper, so each workbench route costs the first route only its path and import (bytes).

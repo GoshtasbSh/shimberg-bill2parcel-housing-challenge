@@ -358,8 +358,36 @@ def _remove_if_alone(ck: Path, fd: int) -> bool:
         if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
             return False  # another identical run still works in it
         raise
-    shutil.rmtree(ck, ignore_errors=True)
-    return True
+    return _rmtree(ck)
+
+
+# Live test 2026-11-30 BUG-32 item 6: a sync client (Dropbox) can make one rmtree
+# fail (a file appears or is held while the folder is removed). Waits between tries
+# only after a failure, so a removal that works costs nothing more.
+_RM_WAITS = (0.05, 0.2, 0.5)
+
+
+def _rmtree(ck: Path) -> bool:
+    """Remove ck, trying again briefly after a failure; True when it is gone. A folder
+    still there after the last try is logged as a warning naming its path (the next
+    run start sweeps it, see sweep)."""
+    err: OSError | None = None
+    for wait in (0.0, *_RM_WAITS):
+        if wait:
+            time.sleep(wait)
+        try:
+            shutil.rmtree(ck)
+        except FileNotFoundError:
+            return True
+        except OSError as e:
+            err = e
+            continue
+        if not os.path.lexists(ck):
+            return True
+    if not os.path.lexists(ck):
+        return True
+    log.warning("checkpoint folder %s not removed: %s", ck, err)
+    return False
 
 
 def release(ck: Path, fd: int, remove: bool) -> None:
@@ -402,7 +430,10 @@ def sweep(
     now: Callable[[], float] = time.time,
 ) -> list[str]:  # fmt: skip
     """Remove the checkpoint folders in out whose newest file is older than the
-    sweep age; return their names. Nothing else in out is touched."""
+    sweep age, and at any age the folder of a run that finished (its run folder
+    out/<run_id> exists, the rule release uses; live test 2026-11-30 BUG-32 item 6);
+    return their names. A folder a live run holds is never removed. Nothing else in
+    out is touched."""
     limit = now() - sweep_days(env) * 86400.0
     removed: list[str] = []
     try:
@@ -417,7 +448,8 @@ def sweep(
             continue
         path = Path(e.path)
         try:
-            if _newest(path) >= limit:
+            finished = os.path.isdir(out / e.name[len(PREFIX) :])
+            if not finished and _newest(path) >= limit:
                 continue
             fd = os.open(path / INUSE, os.O_RDWR | os.O_CREAT, 0o644)
             try:

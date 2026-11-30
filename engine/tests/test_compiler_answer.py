@@ -229,8 +229,9 @@ def test_answer_all_asks_every_piece_once(
         return {"answers": _none(book)}
 
     result = answer.answer_all(ledger, book, ask, TARGET)
-    # Pieces are read in parallel (step 6): each once, in any order.
-    assert sorted(seen) == sorted(p.id for p in ledger.pieces)
+    # Pieces are read in parallel (step 6): each once, in any order. The front
+    # matter (title summary) is not law and is not asked (fix round 1, 2026-11-30).
+    assert sorted(seen) == sorted(p.id for p in ledger.pieces if p.id != pieces.FRONT)
     assert list(result.coverage) == [p.id for p in ledger.pieces]
     assert all(s == "none" for row in result.coverage.values() for s in row.values())
     assert result.counts["not answered"] == 0
@@ -589,7 +590,7 @@ def test_prompt_limits_registry_fields_and_law_dates() -> None:
     text = answer.build_system_prompt(questions.load())
     assert "only when its meaning is exactly" in text
     assert "never a reference date" in text
-    assert answer.PROMPT_VERSION == "pieces-v6"
+    assert answer.PROMPT_VERSION == "pieces-v7"
 
 
 def test_a_floor_on_a_condition_number_is_read_as_the_condition(

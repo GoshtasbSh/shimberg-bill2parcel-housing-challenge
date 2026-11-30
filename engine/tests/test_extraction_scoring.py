@@ -138,3 +138,33 @@ def test_a_wrong_rule_held_for_its_number_is_flagged_not_silent() -> None:
     assert mark(conv, set(), set()) == "silent"
     assert mark(conv, {"r2"}, set()) == "flagged by readers"
     assert mark(conv, set(), {"r2"}) == "flagged by conflict"
+
+
+def test_a_review_hold_is_not_a_conflict_flag() -> None:
+    """J2 round 2 (2026-11-30): every engine-field rule now carries a "review" hold, so
+    counting it as a conflict would make the silent-wrong count 0 by construction.
+    Review holds are counted on their own."""
+    from b2p.compiler.answer import NEEDS_REVIEW
+    from b2p.rules import Citation, Rule
+
+    from tools.extraction_score import conflict_sets
+
+    def rule(rid: str, value: int, note: str | None = None) -> Rule:
+        return Rule(
+            id=rid,
+            kind="parameter",
+            field="height_max_stories",
+            value=value,
+            unit="stories",
+            citation=Citation(clause="Section 1, 125.01055(7)(d)1."),
+            evidence_quote="q",
+            confidence=0.9,
+            status="pending",
+            note=note,
+        )
+
+    held_note = f"{NEEDS_REVIEW}: the engine reads height_max_stories"
+    conflicted, held = conflict_sets([rule("r1", 3, held_note)])
+    assert (conflicted, held) == (set(), {"r1"})
+    conflicted, held = conflict_sets([rule("r1", 3), rule("r2", 10)])
+    assert (conflicted, held) == ({"r1", "r2"}, set())

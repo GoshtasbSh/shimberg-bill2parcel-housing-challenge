@@ -106,9 +106,12 @@ def test_real_model_on_an_html_bill_compiles_in_pieces_mode(
     client: TestClient, settings: Settings, pieces_model: list[str]
 ) -> None:
     pid = _compiled(client)
-    # Every piece once; B's 10 is not in its quote, so B is asked again (step 5).
-    assert len(set(pieces_model)) == 88
-    assert len(pieces_model) == 88 + answer.REPAIR_TRIES
+    # Every piece once but the front matter (fix round 1, BUG-18: the title summary
+    # is not law, so it is not asked); B's 10 is not in its quote, so B is asked
+    # again (step 5). The log still counts all 88 pieces.
+    assert len(set(pieces_model)) == 87
+    assert "front matter" not in pieces_model
+    assert len(pieces_model) == 87 + answer.REPAIR_TRIES
     assert pieces_model.count(B) == 1 + answer.REPAIR_TRIES
     log = client.get(f"/api/projects/{pid}/compile/log").json()
     assert log["prompt_version"] == answer.PROMPT_VERSION
@@ -345,3 +348,240 @@ def test_no_tiebreak_keeps_the_default_second_reader_and_drops_the_tie_breaker(
     assert job["state"] == "done", job
     assert "llama-3.3-70b-instruct" not in role_model
     assert {"gemma-4-31b-it", "gpt-oss-120b"} <= set(role_model)
+
+
+# Live test 2026-11-30 BUG-13: reader 2 left at the server default and reader 3 set
+# by the user; the compile must read with the user's reader 3, never the default.
+def test_a_chosen_tie_breaker_is_kept_when_the_second_reader_is_the_default(
+    client: TestClient, settings: Settings, role_model: list[str]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "roles"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {"tiebreak": {"base_url": NAVIGATOR_URL, "model": "chosen-tie"}}
+    response = client.post(f"/api/projects/{pid}/compile", json=body)
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert "llama-3.3-70b-instruct" not in role_model
+    assert role_model.count("chosen-tie") == 1
+    assert {"gemma-4-31b-it", "gpt-oss-120b"} <= set(role_model)
+
+
+def test_a_chosen_tie_breaker_without_its_key_is_refused_before_the_run(
+    client: TestClient, settings: Settings, keyed_model: dict[str, set[str]]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "keys"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {"tiebreak": {"base_url": "https://api.anthropic.com/v1", "model": "c"}}
+    response = client.post(f"/api/projects/{pid}/compile", json=body)
+    assert response.status_code == 409
+    assert response.json()["code"] == "no_key"
+    assert "tie-breaker" in response.json()["reason"]
+    assert keyed_model == {}
+
+
+# Live test 2026-11-30 BUG-4: a reader never gets the key of reader 1's host.
+FIRST_KEY = "fake-canary-reader1-0000"
+
+
+def test_a_reader_on_another_host_never_gets_reader_one_key(
+    client: TestClient, settings: Settings, keyed_model: dict[str, set[str]]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "keys"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {
+        "provider": {"base_url": "https://api.anthropic.com/v1", "model": "claude"},
+        "second": {"base_url": OPENAI_URL, "model": "gpt-second"},
+    }
+    headers = {"X-B2P-LLM-Key": FIRST_KEY}
+    response = client.post(f"/api/projects/{pid}/compile", json=body, headers=headers)
+    assert response.status_code == 409
+    assert response.json()["code"] == "no_key"
+    assert "second reader" in response.json()["reason"]
+    assert FIRST_KEY not in response.text
+    assert keyed_model == {}
+
+
+def test_a_reader_on_reader_one_host_shares_its_key(
+    client: TestClient, settings: Settings, keyed_model: dict[str, set[str]]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "keys"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {
+        "provider": {"base_url": OPENAI_URL, "model": "gpt-first"},
+        "second": {"base_url": OPENAI_URL, "model": "gpt-second"},
+    }
+    headers = {"X-B2P-LLM-Key": FIRST_KEY}
+    response = client.post(f"/api/projects/{pid}/compile", json=body, headers=headers)
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert keyed_model["gpt-second"] == {f"Bearer {FIRST_KEY}"}
+
+
+def test_a_keyless_local_reader_gets_no_key(
+    client: TestClient,
+    settings: Settings,
+    keyed_model: dict[str, set[str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("B2P_LOCAL_MODE", "1")
+    port = projects.PROVIDER_HANDLERS[0].port  # type: ignore[attr-defined]
+    pid = str(client.post("/api/projects", json={"title": "keys"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {
+        "provider": {"base_url": OPENAI_URL, "model": "gpt-first"},
+        "second": {"base_url": f"http://127.0.0.1:{port}/v1", "model": "local-two"},
+    }
+    headers = {"X-B2P-LLM-Key": FIRST_KEY}
+    response = client.post(f"/api/projects/{pid}/compile", json=body, headers=headers)
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert keyed_model["gpt-first"] == {f"Bearer {FIRST_KEY}"}
+    assert keyed_model["local-two"] == {None}
+
+
+# Live test 2026-11-30 BUG-14, BUG-15, BUG-26 item 6: the job shows piece progress and
+# the model requests sent; the log names every reader; the draft log is private (0600)
+# like the last-compile copy; a running draft can be stopped and keeps nothing.
+def test_a_pieces_draft_job_reports_progress_and_the_log_names_its_readers(
+    client: TestClient, settings: Settings, pieces_model: list[str]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "SB 1730"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    response = client.post(f"/api/projects/{pid}/compile", json={"one_reader": True})
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    progress = job["progress"]
+    assert (progress["stage"], progress["unit"]) == ("reading", "pieces")
+    assert (progress["done"], progress["total"]) == (87, 87)
+    assert progress["requests"] == len(pieces_model)
+    assert "nothing read in this draft is kept" in progress["on_stop"]
+    assert job["stopping"] is False
+    log = client.get(f"/api/projects/{pid}/compile/log").json()
+    (one,) = log["roles"]
+    assert (one["role"], one["model"], one["calls"]) == (
+        "reader 1",
+        "stub-model",
+        len(pieces_model),
+    )
+    drafts = settings.workspace / "projects" / pid / "drafts"
+    for name in (f"{pid}.log.json", "last-compile.log.json"):
+        assert (drafts / name).stat().st_mode & 0o777 == 0o600, name
+
+
+@pytest.fixture
+def gated_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[tuple[threading.Event, threading.Event]]:
+    """A NaviGator stub that holds its first answer until released."""
+    reached, release = threading.Event(), threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            reached.set()
+            release.wait(30)
+            out = [{"question": q, "found": False, "rules": []} for q in IDS]
+            content = json.dumps({"answers": out})
+            payload = json.dumps({"choices": [{"message": {"content": content}}]})
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("B2P_LLM_BASE_URL", NAVIGATOR_URL)
+    monkeypatch.setenv("B2P_LLM_API_KEY", SENTINEL)
+    monkeypatch.setenv("B2P_LLM_MODEL", "stub-model")
+    monkeypatch.setattr(projects, "PROVIDER_HANDLERS", (Loopback(server.server_port),))
+    yield reached, release
+    release.set()
+    server.shutdown()
+    server.server_close()
+
+
+def test_stopping_a_running_draft_says_stopping_then_ends_cancelled_keeping_nothing(
+    client: TestClient,
+    settings: Settings,
+    gated_model: tuple[threading.Event, threading.Event],
+) -> None:
+    reached, release = gated_model
+    pid = str(client.post("/api/projects", json={"title": "SB 1730"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    response = client.post(f"/api/projects/{pid}/compile", json={"one_reader": True})
+    job_id = response.json()["id"]
+    assert reached.wait(30)
+    running = client.get(f"/api/jobs/{job_id}").json()
+    assert running["state"] == "running"
+    assert running["progress"]["total"] == 87
+    stopped: list[Any] = []
+    stopper = threading.Thread(
+        target=lambda: stopped.append(client.post(f"/api/jobs/{job_id}/cancel"))
+    )
+    stopper.start()
+    deadline = 100
+    while deadline and not client.get(f"/api/jobs/{job_id}").json()["stopping"]:
+        threading.Event().wait(0.05)
+        deadline -= 1
+    mid = client.get(f"/api/jobs/{job_id}").json()
+    assert (mid["state"], mid["stopping"]) == ("running", True)
+    release.set()
+    stopper.join(60)
+    assert stopped and stopped[0].status_code == 200, stopped
+    end = stopped[0].json()
+    assert (end["state"], end["stopping"]) == ("cancelled", False)
+    drafts = settings.workspace / "projects" / pid / "drafts"
+    assert sorted(p.name for p in drafts.iterdir()) == []
+    assert client.get(f"/api/projects/{pid}").json()["draft"] is None
+
+
+# J10 round 2 (2026-11-30, BUG-4): reader 1's key goes only to the same scheme, host
+# and port (a scheme's default port counts as given).
+def test_reader_one_key_is_shared_only_with_the_same_host_and_port() -> None:
+    def choice(url: str) -> projects.ProviderChoice:
+        return projects.ProviderChoice(base_url=url, model="m")
+
+    own = projects._own_key
+    local = "http://127.0.0.1:11434/v1"
+    assert own(choice("http://127.0.0.1:1234/v1"), None, "k", local) is None
+    assert own(choice("http://127.0.0.1:11434/v1"), None, "k", local) == "k"
+    https = "https://api.ai.it.ufl.edu/v1"
+    assert own(choice("https://api.ai.it.ufl.edu:443/v1"), None, "k", https) == "k"
+    assert own(choice("http://api.ai.it.ufl.edu/v1"), None, "k", https) is None
+
+
+# J10 round 3 (live test 2026-11-30 BUG-3): a reader model whose name marks it as no
+# chat model is refused 409 model_not_chat before any job is queued.
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"provider": {"base_url": NAVIGATOR_URL, "model": "text-embedding-3-small"}},
+        {"second": {"base_url": NAVIGATOR_URL, "model": "whisper-1"}},
+        {"tiebreak": {"base_url": NAVIGATOR_URL, "model": "flux-1-schnell"}},
+    ],
+)
+def test_a_non_chat_reader_model_is_refused_before_the_job_is_queued(
+    client: TestClient, pieces_model: list[str], body: dict[str, Any]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "SB 1730"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    response = client.post(f"/api/projects/{pid}/compile", json=body)
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "model_not_chat"
+    assert "not a chat model" in response.json()["reason"]
+    assert client.get("/api/jobs", params={"project_id": pid}).json() == []
+    assert pieces_model == []

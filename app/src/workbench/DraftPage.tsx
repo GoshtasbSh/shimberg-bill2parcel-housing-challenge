@@ -4,22 +4,26 @@
 // Session F5 made it (WP1). The model only proposes rules; a person decides every one on the review page.
 // Session V28b (WP1, A1-2): the compile sends the provider held on Settings (keyStore), its key only in that request's header; with None
 // held there is no compile, and a refused key links back to Settings.
+// Live test 2026-11-30 fix round 1 (J11): live, the page shows the added bill (BillPanel, the sidebar Bill link lands on #bill), the
+// draft's piece count, model requests and seconds, Stop with what stays then "stopping", drafted rules in plain words, and the readers
+// of the last draft with their hosts and request counts.
 // Team lead approval 2026-11-25 (Figma W2a, W2c): the live page also shows the question setup, the cited questions in topics with stars
 // and the user's own questions, before a draft, and what each topic found after it (QuestionSetup). The figma frames are unchanged.
 import { useEffect, useId, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { ApiError, type CompileLog, type DraftView, type Job, type JobStep, type LayerOut, type Project, type ProjectQuestions, type Providers, type QuestionList, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { clock, designOr, designTexts, elapsed, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, providerName } from "./copy";
-import { compileAuth, currentRoles, keyState } from "./keyStore";
+import { compileAuth, currentRoles, keyState, unreadyReason } from "./keyStore";
 import { Modal } from "./Modal";
 import { ReadersSummary } from "./AiSetup";
+import { BillPanel, LIVE_STEPS, progressText, ReadersUsed, type JobLive, type LogLive } from "./BillPanel";
 import { readerLines } from "./readers";
 import { QuestionSetup } from "./QuestionSetup";
-import { Shell, trayFor } from "./Shell";
+import { providersOnce, Shell, trayFor } from "./Shell";
 import { sideState } from "./ProjectPage";
 import { Empty, ErrorBox, ErrorState, Pending } from "./states";
 import "./workbench.css";
@@ -36,6 +40,9 @@ type Data = {
   providers?: Providers | null;
 };
 const POLL_MS = 1500;
+/** Drafted rules in plain words (BUG-19, J11): "approval by right: yes", never the raw note codes. */
+const plainField = (f: string): string => f.replace(/_/g, " ");
+const plainValue = (v: unknown): string => (v === true ? "yes" : v === false ? "no" : String(v));
 
 /** The pre-draft dialog (team lead 2026-11-29): the three readers the draft will use, Settings to change them, Start. */
 function ReadersDialog({ providers, projectId, onStart, onClose }: { providers: Providers; projectId: string; onStart: () => void; onClose: () => void }): React.JSX.Element {
@@ -117,7 +124,7 @@ type StepView = { s: JobStep; label: string; kind: "done" | "run" | "wait" | "fa
 function stepViews(steps: JobStep[]): StepView[] {
   let main = false;
   return steps.map((s) => {
-    const label = COPY.steps[s.name] ?? s.name;
+    const label = (FIGMA ? COPY.steps[s.name] : (LIVE_STEPS[s.name] ?? COPY.steps[s.name])) ?? s.name;
     if (s.state === "done") return { s, label, kind: "done" };
     if (s.state === "failed") {
       main = true; // after a failed step nothing runs: the steps that were running alongside show as waiting
@@ -136,7 +143,7 @@ export default function DraftPage(): React.JSX.Element {
     const project = await api.getProject(id);
     const [draft, runs, jobs, log, layers] = await Promise.all([absent(api.getDraft(id)), api.listRuns(id), api.listJobs(id), absent(api.compileLog(id)), absent(api.listLayers())]);
     // The question setup is live only (the figma fixture has no such routes); a failure leaves the page as it was.
-    const [questions, setup, providers] = FIGMA ? [null, null, null] : await Promise.all([api.questionList().catch(() => null), api.projectQuestions(id).catch(() => null), api.listProviders().catch(() => null)]);
+    const [questions, setup, providers] = FIGMA ? [null, null, null] : await Promise.all([api.questionList().catch(() => null), api.projectQuestions(id).catch(() => null), providersOnce(api)]);
     return { project, draft, runs, jobs, log, layers, questions, setup, providers };
   }, [api, id]);
   const [polled, setPolled] = useState<Job | null>(null);
@@ -146,6 +153,13 @@ export default function DraftPage(): React.JSX.Element {
   const [setupErr, setSetupErr] = useState<unknown>(null);
   // Team lead 2026-11-29: before a draft starts, a dialog names the three AI readers and offers Settings to change them.
   const [ask, setAsk] = useState(false);
+  // BUG-14 (J11): Stop first says what stays (the job's on_stop), then "stopping" until POST /cancel answers; a 1 s tick keeps the
+  // running seconds live (live only, and only while a job runs).
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stopText, setStopText] = useState("");
+  const [, setTick] = useState(0);
+  const { hash } = useLocation();
   const job = load.state === "ready" ? (polled && polled.project_id === load.data.project.id ? polled : (latestCompile(load.data.jobs) ?? null)) : null;
   const running = isActive(job);
   const reload = load.reload;
@@ -169,6 +183,19 @@ export default function DraftPage(): React.JSX.Element {
       window.clearTimeout(t);
     };
   }, [api, job, running, reload]);
+
+  useEffect(() => {
+    if (FIGMA || !running) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [running]);
+  // The sidebar Bill link (BUG-9) lands on #bill: bring the bill panel into view once the page has loaded.
+  const loaded = load.state === "ready";
+  useEffect(() => {
+    if (!loaded || hash !== "#bill") return;
+    const el = document.getElementById("bill");
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "start" });
+  }, [loaded, hash]);
 
   if (load.state !== "ready") {
     return (
@@ -197,6 +224,11 @@ export default function DraftPage(): React.JSX.Element {
     setBusy(true);
     setRefusal(null);
     try {
+      const unready = unreadyReason();
+      if (unready !== null) {
+        setRefusal(new ApiError(0, { code: "reader_unset", reason: `${unready} Pick one in Settings before the draft starts.`, items: [] }));
+        return;
+      }
       const auth = compileAuth();
       if (auth === null) {
         setRefusal(new ApiError(0, { code: "ai_off", reason: NEW_COPY.aiOff, items: [] }));
@@ -223,10 +255,12 @@ export default function DraftPage(): React.JSX.Element {
     }
   };
   const questionProps =
-    !FIGMA && bill && d.questions && setup ? { list: d.questions, setup, log: d.log?.coverage_table ? d.log : null, editable: !running && !busy, onChange: (n: ProjectQuestions) => void saveSetup(n) } : null;
+    !FIGMA && bill && d.questions && setup ? { list: d.questions, setup, log: d.log?.coverage_table ? d.log : null, editable: !running && !busy, onChange: (n: ProjectQuestions) => void saveSetup(n), reviewTo: d.draft ? `/workbench/projects/${encodeURIComponent(id)}/review` : undefined } : null;
   const stopJob = async (): Promise<void> => {
     if (!job) return;
     setBusy(true);
+    setConfirmStop(false);
+    setStopping(true);
     try {
       setPolled(await api.cancelJob(job.id));
       void reload();
@@ -234,8 +268,11 @@ export default function DraftPage(): React.JSX.Element {
       if (e instanceof ApiError) setRefusal(e);
     } finally {
       setBusy(false);
+      setStopping(false);
     }
   };
+  const liveJob = job as JobLive | null;
+  const onStop = liveJob?.progress?.on_stop || "Stop ends this draft.";
 
   let title: string = NAV.draft;
   let meta: string | null = null;
@@ -253,6 +290,7 @@ export default function DraftPage(): React.JSX.Element {
   const rules = d.draft?.rules_file.rules ?? [];
   const checked = job?.steps.find((s) => s.name === "attach_quotes")?.count ?? rules.filter((r) => r.evidence_quote).length;
   const review = `/workbench/projects/${encodeURIComponent(id)}/review`;
+  const notUsed = new Set(d.draft?.not_consumed ?? []);
   const Stop = FIGMA_ICONS.stop;
   const Info = FIGMA_ICONS.info;
   const Ok = FIGMA_ICONS["check-circle"];
@@ -269,13 +307,28 @@ export default function DraftPage(): React.JSX.Element {
           </div>
           <span className="wb-fill" aria-hidden="true" />
           {running && !error ? (
-            <button type="button" className="wb-stop" onClick={() => void stopJob()} disabled={busy} {...fk(k(`${C}/Frame[0]/Frame[0]/Frame[2]`))}>
+            <button type="button" className="wb-stop" onClick={() => (FIGMA ? void stopJob() : setConfirmStop(true))} disabled={busy || stopping || !!liveJob?.stopping} {...fk(k(`${C}/Frame[0]/Frame[0]/Frame[2]`))}>
               <Stop size={16} {...fk(k(`${C}/Frame[0]/Frame[0]/Frame[2]/Icon/stop[0]`))} />
               <span {...fk(k(`${C}/Frame[0]/Frame[0]/Frame[2]/${COPY.stop}[0]`))}>{COPY.stop}</span>
             </button>
           ) : null}
           {!running && bill && (!error || !FIGMA) ? <Button kind="primary" onClick={() => (FIGMA || !d.providers ? void start() : setAsk(true))} disabled={busy}>{COPY.draftWithAi}</Button> : null}
         </div>
+        {!FIGMA && running && liveJob ? (
+          <p className="wb-progress" role="status" aria-label="Draft progress" aria-live="off">
+            {progressText(liveJob, (api.now() - Date.parse(liveJob.started_at ?? liveJob.submitted_at)) / 1000, stopping)}
+          </p>
+        ) : null}
+        {!FIGMA && running && confirmStop ? (
+          <div className="wb-stopask" role="group" aria-label="Stop the draft?">
+            <p>{onStop}</p>
+            <div className="wb-dlgacts">
+              <button type="button" className="btn ghost m" onClick={() => setConfirmStop(false)}>Keep drafting</button>
+              <button type="button" className="btn primary m" onClick={() => { setStopText(onStop); void stopJob(); }}>Stop the draft</button>
+            </div>
+          </div>
+        ) : null}
+        {!FIGMA && job?.state === "cancelled" ? <p className="wb-progress" role="status">{`Draft stopped.${stopText ? ` ${stopText}` : ""}`}</p> : null}
         {error ? (
           <div className="wb-err" role="alert" {...fk(k(`${C}/Frame[0]/Error[0]`))}>
             <p className="wb-err-head" {...fk(k(`${C}/Frame[0]/Error[0]/${error.reason}[0]`))}>{error.reason}</p>
@@ -298,6 +351,7 @@ export default function DraftPage(): React.JSX.Element {
           <p {...fk(k(`${C}/Frame[0]/Frame[1]/${COPY.modelNote}[0]`))}>{COPY.modelNote}</p>
         </div>
         {!bill ? <BillForm id={id} onDone={reload} /> : null}
+        {!FIGMA && bill ? <BillPanel bill={bill} projectId={id} pieces={(d.log?.steps.find((s) => s.step === "split")?.count ?? null)} /> : null}
         {setupErr ? <ErrorBox error={setupErr} compact /> : null}
         {questionProps ? <QuestionSetup {...questionProps} part="topics" /> : null}
         {views.length ? (
@@ -313,7 +367,7 @@ export default function DraftPage(): React.JSX.Element {
                   <Glyph size={18} className={v.kind === "done" ? "ic-ok" : v.kind === "wait" ? "ic-muted" : "ic-accent"} {...fk(k(`${rk}/Icon/${icon}[0]`))} />
                   <span className="wb-rowtext" {...fk(k(`${rk}/Frame[0]`))}>
                     <span className="wb-rowtitle"><span {...fk(k(`${rk}/Frame[0]/${v.label}[0]`))}>{v.label}</span></span>
-                    {v.s.detail ? <span className="wb-rowsub" {...fk(k(`${rk}/Frame[0]/${v.s.detail}[0]`))}>{v.s.detail}</span> : null}
+                    {v.s.detail ? <span className="wb-rowsub" {...fk(k(`${rk}/Frame[0]/${v.s.detail}[0]`))}>{!FIGMA && v.s.name === "score" && v.s.count !== null ? `${v.s.count} rules passed the checks · ${v.s.detail}` : v.s.detail}</span> : null}
                   </span>
                   <span className="wb-fill" aria-hidden="true" />
                   {bar !== null ? (
@@ -344,25 +398,28 @@ export default function DraftPage(): React.JSX.Element {
       </div>
       <div className="wb-aside wide" {...fk(k(`${C}/Frame[1]`))}>
         {questionProps ? <QuestionSetup {...questionProps} part="own" /> : null}
+        {!FIGMA && d.log && !running ? <ReadersUsed log={d.log as LogLive} /> : null}
         {rules.length ? (
           <section className="wb-card wb-drafted" aria-labelledby="wb-drafted" {...fk(k(`${C}/Frame[1]/Frame[0]`))}>
             <h2 id="wb-drafted"><span {...fk(k(`${C}/Frame[1]/Frame[0]/${COPY.draftedSoFar}[0]`))}>{COPY.draftedSoFar}</span></h2>
             <p {...fk(k(`${C}/Frame[1]/Frame[0]/${COPY.draftedNote}[0]`))}>{COPY.draftedNote}</p>
+            {!FIGMA ? <p>{`${Math.min(4, rules.length)} of ${rules.length} drafted rules shown`}</p> : null}
             <ul>
               {rules.slice(0, 4).map((r, i) => {
                 const rk = `${C}/Frame[1]/Frame[0]/Frame[${i}]`;
-                const label = r.note ?? `${r.field}: ${String(r.value)}`;
+                const label = FIGMA ? (r.note ?? `${r.field}: ${String(r.value)}`) : `${plainField(r.field)}: ${plainValue(r.value)}`;
+                const why = FIGMA ? [] : [/REVIEW FIRST|NEEDS REVIEW/.test(r.note ?? "") ? "Check this rule first in Review" : null, notUsed.has(r.field) ? "Context only: kept in the rules file and the report, not simulated" : null].filter(Boolean);
                 const Glyph = r.evidence_quote ? Ok : Alert;
                 return (
                   <li className="wb-drow" key={r.id} {...fk(k(rk))}>
                     <span className="wb-rid" {...fk(k(`${rk}/${r.id}[0]`))}>{r.id}</span>
-                    <span className="wb-rlabel" {...fk(k(`${rk}/${label}[0]`))}>{label}</span>
+                    <span className="wb-rlabel" {...fk(k(`${rk}/${label}[0]`))}>{label}{why.length ? <span className="wb-rowsub">{why.join(" · ")}</span> : null}</span>
                     <Glyph size={14} className={r.evidence_quote ? "ic-ok" : "ic-warn"} style={{ color: r.evidence_quote ? "var(--status-good-text)" : "var(--status-warn-text)" }} aria-hidden={false} role="img" aria-label={r.evidence_quote ? NEW_COPY.quoteChecked : NEW_COPY.quoteNotChecked} {...fk(k(`${rk}/Icon/${r.evidence_quote ? "check-circle" : "alert"}[0]`))} />
                   </li>
                 );
               })}
             </ul>
-            <Link className="btn secondary m" to={review} {...fk(k(`${C}/Frame[1]/Frame[0]/Button[0]`))}><span {...fk(k(`${C}/Frame[1]/Frame[0]/Button[0]/Label[0]`))}>{NEW_COPY.startReviewing(checked)}</span></Link>
+            <Link className="btn secondary m" to={review} {...fk(k(`${C}/Frame[1]/Frame[0]/Button[0]`))}><span {...fk(k(`${C}/Frame[1]/Frame[0]/Button[0]/Label[0]`))}>{FIGMA ? NEW_COPY.startReviewing(checked) : `Review all ${rules.length} drafted rules (${checked} quotes found word for word)`}</span></Link>
           </section>
         ) : null}
       </div>

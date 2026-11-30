@@ -2,7 +2,7 @@
 // conflict choices with Combine, question states and order, twin-section gaps and excerpts with every quote marked. Synthetic data only.
 import { describe, expect, it } from "vitest";
 import type { DraftView, QuestionList, Rule, RuleOptions } from "../api/workbench";
-import { buildQuestions, choicesFor, CONTEXT, excerptMarks, excerptsOf, OTHER, twinSections } from "./byQuestion";
+import { buildQuestions, choicesFor, CONTEXT, excerptMarks, excerptsOf, OTHER, reviewReasons, stableOrder, twinSections } from "./byQuestion";
 
 const rule = (id: string, over: Partial<Rule> = {}): Rule =>
   ({ id, kind: "parameter", field: "height_max_stories", value: 3, unit: "stories", op: "set", status: "pending", confidence: 0.9, citation: { clause: "Section 1, 125.01055(7)(d)1.", line_start: 10, line_end: 11 }, evidence_quote: null, note: null, ...over }) as Rule;
@@ -96,5 +96,59 @@ describe("excerpts", () => {
     const rs = [rule("r1", { evidence_quote: "the highest allowed" }), rule("r2", { evidence_quote: "3 stories" })];
     const marks = excerptMarks(excerptsOf(rs, lines)[0], lines).get(11)!;
     expect(marks.filter((m) => m.ids.length).map((m) => [m.text, m.ids.join()])).toEqual([["the highest allowed", "r1"], ["3 stories", "r2"]]);
+  });
+});
+
+// Fix round 1 (2026-11-30, BUG-20, BUG-23, BUG-24, BUG-25): review holds, rejected rules out of merged rows, conflicts shown in another
+// question, Keep one naming what it rejects, and a question order that stays put after a decision.
+describe("fix round 1", () => {
+  const NOTE = "NEEDS REVIEW: the engine reads approval_by_right: a person must approve it / polarity: fee_ban is False but the quote says may not or shall not wording; found by a, b";
+  it("a review hold is a decision of its question with its reasons in plain words, never approved by default", () => {
+    const rs = [rule("r1", { note: NOTE })];
+    const conflicts = [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r1"], resolved: false, kind: "review" }] as unknown as DraftView["conflicts"];
+    const h = buildQuestions(draft(rs, conflicts), list, null, options).find((q) => q.info.id === "height")!;
+    expect(h.state).toBe("decide");
+    expect(h.counts.dflt).toBe(0);
+    expect(h.conflicts).toHaveLength(1);
+    expect(h.conflicts[0].kind).toBe("review");
+    expect(h.conflicts[0].reasons).toEqual(reviewReasons(NOTE));
+    expect(h.conflicts[0].choices.map((c) => c.id)).toEqual(["keep-r1", "drop-r1"]);
+    expect(reviewReasons(NOTE)).toEqual([
+      "The model reads approval by right directly, so a person must approve it.",
+      "The value may be backwards: fee ban is False (no) but the quote says may not or shall not.",
+    ]);
+    expect(reviewReasons("found by a, b")).toEqual([]);
+  });
+
+  it("a rejected rule is never inside the merged row of a rule with the same value", () => {
+    const rs = [rule("r1"), rule("r2", { status: "rejected" } as Partial<Rule>), rule("r3")];
+    const h = buildQuestions(draft(rs), list, null, options).find((q) => q.info.id === "height")!;
+    expect(h.rows.map((r) => r.rules.map((x) => x.id))).toEqual([["r1", "r3"], ["r2"]]);
+  });
+
+  it("a question whose rule sits in a conflict decided in another question points there, and makes no decision itself", () => {
+    const rs = [rule("r1", { question: "parking" }), rule("r2", { value: 4, question: "height" })];
+    const conflicts = [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r1", "r2"], resolved: false, kind: "values" }] as DraftView["conflicts"];
+    const qs = buildQuestions(draft(rs, conflicts), list, null, options);
+    const h = qs.find((q) => q.info.id === "height")!;
+    const p = qs.find((q) => q.info.id === "parking")!;
+    expect(p.conflicts).toHaveLength(1);
+    expect(h.conflicts).toHaveLength(0);
+    expect(h.elsewhere.map((e) => [e.owner, e.ownerName, e.item.rules.map((r) => r.id)])).toEqual([["parking", "Parking", ["r1", "r2"]]]);
+    expect(h.state).not.toBe("decide");
+  });
+
+  it("Keep one says which rules it rejects and that they come from other clauses", () => {
+    const c = choicesFor([rule("r1"), rule("r2", { value: 10, citation: { clause: "Section 2, 166.04151(7)", line_start: 20, line_end: 20 } })], "values");
+    expect(c.find((x) => x.id === "only-r1")!.detail).toMatch(/Rejects r2, from another clause/);
+  });
+
+  it("stableOrder keeps the first order after a decision; new questions go last", () => {
+    const qs = buildQuestions(draft([rule("r1"), rule("r3", { field: "parking_reduction_share", value: 0.1 })]), list, null, options);
+    const ids = qs.map((q) => q.info.id);
+    const flipped = [...qs].reverse();
+    expect(stableOrder(flipped, ids).map((q) => q.info.id)).toEqual(ids);
+    expect(stableOrder(flipped, ids.slice(1)).map((q) => q.info.id)).toEqual([...ids.slice(1), ids[0]]);
+    expect(stableOrder(flipped, null)).toEqual(flipped);
   });
 });

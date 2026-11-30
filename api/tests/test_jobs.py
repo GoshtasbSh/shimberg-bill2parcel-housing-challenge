@@ -632,7 +632,8 @@ def test_cancel_refuses_an_ended_job_and_a_running_job_that_is_not_a_run(
         runner.cancel(done.id)
     assert (ended.value.status, ended.value.error.code) == (409, "job_ended")
     gate = threading.Event()
-    busy = runner.submit("compile", None, blocked(gate))
+    # BUG-14 (2026-11-30): a running compile can be stopped now; calibrate cannot.
+    busy = runner.submit("calibrate", None, blocked(gate))
     wait_state(runner, busy.id, "running")
     with pytest.raises(Refusal) as running:
         runner.cancel(busy.id)
@@ -771,3 +772,106 @@ def test_cancel_of_a_run_pruned_while_cancel_waits_answers_404(
     with pytest.raises(Refusal) as refused:
         runner.cancel(job.id, grace_s=0.5)
     assert (refused.value.status, refused.value.error.code) == (404, "no_job")
+
+
+# Live test 2026-11-30 BUG-14: a long draft showed 0.0 s and no count until it ended.
+# A running step's elapsed seconds tick on every read, the job carries live progress
+# (kept in memory, never a disk write per request) and a running compile can be
+# stopped: the record says "stopping" and what stays until the work ends.
+def test_a_running_step_shows_its_elapsed_seconds_before_it_ends(
+    runner: JobRunner,
+) -> None:
+    inside = threading.Event()
+    gate = threading.Event()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("extract"):
+            inside.set()
+            assert gate.wait(5)
+        return {}
+
+    job = runner.submit("compile", None, work)
+    assert inside.wait(5)
+    time.sleep(0.05)
+    first = runner.get(job.id).steps[0]
+    time.sleep(0.05)
+    second = runner.list()[0].steps[0]
+    assert first.state == "running" and first.elapsed_s >= 0.05
+    assert second.elapsed_s > first.elapsed_s
+    gate.set()
+    assert wait_state(runner, job.id, "done").steps[0].elapsed_s >= 0.1
+
+
+def test_job_progress_is_live_in_memory_and_not_saved_per_update(
+    runner: JobRunner, settings: Settings
+) -> None:
+    inside = threading.Event()
+    gate = threading.Event()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("extract"):
+            ctx.progress(stage="reading", unit="pieces", done=0, total=4)
+            ctx.progress(stage="reading", unit="pieces", done=3, total=4)
+            ctx.count_request()
+            ctx.count_request()
+            inside.set()
+            assert gate.wait(5)
+        return {}
+
+    job = runner.submit("compile", None, work)
+    assert inside.wait(5)
+    got = runner.get(job.id).progress
+    assert got is not None
+    assert (got.stage, got.unit, got.done, got.total, got.requests) == (
+        "reading",
+        "pieces",
+        3,
+        4,
+        2,
+    )
+    saved = Job.model_validate_json(
+        (settings.workspace / "jobs" / f"{job.id}.json").read_bytes()
+    )
+    assert saved.progress is None or saved.progress.done < 3
+    gate.set()
+    assert wait_state(runner, job.id, "done").progress is not None
+
+
+def test_a_running_compile_can_be_stopped_and_says_stopping_until_it_ends(
+    runner: JobRunner,
+) -> None:
+    from b2p_api.jobs import JobCancelled
+
+    inside = threading.Event()
+    seen_stop = threading.Event()
+    leave = threading.Event()
+
+    def work(ctx: JobContext) -> dict[str, str]:
+        with ctx.step("extract"):
+            ctx.progress(
+                stage="reading",
+                unit="pieces",
+                done=1,
+                total=9,
+                on_stop="nothing of this draft is kept",
+            )
+            inside.set()
+            while not ctx.cancelled:
+                time.sleep(0.005)
+            seen_stop.set()
+            assert leave.wait(5)
+            raise JobCancelled()
+
+    job = runner.submit("compile", None, work)
+    assert inside.wait(5)
+    ended: list[Job] = []
+    stopper = threading.Thread(target=lambda: ended.append(runner.cancel(job.id)))
+    stopper.start()
+    assert seen_stop.wait(5)
+    mid = runner.get(job.id)
+    assert (mid.state, mid.stopping) == ("running", True)
+    assert mid.progress is not None
+    assert mid.progress.on_stop == "nothing of this draft is kept"
+    leave.set()
+    stopper.join(10)
+    assert ended and (ended[0].state, ended[0].stopping) == ("cancelled", False)

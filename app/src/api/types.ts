@@ -811,7 +811,8 @@ export interface paths {
         };
         /**
          * Get Counties
-         * @description Return the county results of one of the run's scenarios.
+         * @description Return the county results of one of the run's scenarios, each with its
+         *     Census county name (J3 BUG-32 (8)).
          */
         get: operations["get_counties_api_projects__project_id__runs__run_id__counties_get"];
         put?: never;
@@ -1637,6 +1638,14 @@ export interface components {
         /**
          * BillMetadata
          * @description What a bill or statute says about itself; fields not found stay None or empty.
+         *
+         *     effective_date is the one date the whole act takes effect: None when the text
+         *     states none, or when its sections take effect on different days (HB 399, 2026:
+         *     Sections 1-3 and 6-8 on January 1, 2027, the rest upon becoming a law). Then
+         *     section_effective lists each bill section's own date, ISO or "upon becoming a
+         *     law" (fix round 1, 2026-11-30); it is empty when no section names its own date.
+         *     sunset_scope names the statute section a sunset covers ("s. 163.31803"); None
+         *     means the sunset ends the whole act (or the text names no sunset).
          */
         BillMetadata: {
             /**
@@ -1655,12 +1664,21 @@ export interface components {
             created_sections: string[];
             /** Effective Date */
             effective_date?: string | null;
+            /**
+             * Section Effective
+             * @default {}
+             */
+            section_effective: {
+                [key: string]: string;
+            };
             /** Session Year */
             session_year?: number | null;
             /** Status */
             status?: ("filed" | "passed" | "enrolled" | "enacted" | "repealed") | null;
             /** Sunset Date */
             sunset_date?: string | null;
+            /** Sunset Scope */
+            sunset_scope?: string | null;
             /** Title */
             title?: string | null;
             /** Version */
@@ -1686,6 +1704,30 @@ export interface components {
         Body_upload_bill_api_projects__project_id__bill_post: {
             /** File */
             file: string;
+        };
+        /**
+         * BpsAnchor
+         * @description The observed Census BPS permits a run's demand ceiling read for one county
+         *     (b2p.ceiling, D-1.14): the years, the total units, units per year, the ceiling
+         *     used and which side bound it, and the Census source files.
+         */
+        BpsAnchor: {
+            /** Ceiling Binding */
+            ceiling_binding: string;
+            /** Ceiling Per Year */
+            ceiling_per_year: number;
+            /** County Fips */
+            county_fips: string;
+            /** First Year */
+            first_year: number;
+            /** Last Year */
+            last_year: number;
+            /** Per Year */
+            per_year: number;
+            /** Source Urls */
+            source_urls: string[];
+            /** Units */
+            units: number;
         };
         /**
          * BuilderFloor
@@ -1860,6 +1902,13 @@ export interface components {
              */
             not_answered: string[];
             /**
+             * Piece Votes
+             * @default {}
+             */
+            piece_votes: {
+                [key: string]: string[];
+            };
+            /**
              * Pieces
              * @default 0
              */
@@ -1890,6 +1939,11 @@ export interface components {
             rejected: {
                 [key: string]: string;
             }[];
+            /**
+             * Roles
+             * @default []
+             */
+            roles: components["schemas"]["ReaderLog"][];
             /**
              * Status
              * @default failed
@@ -2066,13 +2120,19 @@ export interface components {
             threshold_rule: components["schemas"]["ThresholdRule"] | null;
             units_basis: string;
         };
-        /** CountyResult */
-        CountyResult: {
+        /**
+         * CountyRow
+         * @description One county result with its Census county name (counties-census layer) beside
+         *     the FIPS (BUG-32 (8)); None when the store has no name for it.
+         */
+        CountyRow: {
             /** Backtest Pass */
             backtest_pass: boolean | null;
             bill?: components["schemas"]["Level"] | null;
             /** County Fips */
             county_fips: string;
+            /** County Name */
+            county_name?: string | null;
             coverage_shares?: components["schemas"]["CoverageShares"] | null;
             /**
              * Coverage Tier
@@ -2305,15 +2365,27 @@ export interface components {
         };
         /**
          * Equation
-         * @description One model equation as How it works states it.
+         * @description One model equation as How it works states it. Live test 2026-11-30 BUG-28:
+         *     source joins source_lines (one plain source per line, with its link where one
+         *     was opened); notes are plain caveats; refs is the internal citation text (a
+         *     machine field, not for display).
          */
         Equation: {
             /** Body */
             body: string;
             /** Formula */
             formula: string;
+            /** Notes */
+            notes?: string[];
+            /**
+             * Refs
+             * @default
+             */
+            refs: string;
             /** Source */
             source: string;
+            /** Source Lines */
+            source_lines?: string[];
             /** Title */
             title: string;
         };
@@ -2478,6 +2550,7 @@ export interface components {
             /** Position */
             position?: number | null;
             process?: components["schemas"]["JobProcess"] | null;
+            progress?: components["schemas"]["JobProgress"] | null;
             /** Project Id */
             project_id: string | null;
             /** Result */
@@ -2496,6 +2569,11 @@ export interface components {
              * @default []
              */
             steps: components["schemas"]["JobStep"][];
+            /**
+             * Stopping
+             * @default false
+             */
+            stopping: boolean;
             /**
              * Submitted At
              * Format: date-time
@@ -2521,6 +2599,34 @@ export interface components {
             start: string | null;
             /** Token */
             token: string;
+        };
+        /**
+         * JobProgress
+         * @description Live progress of a running job (BUG-14, 2026-11-30), held in memory only.
+         *
+         *     stage: what the job does now ("reading", "tie-break", ...); unit: what done and
+         *     total count ("pieces"); total None when not known yet; requests: model requests
+         *     sent so far (every reader); on_stop: what stays if the user stops the job now.
+         */
+        JobProgress: {
+            /** Done */
+            done: number;
+            /**
+             * On Stop
+             * @default
+             */
+            on_stop: string;
+            /**
+             * Requests
+             * @default 0
+             */
+            requests: number;
+            /** Stage */
+            stage: string;
+            /** Total */
+            total: number | null;
+            /** Unit */
+            unit: string;
         };
         /**
          * JobStep
@@ -2578,6 +2684,8 @@ export interface components {
             coverage: string | null;
             /** Fetch Command */
             fetch_command?: string | null;
+            /** Fetched At */
+            fetched_at?: string | null;
             /** Has Data */
             has_data: boolean;
             /** Id */
@@ -2663,6 +2771,18 @@ export interface components {
             p10: number;
             /** P90 */
             p90: number;
+        };
+        /**
+         * LevelMeans
+         * @description The mean of one scenario's state level draws, today and bill, at the horizon
+         *     end (live test 2026-11-30 fix round F2, J-SIM heavy-tail note): read from the
+         *     run's outcome_draws.parquet, the draws the median and 80% band come from.
+         */
+        LevelMeans: {
+            /** Bill */
+            bill: number;
+            /** Today */
+            today: number;
         };
         /**
          * LeverOut
@@ -2823,6 +2943,10 @@ export interface components {
             gloss: string;
             /** Id */
             id: string;
+            /** Notes */
+            notes?: string[];
+            /** Refs */
+            refs?: string[];
             /** Slot */
             slot: string;
             /** Sources */
@@ -2860,6 +2984,18 @@ export interface components {
             methods: components["schemas"]["MethodRow"][];
         };
         /**
+         * MissingInput
+         * @description Parcels of a scenario's "missing inputs" funnel row that lack one field.
+         */
+        MissingInput: {
+            /** Field */
+            field: string;
+            /** Parcels */
+            parcels: number;
+            /** Scenario */
+            scenario: string;
+        };
+        /**
          * ModelList
          * @description GET /llm/models: the host's live model list, measured models first.
          */
@@ -2872,10 +3008,17 @@ export interface components {
         /**
          * ModelOut
          * @description One model a host lists, with its measured reader score when there is one.
+         *     measured is False for a model with no measured score (live test 2026-11-30 BUG-3:
+         *     the Settings list labels it "not measured").
          */
         ModelOut: {
             /** Id */
             id: string;
+            /**
+             * Measured
+             * @default false
+             */
+            measured: boolean;
             score?: components["schemas"]["ReaderScore"] | null;
         };
         /** Narrowing */
@@ -2909,6 +3052,21 @@ export interface components {
             option: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * NotModeled
+         * @description A scenario no approved clause reaches (BUG-31): its count of approved clauses
+         *     and every one of them, none simulated, so its 0 is not a tested effect.
+         */
+        NotModeled: {
+            /** Approved */
+            approved: number;
+            /** Clauses */
+            clauses: {
+                [key: string]: string;
+            }[];
+            /** Scenario */
+            scenario: string;
         };
         /**
          * OptionFactsOut
@@ -3288,6 +3446,53 @@ export interface components {
             id: string;
         };
         /**
+         * ReaderLog
+         * @description One AI reader of a compile (live test 2026-11-30 BUG-15): its role ("reader 1",
+         *     "reader 2", "tie-breaker"), the label its votes carry, its host and model, and the
+         *     model requests it sent. calls counts every request, retries included; retries a
+         *     request sent again after a server error or time-out; errors every request that
+         *     failed (a provider error or an answer that could not be read); timeouts the
+         *     errors that hit the time limit. prompt_tokens, completion_tokens and tokens (the
+         *     total) sum the "usage" the host sent with its replies, answers that failed to
+         *     parse included; each is None when the host gave no such count (BUG-15).
+         */
+        ReaderLog: {
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /** Completion Tokens */
+            completion_tokens?: number | null;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /** Host */
+            host: string | null;
+            /** Label */
+            label: string;
+            /** Model */
+            model: string;
+            /** Prompt Tokens */
+            prompt_tokens?: number | null;
+            /**
+             * Retries
+             * @default 0
+             */
+            retries: number;
+            /** Role */
+            role: string;
+            /**
+             * Timeouts
+             * @default 0
+             */
+            timeouts: number;
+            /** Tokens */
+            tokens?: number | null;
+        };
+        /**
          * ReaderScore
          * @description One model's measured score as a reader (step 6): over the answer-key bills,
          *     model-field rules found exactly and model-field rules written wrong.
@@ -3354,6 +3559,8 @@ export interface components {
         };
         /** Rule */
         Rule: {
+            /** Approval */
+            approval?: "default" | null;
             /**
              * Basis
              * @default source
@@ -3448,7 +3655,7 @@ export interface components {
              * @default values
              * @enum {string}
              */
-            kind: "values" | "readers";
+            kind: "values" | "readers" | "review";
             narrowing: components["schemas"]["Narrowing"] | null;
             /** Resolved */
             resolved: boolean;
@@ -3539,6 +3746,8 @@ export interface components {
             committed_at: string;
             /** File */
             file: string;
+            /** File Sha256 */
+            file_sha256?: string | null;
             /** Hash */
             hash: string;
             /** Note */
@@ -3564,13 +3773,29 @@ export interface components {
              * @enum {string}
              */
             beta_sweep_status: "not_applicable" | "computing" | "ready";
+            /** Bill Permits Median */
+            bill_permits_median?: {
+                [key: string]: number;
+            };
+            /** Bps Anchors */
+            bps_anchors?: components["schemas"]["BpsAnchor"][];
             /** Demand Limited Labels */
             demand_limited_labels?: string[];
             /** Fit Notes */
             fit_notes?: string[];
             /** Label */
             label: string;
+            /** Legacy Model */
+            legacy_model?: string | null;
+            /** Level Means */
+            level_means?: {
+                [key: string]: components["schemas"]["LevelMeans"];
+            };
             manifest: components["schemas"]["RunManifest"];
+            /** Missing Inputs */
+            missing_inputs?: components["schemas"]["MissingInput"][];
+            /** Not Modeled */
+            not_modeled?: components["schemas"]["NotModeled"][];
             /** Stale */
             stale: boolean;
             /** Stale Reasons */
@@ -7063,7 +7288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CountyResult"][];
+                    "application/json": components["schemas"]["CountyRow"][];
                 };
             };
             /** @description Bad Request */

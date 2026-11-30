@@ -8,7 +8,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { LAST_PROJECT_KEY } from "./Entry";
-import { forgetAllKeys, holdChoice, holdHostKey, holdRoles } from "./keyStore";
+import { forgetAllKeys, holdChoice, holdHostKey, holdPending, holdRoles } from "./keyStore";
 
 type Reply = { status: number; body: unknown } | ((req: WbRequest) => { status: number; body: unknown });
 function fake(map: Record<string, Reply>, clock = Date.parse("2000-01-01T10:05:00Z")): Transport & { calls: WbRequest[] } {
@@ -129,7 +129,7 @@ describe("W1 project tasks", () => {
     // Flake fix (lead, main 594ccd5): the page remembers the project in a passive effect, which React runs in a later task than the
     // commit that shows the heading; under load that task can come after findBy settles, so the write is awaited, not read at once.
     await waitFor(() => expect(localStorage.getItem(LAST_PROJECT_KEY)).toBe("p1"));
-    expect(screen.getByText("Filed text, 5 clauses, read 2 Jan")).toBeInTheDocument();
+    expect(screen.getByText("Filed bill from pasted text, 5 pieces, read 2 Jan")).toBeInTheDocument();
     expect(screen.getByText("3 drafted by fake replay · m")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 decided · 1 left: S-2")).toBeInTheDocument();
     const commit = screen.getByText("Commit rules version v0.0.2").closest("[data-row]") as HTMLElement;
@@ -210,7 +210,7 @@ describe("W2 and W2b draft rules", () => {
   });
   it("shows the running compile's steps, elapsed times and the Stop control", async () => {
     mount(fake(base([running])), "/workbench/projects/p1/draft");
-    expect(await screen.findByText("Split the bill into clauses")).toBeInTheDocument();
+    expect(await screen.findByText("Split the bill into pieces")).toBeInTheDocument();
     expect(screen.getByText("5 clauses")).toBeInTheDocument();
     expect(screen.getByText("1 min 40 s")).toBeInTheDocument();
     expect(screen.getByText("fake replay · m · started 10:02 · 3 min 0 s")).toBeInTheDocument();
@@ -307,6 +307,20 @@ describe("W2 and W2b draft rules", () => {
       expect(within(dialog).getByRole("button", { name: "Start the draft" })).toBeDisabled();
     } finally {
       holdRoles({ second: null, tiebreak: null });
+    }
+  });
+  it("a reader with a host chosen but no model picked blocks Start the draft by name and sends nothing", async () => {
+    holdPending(3, "https://api.anthropic.com/v1");
+    try {
+      const t = fake(base([], { "GET /api/llm/providers": ok(PROVIDERS) }));
+      mount(t, "/workbench/projects/p1/draft");
+      fireEvent.click(await screen.findByRole("button", { name: "Draft rules with AI" }));
+      const dialog = await screen.findByRole("dialog", { name: "Three AI readers will read this bill" });
+      expect(dialog.textContent).toMatch(/Reader 3 has no model picked/);
+      expect(within(dialog).getByRole("button", { name: "Start the draft" })).toBeDisabled();
+      expect(t.calls.some((c) => c.method === "POST")).toBe(false);
+    } finally {
+      holdPending(3, null);
     }
   });
   it("with None held there is no compile request and the page links to Settings", async () => {

@@ -11,6 +11,7 @@ import ast
 import contextlib
 import datetime as dt
 import functools
+import json
 import os
 import re
 import tempfile
@@ -77,6 +78,10 @@ class LayerOut(BaseModel):
     join_key: str | None = None
     refresh_cadence: str | None = None
     source_files: list[str] = Field(default_factory=list)
+    # Live test 2026-11-30 BUG-27: when the data was fetched (UTC), as data.lock
+    # recorded it; snapshot.date is the source's own date (server Last-Modified).
+    # None when data.lock has no row for the layer.
+    fetched_at: dt.datetime | None = None
 
 
 class RemovedLayer(BaseModel):
@@ -155,14 +160,69 @@ def _collection(folder: Path) -> str | None:
         return None
 
 
-def _out(state: registry.LayerState, layers_dir: Path) -> LayerOut:
+_Fetches = dict[str, list[tuple[str, dt.datetime]]]
+
+
+def _lock_file() -> Path:
+    """data.lock as b2p.datalock.lock_path finds it: B2P_DATA_LOCK, else the repo's."""
+    value = os.environ.get("B2P_DATA_LOCK", "").strip()
+    return Path(value).expanduser() if value else download.REPO / "data.lock"
+
+
+@functools.lru_cache(maxsize=4)
+def _fetches_of(path: str, mtime_ns: int, size: int) -> _Fetches:
+    """Source -> [(sha256, fetched_at)] of data.lock's current rows (the latest row
+    of each source and county); {} when the file cannot be read."""
+    del mtime_ns, size  # part of the cache key only
+    try:
+        entries = json.loads(Path(path).read_bytes())["entries"]
+        latest = {(r["source"], r["county_fips"]): r for r in entries}
+        out: _Fetches = {}
+        for (source, _county), r in latest.items():
+            at = str(r["fetched_at"]).replace("Z", "+00:00")
+            when = dt.datetime.fromisoformat(at)
+            out.setdefault(source, []).append((str(r["sha256"]), when))
+        return out
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def _fetches() -> _Fetches:
+    path = _lock_file()
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    return _fetches_of(str(path), st.st_mtime_ns, st.st_size)
+
+
+def _fetched_at(
+    layer_id: str, snapshot: Snapshot | None, fetches: _Fetches
+) -> dt.datetime | None:
+    """Live test 2026-11-30 BUG-27: when the layer's data was fetched, as data.lock
+    recorded it: the row whose sha256 is the snapshot's, else the newest current row
+    of the layer; None when data.lock has no row for the layer (never guessed)."""
+    rows = fetches.get(layer_id)
+    if not rows:
+        return None
+    same = [t for sha, t in rows if snapshot is not None and sha == snapshot.sha256]
+    return max(same or [t for _, t in rows])
+
+
+def _out(
+    state: registry.LayerState, layers_dir: Path, fetches: _Fetches | None = None
+) -> LayerOut:
     m = state.manifest
+    snap = m.snapshot if m else None
     return LayerOut(
+        fetched_at=_fetched_at(
+            state.id, snap, _fetches() if fetches is None else fetches
+        ),
         id=state.id,
         name=state.name,
         status=state.status,
         coverage=m.coverage if m else None,
-        snapshot=m.snapshot if m else None,
+        snapshot=snap,
         has_data=state.has_data,
         steps=list(state.steps),
         problem=state.problem,
@@ -274,7 +334,8 @@ def layer_blockers(s: Settings) -> list[str]:
 @router.get("/layers")
 def list_layers(s: SettingsDep) -> list[LayerOut]:
     """Return every layer in index order with its status, snapshot and steps."""
-    return [_out(state, s.layers_dir) for state in _scan(s)]
+    fetches = _fetches()
+    return [_out(state, s.layers_dir, fetches) for state in _scan(s)]
 
 
 @router.get("/layers/removed")

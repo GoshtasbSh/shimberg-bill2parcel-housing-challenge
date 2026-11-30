@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 import type { BillLine, CompileLog, DraftView, Rule } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { quotePieces } from "./billLines";
+import { kindOf, reviewReasons } from "./byQuestion";
 import { valueText } from "./review";
 
 /** The question file asks 36 cited questions and the catch-all ("no question fits") of every piece. */
@@ -103,14 +104,18 @@ function ReadersCard({ c, rules, canAct, busy, whyId, onDecide }: { c: Conflict;
   const off = !canAct || busy;
   const why = canAct ? undefined : whyId;
   const votes = r?.note?.split("; ").find((n) => n.startsWith("readers disagree")) ?? "";
+  // Fix round 1 (2026-11-30): a "review" hold (the code keeps one rule for a person) uses this card with its reasons in plain words.
+  const review = kindOf(c) === "review";
+  const reasons = reviewReasons(r?.note);
   return (
     <section role="group" aria-labelledby={headId} className={`wb-xcard${c.resolved ? " done" : ""}`}>
       <h3 id={headId}>
-        {c.field} in {c.section ?? "the bill"}: AI readers disagree
+        {c.field} in {c.section ?? "the bill"}: {review ? "needs a person" : "AI readers disagree"}
       </h3>
       <p className={c.resolved ? "ok" : "warn"}>
-        {c.resolved ? "Kept: decided by a reviewer." : "Only one AI reader found this rule and the tie-breaker did not confirm it. It is never approved by default."}
+        {c.resolved ? "Kept: decided by a reviewer." : review ? "The code holds this rule for a person. It is never approved by default." : "Only one AI reader found this rule and the tie-breaker did not confirm it. It is never approved by default."}
       </p>
+      {reasons.length ? <ul className="wq-reasons" aria-label="Why a person must check it">{reasons.map((x) => <li key={x}>{x}</li>)}</ul> : null}
       {r ? (
         <ul>
           <li>
@@ -223,7 +228,7 @@ function ConflictCard({ c, rules, canAct, busy, whyId, onDecide, lines, onRule }
   const of = rules.filter((r) => c.rule_ids.includes(r.id));
   const off = !canAct || busy;
   const why = canAct ? undefined : whyId;
-  if (c.kind === "readers") return <ReadersCard c={c} rules={rules} canAct={canAct} busy={busy} whyId={whyId} onDecide={onDecide} />;
+  if (kindOf(c) !== "values") return <ReadersCard c={c} rules={rules} canAct={canAct} busy={busy} whyId={whyId} onDecide={onDecide} />;
   return (
     <section role="group" aria-labelledby={headId} className={`wb-xcard${c.resolved ? " done" : ""}`}>
       <h3 id={headId}>

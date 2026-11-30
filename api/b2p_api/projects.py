@@ -20,6 +20,7 @@ import re
 import threading
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import OrderedDict
 from collections.abc import Callable
@@ -55,6 +56,7 @@ from b2p.public import (
     fake_provider,
     fetch_url,
     ingest,
+    is_chat_model,
     list_models,
     llm_hosts,
     load_config,
@@ -126,6 +128,11 @@ NO_BILL = "This project has no bill yet; add one first."
 BILL_CHANGED = "The bill was replaced while this compile ran; compile again."
 LAST_LOG = "last-compile.log.json"
 PROGRESS_EVERY = 5
+# Live test 2026-11-30 BUG-14: what stays when the user stops a running draft.
+ON_STOP = (
+    "Stop ends the draft before its next model request: nothing read in this draft "
+    "is kept, and the last finished draft (if any) stays as it was."
+)
 STORED_RE = re.compile(r"^bill-[0-9a-f]{16}\.(pdf|txt|html)$")
 CODE_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 # C0 control bytes a text bill may not hold (tab, LF, FF and CR are allowed). In UTF-8
@@ -756,10 +763,13 @@ class Providers(BaseModel):
 
 
 class ModelOut(BaseModel):
-    """One model a host lists, with its measured reader score when there is one."""
+    """One model a host lists, with its measured reader score when there is one.
+    measured is False for a model with no measured score (live test 2026-11-30 BUG-3:
+    the Settings list labels it "not measured")."""
 
     id: str
     score: ReaderScore | None = None
+    measured: bool = False
 
 
 class ModelList(BaseModel):
@@ -829,7 +839,7 @@ def list_host_models(
     rest = [m for m in ids if m not in scores]
     return ModelList(
         host=name,
-        models=[ModelOut(id=m, score=scores[m]) for m in ranked]
+        models=[ModelOut(id=m, score=scores[m], measured=True) for m in ranked]
         + [ModelOut(id=m) for m in rest],
     )
 
@@ -917,21 +927,32 @@ def offline_handlers() -> tuple[urllib.request.BaseHandler, ...]:
     return (_Offline(),)
 
 
-def _counting(ask: Ask, ctx: JobContext) -> tuple[Ask, Callable[[], int]]:
-    """Wrap ask so every PROGRESS_EVERY calls the running step shows the count."""
+def _counting(
+    ask: Ask, ctx: JobContext, asked: str = "clauses asked"
+) -> tuple[Callable[[Ask], Ask], Callable[[], int]]:
+    """Return a wrapper for each reader's ask and the count of model requests. Every
+    request is counted on the job's live progress (in memory, BUG-14); a stopped job
+    sends no further request (JobCancelled); every PROGRESS_EVERY requests the
+    running step shows the count."""
     calls = 0
     guard = threading.Lock()
 
-    def counted(request: ChatRequest) -> dict[str, object]:
-        nonlocal calls
-        with guard:
-            calls += 1
-            n = calls
-        if n % PROGRESS_EVERY == 0:
-            ctx.update(count=n, detail=f"{n} clauses asked")
-        return ask(request)
+    def wrap(inner: Ask) -> Ask:
+        def counted(request: ChatRequest) -> dict[str, object]:
+            nonlocal calls
+            if ctx.cancelled:
+                raise JobCancelled()
+            with guard:
+                calls += 1
+                n = calls
+            ctx.count_request()
+            if n % PROGRESS_EVERY == 0:
+                ctx.update(count=n, detail=f"{n} {asked}")
+            return inner(request)
 
-    return counted, lambda: calls
+        return counted
+
+    return wrap, lambda: calls
 
 
 def _failure(error: str | None) -> tuple[str, str]:
@@ -992,9 +1013,13 @@ DEFAULT_SECOND = "gpt-oss-120b"
 DEFAULT_TIEBREAK = "llama-3.3-70b-instruct"
 
 
-def role_reader(s: Settings, choice: ProviderChoice, key: str | None) -> Reader:
+def role_reader(
+    s: Settings, choice: ProviderChoice, key: str | None, name: str = "reader"
+) -> Reader:
     """Build one AI role (step 6). The key stays in the ask's ProviderConfig
-    (a SecretStr) and is dropped with it when the job ends."""
+    (a SecretStr) and is dropped with it when the job ends. key must be the key of
+    this reader's own host (live test 2026-11-30 BUG-4); with none, a host that needs
+    one is refused by the reader's name before anything runs."""
     try:
         endpoint = check_base_url(choice.base_url)
     except ProviderError as exc:
@@ -1008,7 +1033,12 @@ def role_reader(s: Settings, choice: ProviderChoice, key: str | None) -> Reader:
     elif key or endpoint.local:
         secret = SecretStr(key or "")
     else:
-        raise Refusal(409, "no_key", NO_KEY)
+        raise Refusal(
+            409,
+            "no_key",
+            f"The {name} ({choice.model} on {endpoint.host}) needs your key for "
+            f"{endpoint.host}: hold it on Settings. Nothing was run.",
+        )
     try:
         config = ProviderConfig(
             base_url=choice.base_url, model=choice.model, api_key=secret
@@ -1028,9 +1058,35 @@ def role_reader(s: Settings, choice: ProviderChoice, key: str | None) -> Reader:
 
 # Team lead 2026-11-29: the three readers may sit on different hosts, so the second
 # reader and the tie-breaker may each bring their own key; without one they use the
-# X-B2P-LLM-Key of the request (one key for one host, as before).
+# X-B2P-LLM-Key of the request only when they sit on reader 1's chosen host (live
+# test 2026-11-30 BUG-4: a key is sent only to its own host).
 SECOND_KEY_HEADER = f"{KEY_HEADER}-Second"
 TIEBREAK_KEY_HEADER = f"{KEY_HEADER}-Tiebreak"
+
+
+def _own_key(
+    choice: ProviderChoice, own: str | None, key: str | None, first: str | None
+) -> str | None:
+    """A reader's key: its own header, else reader 1's key when both readers sit on
+    the same scheme, host and port as reader 1's chosen base url (first), else None.
+    Never another host's key (J10 round 2: 127.0.0.1:11434 is not 127.0.0.1:1234)."""
+    if own is not None or key is None or first is None:
+        return own
+    return key if _origin(choice.base_url) == _origin(first) else None
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    """(scheme, host, port) of a url, a scheme's default port filled in."""
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    return scheme, (parts.hostname or ""), port or _DEFAULT_PORTS.get(scheme)
 
 
 def request_key(request: Request, header: str = KEY_HEADER) -> str | None:
@@ -1139,7 +1195,14 @@ def _compile_steps(
         with store.project_lock(pid):
             if not _bill_matches(s, pid, sha):
                 ctx.fail("bill_changed", BILL_CHANGED)
-        counted, calls = _counting(ask, ctx)
+        asked = "model requests" if pieces else "clauses asked"
+        wrap, calls = _counting(ask, ctx, asked)
+        unit = "pieces" if pieces else "clauses"
+        ctx.progress(stage="starting", unit=unit, done=0, total=None, on_stop=ON_STOP)
+        if second is not None:
+            second = second._replace(ask=wrap(second.ask))
+        if tiebreak is not None:
+            tiebreak = tiebreak._replace(ask=wrap(tiebreak.ask))
         # Draft rules question setup (team lead approval 2026-11-25): the project's own
         # questions, asked after the cited set (pieces mode only).
         from b2p_api.questions import read_questions
@@ -1150,7 +1213,7 @@ def _compile_steps(
         with ctx.step("extract"):
             log = compile_bill(
                 [reader],
-                counted,
+                wrap(ask),
                 provider=provider,
                 model=model,
                 target=compile_target(provider, model, host),
@@ -1166,9 +1229,13 @@ def _compile_steps(
                 tiebreak=tiebreak,
                 custom=custom,
                 skip=skip,
+                progress=lambda stage, done, total: ctx.progress(
+                    stage=stage, unit=unit, done=done, total=total
+                ),
             )
-            asked = "pieces" if pieces else "clauses"
-            ctx.update(count=calls(), detail=f"{calls()} {asked} asked")
+            if ctx.cancelled:  # stopped: the temp files go, nothing is kept
+                raise JobCancelled()
+            ctx.update(count=calls(), detail=f"{calls()} {asked}")
         ctx.set_steps(
             [
                 JobStep(
@@ -1194,6 +1261,8 @@ def _compile_steps(
                 ctx.fail(*_failure(log.error))
             move_file(tmp_out, draft)
             move_file(tmp_log, log_file)
+            # BUG-26 item 6 (2026-11-30): the draft log is private like its copy.
+            os.chmod(log_file, 0o600)
             store.write_bytes(drafts / LAST_LOG, log_file.read_bytes())
             current.draft = DraftInfo(
                 rules_id=pid,
@@ -1251,9 +1320,12 @@ def compile_project(
             body = (body or CompileRequest()).model_copy(
                 update={
                     "second": ProviderChoice(base_url=base, model=DEFAULT_SECOND),
+                    # Live test 2026-11-30 BUG-13: a tie-breaker the user set is
+                    # kept when only the second reader is the server default.
                     "tiebreak": None
                     if body is not None and body.no_tiebreak
-                    else ProviderChoice(base_url=base, model=DEFAULT_TIEBREAK),
+                    else (body.tiebreak if body is not None else None)
+                    or ProviderChoice(base_url=base, model=DEFAULT_TIEBREAK),
                 }
             )
         if chosen_roles and body is not None and body.pieces is False:
@@ -1262,13 +1334,29 @@ def compile_project(
                 "roles_need_pieces",
                 "A second reader or tie-breaker needs pieces mode.",
             )
+        # Reader 1's key is shared only with a reader on reader 1's chosen host.
+        first = (
+            body.provider.base_url
+            if body is not None and body.provider is not None
+            else None
+        )
         second = (
-            role_reader(s, body.second, second_key or key)
+            role_reader(
+                s,
+                body.second,
+                _own_key(body.second, second_key, key, first),
+                "second reader",
+            )
             if body is not None and body.second
             else None
         )
         tiebreak = (
-            role_reader(s, body.tiebreak, tiebreak_key or key)
+            role_reader(
+                s,
+                body.tiebreak,
+                _own_key(body.tiebreak, tiebreak_key, key, first),
+                "tie-breaker",
+            )
             if body is not None and body.tiebreak
             else None
         )
@@ -1276,6 +1364,12 @@ def compile_project(
             raise Refusal(
                 409, "roles_need_second", "A tie-breaker needs a second reader."
             )
+        # J10 round 3 (BUG-3): the API takes any model id, so a reader whose name
+        # marks it as no chat model is refused before a job is queued; the compile
+        # checks again before its first request.
+        _chat_only(
+            [model] + [r.target.model for r in (second, tiebreak) if r is not None]
+        )
         # From here only SecretStr objects in memory hold the key: the ask's config
         # and the job's redaction scope. The Job record and its file never see it.
         secret = None if key is None else SecretStr(key)
@@ -1297,6 +1391,20 @@ def compile_project(
             second=second,
             tiebreak=tiebreak,
         )
+
+
+def _chat_only(models: list[str]) -> None:
+    """Refuse 409 model_not_chat for a model whose name marks an image, speech,
+    embedding, rerank or moderation model (b2p.public.is_chat_model by name)."""
+    for name in models:
+        if not is_chat_model({"id": name}):
+            raise Refusal(
+                409,
+                "model_not_chat",
+                f"{name} is not a chat model (its name marks an image, speech, "
+                "embedding, rerank or moderation model); pick a chat model on "
+                "Settings. Nothing was run.",
+            )
 
 
 def submit_compile(

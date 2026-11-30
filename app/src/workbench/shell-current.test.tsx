@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Transport } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
+import { holdPending } from "./keyStore";
 import { NAV } from "./copy";
 
 const P = "/api/projects/{project_id}";
@@ -39,18 +40,31 @@ function mount(at: string) {
 }
 
 describe("a link to the current page carries aria-current", () => {
-  it("on the project page, both Project tasks and Bill (the same URL) are the current page", async () => {
+  // Live test 2026-11-30 BUG-9 (J11): Bill now opens the bill panel on the Draft rules page, so on the project page only Project tasks is current.
+  it("on the project page, Project tasks is the current page and Bill links to the bill panel", async () => {
     mount("/workbench/projects/p1");
     await screen.findByRole("heading", { level: 1, name: project.title }); // the project has loaded, so the links hold its URL
     const nav = screen.getByRole("navigation", { name: /Project sections/ });
     expect(within(nav).getByRole("link", { name: new RegExp(NAV.tasks) }).getAttribute("aria-current")).toBe("page");
-    expect(within(nav).getByRole("link", { name: new RegExp(`^${NAV.bill}`) }).getAttribute("aria-current")).toBe("page");
+    const bill = within(nav).getByRole("link", { name: new RegExp(`^${NAV.bill}`) });
+    expect(bill.getAttribute("aria-current")).toBeNull();
+    expect(bill).toHaveAttribute("href", "/workbench/projects/p1/draft#bill");
     expect(within(nav).getByRole("link", { name: new RegExp(NAV.check) }).getAttribute("aria-current")).toBeNull();
   });
   it("on Settings, the AI pill (a link to Settings) is the current page; elsewhere it is not", async () => {
     mount("/workbench/settings");
     const pill = (await screen.findAllByRole("link")).find((a) => a.classList.contains("wb-ai"));
     expect(pill?.getAttribute("aria-current")).toBe("page");
+  });
+  it("the AI pill names a reader that has a host but no model picked", async () => {
+    holdPending(3, "https://api.anthropic.com/v1");
+    try {
+      mount("/workbench/settings");
+      const pill = (await screen.findAllByRole("link")).find((a) => a.classList.contains("wb-ai"));
+      expect(pill?.textContent).toContain("Reader 3 has no model picked");
+    } finally {
+      holdPending(3, null);
+    }
   });
   it("on the project page the AI pill is not the current page", async () => {
     mount("/workbench/projects/p1");

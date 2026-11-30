@@ -262,4 +262,7 @@ def test_the_methods_route_lists_the_equations_and_every_registered_method(
 
     body = client.get("/api/methods").json()
     assert body == method_catalog()
+    # live test 2026-11-30 BUG-28: the plain fields reach the page
+    assert all(e["source_lines"] and "refs" in e for e in body["equations"])
+    assert all("notes" in m and "refs" in m for m in body["methods"])
     assert any(m["default"] and m["slot"] == "option_rule" for m in body["methods"])

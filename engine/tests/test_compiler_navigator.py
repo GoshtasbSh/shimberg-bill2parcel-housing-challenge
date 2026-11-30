@@ -386,3 +386,45 @@ def test_the_hashed_response_format_text_is_the_canonical_json_of_the_one_sent()
     None
 ):
     assert canonical_json(schema_request().response_format) == RESPONSE_FORMAT_JSON
+
+
+# J10 round 3 (live test 2026-11-30 BUG-15): every HTTP post counts, the json_object
+# re-post after a refused schema included; the compile log's reader calls add them.
+def test_take_posts_counts_each_http_post_of_the_last_ask(
+    servers: list[HTTPServer], navigator: Callable[..., Ask]
+) -> None:
+    from b2p.compiler.provider import take_posts
+
+    base, _ = start(servers, refuse_schema)
+    ask = navigator(base)
+    take_posts()
+    ask(schema_request())
+    assert take_posts() == 2
+    assert take_posts() == 0  # reading clears it
+    ask(schema_request())  # the json_object is asked directly now
+    assert take_posts() == 1
+
+
+def test_a_failed_post_still_counts(
+    servers: list[HTTPServer], navigator: Callable[..., Ask]
+) -> None:
+    from b2p.compiler.provider import take_posts
+
+    base, _ = start(servers, lambda _: (400, b'{"error": "bad model"}'))
+    take_posts()
+    with pytest.raises(ProviderError):
+        navigator(base)(schema_request())
+    assert take_posts() == 1
+
+
+def test_a_reader_log_counts_the_re_post_after_a_refused_schema(
+    servers: list[HTTPServer], navigator: Callable[..., Ask]
+) -> None:
+    import threading as th
+
+    from b2p.compiler.assemble import ReaderLog, _tallied
+
+    base, _ = start(servers, refuse_schema)
+    row = ReaderLog(role="reader 1", label="m", host="h", model="m")
+    _tallied(navigator(base), row, th.Lock())(schema_request())
+    assert row.calls == 2

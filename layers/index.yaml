@@ -26,7 +26,7 @@ layers:
     consumer_steps: [eligibility, pro_forma]
   - id: property-insurance
     name: Property insurance cost
-    consumer_steps: [pro_forma]
+    consumer_steps: []
   - id: rents-acs
     name: ACS 2020-2024 5-year median gross rent by bedrooms (B25031) and year built (B25111), occupancy and vacancy status (B25002, B25004), group quarters and total population (B26001, B01003), per county
     consumer_steps: [pro_forma, take_up]

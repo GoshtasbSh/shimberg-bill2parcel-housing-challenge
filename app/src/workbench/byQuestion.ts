@@ -28,7 +28,13 @@ export type QInfo = {
 export type Row = { key: string; field: string; rules: Rule[]; state: RuleState; value: string };
 /** One open conflict: the rules that disagree and the choices offered. */
 export type Choice = { id: string; label: string; detail: string; keep: string[]; drop: string[]; combine?: { rule: string; value: number; unit: string }; suggested?: boolean };
-export type ConflictItem = { key: string; field: string; section: string | null; rules: Rule[]; kind: "values" | "readers"; choices: Choice[] };
+/** "review" (fix round 1, 2026-11-30): one rule the compiler flagged NEEDS REVIEW waits for a person. The generated RuleConflict type
+ *  lists only "values" and "readers" until the API types are regenerated, so kindOf reads the field as a plain string. */
+export type ConflictKind = "values" | "readers" | "review";
+export const kindOf = (c: { kind?: string | null }): ConflictKind => (c.kind === "readers" || c.kind === "review" ? c.kind : "values");
+export type ConflictItem = { key: string; field: string; section: string | null; rules: Rule[]; kind: ConflictKind; choices: Choice[]; reasons: string[] };
+/** A conflict a question shows because one of its rules is in it, decided in another question (owner) so every count adds up once. */
+export type Elsewhere = { item: ConflictItem; owner: string; ownerName: string };
 export type Excerpt = { clause: string; from: number; to: number; first: number; last: number; rules: Rule[] };
 export type Mark = { text: string; ids: string[] };
 
@@ -36,6 +42,7 @@ export type QuestionView = {
   info: QInfo;
   rules: Rule[];
   conflicts: ConflictItem[];
+  elsewhere: Elsewhere[];
   rows: Row[];
   state: QuestionState;
   step: Step;
@@ -53,6 +60,27 @@ export function ruleState(r: Rule, held: Set<string>): RuleState {
   if (held.has(r.id)) return "conflict";
   if (needsCheck(r)) return "check";
   return "dflt";
+}
+
+const plainField = (f: string): string => f.replace(/_/g, " ");
+/** One NEEDS REVIEW reason of the compiler in plain words (the known shapes); any other reason is kept as written. */
+function plainReason(raw: string): string {
+  const t = raw.trim();
+  let m = /^the engine reads ([\w.]+): a person must approve it$/.exec(t);
+  if (m) return `The model reads ${plainField(m[1])} directly, so a person must approve it.`;
+  m = /^polarity: ([\w.]+) is (True|False) but the quote says (.*?)(?: wording)?$/.exec(t);
+  if (m) return `The value may be backwards: ${plainField(m[1])} is ${m[2]} (${m[2] === "False" ? "no" : "yes"}) but the quote says ${m[3]}.`;
+  m = /^narrow scope: check before approve \((.*)\)$/.exec(t);
+  if (m) return `It applies to a narrow group only (${m[1]}): check the scope before you approve.`;
+  if (/^yes\/no rule: check the value against the bill words$/.test(t)) return "A yes or no rule: check the value against the bill words.";
+  const out = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(out) ? out : `${out}.`;
+}
+/** Why the compiler holds a rule for a person: the reasons after "NEEDS REVIEW:" in its note, in plain words; none for other rules. */
+export function reviewReasons(note: string | null | undefined): string[] {
+  const part = (note ?? "").split("; ").find((p) => p.startsWith("NEEDS REVIEW:"));
+  if (!part) return [];
+  return part.slice("NEEDS REVIEW:".length).split(" / ").map((x) => x.trim()).filter(Boolean).map(plainReason);
 }
 
 const SECTION = /\b(\d{1,4}\.\d{2,6})/;
@@ -126,8 +154,15 @@ export { opWords };
 
 /** The choices for one open conflict. Two rules of one clause where one reads "the highest allowed" (no number) and the other gives a
  *  number are halves of one sentence ("... or 3 stories, whichever is higher"), so Combine comes first and is marked suggested. */
-export function choicesFor(rules: Rule[], kind: "values" | "readers"): Choice[] {
+export function choicesFor(rules: Rule[], kind: ConflictKind): Choice[] {
   const ids = rules.map((r) => r.id);
+  if (kind === "review" && rules.length === 1) {
+    const r = rules[0];
+    return [
+      { id: `keep-${r.id}`, label: `Approve ${r.id}: ${opWords(r)}`, detail: "You read the quote and the value is right.", keep: [r.id], drop: [] },
+      { id: `drop-${r.id}`, label: `Reject ${r.id}`, detail: "The bill does not set this. To fix a wrong value, use Edit by hand.", keep: [], drop: [r.id] },
+    ];
+  }
   if (kind === "readers" || rules.length === 1) {
     const r = rules[0];
     return [
@@ -149,7 +184,14 @@ export function choicesFor(rules: Rule[], kind: "values" | "readers"): Choice[] 
       suggested: true,
     });
   }
-  for (const r of rules) out.push({ id: `only-${r.id}`, label: `Keep ${r.id} only: ${opWords(r)}`, detail: r.evidence_quote ? `“${r.evidence_quote}”` : "No quote from the bill.", keep: [r.id], drop: ids.filter((x) => x !== r.id) });
+  for (const r of rules) {
+    // Keep one rejects every other rule; say which, and warn when they come from other clauses (they may be different cases).
+    const drop = rules.filter((x) => x !== r);
+    const other = drop.some((x) => (x.citation?.clause ?? "") !== (r.citation?.clause ?? ""));
+    const quote = r.evidence_quote ? `“${r.evidence_quote}”` : "No quote from the bill.";
+    const rejects = `Rejects ${drop.map((x) => x.id).join(", ")}${other ? `, from ${drop.length === 1 ? "another clause" : "other clauses"}: they may apply to different cases` : ""}.`;
+    out.push({ id: `only-${r.id}`, label: `Keep ${r.id} only: ${opWords(r)}`, detail: `${quote} ${rejects}`, keep: [r.id], drop: drop.map((x) => x.id) });
+  }
   out.push({ id: "all", label: rules.length > 2 ? `Keep all ${rules.length} (they apply to different cases)` : "Keep both (they apply to different cases)", detail: "Use only if the bill means different cases.", keep: ids, drop: [] });
   return out;
 }
@@ -169,7 +211,7 @@ export function conflictGroups(draft: DraftView): Group[] {
       groups.splice(groups.indexOf(other), 1);
     }
     c.rule_ids.forEach((id) => into.ids.add(id));
-    into.kinds.add(c.kind ?? "values");
+    into.kinds.add(kindOf(c));
     if (!hits.length) groups.push(into);
   }
   return groups;
@@ -185,8 +227,9 @@ export function decisionCount(draft: DraftView): { conflicts: number; checks: nu
 
 function itemOf(g: Group, byId: Map<string, Rule>): ConflictItem {
   const of = [...g.ids].map((id) => byId.get(id)).filter((r): r is Rule => !!r).sort(byLine);
-  const kind = g.kinds.has("values") && of.length > 1 ? "values" : "readers";
-  return { key: `${g.section}|${g.field}|${[...g.ids].sort().join(",")}`, field: g.field, section: g.section, rules: of, kind, choices: choicesFor(of, kind) };
+  const kind: ConflictKind = g.kinds.has("values") && of.length > 1 ? "values" : g.kinds.has("readers") ? "readers" : "review";
+  const reasons = [...new Set(of.flatMap((r) => reviewReasons(r.note)))];
+  return { key: `${g.section}|${g.field}|${[...g.ids].sort().join(",")}`, field: g.field, section: g.section, rules: of, kind, choices: choicesFor(of, kind), reasons };
 }
 
 /** Sections the bill writes twice (a county section and its city twin): pairs sharing at least 3 fields and half of their fields. */
@@ -248,10 +291,14 @@ export function buildQuestions(draft: DraftView, list: QuestionList | null, log:
   // Each decision belongs to exactly one question (the one of its first rule in the bill), so the decisions add up across questions.
   const byId = new Map(all.map((r) => [r.id, r]));
   const owned = new Map<string, ConflictItem[]>();
+  const away = new Map<string, Elsewhere[]>();
   for (const g of conflictGroups(draft)) {
     const item = itemOf(g, byId);
     const owner = item.rules[0] ? (qOf.get(item.rules[0].id) ?? OTHER) : OTHER;
     owned.set(owner, [...(owned.get(owner) ?? []), item]);
+    // The other questions holding one of its rules point to the owner (BUG-25: every conflict shown has its control or a link).
+    for (const q of new Set(item.rules.map((r) => qOf.get(r.id) ?? OTHER)))
+      if (q !== owner) away.set(q, [...(away.get(q) ?? []), { item, owner, ownerName: infos.get(owner)?.dimension ?? owner }]);
   }
   const out: QuestionView[] = [];
   for (const info of infos.values()) {
@@ -259,20 +306,33 @@ export function buildQuestions(draft: DraftView, list: QuestionList | null, log:
     const conflicts = owned.get(info.id) ?? [];
     const inConflict = new Set(conflicts.flatMap((c) => c.rules.map((r) => r.id)));
     const rowMap = new Map<string, Rule[]>();
-    for (const r of rules) if (!inConflict.has(r.id)) rowMap.set(sameKey(r), [...(rowMap.get(sameKey(r)) ?? []), r]);
+    // A rejected rule gets its own row: never merged into (or approved with) the row of a live rule with the same value (BUG-23).
+    const rowKey = (r: Rule): string => (r.status === "rejected" ? `${sameKey(r)}|rej` : sameKey(r));
+    for (const r of rules) if (!inConflict.has(r.id)) rowMap.set(rowKey(r), [...(rowMap.get(rowKey(r)) ?? []), r]);
     const rows: Row[] = [...rowMap.entries()].map(([key, rs]) => ({ key, field: rs[0].field, rules: rs, state: rollup(rs.map((r) => ruleState(r, held))), value: opWords(rs[0]) }));
     const counts = Object.fromEntries(STATE_KEYS.map((k) => [k, 0])) as Record<RuleState, number>;
     for (const r of rules) counts[ruleState(r, held)] += 1;
-    const state: QuestionState = !rules.length ? "missing" : counts.conflict || counts.check ? "decide" : counts.dflt ? "lookover" : "done";
+    // Only the decisions this question owns make it "decide"; a rule in a conflict owned elsewhere leaves it to look over.
+    const state: QuestionState = !rules.length ? "missing" : conflicts.length || counts.check ? "decide" : counts.dflt || counts.conflict ? "lookover" : "done";
     // Any question with a decision is worked in step 1, the catch-all too, so step 1 holds every decision the commit gate counts.
     const step: Step = state === "decide" ? "decide" : info.id === OTHER ? "other" : state === "missing" ? "missing" : "lookover";
     const feeds = rules.some((r) => consumed.has(r.field) && !notUsed.has(r.field)) || (!rules.length && info.fields.length > 0);
     const clauses = new Set(rules.map((r) => r.citation?.clause ?? "")).size;
     if (info.id === OTHER && !rules.length) continue;
-    out.push({ info, rules, conflicts, rows, state, step, counts, feeds, gaps: gapsOf(info, rules, twins, options), clauses });
+    out.push({ info, rules, conflicts, elsewhere: away.get(info.id) ?? [], rows, state, step, counts, feeds, gaps: gapsOf(info, rules, twins, options), clauses });
   }
   const order: Record<Step, number> = { decide: 0, lookover: 1, missing: 2, other: 3 };
   return out.sort((a, b) => order[a.step] - order[b.step] || Number(b.feeds) - Number(a.feeds) || b.rules.length - a.rules.length);
+}
+
+/** The questions in the order of an earlier build (ids), so numbers and order stay put after a decision (BUG-23); a question not in it
+ *  goes last in its new order. prev null: the order as built. */
+export function stableOrder(qs: QuestionView[], prev: string[] | null): QuestionView[] {
+  if (!prev) return qs;
+  const at = new Map(prev.map((id, i) => [id, i]));
+  const now = new Map(qs.map((q, i) => [q.info.id, prev.length + i]));
+  const pos = (q: QuestionView): number => at.get(q.info.id) ?? now.get(q.info.id)!;
+  return [...qs].sort((a, b) => pos(a) - pos(b));
 }
 
 /** One excerpt per cited clause of the question: its lines with CONTEXT lines around them, in bill order; clauses with no lines last. */

@@ -135,6 +135,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
         "check_base_url",
         "default_sampling",
         "fake_provider",
+        "is_chat_model",  # J10 round 3: a compile refuses a non-chat model (BUG-3)
         "list_models",
         "load_config",
         "llm_hosts",  # V28b: the Settings screen lists the allowlist
@@ -353,6 +354,7 @@ if TYPE_CHECKING:
         check_base_url,
         default_sampling,
         fake_provider,
+        is_chat_model,
         list_models,
         llm_hosts,
         load_config,
@@ -625,6 +627,7 @@ __all__ = [
     "ingest_bytes",
     "inspect_lot",
     "is_active",
+    "is_chat_model",
     "keys_citing",
     "layer_dir",
     "level_ok",

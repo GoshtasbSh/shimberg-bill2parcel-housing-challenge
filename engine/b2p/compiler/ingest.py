@@ -65,7 +65,16 @@ class IngestError(Exception):
 
 
 class BillMetadata(BaseModel):
-    """What a bill or statute says about itself; fields not found stay None or empty."""
+    """What a bill or statute says about itself; fields not found stay None or empty.
+
+    effective_date is the one date the whole act takes effect: None when the text
+    states none, or when its sections take effect on different days (HB 399, 2026:
+    Sections 1-3 and 6-8 on January 1, 2027, the rest upon becoming a law). Then
+    section_effective lists each bill section's own date, ISO or "upon becoming a
+    law" (fix round 1, 2026-11-30); it is empty when no section names its own date.
+    sunset_scope names the statute section a sunset covers ("s. 163.31803"); None
+    means the sunset ends the whole act (or the text names no sunset).
+    """
 
     title: str | None = None
     bill_number: str | None = None
@@ -77,6 +86,8 @@ class BillMetadata(BaseModel):
     amended_sections: list[str] = []
     created_sections: list[str] = []
     version: Literal["filed", "c1", "c2", "er"] | None = None
+    section_effective: dict[str, str] = {}
+    sunset_scope: str | None = None
 
 
 class BillText(BaseModel):
@@ -480,6 +491,26 @@ _SENATE_YEAR = re.compile(r"Florida Senate - (\d{4})\b")
 # [^\S\n] is \s without the newline, so a run of blank lines cannot backtrack.
 _ENROLLED = re.compile(r"^[^\S\n]*ENROLLED[^\S\n]*$", re.MULTILINE)
 _HOUSE_YEAR = re.compile(r"(?:, Engrossed \d+)?[ \t]+(\d{4})[ \t]*$", re.MULTILINE)
+# Fix round 1 (HB 399, 2026-11-30). A bill section starts "Section 4." in the flat
+# text; only numbers counting up from 1 count, so a cited "Section 5." inside statute
+# words is not a new section.
+_BILL_SECTION = re.compile(r"Section (\d{1,3})\.(?!\d)\s+")
+# A section's own date opens it: "Section 1. Effective January 1, 2027, subsection".
+_OWN_EFFECTIVE = re.compile(
+    r"(?:Except as otherwise expressly provided in this act, )?Effective " + _MONTH
+)
+# The act's default date, for every section without its own: "Except as otherwise
+# expressly provided in this act, this act shall take effect upon becoming a law."
+_ACT_DEFAULT = re.compile(
+    r"\b[Tt]his act (?:shall )?(?:takes? effect|is effective)(?: on)? "
+    r"(?:(upon becoming (?:a )?law)|" + _MONTH + ")"
+)
+UPON_LAW = "upon becoming a law"
+# A statute header in flat bill text, "163.31803 Large destination resorts.-".
+_FLAT_HEADER = re.compile(
+    r"(?<![\d.])(\d{1,3}\.\d{2,5}) [A-Z][^.\u2014]{0,200}?\.\s?(?:\u2014|-)"
+)
+_INSTRUCTION_WINDOW = 400
 
 
 def number_column(lines: list[str]) -> str | None:
@@ -562,11 +593,88 @@ def _sunset_unit(flat: str, fmt: Format) -> str | None:
 
 
 def _sections(flat: str, verb: str) -> list[str]:
-    """List section numbers named in instructions that use the given verb."""
+    """List section numbers named in instructions that use the given verb. The whole
+    instruction is read, as "is added to section 163.3194, Florida Statutes, to read"
+    names the section after the verb."""
     found: dict[str, None] = {}
     for match in re.finditer(_INSTRUCTION + rf"(?:is|are) {verb},? to read:", flat):
-        found.update(dict.fromkeys(_SECTION_NUM.findall(match.group(1))))
+        found.update(dict.fromkeys(_SECTION_NUM.findall(match.group(0))))
     return list(found)
+
+
+# HB 399 (2026) Sections 3 and 6: "paragraph (j) is added to subsection (2) of section
+# 163.31777, Florida Statutes, to read:" adds to a section without "amended".
+_AMENDED = (
+    r"(?:(?:reenacted and )?amended|added to that section|added to "
+    r"(?:(?:sub)?(?:section|paragraph) \([0-9A-Za-z]{1,4}\) of ){0,3}"
+    r"section \d{1,3}\.\d{2,5}, Florida Statutes)"
+)
+
+
+def _bill_sections(flat: str) -> list[tuple[str, int, int, int]]:
+    """Each bill section as (number, start, body start, end), numbered 1, 2, 3 in
+    order; a number out of that order is statute text, not a new section."""
+    starts: list[tuple[str, int, int]] = []
+    for match in _BILL_SECTION.finditer(flat):
+        at = match.start()
+        # Checked here, not by a look-behind, so the scan keeps its literal prefix.
+        if at and (flat[at - 1].isalnum() or flat[at - 1] in "._"):
+            continue
+        if int(match.group(1)) == len(starts) + 1:
+            starts.append((match.group(1), match.start(), match.end()))
+    ends = [s[1] for s in starts[1:]] + [len(flat)] if starts else []
+    return [(n, a, b, e) for (n, a, b), e in zip(starts, ends, strict=True)]
+
+
+def _section_effective(
+    flat: str, sections: list[tuple[str, int, int, int]]
+) -> dict[str, str]:
+    """Each bill section's effective date, ISO or UPON_LAW: its own opening date,
+    else the act's default. Empty when no section names its own date."""
+    own: dict[str, str] = {}
+    for number, _, body, _ in sections:
+        day = _day(_OWN_EFFECTIVE.match(flat, body))
+        if day is not None:
+            own[number] = day.isoformat()
+    if not own:
+        return {}
+    acts = list(_ACT_DEFAULT.finditer(flat))
+    default: str | None = None
+    if acts:
+        last = acts[-1]
+        if last.group(1):
+            default = UPON_LAW
+        elif (day := _day(last)) is not None:
+            default = day.isoformat()
+    out: dict[str, str] = {}
+    for number, *_ in sections:
+        found = own.get(number, default)
+        if found is not None:
+            out[number] = found
+    return out
+
+
+def _sunset_scope(
+    flat: str, found: re.Match[str] | None, sections: list[tuple[str, int, int, int]]
+) -> str | None:
+    """The statute section a bill's "This section expires" sunset covers: the last
+    statute header before it in its bill section, else the first section number in
+    that bill section's instruction. None for an act sunset or when none is found."""
+    if found is None or found.group(1) not in ("section", "subsection"):
+        return None
+    at = found.start()
+    for _, start, body, end in sections:
+        if not start <= at < end:
+            continue
+        heads = list(_FLAT_HEADER.finditer(flat, body, at))
+        named = _SECTION_NUM.findall(flat, body, min(at, body + _INSTRUCTION_WINDOW))
+        statute = heads[-1].group(1) if heads else (named[0] if named else None)
+        if statute is None:
+            return None
+        if found.group(1) == "section":
+            return f"s. {statute}"
+        return f"a subsection of s. {statute}"
+    return None
 
 
 def _title(flat: str) -> str | None:
@@ -586,7 +694,8 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
     """Detect what the text says about itself; anything not found stays None."""
     flat = _flat_bill(text) if fmt == "bill" else " ".join(text.split())
     meta = BillMetadata(effective_date=_effective(flat))
-    meta.sunset_date = _day(_sunset_match(flat, fmt))
+    sunset = _sunset_match(flat, fmt)
+    meta.sunset_date = _day(sunset)
     if fmt == "statute":
         header = STATUTE_HEADER.search(text)
         if header:
@@ -617,10 +726,20 @@ def detect_metadata(text: str, fmt: Format) -> BillMetadata:
     elif number:
         meta.version = ("filed", "c1", "c2")[min(substitutes, 2)]
         meta.status = "filed" if meta.version == "filed" else None
-    meta.amended_sections = _sections(
-        flat, "(?:(?:reenacted and )?amended|added to that section)"
-    )
+    meta.amended_sections = _sections(flat, _AMENDED)
     meta.created_sections = _sections(flat, "created")
     if meta.amended_sections or meta.created_sections:
         meta.applies_to = "state"
+    # Only a text with a section date or a dated sunset needs the bill sections.
+    if "Effective " not in flat and meta.sunset_date is None:
+        return meta
+    sections = _bill_sections(flat)
+    meta.section_effective = _section_effective(flat, sections)
+    if meta.section_effective:
+        # One date for every section is the act's; differing dates leave it None.
+        days = set(meta.section_effective.values())
+        one = days.pop() if len(days) == 1 else UPON_LAW
+        meta.effective_date = None if one == UPON_LAW else dt.date.fromisoformat(one)
+    if meta.sunset_date is not None:
+        meta.sunset_scope = _sunset_scope(flat, sunset, sections)
     return meta

@@ -195,7 +195,7 @@ describe("W3 review rules (desktop)", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("W3e: shows the diff, the field is read-only, the reason note is marked not sent; Save sends only action, base_hash, reviewer, value, unit", async () => {
+  it("W3e: shows the diff, the field is read-only; Save sends action, base_hash, reviewer, value, unit and the reason", async () => {
     const t = fake(base({ [`PATCH ${RULE}`]: ok(draft(RULES.map((r) => (r.id === "S-3" ? { ...r, status: "edited", value: 3 } : r)), H2)) }));
     mount(t);
     await signIn("Ana");
@@ -207,13 +207,13 @@ describe("W3 review rules (desktop)", () => {
     fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "3" } });
     expect(within(dialog).getByText("− value: 6 stories")).toBeInTheDocument();
     expect(within(dialog).getByText("+ value: 3 stories")).toBeInTheDocument();
-    expect(within(dialog).getByText(/not sent/)).toBeInTheDocument();
+    // Fix round 1 (BUG-25 (5)): the reason is sent with the edit; the dialog no longer says it is not sent.
+    expect(within(dialog).queryByText(/not sent/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/Why you changed it/), { target: { value: "The clause says 3." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save edit" }));
     await waitFor(() => expect(writes(t)).toHaveLength(1));
-    expect(writes(t)[0].body).toEqual({ action: "edit", base_hash: H1, reviewer: "Ana", value: 3, unit: "stories" });
+    expect(writes(t)[0].body).toEqual({ action: "edit", base_hash: H1, reviewer: "Ana", value: 3, unit: "stories", reason: "The clause says 3." });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(JSON.stringify(writes(t)[0].body)).not.toContain("The clause says 3.");
   });
 
   it("shows a 422 from an edit inline in the dialog", async () => {
@@ -607,6 +607,25 @@ describe("Conflicts tab (team lead 2026-11-29)", () => {
     expect([b.path.split("/").pop(), (b.body as { action: string }).action, (b.body as { base_hash: string }).base_hash]).toEqual(["r001", "reject", H2]);
   });
 
+  // Fix round 1 (2026-11-30, BUG-24/25): a "review" hold on the phone is one rule held for a person, with the reasons in plain words.
+  it("a review hold reads as one rule that needs a person, with its reasons; Approve keeps it", async () => {
+    const note = "NEEDS REVIEW: polarity: fee_ban is False but the quote says may not or shall not wording";
+    const rs = [rule("r033", "pending", { field: "fee_ban", value: false, unit: "", note }), rule("r003", "pending")];
+    const d = { ...draft(rs), conflicts: [{ section: "125.01055", field: "fee_ban", narrowing: null, rule_ids: ["r033"], resolved: false, kind: "review" }] };
+    const t = fake(base({ [`GET ${P}/draft`]: ok(d), [`PATCH ${RULE}`]: () => ok({ ...d, hash: H2 }) }, rs));
+    mount(t);
+    const list = await screen.findByLabelText("Conflicts, in bill order");
+    const group = within(list).getByRole("group", { name: /Fee ban in 125.01055: needs a person/ });
+    expect(group.textContent).toContain("The value may be backwards: fee ban is False (no) but the quote says may not or shall not.");
+    expect(group.textContent).not.toMatch(/different values/);
+    expect(within(group).queryByRole("button", { name: /Keep this value/ })).toBeNull();
+    expect(within(group).getAllByRole("button", { name: /^Approve/ })).toHaveLength(1); // P1 6: one Approve on a held card, not two
+    await signIn();
+    fireEvent.click(within(group).getByRole("button", { name: "Approve this rule (r033)" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(1));
+    expect(writes(t)[0]).toMatchObject({ path: "/api/projects/p1/draft/rules/r033", body: { action: "approve" } });
+  });
+
   it("leaving Conflicts while one is open asks first with the reasons; Stay keeps the tab, anyway switches", async () => {
     mount(fake(base({ [`GET ${P}/draft`]: ok(conflicted) }, rules)));
     await screen.findByLabelText("Conflicts, in bill order");
@@ -651,7 +670,9 @@ describe("Review by question (desktop)", () => {
     const combine = screen.getByRole("radio", { name: /Combine r2 \+ r1: the highest the local code allows, or 3 stories, whichever is higher/ });
     expect(combine).toBeChecked();
     expect(screen.getByText("Blocked: 1 decision left (1 conflict, 0 checks)")).toBeInTheDocument();
-    expect(within(screen.getByRole("complementary", { name: "Workbench" })).getByRole("link", { name: /^Review rules\s*1 to decide$/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("complementary", { name: "Workbench" })).getByRole("link", { name: /^Review rules\s*1 decision left$/ })).toBeInTheDocument();
+    // Live test 2026-11-30 BUG-16 (J11): the badge names what it counts, the same count as the Blocked line.
+    expect(screen.getByTitle("1 decision left before commit (conflicts and checks), as on the Blocked line")).toBeInTheDocument();
     // Finalize stays locked while the question has an open conflict.
     expect(screen.getByRole("button", { name: /^Finalize Height/ })).toBeDisabled();
   });
@@ -702,5 +723,97 @@ describe("Review by question (desktop)", () => {
     const box = await within(pane).findByRole("region", { name: /125\.01055\(7\)\(d\)1\., lines 7 to 13/ });
     const marks = [...box.querySelectorAll("mark")].map((m) => m.textContent);
     expect(marks).toEqual(["the highest currently allowed", "3 stories"]);
+  });
+});
+
+// Fix round 1 (2026-11-30): BUG-20/24 review holds shown as decisions with their reasons, BUG-23 rejected rules out of merged rows, stable
+// question numbers, a blocked Commit that is disabled, the reviewer reason next to the buttons and a saved reviewer name; BUG-25 pointers
+// to conflicts decided in another question and Keep one asking before it rejects.
+describe("Review by question: fix round 1", () => {
+  const QLIST = { version: "1", catch_all: "Any other rule?", custom_max: 10, topics: [{ id: "t", name: "T", questions: [
+    { id: "height", dimension: "Height", ask: "Height?", fields: ["height_max_stories"], cites: [], conditions: [] },
+    { id: "parking", dimension: "Parking", ask: "Parking?", fields: ["parking_reduction_share"], cites: [], conditions: [] },
+  ] }] };
+  const at = (n: number, clause = "Section 1, 125.01055(7)(d)1.") => ({ clause, line_start: n, line_end: n });
+  const H = (id: string, extra: Record<string, unknown> = {}) => rule(id, "pending", { field: "height_max_stories", value: 3, citation: at(10), question: "height", ...extra });
+  const PK = (id: string, extra: Record<string, unknown> = {}) => rule(id, "pending", { field: "parking_reduction_share", value: 0.15, unit: "ratio", citation: at(15, "Section 2, 166.04151(7)(f)"), question: "parking", ...extra });
+  const vc = (ids: string[]) => ({ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ids, resolved: false, kind: "values" });
+  const routes = (d: unknown, rules: Array<ReturnType<typeof rule>>, extra: Record<string, Reply> = {}) => base({ [`GET ${P}/draft`]: ok(d), "GET /api/questions": ok(QLIST), ...extra }, rules);
+  const head = () => document.querySelector(".wq-over")?.textContent ?? "";
+
+  it("Commit is disabled while decisions are left and points at the blocked line; the reason sits next to the decision buttons", async () => {
+    const rules = [H("r1"), H("r2", { value: 10, citation: at(11) })];
+    mount(fake(routes({ ...draft(rules), conflicts: [vc(["r1", "r2"])] }, rules)));
+    const card = (await screen.findByRole("button", { name: "Use this choice" })).closest(".wq-conf") as HTMLElement;
+    expect(within(card).getByText("Enter your name as reviewer to decide rules.")).toBeInTheDocument();
+    await signIn("Ana");
+    expect(within(card).queryByText("Enter your name as reviewer to decide rules.")).toBeNull();
+    const commit = btn(/Commit rules v1\.0\.0/);
+    expect(commit).toBeDisabled();
+    const blocked = screen.getByText(/^Blocked: 1 decision left/);
+    expect(commit.getAttribute("aria-describedby") ?? "").toContain(blocked.id);
+    expect(screen.getByText(/Decisions are signed by Ana/)).toBeInTheDocument();
+  });
+
+  it("a review hold is a decision in its question with the reasons in plain words, never approved by default", async () => {
+    const note = "NEEDS REVIEW: polarity: fee_ban is False but the quote says may not or shall not wording";
+    const rules = [PK("r4", { field: "fee_ban", value: false, unit: "", note })];
+    const d = { ...draft(rules), conflicts: [{ section: "166.04151", field: "fee_ban", narrowing: null, rule_ids: ["r4"], resolved: false, kind: "review" }] };
+    const t = fake(routes(d, rules, { [`PATCH ${RULE}`]: () => ok({ ...d, hash: H2 }) }));
+    mount(t);
+    const card = (await screen.findByRole("button", { name: "Use this choice" })).closest(".wq-conf") as HTMLElement;
+    expect(card.textContent).toContain("The value may be backwards: fee ban is False (no) but the quote says may not or shall not.");
+    expect(document.body.textContent).not.toMatch(/1 approved by default/);
+    expect(screen.getByText("Blocked: 1 decision left (1 conflict, 0 checks)")).toBeInTheDocument();
+    await signIn("Ana");
+    fireEvent.click(within(card).getByRole("radio", { name: /^Approve r4/ }));
+    fireEvent.click(within(card).getByRole("button", { name: "Use this choice" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(1));
+    expect(writes(t)[0]).toMatchObject({ path: "/api/projects/p1/draft/rules/r4", body: { action: "approve" } });
+  });
+
+  it("Keep one lists the rules it rejects and asks before it writes", async () => {
+    const rules = [H("r1"), H("r2", { value: 10, citation: at(30, "Section 2, 166.04151(7)(d)1.") })];
+    const d = { ...draft(rules), conflicts: [vc(["r1", "r2"])] };
+    const t = fake(routes(d, rules, { [`PATCH ${RULE}`]: () => ok({ ...d, hash: H2 }) }));
+    mount(t);
+    await signIn("Ana");
+    fireEvent.click(await screen.findByRole("radio", { name: /^Keep r1 only/ }));
+    fireEvent.click(btn("Use this choice"));
+    expect(writes(t)).toHaveLength(0);
+    expect(screen.getByText(/This rejects r2/)).toBeInTheDocument();
+    fireEvent.click(btn("Reject r2 and keep r1"));
+    await waitFor(() => expect(writes(t)).toHaveLength(2));
+    expect(writes(t).map((w) => [w.path.split("/").pop(), (w.body as { action: string }).action])).toEqual([["r1", "approve"], ["r2", "reject"]]);
+  });
+
+  it("the question number and order stay put after a decision", async () => {
+    const rules = [H("r1"), H("r2", { value: 10, citation: at(11) }), PK("r3"), PK("r5", { value: 0.2 }), PK("r6", { value: 0.3 })];
+    const d = { ...draft(rules), conflicts: [vc(["r1", "r2"])] };
+    const after = { ...draft(rules.map((r) => (r.id === "r2" ? { ...r, status: "rejected" } : r.id === "r1" ? { ...r, status: "approved" } : r)), H2), conflicts: [] };
+    const t = fake(routes(d, rules, { [`PATCH ${RULE}`]: () => ok(after) }));
+    mount(t);
+    await signIn("Ana");
+    fireEvent.click(await screen.findByRole("radio", { name: /^Keep r1 only/ }));
+    expect(head()).toMatch(/Question 1 of 2/);
+    fireEvent.click(btn("Use this choice"));
+    fireEvent.click(btn("Reject r2 and keep r1"));
+    await waitFor(() => expect(writes(t)).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Use this choice" })).toBeNull());
+    expect(screen.getByRole("heading", { level: 2, name: "Height" })).toBeInTheDocument();
+    expect(head()).toMatch(/Question 1 of 2/);
+  });
+
+  it("a rule in a conflict decided in another question links there; a rejected rule is not in the merged approve row", async () => {
+    const rules = [H("r1", { question: "parking" }), H("r2", { value: 10, citation: at(11) }), PK("r3"), PK("r7", { status: "rejected" })];
+    mount(fake(routes({ ...draft(rules), conflicts: [vc(["r1", "r2"])] }, rules)), "/workbench/projects/p1/review?q=height");
+    expect(await screen.findByRole("heading", { level: 2, name: "Height" })).toBeInTheDocument();
+    const tree = screen.getByRole("group", { name: "Questions, in the order to work" });
+    expect(within(tree).getByRole("button", { name: /^Height: 1 in conflict \(decided in Parking\)/ })).toBeInTheDocument();
+    fireEvent.click(btn(/Decide it in Parking/));
+    expect(screen.getByTestId("where").textContent).toBe("/workbench/projects/p1/review?q=parking");
+    await screen.findByRole("heading", { level: 2, name: "Parking" });
+    expect(screen.queryByRole("button", { name: /Approve r3, r7/ })).toBeNull();
+    expect(btn("Approve r3")).toBeInTheDocument();
   });
 });
