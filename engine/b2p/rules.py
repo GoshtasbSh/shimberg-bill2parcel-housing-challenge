@@ -368,6 +368,10 @@ class Rule(BaseModel):
     # local maximum in force when a 2023-2024 project was built (2023 and 2024 law say
     # "highest currently allowed" only); without it the current value, flagged.
     reference_vintage: Literal["higher_of_both", "as_of_2023_07_01"] = "higher_of_both"
+    # Team lead 2026-11-29 (review by question): the id of the question that found
+    # the rule (pieces mode; "no_question_fits" for the catch-all). Left out of the
+    # dump when unset, so older files keep their bytes and their hash.
+    question: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _op_fields_agree(self) -> "Rule":
@@ -550,6 +554,7 @@ _V19_RULE_DEFAULTS: dict[str, object] = {
     "distance_column": None,
     "conditions": "any",
     "reference_vintage": "higher_of_both",
+    "question": None,
 }
 
 

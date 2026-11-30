@@ -3,8 +3,8 @@
 // WP2: W3, the dialogs and every decision). Reads GET /projects/{id}, /draft, /rules, /runs, /jobs, /layers; writes PATCH /draft/rules/{rule_id}
 // and POST /rules/commit with base_hash from the last DraftView. One rule at a time by a named reviewer: there is no bulk approval.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
-import { ApiError, type BillLine, type CompileLog, type DraftView, type RuleOptions, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
+import { Link, useParams, useSearchParams } from "react-router";
+import { ApiError, type BillLine, type CompileLog, type DraftView, type QuestionList, type RuleOptions, type Job, type LayerOut, type Project, type Rule, type RulesVersion, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { ClauseQuote } from "../kit/Evidence";
 import { FIGMA_ICONS } from "../kit/figma-icons";
@@ -23,6 +23,8 @@ import { BillReader } from "./BillReader";
 import { ScrollReview } from "./ScrollReview";
 import { ExtractionCheck } from "./ExtractionCheck";
 import { MeaningFields } from "./MeaningFields";
+import { buildQuestions } from "./byQuestion";
+import { QuestionNav, QuestionReview } from "./QuestionReview";
 import "./workbench.css";
 
 type Data = {
@@ -35,6 +37,7 @@ type Data = {
   log: CompileLog | null;
   options: RuleOptions | null;
   lines?: BillLine[] | null;
+  questions?: QuestionList | null;
 };
 type K = (p?: string) => string | undefined;
 type DialogKind = "commit" | "reject" | "edit";
@@ -639,7 +642,9 @@ export default function ReviewPage(): React.JSX.Element {
     const [draft, rules, runs, jobs, layers, log, options] = await Promise.all([absent(api.getDraft(id)), api.listRules(id), api.listRuns(id), api.listJobs(id), absent(api.listLayers()), absent(api.compileLog(id)), absent(api.ruleOptions())]);
     // Team lead 2026-11-25: the conflict cards show each value in its bill lines (live only; a bill that cannot be read shows quotes).
     const lines = FIGMA || !draft ? null : await api.billLines(id).then((b) => b.lines, () => null);
-    return { project, draft, rules, runs, jobs, layers, log, options, lines };
+    // Team lead 2026-11-29: the review by question names each question (dimension, ask, source, fields, side conditions).
+    const questions = FIGMA || !draft ? null : await api.questionList().catch(() => null);
+    return { project, draft, rules, runs, jobs, layers, log, options, lines, questions };
   }, [api, id]);
   const [patched, setPatched] = useState<DraftView | null>(null);
   const [reviewer, setReviewer] = useState("");
@@ -651,6 +656,7 @@ export default function ReviewPage(): React.JSX.Element {
   const [notice, setNotice] = useState<{ error?: unknown; ok?: string } | null>(null);
   const [reviewerErr, setReviewerErr] = useState<string[]>([]);
   const [show, setShow] = useState<{ id: string; n: number } | null>(null);
+  const [params, setParams] = useSearchParams();
   const whyId = useId();
   const undecidedId = useId();
   const figmaRead = useRef(FIGMA && !phone); // the W3 frame draws Read checked; the M8 frame draws it unchecked
@@ -665,6 +671,8 @@ export default function ReviewPage(): React.JSX.Element {
   const ordered = useMemo(() => (draft ? queueOrder(draft.rules_file.rules) : []), [draft]);
   const focused = ordered.find((r) => r.id === focusId) ?? ordered.find((r) => r.status === "pending") ?? null;
   const canAct = reviewerOk(reviewer);
+  const byQ = useMemo(() => (draft && data ? buildQuestions(draft, data.questions ?? null, data.log, data.options) : []), [draft, data]);
+  const held = useMemo(() => new Set((draft?.conflicts ?? []).filter((c) => !c.resolved).flatMap((c) => c.rule_ids)), [draft]);
 
   if (!data) {
     const body = load.state === "pending" ? <Pending /> : <ErrorState error={load.state === "error" ? load.error : null} />;
@@ -765,6 +773,45 @@ export default function ReviewPage(): React.JSX.Element {
         const v = await api.patchRule(id, ruleId, rejectBody(hash, reviewer, keep.length ? `conflict: kept ${keep.join(", ")}` : "AI readers disagree: rejected by the reviewer"));
         hash = v.hash;
         setPatched(v);
+      }
+    } catch (e) {
+      await refused(e, false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Approve several rules, one PATCH at a time on the hash the last one returned (a merged row, a finalized question). */
+  const approveMany = async (ids: string[]): Promise<void> => {
+    if (!draft) return;
+    setBusy(true);
+    setNotice(null);
+    let hash = draft.hash;
+    try {
+      for (const ruleId of ids) {
+        const v = await api.patchRule(id, ruleId, approveBody(hash, reviewer));
+        hash = v.hash;
+        setPatched(v);
+      }
+    } catch (e) {
+      await refused(e, false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Combine (team lead 2026-11-29): the "highest allowed" rule takes the other rule's number as its floor; the other is rejected. */
+  const combine = async (ruleId: string, value: number, unit: string, drop: string[]): Promise<void> => {
+    if (!draft) return;
+    setBusy(true);
+    setNotice(null);
+    let hash = draft.hash;
+    try {
+      const v = await api.patchRule(id, ruleId, editBody(hash, reviewer, String(value), unit));
+      hash = v.hash;
+      setPatched(v);
+      for (const other of drop) {
+        const w = await api.patchRule(id, other, rejectBody(hash, reviewer, `combined into ${ruleId}`));
+        hash = w.hash;
+        setPatched(w);
       }
     } catch (e) {
       await refused(e, false);
@@ -881,14 +928,54 @@ export default function ReviewPage(): React.JSX.Element {
   }
 
   const side = sideState({ ...d, draft });
+  const qId = params.get("q");
+  const selectedQ = byQ.find((x) => x.info.id === qId) ?? byQ[0] ?? null;
+  const pickQ = (qid: string): void => setParams((p) => { const n = new URLSearchParams(p); n.set("q", qid); return n; }, { replace: true });
+  const live = !FIGMA && draft && byQ.length > 0;
+  const sub = live ? <QuestionNav questions={byQ} held={held} selected={selectedQ?.info.id ?? null} onSelect={pickQ} /> : undefined;
   const shell = (children: React.ReactNode) => (
-    <Shell frame={frame} active="review" project={d.project} side={side} title={NAV.review} tray={trayFor(d.jobs)} contentClass="wb-review">
+    <Shell frame={frame} active="review" project={d.project} side={side} title={NAV.review} tray={trayFor(d.jobs)} contentClass="wb-review" sub={sub}>
       {/* The frame shows the page name in the top bar only; the heading is for screen readers (no layout box). */}
       <h1 className="sr">{NAV.review}</h1>
       {children}
     </Shell>
   );
   if (!draft) return shell(<Empty text={NEW_COPY.emptyDraft} />);
+  if (live && draft) {
+    return shell(
+      <>
+        <QuestionReview
+          draft={draft}
+          questions={byQ}
+          held={held}
+          selected={selectedQ}
+          onSelect={pickQ}
+          lines={d.lines ?? undefined}
+          log={d.log}
+          options={d.options}
+          bill={bill}
+          canAct={canAct}
+          busy={busy}
+          whyId={whyId}
+          reviewerField={reviewerField}
+          notice={noticeEl}
+          commit={
+            <Button kind="primary" disabled={!canAct || busy || total(draft) === 0} aria-describedby={!canAct ? whyId : undefined} onClick={() => open("commit")}>
+              {REVIEW.commitRules(version)}
+            </Button>
+          }
+          onAct={(ruleId, kind) => {
+            open(kind);
+            setFocusId(ruleId); // after open, which pins the old focus
+          }}
+          onApprove={(ids) => void approveMany(ids)}
+          onDecide={(keep, drop) => void decide(keep, drop)}
+          onCombine={(ruleId, value, unit, drop) => void combine(ruleId, value, unit, drop)}
+        />
+        {dialogs}
+      </>,
+    );
+  }
   if (scroll) return shell(<>{scroll}{dialogs}</>);
 
   const n = total(draft);

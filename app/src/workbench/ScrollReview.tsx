@@ -186,7 +186,7 @@ function ConflictGroup({ c, of, card, off, why, onDecide }: { c: Conflict; of: R
     <section role="group" aria-labelledby={headId} className={`wrv-group${c.resolved ? " done" : ""}`}>
       <h3 id={headId} className="wrv-ghead">{title}</h3>
       <p className={`wrv-gsay ${c.resolved ? "ok" : "warn"}`}>{say}</p>
-      {of.map((r) => <div key={r.id}>{card(r, keep(r))}</div>)}
+      {of.map((r) => card(r, keep(r)))}
       {!c.resolved && !readers && onDecide && ids.length > 1 ? (
         <button type="button" className="wrv-btn wrv-keepall" disabled={off} aria-describedby={why} onClick={() => onDecide(ids, [])}>
           {ids.length > 2 ? `Keep all ${ids.length} (they apply to different cases)` : "Keep both (they apply to different cases)"}
@@ -310,7 +310,7 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
   ];
   const label = (f: Filter): string => tabs.find((t) => t[0] === f)?.[1] ?? f;
   const card = (r: Rule, lead?: React.ReactNode): React.JSX.Element => (
-    <Card r={r} on={active?.id === r.id} uses={!notUsed.has(r.field)} inConflict={held.has(r.id)} off={off} why={why} onPick={() => setActiveId(r.id)} onAct={onAct} onRestore={onRestore} lead={lead} />
+    <Card key={r.id} r={r} on={active?.id === r.id} uses={!notUsed.has(r.field)} inConflict={held.has(r.id)} off={off} why={why} onPick={() => setActiveId(r.id)} onAct={onAct} onRestore={onRestore} lead={lead} />
   );
   const leaveDialog = ask ? (
     <Modal title="Check the conflicts first" onClose={() => setAsk(null)} k={() => undefined} className="wrv-ask">
@@ -373,14 +373,14 @@ export function ScrollReview({ projectId, bill, draft, canAct, busy, whyId, revi
                   <section role="group" aria-label="Needs your check" className="wrv-group">
                     <h3 className="wrv-ghead">Needs your check: the number is not in the quote</h3>
                     <p className="wrv-gsay warn">The code could not find this rule's number in its quote. Approve it, edit it or reject it.</p>
-                    {checks.map((r) => <div key={r.id}>{card(r)}</div>)}
+                    {checks.map((r) => card(r))}
                   </section>
                 ) : null}
                 {!groups.length && !checks.length ? <p className="wrv-empty">No conflict: the AI found one value for each thing the bill sets.</p> : null}
               </>
             ) : (
               <>
-                {shown.map((r) => <div key={r.id}>{card(r)}</div>)}
+                {shown.map((r) => card(r))}
                 {shown.length === 0 ? <p className="wrv-empty">No rule in this view.</p> : null}
               </>
             )}

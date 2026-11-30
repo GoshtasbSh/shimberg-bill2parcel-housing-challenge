@@ -34,7 +34,8 @@ const SECTIONS: Array<{ id: NavId; icon: IconName; to: string | null }> = [
 ];
 
 /** decided (WP2): the W3c sidebar badge "<n> decided" once no rule is left. */
-export type SideState = { left?: number | null; decided?: number | null; runs?: number | null; bill?: boolean; draft?: boolean; data?: boolean; latestRun?: string | null };
+/** toDecide (team lead 2026-11-29): the review page's open decisions (conflict groups and checks), the same count its sidebar shows. */
+export type SideState = { left?: number | null; decided?: number | null; toDecide?: number | null; runs?: number | null; bill?: boolean; draft?: boolean; data?: boolean; latestRun?: string | null };
 
 /** The create-project form: POST /projects {title}; a refusal shows the API's reason and items exactly (the client adds no title rule).
  *  `to` picks the page after creation (Session V28 BN-4: the dashboard's New bill lands on the draft page); default the project page. */
@@ -130,13 +131,15 @@ function Switcher({ k, project }: { k: (p?: string) => string | undefined; proje
   );
 }
 
-function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k: (p?: string) => string | undefined; base: string; active: NavId; side: SideState }): React.JSX.Element | null {
+function NavItem({ s, k, base, active, side, sub }: { s: (typeof SECTIONS)[number]; k: (p?: string) => string | undefined; base: string; active: NavId; side: SideState; sub?: React.ReactNode }): React.JSX.Element | null {
   const label = NAV[s.id];
   const nk = `Workbench sidebar[0]/nav ${label}[0]`;
   const Glyph = FIGMA_ICONS[s.icon];
   const Ok = FIGMA_ICONS["check-circle"];
   const ok = (s.id === "bill" && side.bill) || (s.id === "draft" && side.draft) || (s.id === "data" && side.data);
-  const badge = s.id === "review" && side.left ? `${side.left} left` : s.id === "review" && side.left === 0 && side.decided ? `${side.decided} decided` : s.id === "results" && side.runs ? `${side.runs} runs` : null;
+  // Live (team lead 2026-11-29) the review badge counts what the review page counts: decisions first, then rules approved by default.
+  const reviewLive = !FIGMA && s.id === "review" ? (side.toDecide ? `${side.toDecide} to decide` : side.left ? `${side.left} not reviewed` : null) : null;
+  const badge = reviewLive ? reviewLive : s.id === "review" && side.left ? `${side.left} left` : s.id === "review" && side.left === 0 && side.decided ? `${side.decided} decided` : s.id === "results" && side.runs ? `${side.runs} runs` : null;
   const inner = (
     <>
       <Glyph size={18} {...fk(k(`${nk}/Icon/${s.icon}[0]`))} />
@@ -153,7 +156,8 @@ function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k
   const current = s.id === active || (to !== null && href === pathname) ? "page" : undefined;
   // Only the active section draws the pill (lead 2026-11-23: Bill shares the project URL, so two pills showed and w1 sat 2 px low).
   const on = s.id === active ? true : undefined;
-  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={href} aria-current={current} data-on={on} {...fk(k(nk))}>{inner}</Link></li>;
+  // Team lead 2026-11-29: the active section may hold its own navigation (Review rules: the questions), nested under its link.
+  if (to !== null) return <li><Link className={`wb-navi${s.id === "tasks" ? " home" : ""}`} to={href} aria-current={current} data-on={on} {...fk(k(nk))}>{inner}</Link>{on && sub ? sub : null}</li>;
   if (!FIGMA) return null; // pending-V28b / WP2-WP3 route: drawn in figma mode only, never a dead link
   return <li><span className={`wb-navi${s.id === "tasks" ? " home" : ""}`} aria-current={current} data-on={on} {...fk(k(nk))}>{inner}</span></li>;
 }
@@ -162,7 +166,7 @@ function NavItem({ s, k, base, active, side }: { s: (typeof SECTIONS)[number]; k
  * The project switcher and the section links of the sidebar. F5r WP-C (WCAG 1.4.10): the M8 phone review offers the same controls,
  * under the same role and name, behind its bill chip disclosure; the desktop sidebar renders the same nodes as before.
  */
-export function SideMenu({ k, project, active, side }: { k: (p?: string) => string | undefined; project: Project | null; active: NavId; side: SideState }): React.JSX.Element {
+export function SideMenu({ k, project, active, side, sub }: { k: (p?: string) => string | undefined; project: Project | null; active: NavId; side: SideState; sub?: React.ReactNode }): React.JSX.Element {
   const base = project ? `/workbench/projects/${encodeURIComponent(project.id)}` : "/workbench";
   return (
     <>
@@ -170,7 +174,7 @@ export function SideMenu({ k, project, active, side }: { k: (p?: string) => stri
       <div className="wb-gap8" aria-hidden="true" />
       <nav aria-label={NEW_COPY.sections}>
         <ul className="wb-nav">
-          {SECTIONS.map((s) => <NavItem key={s.id} s={s} k={k} base={base} active={active} side={side} />)}
+          {SECTIONS.map((s) => <NavItem key={s.id} s={s} k={k} base={base} active={active} side={side} sub={sub} />)}
         </ul>
       </nav>
     </>
@@ -222,9 +226,11 @@ type ShellProps = {
   children: React.ReactNode;
   /** WP2: an extra class on the content pane (W3 uses its own padding and a column layout). */
   contentClass?: string;
+  /** Navigation nested under the active section in the sidebar (Review rules: its questions). */
+  sub?: React.ReactNode;
 };
 
-export function Shell({ frame, active, project, side, title, tray, children, contentClass }: ShellProps): React.JSX.Element {
+export function Shell({ frame, active, project, side, title, tray, children, contentClass, sub }: ShellProps): React.JSX.Element {
   const k = keyer(frame);
   const Key = FIGMA_ICONS.key;
   const Search = FIGMA_ICONS.search;
@@ -238,7 +244,7 @@ export function Shell({ frame, active, project, side, title, tray, children, con
           <Brand figmaKey={k("Workbench sidebar[0]/Frame[0]/Brand[0]")} />
           <span className="wb-tag" {...fk(k("Workbench sidebar[0]/Frame[0]/Frame[0]"))}><span {...fk(k("Workbench sidebar[0]/Frame[0]/Frame[0]/Workbench[0]"))}>{COPY.workbench}</span></span>
         </div>
-        <SideMenu k={k} project={project} active={active} side={side} />
+        <SideMenu k={k} project={project} active={active} side={side} sub={sub} />
         <div className="wb-fill" aria-hidden="true" />
         {/* V28b: live, the pill names the provider held in this tab (keyStore) and links to Settings; figma mode draws the frame's. */}
         {!FIGMA ? <LivePill /> : null}

@@ -8,13 +8,16 @@
 // and the user's own questions, before a draft, and what each topic found after it (QuestionSetup). The figma frames are unchanged.
 import { useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, type CompileLog, type DraftView, type Job, type JobStep, type LayerOut, type Project, type ProjectQuestions, type QuestionList, type RunSummary } from "../api/workbench";
+import { ApiError, type CompileLog, type DraftView, type Job, type JobStep, type LayerOut, type Project, type ProjectQuestions, type Providers, type QuestionList, type RunSummary } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
 import { clock, designOr, designTexts, elapsed, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, providerName } from "./copy";
-import { compileAuth } from "./keyStore";
+import { compileAuth, currentRoles, keyState } from "./keyStore";
+import { Modal } from "./Modal";
+import { ReadersSummary } from "./AiRoles";
+import { readerLines } from "./readers";
 import { QuestionSetup } from "./QuestionSetup";
 import { Shell, trayFor } from "./Shell";
 import { sideState } from "./ProjectPage";
@@ -30,8 +33,28 @@ type Data = {
   layers: LayerOut[] | null;
   questions: QuestionList | null;
   setup: ProjectQuestions | null;
+  providers?: Providers | null;
 };
 const POLL_MS = 1500;
+
+/** The pre-draft dialog (team lead 2026-11-29): the three readers the draft will use, Settings to change them, Start. */
+function ReadersDialog({ providers, projectId, onStart, onClose }: { providers: Providers; projectId: string; onStart: () => void; onClose: () => void }): React.JSX.Element {
+  const blocked = readerLines(providers, keyState(), currentRoles()).filter((r) => r.problem);
+  const back = `/workbench/projects/${encodeURIComponent(projectId)}/draft`;
+  return (
+    <Modal title="Three AI readers will read this bill" onClose={onClose} k={() => undefined} className="wb-readers-dlg">
+      <p className="wbs-rintro">Each reader is a different AI model. Rules two readers agree on are kept as agreed; the tie-breaker reads only where readers 1 and 2 disagree; anything still disputed comes to you in Review rules.</p>
+      <ReadersSummary providers={providers} />
+      {blocked.length ? <p className="wb-why bad" role="alert">{`Fix ${blocked.length === 1 ? "this reader" : "these readers"} in Settings before the draft can start.`}</p> : null}
+      <div className="wb-dlgacts">
+        <Link className="btn secondary m" to={`/workbench/settings?back=${encodeURIComponent(back)}`}>Change readers in Settings</Link>
+        <span className="wb-fill" aria-hidden="true" />
+        <button type="button" className="btn ghost m" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn primary m" disabled={blocked.length > 0} onClick={onStart}>Start the draft</button>
+      </div>
+    </Modal>
+  );
+}
 
 async function absent<T>(p: Promise<T>): Promise<T | null> {
   try {
@@ -113,14 +136,16 @@ export default function DraftPage(): React.JSX.Element {
     const project = await api.getProject(id);
     const [draft, runs, jobs, log, layers] = await Promise.all([absent(api.getDraft(id)), api.listRuns(id), api.listJobs(id), absent(api.compileLog(id)), absent(api.listLayers())]);
     // The question setup is live only (the figma fixture has no such routes); a failure leaves the page as it was.
-    const [questions, setup] = FIGMA ? [null, null] : await Promise.all([api.questionList().catch(() => null), api.projectQuestions(id).catch(() => null)]);
-    return { project, draft, runs, jobs, log, layers, questions, setup };
+    const [questions, setup, providers] = FIGMA ? [null, null, null] : await Promise.all([api.questionList().catch(() => null), api.projectQuestions(id).catch(() => null), api.listProviders().catch(() => null)]);
+    return { project, draft, runs, jobs, log, layers, questions, setup, providers };
   }, [api, id]);
   const [polled, setPolled] = useState<Job | null>(null);
   const [refusal, setRefusal] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [setupNow, setSetupNow] = useState<ProjectQuestions | null>(null);
   const [setupErr, setSetupErr] = useState<unknown>(null);
+  // Team lead 2026-11-29: before a draft starts, a dialog names the three AI readers and offers Settings to change them.
+  const [ask, setAsk] = useState(false);
   const job = load.state === "ready" ? (polled && polled.project_id === load.data.project.id ? polled : (latestCompile(load.data.jobs) ?? null)) : null;
   const running = isActive(job);
   const reload = load.reload;
@@ -249,7 +274,7 @@ export default function DraftPage(): React.JSX.Element {
               <span {...fk(k(`${C}/Frame[0]/Frame[0]/Frame[2]/${COPY.stop}[0]`))}>{COPY.stop}</span>
             </button>
           ) : null}
-          {!running && bill && (!error || !FIGMA) ? <Button kind="primary" onClick={() => void start()} disabled={busy}>{COPY.draftWithAi}</Button> : null}
+          {!running && bill && (!error || !FIGMA) ? <Button kind="primary" onClick={() => (FIGMA || !d.providers ? void start() : setAsk(true))} disabled={busy}>{COPY.draftWithAi}</Button> : null}
         </div>
         {error ? (
           <div className="wb-err" role="alert" {...fk(k(`${C}/Frame[0]/Error[0]`))}>
@@ -341,6 +366,7 @@ export default function DraftPage(): React.JSX.Element {
           </section>
         ) : null}
       </div>
+      {ask && d.providers ? <ReadersDialog providers={d.providers} projectId={d.project.id} onClose={() => setAsk(false)} onStart={() => { setAsk(false); void start(); }} /> : null}
     </Shell>
   );
 }

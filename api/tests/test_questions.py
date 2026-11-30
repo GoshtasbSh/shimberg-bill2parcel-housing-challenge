@@ -143,3 +143,18 @@ def test_an_unknown_or_bad_project_id_is_404_and_writes_nothing(
     assert client.get(f"/api/projects/{pid}/questions").status_code in (404, 422)
     r = client.put(f"/api/projects/{pid}/questions", json={"skipped": [], "custom": []})
     assert r.status_code in (404, 422)
+
+
+def test_each_question_lists_its_side_conditions_for_the_review_by_question(
+    client: TestClient,
+) -> None:
+    """Team lead 2026-11-29: the review groups rules by question, so a question also
+    names the side conditions it fills (name, unit, meaning), not only model fields."""
+    body = client.get("/api/questions").json()
+    height = next(
+        q for t in body["topics"] for q in t["questions"] if q["id"] == "height"
+    )
+    names = {c["name"]: c for c in height["conditions"]}
+    assert "height_lookup_radius_mi" in names
+    assert names["height_lookup_radius_mi"]["unit"] == "mi"
+    assert names["height_lookup_radius_mi"]["meaning"]

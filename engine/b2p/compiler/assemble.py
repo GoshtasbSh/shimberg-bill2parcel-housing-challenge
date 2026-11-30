@@ -180,6 +180,7 @@ def _rule(number: int, verdict: Verdict, clause: Clause | None) -> Rule:
         op=getattr(p, "op", "set"),
         reference=getattr(p, "reference", None),
         distance_column=getattr(p, "distance_column", None),
+        question=getattr(p, "question", None),
     )
 
 

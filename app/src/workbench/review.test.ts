@@ -131,6 +131,9 @@ const BULK = [/approve[-_ ]?all/i, /approveAll/, /bulk[-_ ]?approve\b/i, new Reg
 const tmp: string[] = [];
 afterAll(() => tmp.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
+// Team lead 2026-11-29 (review by question, Figma v3): one exception to DC-1 is allowed and is not caught here on purpose: Finalize on a
+// question approves that question's not-reviewed rules (which commit would approve by default anyway since 2026-11-23), one PATCH per
+// rule by the named reviewer, never by confidence, and only once the question has no open conflict or check (review-page.test.tsx).
 describe("DC-1: no bulk or confidence-threshold approval anywhere in app/src", () => {
   it("greps app/src to zero hits", () => {
     expect(scan(SRC, BULK, [join(__dirname, "review.test.ts")])).toEqual([]);

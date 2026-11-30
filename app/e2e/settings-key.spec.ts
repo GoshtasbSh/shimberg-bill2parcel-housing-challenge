@@ -77,13 +77,20 @@ test.describe("W8 Settings: the key stays in page memory", () => {
     expect(after).toContain("sw:0");
 
     // In-app navigation keeps the page (and the key); the compile request carries it once, to the local API.
+    // Team lead 2026-11-29: a dialog names the three readers first; the draft starts from it.
     await page.getByRole("link", { name: "Draft rules (AI)" }).click();
     await page.getByRole("button", { name: "Draft rules with AI" }).click();
+    await page.getByRole("dialog", { name: "Three AI readers will read this bill" }).getByRole("button", { name: "Start the draft" }).click();
     await expect.poll(() => requests.some((r) => r.method() === "POST")).toBe(true);
+    // The key rides only in the X-B2P-LLM-Key header: once on the compile, and on the live model list of the held host (Settings).
     const carried = requests.filter((r) => Object.values(r.headers()).includes(CANARY));
-    expect(carried.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual(["POST /api/projects/syn1/compile"]);
-    expect(carried[0].headers()["x-b2p-llm-key"]).toBe(CANARY);
-    expect(carried[0].postData() ?? "").not.toContain(CANARY);
+    const where = carried.map((r) => `${r.method()} ${new URL(r.url()).pathname}`);
+    expect(where.filter((w) => w === "POST /api/projects/syn1/compile")).toHaveLength(1);
+    expect(where.filter((w) => w !== "POST /api/projects/syn1/compile" && w !== "GET /api/llm/models")).toEqual([]);
+    for (const r of carried) {
+      expect(r.headers()["x-b2p-llm-key"]).toBe(CANARY);
+      expect(r.postData() ?? "").not.toContain(CANARY);
+    }
     const origin = new URL(baseURL ?? page.url()).origin;
     expect(requests.map((r) => new URL(r.url()).origin).filter((o) => o !== origin)).toEqual([]);
     for (const r of requests) expect(r.url()).not.toContain(CANARY);

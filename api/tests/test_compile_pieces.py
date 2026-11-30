@@ -243,3 +243,105 @@ def test_default_roles_are_two_navigator_readers_and_a_tie_breaker(
     assert {"gemma-4-31b-it", "gpt-oss-120b"} <= set(role_model)
     log = client.get(f"/api/projects/{pid}/compile/log").json()
     assert log["readers"] == {"agreed": 1, "tie-broken": 0, "disputed": 1}
+
+
+# Team lead 2026-11-29: the three readers may sit on different hosts (NaviGator,
+# OpenAI, Claude, ...), so each reader has its own key header; reader 1 on the
+# server's NaviGator host may pick any model and uses the server key.
+SECOND_KEY = "fake-canary-reader2-1111"
+TIE_KEY = "fake-canary-reader3-2222"
+OPENAI_URL = "https://api.openai.com/v1"
+
+
+@pytest.fixture
+def keyed_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, set[str]]]:
+    """The role stub that also keeps the Authorization header each model was sent."""
+    auths: dict[str, set[str]] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            auths.setdefault(body["model"], set()).add(self.headers["Authorization"])
+            user = body["messages"][-1]["content"]
+            pid = user.split("\n", 1)[0].removeprefix("Piece id: ")
+            out = [{"question": q, "found": False, "rules": []} for q in IDS]
+            rules = []
+            if pid == D1:
+                rules = [ANSWERS[D1]]
+            if pid == B and body["model"] == "gpt-second":
+                rules = [{**ANSWERS[B], "op": "at_most"}]
+            for item in out:
+                if item["question"] == "height" and rules:
+                    item["found"], item["rules"] = True, rules
+            content = json.dumps({"answers": out})
+            payload = json.dumps({"choices": [{"message": {"content": content}}]})
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("B2P_LLM_BASE_URL", NAVIGATOR_URL)
+    monkeypatch.setenv("B2P_LLM_API_KEY", SENTINEL)
+    monkeypatch.setenv("B2P_LLM_MODEL", "gemma-4-31b-it")
+    monkeypatch.setattr(projects, "PROVIDER_HANDLERS", (Loopback(server.server_port),))
+    yield auths
+    server.shutdown()
+    server.server_close()
+
+
+def test_each_reader_uses_its_own_key_and_reader_one_may_pick_a_navigator_model(
+    client: TestClient, settings: Settings, keyed_model: dict[str, set[str]]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "keys"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {
+        "provider": {"base_url": NAVIGATOR_URL, "model": "llama-first"},
+        "second": {"base_url": OPENAI_URL, "model": "gpt-second"},
+        "tiebreak": {"base_url": OPENAI_URL, "model": "gpt-tie"},
+    }
+    headers = {
+        "X-B2P-Client": "app",
+        "X-B2P-LLM-Key-Second": SECOND_KEY,
+        "X-B2P-LLM-Key-Tiebreak": TIE_KEY,
+    }
+    response = client.post(f"/api/projects/{pid}/compile", json=body, headers=headers)
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert keyed_model["llama-first"] == {f"Bearer {SENTINEL}"}
+    assert keyed_model["gpt-second"] == {f"Bearer {SECOND_KEY}"}
+    assert keyed_model["gpt-tie"] == {f"Bearer {TIE_KEY}"}
+    assert SECOND_KEY not in json.dumps(job) and TIE_KEY not in json.dumps(job)
+
+
+def test_a_reader_on_another_host_without_its_key_is_refused_by_name(
+    client: TestClient, settings: Settings, keyed_model: dict[str, set[str]]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "keys"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    body = {"second": {"base_url": OPENAI_URL, "model": "gpt-second"}}
+    response = client.post(f"/api/projects/{pid}/compile", json=body)
+    assert response.status_code == 409
+    assert response.json()["code"] == "no_key"
+    assert keyed_model == {}
+
+
+def test_no_tiebreak_keeps_the_default_second_reader_and_drops_the_tie_breaker(
+    client: TestClient, settings: Settings, role_model: list[str]
+) -> None:
+    pid = str(client.post("/api/projects", json={"title": "roles"}).json()["id"])
+    files = {"file": ("sb1730.html", BILL.read_bytes(), "text/html")}
+    assert client.post(f"/api/projects/{pid}/bill", files=files).status_code == 201
+    response = client.post(f"/api/projects/{pid}/compile", json={"no_tiebreak": True})
+    assert response.status_code == 202, response.text
+    job = wait(client, response.json()["id"], timeout_s=120)
+    assert job["state"] == "done", job
+    assert "llama-3.3-70b-instruct" not in role_model
+    assert {"gemma-4-31b-it", "gpt-oss-120b"} <= set(role_model)

@@ -13,6 +13,13 @@ import { useLoadedMachineTimeouts } from "../test-timeouts";
 useLoadedMachineTimeouts();
 
 type Reply = { status: number; body: unknown } | ((req: WbRequest) => { status: number; body: unknown });
+// Team lead 2026-11-29: the desktop page is the review by question; the one-scroll card list stays the phone layout, so the card,
+// key and tab tests below run at phone width (asPhone), and "Review by question (desktop)" tests the new page.
+const asPhone = (): void => void vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+const phoneBlock = (): void => {
+  beforeEach(asPhone);
+  afterEach(() => vi.unstubAllGlobals());
+};
 function fake(map: Record<string, Reply>): Transport & { calls: WbRequest[] } {
   const calls: WbRequest[] = [];
   return {
@@ -95,6 +102,7 @@ afterEach(() => {
 });
 
 describe("W3 review rules (desktop)", () => {
+  phoneBlock();
   it("keeps Edit, Reject and Commit disabled until a valid reviewer is entered, has no Read box or Approve button, and never stores the name", async () => {
     const t = fake(base());
     mount(t);
@@ -238,6 +246,7 @@ describe("422 field errors inline", () => {
 });
 
 describe("W3c commit rules version", () => {
+  phoneBlock();
   const decided = [rule("S-1", "approved"), rule("S-2", "approved"), rule("S-3", "rejected"), rule("S-4", "edited")];
   async function openCommit(t: Transport, title: string) {
     mount(t);
@@ -315,6 +324,7 @@ describe("W3c commit rules version", () => {
 });
 
 describe("review states without a frame", () => {
+  phoneBlock();
   it("pending: aria-busy while the API answers", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));
@@ -352,7 +362,7 @@ describe("review states without a frame", () => {
 describe("M8 phone sidebar disclosure (1.4.10)", () => {
   const phoneMedia = (on: boolean) => vi.stubGlobal("matchMedia", (q: string) => ({ matches: on && q.includes("max-width"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
   // jsdom has no layout, so the parts of a name drawn as separate boxes join without a space (Chromium adds one): \s* between them.
-  const SIDE: Array<[string, RegExp]> = [["button", /^Project\s*Synthetic p1$/], ["link", /^Project tasks$/], ["link", /^Bill$/], ["link", /^Draft rules \(AI\)$/], ["link", /^Review rules\s*2 left$/], ["link", /^Check and run$/], ["link", /^Results\s*1 runs$/]];
+  const SIDE: Array<[string, RegExp]> = [["button", /^Project\s*Synthetic p1$/], ["link", /^Project tasks$/], ["link", /^Bill$/], ["link", /^Draft rules \(AI\)$/], ["link", /^Review rules\s*2 not reviewed$/], ["link", /^Check and run$/], ["link", /^Results\s*1 runs$/]];
   const sideNames = (root: HTMLElement) => SIDE.filter(([role, name]) => within(root).queryAllByRole(role, { name }).length === 1).map(([role, name]) => `${role} ${name.source}`);
   const runs = [{ run_id: "0418", started_at: "2000-01-05T00:00:00Z" }];
 
@@ -394,6 +404,7 @@ describe("M8 phone sidebar disclosure (1.4.10)", () => {
 
 // Session F5 (WP3): the WP2 checker's test gaps A to D. Each test was proved red on its planted defect, then the plant was reverted.
 describe("WP2 checker gaps (WP3)", () => {
+  phoneBlock();
   const editedS3 = (hash = H2) => draft(RULES.map((r) => (r.id === "S-3" ? { ...r, status: "edited", value: 3 } : r)), hash);
   async function saveEdit(t: Transport & { calls: WbRequest[] }) {
     mount(t);
@@ -486,6 +497,7 @@ describe("WP2 checker gaps (WP3)", () => {
 
 
 describe("team lead 2026-11-23: one scroll through the bill and every rule, approved by default", () => {
+  phoneBlock();
   const LINES = { sha256: H1, lines: [{ number: 1, text: "Synthetic line one." }, { number: 3, text: "The rule says a synthetic" }, { number: 4, text: "quote here." }, { number: 9, text: "Synthetic line nine." }] };
   const ordered = [rule("S-9", "pending", { citation: { clause: "1(c)", line_start: 9, line_end: 9 }, evidence_quote: "Synthetic line nine" }), rule("S-1", "pending"), rule("S-2", "rejected", { note: "reviewer rejected: Wrong value" }), rule("S-3", "edited")];
 
@@ -572,6 +584,7 @@ describe("team lead 2026-11-23: one scroll through the bill and every rule, appr
 // Lead, step 4 of the extraction proof plan (2026-11-23): the AI extraction check reads GET /compile/log and the draft's conflicts; a
 // conflict card's "Keep this value" approves that rule and rejects the other, each PATCH on the hash the previous one returned.
 describe("Conflicts tab (team lead 2026-11-29)", () => {
+  phoneBlock();
   const rules = [rule("r001", "pending", { field: "height_max_stories", value: 3 }), rule("r002", "pending", { field: "height_max_stories", value: 10 }), rule("r003", "pending")];
   const conflicted = { ...draft(rules), conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r001", "r002"], resolved: false }] };
   const log = { status: "ok", provider: "navigator", model: "m", prompt_version: "pieces-v1", pieces: 2, coverage: { rules: 2, none: 72, "not answered": 0 }, not_answered: [] };
@@ -607,5 +620,87 @@ describe("Conflicts tab (team lead 2026-11-29)", () => {
     expect(screen.getByRole("tab", { name: /^Approved/ })).toHaveAttribute("aria-selected", "true");
     const list = screen.getByLabelText("Rules, in bill order");
     expect([...list.querySelectorAll("article")].map((a) => a.getAttribute("data-rule"))).toEqual(["r003"]);
+  });
+});
+
+// Team lead 2026-11-29 (Figma "W3 · Review rules by question v3"): the desktop review groups the rules by question; the questions sit
+// under Review rules in the sidebar; a conflict offers Combine when two values are halves of one clause; one excerpt per cited clause.
+describe("Review by question (desktop)", () => {
+  const QLIST = { version: "1", catch_all: "Any other rule?", custom_max: 10, topics: [{ id: "t", name: "T", questions: [
+    { id: "height", dimension: "Height", ask: "Does the bill set a height limit?", fields: ["height_max_stories"], cites: [{ source: "s", title: "Synthetic source", url: "https://x.test", item: "item", locator: "p. 1" }], conditions: [] },
+    { id: "parking", dimension: "Parking", ask: "Parking?", fields: ["parking_reduction_share"], cites: [], conditions: [] },
+  ] }] };
+  const LINES = { sha256: H1, lines: Array.from({ length: 20 }, (_, i) => ({ number: i + 1, text: i + 1 === 10 ? "below the highest currently allowed or 3 stories, whichever is higher." : `Synthetic line ${i + 1}.` })) };
+  const at = (n: number) => ({ clause: "Section 1, 125.01055(7)(d)1.", line_start: n, line_end: n });
+  const rules = [
+    rule("r1", "pending", { field: "height_max_stories", op: "at_least", value: 3, citation: at(10), evidence_quote: "3 stories", question: "height" }),
+    rule("r2", "pending", { field: "height_max_stories", op: "reference", value: null, reference: "local_max_stories", citation: at(10), evidence_quote: "the highest currently allowed", question: "height" }),
+    rule("r3", "pending", { field: "parking_reduction_share", value: 0.15, unit: "ratio", citation: { clause: "Section 2, 166.04151(7)(f)", line_start: 15, line_end: 15 }, evidence_quote: "Synthetic line 15", question: "parking" }),
+  ];
+  const conflicted = { ...draft(rules), conflicts: [{ section: "125.01055", field: "height_max_stories", narrowing: null, rule_ids: ["r1", "r2"], resolved: false, kind: "values" }] };
+  const routes = (extra: Record<string, Reply> = {}) => base({ [`GET ${P}/draft`]: ok(conflicted), "GET /api/questions": ok(QLIST), [`GET ${P}/bill/lines`]: ok(LINES), ...extra }, rules);
+
+  it("nests the questions under Review rules, opens the first to decide, and Combine is suggested", async () => {
+    mount(fake(routes()));
+    const tree = await screen.findByRole("group", { name: "Questions, in the order to work" });
+    expect(within(screen.getByRole("complementary", { name: "Workbench" })).getByRole("group", { name: "Questions, in the order to work" })).toBe(tree);
+    // Team lead 2026-11-29: the words add up to the rule count (2 rules in conflict make 1 decision), like the squares.
+    expect(within(tree).getByRole("button", { name: /^Height: 2 in conflict \(1 decision\)$/ })).toBeInTheDocument();
+    expect(within(tree).getByRole("button", { name: /Decide\s*1 decision$/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Height" })).toBeInTheDocument();
+    const combine = screen.getByRole("radio", { name: /Combine r2 \+ r1: the highest the local code allows, or 3 stories, whichever is higher/ });
+    expect(combine).toBeChecked();
+    expect(screen.getByText("Blocked: 1 decision left (1 conflict, 0 checks)")).toBeInTheDocument();
+    expect(within(screen.getByRole("complementary", { name: "Workbench" })).getByRole("link", { name: /^Review rules\s*1 to decide$/ })).toBeInTheDocument();
+    // Finalize stays locked while the question has an open conflict.
+    expect(screen.getByRole("button", { name: /^Finalize Height/ })).toBeDisabled();
+  });
+
+  it("Use this choice on Combine edits the reference rule to a floor, then rejects the other on the returned hash", async () => {
+    let n = 0;
+    const t = fake(routes({ [`PATCH ${RULE}`]: () => ok({ ...conflicted, hash: ++n === 1 ? H2 : "3".repeat(64) }) }));
+    mount(t);
+    await signIn("Ana");
+    fireEvent.click(await screen.findByRole("button", { name: "Use this choice" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(2));
+    const [a, b] = writes(t);
+    expect(a.path).toBe("/api/projects/p1/draft/rules/r2");
+    expect(a.body).toMatchObject({ action: "edit", base_hash: H1, reviewer: "Ana", value: 3, unit: "stories" });
+    expect(b.path).toBe("/api/projects/p1/draft/rules/r1");
+    expect(b.body).toEqual({ action: "reject", base_hash: H2, reviewer: "Ana", reason: "combined into r2" });
+  });
+
+  it("a question picked in the sidebar is in the URL; finalize approves its not-reviewed rules one by one", async () => {
+    const t = fake(routes({ [`PATCH ${RULE}`]: () => ok({ ...conflicted, hash: H2 }) }));
+    mount(t);
+    await signIn("Ana");
+    const step2 = await screen.findByRole("button", { name: /Look over/ });
+    expect(step2).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(step2);
+    fireEvent.click(screen.getByRole("button", { name: /^Parking:/ }));
+    expect(screen.getByTestId("where").textContent).toBe("/workbench/projects/p1/review?q=parking");
+    fireEvent.click(await screen.findByRole("button", { name: "Finalize Parking (approves its 1 not-reviewed rule)" }));
+    await waitFor(() => expect(writes(t)).toHaveLength(1));
+    expect(writes(t)[0]).toMatchObject({ path: "/api/projects/p1/draft/rules/r3", body: { action: "approve", base_hash: H1, reviewer: "Ana" } });
+  });
+
+  it("hovering a finding brings its excerpt up in the bill pane and marks it", async () => {
+    mount(fake(routes()));
+    const step2 = await screen.findByRole("button", { name: /Look over/ });
+    fireEvent.click(step2);
+    fireEvent.click(screen.getByRole("button", { name: /^Parking:/ }));
+    const pane = await screen.findByRole("complementary", { name: "Where SB 7 says it" });
+    const box = await within(pane).findByRole("region", { name: /166\.04151\(7\)\(f\)/ });
+    expect(box.className).not.toContain(" on");
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Show in the bill: r3" }).closest(".wq-find")!);
+    expect(box.className).toContain(" on");
+  });
+
+  it("shows one bill excerpt per cited clause with context lines, both quotes marked", async () => {
+    mount(fake(routes()));
+    const pane = await screen.findByRole("complementary", { name: "Where SB 7 says it" });
+    const box = await within(pane).findByRole("region", { name: /125\.01055\(7\)\(d\)1\., lines 7 to 13/ });
+    const marks = [...box.querySelectorAll("mark")].map((m) => m.textContent);
+    expect(marks).toEqual(["the highest currently allowed", "3 stories"]);
   });
 });

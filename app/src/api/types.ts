@@ -1919,6 +1919,11 @@ export interface components {
          */
         CompileRequest: {
             /**
+             * No Tiebreak
+             * @default false
+             */
+            no_tiebreak: boolean;
+            /**
              * One Reader
              * @default false
              */
@@ -1930,6 +1935,18 @@ export interface components {
             /** Subsection */
             subsection?: string | null;
             tiebreak?: components["schemas"]["ProviderChoice"] | null;
+        };
+        /**
+         * ConditionOut
+         * @description A side condition a question fills (the model does not read it).
+         */
+        ConditionOut: {
+            /** Meaning */
+            meaning: string;
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string;
         };
         /**
          * CountyDelta
@@ -2337,6 +2354,11 @@ export interface components {
             ops: string[];
             /** Reference */
             reference: string | null;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
             /** Unit */
             unit: string;
             /** Value Type */
@@ -3240,6 +3262,11 @@ export interface components {
             ask: string;
             /** Cites */
             cites: components["schemas"]["CiteOut"][];
+            /**
+             * Conditions
+             * @default []
+             */
+            conditions: components["schemas"]["ConditionOut"][];
             /** Dimension */
             dimension: string;
             /** Fields */
@@ -3365,6 +3392,8 @@ export interface components {
              * @enum {string}
              */
             op: "set" | "at_least" | "at_most" | "reference" | "scale_of_reference";
+            /** Question */
+            question?: string | null;
             /** Reference */
             reference?: string | null;
             /**

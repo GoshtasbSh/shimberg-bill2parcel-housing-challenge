@@ -30,14 +30,15 @@ function fake(providers: unknown = PROVIDERS): Transport & { calls: WbRequest[] 
     async send(req) {
       calls.push(req);
       if (req.method === "GET" && req.template === "/api/llm/providers") return { status: 200, body: providers };
+      if (req.method === "GET" && req.template === "/api/llm/models") return { status: 200, body: { host: req.query?.host, models: [{ id: "synthetic-model", score: null }, { id: "other-model", score: null }] } };
       return { status: 404, body: { code: "not_found", reason: "There is nothing at this address.", items: [] } };
     },
   };
 }
-function mount(t: Transport) {
+function mount(t: Transport, path = "/workbench/settings") {
   return render(
     <ApiProvider transport={t}>
-      <MemoryRouter initialEntries={["/workbench/settings"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>{workbenchRoutes.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}</Routes>
       </MemoryRouter>
     </ApiProvider>,
@@ -101,7 +102,7 @@ describe("W8 Settings: AI provider", () => {
     fireEvent.change(screen.getByLabelText("Model id"), { target: { value: "m" } });
     act(() => fireEvent.click(screen.getByRole("button", { name: "Use this provider" })));
     expect(screen.getByRole("alert").textContent).toBe("Enter your key first.");
-    expect(keyState()).toEqual({ choice: null, hasKey: false, tail: null });
+    expect(keyState()).toEqual({ choice: null, hasKey: false, tail: null, roleTails: { second: null, tiebreak: null } });
   });
 
   it("Forget key now drops the key at once", async () => {
@@ -123,6 +124,32 @@ describe("W8 Settings: AI provider", () => {
     act(() => fireEvent.click(screen.getByRole("button", { name: "Use this provider" })));
     expect(keyState().choice).toBeNull();
     expect(compileAuth()).toEqual({});
+  });
+
+  // Team lead 2026-11-29: reader 1 picks from the host's live model list; another model on the server's NaviGator needs no key.
+  it("reader 1 picks another NaviGator model from the live list and holds it with no key of the user's", async () => {
+    const t = fake();
+    mount(t);
+    await screen.findByRole("heading", { level: 1 });
+    const pick = await screen.findByRole("combobox", { name: "Model id" });
+    expect(t.calls.some((c) => c.template === "/api/llm/models" && c.query?.host === "navigator" && c.key === undefined)).toBe(true);
+    fireEvent.change(pick, { target: { value: "other-model" } });
+    act(() => fireEvent.click(screen.getByRole("button", { name: "Use this provider" })));
+    expect(keyState().choice).toEqual({ id: "navigator", label: "UF NaviGator (default)", host: "nav.example.test", base_url: "https://nav.example.test/v1", model: "other-model" });
+    expect(compileAuth()).toEqual({ provider: { base_url: "https://nav.example.test/v1", model: "other-model" } });
+  });
+
+  it("coming from Draft rules, the page says so and links back to that draft only", async () => {
+    mount(fake(), "/workbench/settings?back=%2Fworkbench%2Fprojects%2Fp1%2Fdraft");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByRole("note").textContent).toMatch(/You came from Draft rules/);
+    expect(screen.getByRole("link", { name: "Back to Draft rules with these readers" })).toHaveAttribute("href", "/workbench/projects/p1/draft");
+  });
+
+  it("an outside back address is ignored", async () => {
+    mount(fake(), "/workbench/settings?back=https%3A%2F%2Fevil.example%2F");
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("link", { name: /Back to Draft rules/ })).toBeNull();
   });
 
   it("None turns drafting off and forgets any key", async () => {

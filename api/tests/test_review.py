@@ -487,6 +487,8 @@ def test_options_list_fields_ops_tables_zoning_and_distances(
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
     fields = {f["name"]: f for f in body["fields"]}
+    # Team lead 2026-11-29: the review says which model step reads each field.
+    assert fields["height_max_stories"]["step"] == "envelope"
     assert fields["height_max_stories"]["ops"] == [
         "set",
         "at_least",

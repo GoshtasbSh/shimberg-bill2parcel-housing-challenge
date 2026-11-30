@@ -9,6 +9,7 @@ import { fk } from "../kit/figmaKey";
 import { dayMonth, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, providerName, runStatusLive } from "./copy";
 import { rememberProject } from "./Entry";
+import { decisionCount } from "./byQuestion";
 import { Shell, trayFor, type SideState } from "./Shell";
 import { Empty, ErrorState, Pending } from "./states";
 import "./workbench.css";
@@ -57,6 +58,7 @@ export function sideState(d: { project: Project; draft: DraftView | null; runs: 
     draft: !!d.project.draft,
     data: !!d.layers && d.layers.length > 0 && d.layers.every((l) => l.has_data && !l.problem),
     left: d.draft?.counts.pending ?? null,
+    toDecide: d.draft ? decisionCount(d.draft).total : null,
     decided: d.draft ? sum(d.draft.counts) - (d.draft.counts.pending ?? 0) : null,
     runs: d.runs.length || null,
     latestRun: latestRun(d.runs)?.run_id ?? null,

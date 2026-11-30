@@ -2,8 +2,9 @@
 // NaviGator default, Anthropic Claude, an allowlisted OpenAI-compatible host, a local loopback model in local mode, None), the key field
 // and "Where your key goes". The key moves at once into keyStore.ts (page memory only) and the input is cleared; the page keeps only
 // whether a key is held and its last four characters. Session V28b made it (WP1); v3-c chose W8, so W8b is never built.
-import { useId, useState, useSyncExternalStore } from "react";
-import type { CompileLog, Project, Providers } from "../api/workbench";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { Link, useSearchParams } from "react-router";
+import type { CompileLog, ModelOut, Project, Providers } from "../api/workbench";
 import { Button } from "../kit/Controls";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 import { fk } from "../kit/figmaKey";
@@ -14,7 +15,8 @@ import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor, type SideState } from "./Shell";
 import { ErrorBox, Pending } from "./states";
 import { AiRoles } from "./AiRoles";
-import { type Choice, forgetKey, holdChoice, holdKey, keyState, subscribe } from "./keyStore";
+import { type Choice, forgetKey, holdChoice, holdKey, keyState, listKey, subscribe } from "./keyStore";
+import { safeBack } from "./readers";
 import "./workbench.css";
 
 const FRAME = "w8";
@@ -86,6 +88,10 @@ function heldRow(choice: Choice | null, list: Row[]): string {
 
 function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX.Element {
   const k = keyer(FRAME);
+  const api = useApi();
+  // Team lead 2026-11-29: the Draft rules popup sends the user here with ?back=<draft page>; one click returns there.
+  const [params] = useSearchParams();
+  const back = FIGMA ? null : safeBack(params.get("back"));
   const state = useSyncExternalStore(subscribe, keyState);
   const list = rows(p);
   const [picked, setPicked] = useState<string>(() => heldRow(state.choice, list));
@@ -107,10 +113,24 @@ function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX
 
   const host = row.local ? null : row.id === "openai-compatible" ? (row.hosts.find((h) => h.host === compatHost) ?? row.hosts[0] ?? null) : (row.hosts[0] ?? null);
   const defaultModel = row === list[0] && p.default.kind === "navigator" ? p.default.model : null;
-  const needsModel = row.id !== "none" && !(row === list[0] && p.default.kind === "navigator" && !typed && !state.hasKey);
+  const needsModel = row.id !== "none";
   const keyLabel = SETTINGS.keyLabel(shortLabel(row.label));
   const sentTo = row.id === "none" ? SETTINGS.nothingSent : SETTINGS.sentTo(host?.host ?? SETTINGS.localHost);
   const heldHere = state.hasKey && heldRow(state.choice, list) === row.id;
+  // Team lead 2026-11-29: reader 1's model comes from the host's live list (GET /llm/models) once the host can be asked: the server's
+  // NaviGator with the server key, any other host with the key held for it; a host that cannot list keeps the typed field.
+  const [models, setModels] = useState<ModelOut[] | null>(null);
+  const navRow = row === list[0] && p.default.kind === "navigator" && p.default.server_key;
+  const canList = !FIGMA && host !== null && (navRow || heldHere);
+  useEffect(() => {
+    setModels(null);
+    if (!canList || host === null) return;
+    let live = true;
+    api.listModels(host.id, navRow ? undefined : listKey()).then((r) => live && setModels(r.models), () => live && setModels(null));
+    return () => {
+      live = false;
+    };
+  }, [api, canList, host, navRow]);
 
   const use = (): void => {
     setProblem(null);
@@ -126,6 +146,12 @@ function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX
     setShown(false);
     const chosenModel = (model.trim() || defaultModel || "").trim();
     if (row === list[0] && p.default.kind === "navigator" && !key && !heldHere) {
+      // The server's own key: its default model, or (team lead 2026-11-29) another model the same host lists.
+      if (chosenModel && chosenModel !== defaultModel && host) {
+        holdChoice({ id: host.id, label: host.label, host: host.host, base_url: host.base_url, model: chosenModel });
+        setSaved(SETTINGS.saved(shortLabel(row.label), chosenModel));
+        return;
+      }
       holdChoice(null); // the server's own settings and key
       setSaved(SETTINGS.savedDefault(shortLabel(row.label)));
       return;
@@ -152,6 +178,8 @@ function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX
       <div className="wb-col wbs-col" {...fk(k(L))}>
         <h1 className="wb-h1"><span {...fk(k(`${L}/${SETTINGS.title}[0]`))}>{SETTINGS.title}</span></h1>
         <p className="wbs-lead" {...fk(k(`${L}/${SETTINGS.lead}[0]`))}>{SETTINGS.lead}</p>
+        {!FIGMA ? <p className="wbs-r1">This provider and model is reader 1 of the three AI readers; readers 2 and 3 are below.</p> : null}
+        {back ? <p className="wbs-from" role="note">You came from Draft rules: choose reader 1 here and readers 2 and 3 below, then use “Back to Draft rules” at the end of the page.</p> : null}
         <fieldset className="wbs-list" aria-label={SETTINGS.legend} {...fk(k(LIST))}>
           {list.map((r, i) => {
             const rk = `${LIST}/Frame[${i}]`;
@@ -209,7 +237,15 @@ function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX
                   </label>
                 ) : null}
                 <label className="wbs-klabel" htmlFor={modelId}>{SETTINGS.modelLabel}</label>
-                <input id={modelId} className="wbs-plain" value={model} onChange={(e) => setModel(e.target.value)} placeholder={defaultModel ?? SETTINGS.modelHint} autoComplete="off" spellCheck={false} />
+                {models ? (
+                  <select id={modelId} className="wbs-select" value={model || defaultModel || ""} onChange={(e) => setModel(e.target.value)}>
+                    {!(model || defaultModel) ? <option value="">Pick a model</option> : null}
+                    {models.map((m) => <option key={m.id} value={m.id}>{m.score ? `${m.id} (measured: ${m.score.exact} of ${m.score.model_rules} exact, ${m.score.wrong} wrong)` : m.id}{m.id === defaultModel ? " · server default" : ""}</option>)}
+                  </select>
+                ) : (
+                  <input id={modelId} className="wbs-plain" value={model} onChange={(e) => setModel(e.target.value)} placeholder={defaultModel ?? SETTINGS.modelHint} autoComplete="off" spellCheck={false} />
+                )}
+                {!models && !navRow && !heldHere ? <p className="wbs-help">Hold your key with Use this provider and the host's live model list appears here.</p> : null}
               </div>
             ) : null}
           </div>
@@ -226,7 +262,7 @@ function Picker({ p, log }: { p: Providers; log: CompileLog | null }): React.JSX
           </div>
         ) : null}
         {/* Step 6 of the extraction proof plan: the second reader and tie-breaker (live only; the figma frame draws none). */}
-        {!FIGMA ? <AiRoles providers={p} /> : null}
+        {!FIGMA ? <AiRoles providers={p} back={back ? <p className="wbs-back"><Link className="btn primary m" to={back}>Back to Draft rules with these readers</Link></p> : undefined} /> : null}
       </div>
       <aside className="wbs-panel" aria-labelledby={`${groupName}-where`} {...fk(k(PANEL))}>
         <h2 className="wbs-ptitle" id={`${groupName}-where`} {...fk(k(`${PANEL}/Frame[0]`))}>

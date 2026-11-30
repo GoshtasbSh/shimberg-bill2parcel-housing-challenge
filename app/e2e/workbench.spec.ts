@@ -94,11 +94,14 @@ test("error state: a 500 shows the API's own reason", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("Something went wrong on the server; the log has details.");
 });
 
-test("empty state: a draft with no pending rule", async ({ page }) => {
+test("empty state: a draft with no pending rule (phone card list; the desktop says every rule is decided)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page, { ...BASE, "GET /api/projects/syn1/draft": { ...draft, rules_file: { ...draft.rules_file, rules: [rule("S-1", "approved")] }, counts: { pending: 0, approved: 1, edited: 0, rejected: 0 } } });
   await page.goto("/workbench/projects/syn1/review");
   await expect(page.getByRole("article", { name: /S-1/ })).toBeVisible();
   await expect(page.getByRole("article", { name: /S-1/ }).getByText("Approved", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByText("Every rule decided")).toBeVisible();
 });
 
 test("keyboard: the switcher opens, lists projects, reaches New project and its form, and Escape closes it", async ({ page }, info) => {

@@ -948,7 +948,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=list(origins),
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-B2P-Client", KEY_HEADER],
+        allow_headers=[
+            "Content-Type",
+            "X-B2P-Client",
+            KEY_HEADER,
+            f"{KEY_HEADER}-Second",
+            f"{KEY_HEADER}-Tiebreak",
+        ],
     )
     app.add_middleware(CrossSiteGuard, origins=origins)
     app.add_middleware(

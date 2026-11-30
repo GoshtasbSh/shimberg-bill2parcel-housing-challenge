@@ -323,6 +323,9 @@ class CompileRequest(BaseModel):
     tiebreak: ProviderChoice | None = None
     # True: one reader only, no default second reader or tie-breaker.
     one_reader: bool = False
+    # True (team lead 2026-11-29): no tie-breaker, also when the default second
+    # reader rides along.
+    no_tiebreak: bool = False
 
 
 def _sentence(text: str) -> str:
@@ -928,22 +931,29 @@ def compile_target(provider: str, model: str, host: str | None = None) -> Target
 
 
 def chosen_provider(
-    choice: ProviderChoice, key: str | None
+    choice: ProviderChoice, key: str | None, s: Settings | None = None
 ) -> tuple[Ask, str, str, str]:
     """Build the ask for a per-request provider choice (A1-2) and return it with the
     provider name, the model id and the host. The key lives only in the ask's
-    ProviderConfig (a SecretStr) and is dropped with it when the job ends."""
+    ProviderConfig (a SecretStr) and is dropped with it when the job ends. Team lead
+    2026-11-29: with no key, a choice on the env file's host (any of its models) uses
+    the env key, as the second reader and tie-breaker already do."""
     if key and (key in choice.model or key in choice.base_url):
         raise Refusal(409, "model_config", KEY_IN_NAME)
     try:
         endpoint = check_base_url(choice.base_url)
     except ProviderError as exc:
         raise Refusal(409, "model_config", _sentence(str(exc))) from None
-    if not endpoint.local and not key:
+    secret = SecretStr(key or "")
+    if not key and s is not None and env_host(s) == endpoint.host:
+        env = load_config(env_file=s.env_file)
+        register_secret(env.api_key.get_secret_value())
+        secret = env.api_key
+    elif not endpoint.local and not key:
         raise Refusal(409, "no_key", NO_KEY)
     try:
         config = ProviderConfig(
-            base_url=choice.base_url, model=choice.model, api_key=SecretStr(key or "")
+            base_url=choice.base_url, model=choice.model, api_key=secret
         )
         ask = chat_provider(config, handlers=PROVIDER_HANDLERS)
     except ProviderError as exc:
@@ -993,11 +1003,18 @@ def role_reader(s: Settings, choice: ProviderChoice, key: str | None) -> Reader:
     return Reader(choice.model, ask, target)
 
 
-def request_key(request: Request) -> str | None:
-    """The user's model key from this request's X-B2P-LLM-Key header, or None; a
-    value too long, too short (V05d: under KEY_MIN) or not printable ASCII is refused
-    without being echoed."""
-    value = request.headers.get(KEY_HEADER)
+# Team lead 2026-11-29: the three readers may sit on different hosts, so the second
+# reader and the tie-breaker may each bring their own key; without one they use the
+# X-B2P-LLM-Key of the request (one key for one host, as before).
+SECOND_KEY_HEADER = f"{KEY_HEADER}-Second"
+TIEBREAK_KEY_HEADER = f"{KEY_HEADER}-Tiebreak"
+
+
+def request_key(request: Request, header: str = KEY_HEADER) -> str | None:
+    """The user's model key from this request's X-B2P-LLM-Key header (or a reader's
+    own header), or None; a value too long, too short (V05d: under KEY_MIN) or not
+    printable ASCII is refused without being echoed."""
+    value = request.headers.get(header)
     if value is None or value == "":
         return None
     if len(value) > KEY_MAX or not all("!" <= c <= "~" for c in value):
@@ -1027,13 +1044,16 @@ def _compile_work(
     pieces: bool | None = None,
     second: Reader | None = None,
     tiebreak: Reader | None = None,
+    role_secrets: tuple[SecretStr, ...] = (),
 ) -> dict[str, str]:
     """The compile job: compile into temp files, then rename them under the lock. A
-    per-request key (secret) is redacted from every log record while the job runs."""
+    per-request key (secret) and the readers' own keys are redacted from every log
+    record while the job runs."""
     failure: str | None = None
     with contextlib.ExitStack() as scope:
-        if secret is not None:
-            scope.enter_context(request_secret(secret.get_secret_value()))
+        for held in (secret, *role_secrets):
+            if held is not None:
+                scope.enter_context(request_secret(held.get_secret_value()))
         try:
             return _compile_steps(
                 ctx,
@@ -1052,7 +1072,7 @@ def _compile_work(
         except (Refusal, JobCancelled):
             raise  # their text is built here and never holds a key
         except Exception as exc:
-            if secret is None:
+            if secret is None and not role_secrets:
                 raise
             # The runner logs a crash after this scope ends, when the key is no
             # longer redacted, so the traceback is logged here, redacted, and a
@@ -1179,15 +1199,17 @@ def compile_project(
     With body.provider (A1-2) the chosen host is called with the key of the
     X-B2P-LLM-Key header, used for this compile only and never written anywhere."""
     key = request_key(request)
+    second_key = request_key(request, SECOND_KEY_HEADER)
+    tiebreak_key = request_key(request, TIEBREAK_KEY_HEADER)
     with contextlib.ExitStack() as scope:
-        if key is not None:
-            scope.enter_context(request_secret(key))
+        for value in {key, second_key, tiebreak_key} - {None}:
+            scope.enter_context(request_secret(value))  # type: ignore[arg-type]
         project = store.read_project(s, project_id)
         if project.bill is None or not STORED_RE.fullmatch(project.bill.stored_name):
             raise Refusal(409, "no_bill", NO_BILL)
         host: str | None = None
         if body is not None and body.provider is not None:
-            ask, provider, model, host = chosen_provider(body.provider, key)
+            ask, provider, model, host = chosen_provider(body.provider, key, s)
             subsection = body.subsection
         else:
             ask, provider, model, subsection = provider_for(s, project.bill.sha256)
@@ -1206,7 +1228,9 @@ def compile_project(
             body = (body or CompileRequest()).model_copy(
                 update={
                     "second": ProviderChoice(base_url=base, model=DEFAULT_SECOND),
-                    "tiebreak": ProviderChoice(base_url=base, model=DEFAULT_TIEBREAK),
+                    "tiebreak": None
+                    if body is not None and body.no_tiebreak
+                    else ProviderChoice(base_url=base, model=DEFAULT_TIEBREAK),
                 }
             )
         if chosen_roles and body is not None and body.pieces is False:
@@ -1216,12 +1240,12 @@ def compile_project(
                 "A second reader or tie-breaker needs pieces mode.",
             )
         second = (
-            role_reader(s, body.second, key)
+            role_reader(s, body.second, second_key or key)
             if body is not None and body.second
             else None
         )
         tiebreak = (
-            role_reader(s, body.tiebreak, key)
+            role_reader(s, body.tiebreak, tiebreak_key or key)
             if body is not None and body.tiebreak
             else None
         )
@@ -1232,7 +1256,10 @@ def compile_project(
         # From here only SecretStr objects in memory hold the key: the ask's config
         # and the job's redaction scope. The Job record and its file never see it.
         secret = None if key is None else SecretStr(key)
-        del key
+        role_secrets = tuple(
+            SecretStr(v) for v in (second_key, tiebreak_key) if v is not None
+        )
+        del key, second_key, tiebreak_key
         return submit_compile(
             s,
             runner,
@@ -1240,6 +1267,7 @@ def compile_project(
             (ask, provider, model, subsection),
             host=host,
             secret=secret,
+            role_secrets=role_secrets,
             # Roles the user picked need pieces mode; the default roles ride along
             # only when the bill compiles in pieces mode (HTML or PDF).
             pieces=True if chosen_roles else (None if body is None else body.pieces),
@@ -1259,6 +1287,7 @@ def submit_compile(
     pieces: bool | None = None,
     second: Reader | None = None,
     tiebreak: Reader | None = None,
+    role_secrets: tuple[SecretStr, ...] = (),
 ) -> Job:
     """Queue the compile job of a project with a bill and a provider tuple; host
     names a per-request provider (None: NaviGator or the fixture replay) and secret
@@ -1280,6 +1309,7 @@ def submit_compile(
         pieces=pieces,
         second=second,
         tiebreak=tiebreak,
+        role_secrets=role_secrets,
     )
     return runner.submit("compile", project.id, work)
 

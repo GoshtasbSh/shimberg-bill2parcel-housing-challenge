@@ -256,3 +256,23 @@ def test_the_draft_flags_scope_county_area_for_review() -> None:
     rf = draft(prop())
     assert rf.scope.county_area is None
     assert COUNTY_AREA_REVIEW in rf.changelog[-1].note
+
+
+# Team lead 2026-11-29 (review by question): a rule keeps the question that found it,
+# and a rule without one dumps exactly as before (old files keep their bytes and hash).
+def test_a_piece_rule_keeps_its_question_and_an_old_rule_dumps_unchanged() -> None:
+    from b2p.compiler.answer import PieceProposal
+    from b2p.rules import rules_hash
+
+    piece = PieceProposal(**prop().model_dump(), question="accessory_dwellings")
+    rf = draft(piece)
+    assert rf.rules[0].question == "accessory_dwellings"
+    assert rf.rules[0].model_dump(mode="json")["question"] == "accessory_dwellings"
+    old = draft(prop())
+    assert old.rules[0].question is None
+    assert "question" not in old.rules[0].model_dump(mode="json")
+    plain = old.model_copy(update={"rules": [old.rules[0]]})
+    tagged = old.model_copy(
+        update={"rules": [old.rules[0].model_copy(update={"question": None})]}
+    )
+    assert rules_hash(plain) == rules_hash(tagged)

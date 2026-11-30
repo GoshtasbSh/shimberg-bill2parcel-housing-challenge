@@ -105,12 +105,22 @@ class CiteOut(BaseModel):
     locator: str
 
 
+class ConditionOut(BaseModel):
+    """A side condition a question fills (the model does not read it)."""
+
+    name: str
+    unit: str
+    meaning: str
+
+
 class QuestionOut(BaseModel):
     id: str
     dimension: str
     ask: str
     fields: list[str]
     cites: list[CiteOut]
+    # Team lead 2026-11-29 (review by question): the side conditions it fills.
+    conditions: list[ConditionOut] = []
 
 
 class TopicOut(BaseModel):
@@ -168,6 +178,10 @@ def question_list() -> QuestionList:
                     ask=q.ask,
                     fields=list(q.fields),
                     cites=cites,
+                    conditions=[
+                        ConditionOut(name=c.name, unit=c.unit, meaning=c.meaning)
+                        for c in q.conditions
+                    ],
                 )
             )
         topics.append(TopicOut(id=tid, name=name, questions=out))

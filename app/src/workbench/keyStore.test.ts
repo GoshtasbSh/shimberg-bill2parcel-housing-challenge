@@ -28,7 +28,7 @@ describe("keyStore (A1-2: the key lives in page memory only)", () => {
   it("holds the key and shows only its last four characters", () => {
     holdChoice(CLAUDE);
     holdKey(CANARY);
-    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: true, tail: CANARY.slice(-4) });
+    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: true, tail: CANARY.slice(-4), roleTails: { second: null, tiebreak: null } });
     expect(JSON.stringify(keyState())).not.toContain(CANARY);
     expect(currentChoice()).toEqual(CLAUDE);
   });
@@ -58,7 +58,7 @@ describe("keyStore (A1-2: the key lives in page memory only)", () => {
     holdKey(CANARY);
     forgetKey();
     off();
-    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: false, tail: null });
+    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: false, tail: null, roleTails: { second: null, tiebreak: null } });
     expect(compileAuth()).toEqual({ provider: { base_url: CLAUDE.base_url, model: CLAUDE.model } });
     expect(seen).toHaveBeenCalledTimes(3);
   });

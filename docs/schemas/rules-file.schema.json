@@ -324,6 +324,18 @@
           "title": "Op",
           "type": "string"
         },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
+        },
         "reference": {
           "anyOf": [
             {

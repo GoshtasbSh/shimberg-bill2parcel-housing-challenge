@@ -1800,6 +1800,11 @@
         "additionalProperties": false,
         "description": "The body of POST /compile; subsection limits a statute compile to one part.\nprovider (V05c) picks the model host and id; without it the env file's\nNaviGator settings or the fixture replay are used, as before.",
         "properties": {
+          "no_tiebreak": {
+            "default": false,
+            "title": "No Tiebreak",
+            "type": "boolean"
+          },
           "one_reader": {
             "default": false,
             "title": "One Reader",
@@ -1860,6 +1865,30 @@
           }
         },
         "title": "CompileRequest",
+        "type": "object"
+      },
+      "ConditionOut": {
+        "description": "A side condition a question fills (the model does not read it).",
+        "properties": {
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "meaning"
+        ],
+        "title": "ConditionOut",
         "type": "object"
       },
       "CountyDelta": {
@@ -3221,6 +3250,11 @@
               }
             ],
             "title": "Reference"
+          },
+          "step": {
+            "default": "",
+            "title": "Step",
+            "type": "string"
           },
           "unit": {
             "title": "Unit",
@@ -5762,6 +5796,14 @@
             "title": "Cites",
             "type": "array"
           },
+          "conditions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ConditionOut"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
           "dimension": {
             "title": "Dimension",
             "type": "string"
@@ -6078,6 +6120,17 @@
             ],
             "title": "Op",
             "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
           },
           "reference": {
             "anyOf": [

@@ -49,12 +49,13 @@ export type AddressSuggestion = S["AddressSuggestion"];
 export type RuleOptions = S["RuleOptions"];
 export type ModelOut = S["ModelOut"];
 /** Step 6: what a compile sends besides the first reader: the second reader and tie-breaker, or one reader only. */
-export type Roles = { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean };
+export type Roles = { second?: ProviderChoice; tiebreak?: ProviderChoice; one_reader?: boolean; no_tiebreak?: boolean };
 
 export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /** One request: the concrete path (with ids), the OpenAPI path template it fills (the fixture key), and an optional JSON body. */
-export type WbRequest = { method: Method; path: string; template: string; query?: Record<string, string>; body?: unknown; key?: string };
+/** roleKeys (team lead 2026-11-29): the second reader's and tie-breaker's own keys, each only in its own header of that request. */
+export type WbRequest = { method: Method; path: string; template: string; query?: Record<string, string>; body?: unknown; key?: string; roleKeys?: { second?: string; tiebreak?: string } };
 export type WbResponse = { status: number; body: unknown };
 
 /** How requests leave the module. now() is the clock the pages use for elapsed times (fixed in figma mode). */
@@ -99,6 +100,8 @@ export function liveTransport(fetcher: typeof fetch = (...a) => fetch(...a)): Tr
       const form = typeof FormData !== "undefined" && req.body instanceof FormData;
       if (req.body !== undefined && !form) headers["content-type"] = "application/json";
       if (req.key !== undefined) headers[KEY_HEADER] = req.key;
+      if (req.roleKeys?.second !== undefined) headers[`${KEY_HEADER}-Second`] = req.roleKeys.second;
+      if (req.roleKeys?.tiebreak !== undefined) headers[`${KEY_HEADER}-Tiebreak`] = req.roleKeys.tiebreak;
       const res = await fetcher(`${API_BASE}${req.path.replace(/^\/api/, "")}${qs}`, {
         method: req.method,
         headers,
@@ -123,7 +126,7 @@ const enc = encodeURIComponent;
 
 /** The typed calls over one transport. A status of 400 or more throws ApiError with the API's own body. */
 export function workbenchApi(t: Transport) {
-  async function call<T>(method: Method, template: string, ids: Record<string, string> = {}, extra: { body?: unknown; query?: Record<string, string>; key?: string } = {}): Promise<T> {
+  async function call<T>(method: Method, template: string, ids: Record<string, string> = {}, extra: { body?: unknown; query?: Record<string, string>; key?: string; roleKeys?: WbRequest["roleKeys"] } = {}): Promise<T> {
     const path = template.replace(/\{(\w+)\}/g, (_, k: string) => enc(ids[k] ?? ""));
     const res = await t.send({ method, path, template, ...extra });
     if (res.status >= 400) throw new ApiError(res.status, res.body as Partial<ApiErrorBody> | null);
@@ -165,9 +168,9 @@ export function workbenchApi(t: Transport) {
     },
     // V28b (A1-2): with the user's choice the body names the provider and the key goes in the header of this one request.
     // Step 6: the AI roles ride in the same body; with none set the server uses its default roles.
-    compile: (id: string, auth: { provider?: ProviderChoice; key?: string; roles?: Roles } = {}) => {
+    compile: (id: string, auth: { provider?: ProviderChoice; key?: string; roles?: Roles; roleKeys?: WbRequest["roleKeys"] } = {}) => {
       const body = { ...(auth.provider ? { provider: auth.provider } : {}), ...(auth.roles ?? {}) };
-      return call<Job>("POST", `${P}/compile`, { project_id: id }, { ...(Object.keys(body).length ? { body } : {}), ...(auth.key !== undefined ? { key: auth.key } : {}) });
+      return call<Job>("POST", `${P}/compile`, { project_id: id }, { ...(Object.keys(body).length ? { body } : {}), ...(auth.key !== undefined ? { key: auth.key } : {}), ...(auth.roleKeys ? { roleKeys: auth.roleKeys } : {}) });
     },
     // Step 6: a host's live model list for the AI roles; the user's key only in this request's header.
     listModels: (host: string, key?: string) => call<ModelList>("GET", "/api/llm/models", {}, { query: { host }, ...(key !== undefined ? { key } : {}) }),

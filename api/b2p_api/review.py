@@ -387,6 +387,8 @@ class FieldOption(BaseModel):
     description: str
     ops: list[str]
     reference: str | None
+    # Team lead 2026-11-29 (review by question): the model step that reads the field.
+    step: str = ""
 
 
 class DistanceOption(BaseModel):
@@ -431,6 +433,7 @@ def rule_options() -> RuleOptions:
                 description=spec.description,
                 ops=field_ops(n, list(OPS)),
                 reference=REFERENCE_TABLES.get(n),
+                step=spec.step,
             )
             for n, spec in REGISTRY.items()
         ],

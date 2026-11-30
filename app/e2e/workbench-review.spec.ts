@@ -91,7 +91,9 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("keyboard: reviewer by Tab, J moves the current rule, E opens Edit for it; no Approve or Read exists (approved by default)", async ({ page }) => {
+// Team lead 2026-11-29: the one-scroll card list with its J/K/E keys is the phone layout; the desktop is the review by question.
+test("keyboard (phone layout): reviewer by Tab, J moves the current rule, E opens Edit for it; no Approve or Read exists (approved by default)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page, base(PENDING));
   await page.goto("/workbench/projects/syn1/review");
   await expect(page.getByLabel("Reviewer name")).toBeVisible();

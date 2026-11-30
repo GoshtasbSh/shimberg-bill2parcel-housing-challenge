@@ -8,7 +8,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { LAST_PROJECT_KEY } from "./Entry";
-import { forgetKey, holdChoice, holdKey } from "./keyStore";
+import { forgetKey, holdChoice, holdKey, holdRoles } from "./keyStore";
 
 type Reply = { status: number; body: unknown } | ((req: WbRequest) => { status: number; body: unknown });
 function fake(map: Record<string, Reply>, clock = Date.parse("2000-01-01T10:05:00Z")): Transport & { calls: WbRequest[] } {
@@ -270,6 +270,43 @@ describe("W2 and W2b draft rules", () => {
     } finally {
       forgetKey();
       holdChoice(null);
+    }
+  });
+  // Team lead 2026-11-29: before a draft starts, a dialog names the three AI readers; Settings changes them and comes back here.
+  const PROVIDERS = {
+    hosts: [
+      { id: "navigator", label: "UF NaviGator (default)", host: "api.ai.it.ufl.edu", base_url: "https://api.ai.it.ufl.edu/v1", adapter: "openai_chat" },
+      { id: "anthropic", label: "Anthropic Claude", host: "api.anthropic.com", base_url: "https://api.anthropic.com/v1", adapter: "anthropic_messages" },
+    ],
+    local_mode: false,
+    default: { kind: "navigator", host: "api.ai.it.ufl.edu", model: "gemma-4-31b-it", server_key: true },
+    scores: [],
+    roles: { second: "gpt-oss-120b", tiebreak: "llama-3.3-70b-instruct" },
+  };
+  it("names the three readers before the draft, starts only from the dialog, and offers Settings with a way back", async () => {
+    const t = fake(base([], { "GET /api/llm/providers": ok(PROVIDERS), [`POST ${P}/compile`]: { status: 202, body: job("queued") } }));
+    mount(t, "/workbench/projects/p1/draft");
+    fireEvent.click(await screen.findByRole("button", { name: "Draft rules with AI" }));
+    const dialog = await screen.findByRole("dialog", { name: "Three AI readers will read this bill" });
+    const items = within(within(dialog).getByRole("list", { name: "The three AI readers of the next draft" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items[0]).toMatch(/Reader 1.*gemma-4-31b-it/);
+    expect(items[1]).toMatch(/Reader 2.*gpt-oss-120b/);
+    expect(items[2]).toMatch(/Reader 3 \(tie-breaker\).*llama-3.3-70b-instruct/);
+    expect(t.calls.some((c) => c.method === "POST")).toBe(false);
+    expect(within(dialog).getByRole("link", { name: "Change readers in Settings" })).toHaveAttribute("href", "/workbench/settings?back=%2Fworkbench%2Fprojects%2Fp1%2Fdraft");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start the draft" }));
+    await waitFor(() => expect(t.calls.some((c) => c.method === "POST" && c.template === `${P}/compile`)).toBe(true));
+  });
+  it("a reader that still needs a key blocks Start the draft and says which one", async () => {
+    holdRoles({ second: null, tiebreak: { label: "Anthropic Claude", base_url: "https://api.anthropic.com/v1", model: "claude-x" } });
+    try {
+      mount(fake(base([], { "GET /api/llm/providers": ok(PROVIDERS) })), "/workbench/projects/p1/draft");
+      fireEvent.click(await screen.findByRole("button", { name: "Draft rules with AI" }));
+      const dialog = await screen.findByRole("dialog", { name: "Three AI readers will read this bill" });
+      expect(dialog.textContent).toMatch(/Reader 3 \(tie-breaker\).*Needs your Anthropic Claude key/);
+      expect(within(dialog).getByRole("button", { name: "Start the draft" })).toBeDisabled();
+    } finally {
+      holdRoles({ second: null, tiebreak: null });
     }
   });
   it("with None held there is no compile request and the page links to Settings", async () => {
