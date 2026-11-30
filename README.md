@@ -176,6 +176,13 @@ The full disclosures, in the challenge template's format, are in [docs/DISCLOSUR
 | `api.ai.it.ufl.edu` | UF NaviGator (default) | openai_chat | UF Policy 12-002 Acceptable Use https://policy.ufl.edu/policy/acceptable-use-policy/ and UF Policy 1-006 Responsible Use of AI https://policy.ufl.edu/?p=11289; standalone NaviGator API terms: NOT FOUND | 2026-11-14 |
 | `api.anthropic.com` | Anthropic Claude | anthropic_messages | Commercial Terms of Service https://www.anthropic.com/legal/commercial-terms (effective 2025-06-17) | 2026-11-14 |
 | `api.openai.com` | OpenAI | openai_chat | OpenAI Services Agreement https://openai.com/policies/services-agreement/ (updated 2025-12-01, effective 2026-01-01) | 2026-11-14 |
+| `api.groq.com` | Groq | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://console.groq.com/docs/openai | 2026-11-29 |
+| `openrouter.ai` | OpenRouter | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://openrouter.ai/docs/quickstart | 2026-11-29 |
+| `generativelanguage.googleapis.com` | Google Gemini | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://ai.google.dev/gemini-api/docs/openai | 2026-11-29 |
+| `api.mistral.ai` | Mistral AI | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://docs.mistral.ai/api/endpoint/models | 2026-11-29 |
+| `api.together.ai` | Together AI | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://docs.together.ai/docs/openai-api-compatibility | 2026-11-29 |
+| `api.cerebras.ai` | Cerebras | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://inference-docs.cerebras.ai/resources/openai | 2026-11-29 |
+| `api.fireworks.ai` | Fireworks AI | openai_chat | Terms of service: NOT FOUND (not yet checked); API docs read for the base url: https://docs.fireworks.ai/tools-sdks/openai-compatibility | 2026-11-29 |
 | local loopback model (local mode only) | local model | openai_chat | none; runs on your own machine | 2026-11-14 |
 | provider none | no model | none | no external call | 2026-11-14 |
 

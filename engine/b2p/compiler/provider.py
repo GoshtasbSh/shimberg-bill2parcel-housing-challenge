@@ -78,6 +78,7 @@ _ANTHROPIC_NAMES = frozenset(ANTHROPIC_SAMPLING)
 # One DNS label: letters, digits and inner hyphens, at most 63 characters.
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _HOSTNAME = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
+_PATH = re.compile(r"(/[a-z0-9][a-z0-9._-]*)+")
 # Recording key v2 (D-4.3, Session V09): the key hashes the key version, provider host,
 # model id and the sampling parameters the request sends, with the prompt and clause.
 KEY_VERSION = "2"
@@ -228,6 +229,23 @@ class LlmHost(BaseModel):
     port: Literal[443]
     adapter: Adapter
     docs: str
+    # Team lead 2026-11-29: the path before /chat/completions and /models as the host
+    # documents it ("/v1" for most; Groq "/openai/v1", OpenRouter "/api/v1").
+    path: str = "/v1"
+
+    @field_validator("path")
+    @classmethod
+    def _plain_path(cls, value: str) -> str:
+        if not _PATH.fullmatch(value) or ".." in value:
+            raise ValueError(
+                "a path is lower-case segments like /v1, no trailing slash"
+            )
+        return value
+
+    @property
+    def base_url(self) -> str:
+        """The base url a call to this host sends: https, the host and its path."""
+        return f"https://{self.host}{self.path}"
 
     @field_validator("host")
     @classmethod

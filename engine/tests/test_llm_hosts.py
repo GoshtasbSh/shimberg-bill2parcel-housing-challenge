@@ -16,6 +16,7 @@ from b2p.compiler.provider import (
     LLM_HOSTS_FILE,
     LOCAL_MODE_ENV,
     ChatRequest,
+    LlmHost,
     ProviderConfig,
     ProviderError,
     chat_provider,
@@ -24,16 +25,27 @@ from b2p.compiler.provider import (
     load_llm_hosts,
 )
 from b2p.rules import read_yaml
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from test_compiler_provider_hostile import chat_body, serve
 
 from conftest import SENTINEL, Loopback, port_of
 
-ALLOWED = ("api.ai.it.ufl.edu", "api.anthropic.com", "api.openai.com")
-ADAPTERS = {
-    "api.ai.it.ufl.edu": "openai_chat",
-    "api.anthropic.com": "anthropic_messages",
-    "api.openai.com": "openai_chat",
+# Team lead 2026-11-29: seven OpenAI-compatible hosts added, each with its path.
+PATHS = {
+    "api.ai.it.ufl.edu": "/v1",
+    "api.anthropic.com": "/v1",
+    "api.openai.com": "/v1",
+    "api.groq.com": "/openai/v1",
+    "openrouter.ai": "/api/v1",
+    "generativelanguage.googleapis.com": "/v1beta/openai",
+    "api.mistral.ai": "/v1",
+    "api.together.ai": "/v1",
+    "api.cerebras.ai": "/v1",
+    "api.fireworks.ai": "/inference/v1",
+}
+ALLOWED = tuple(PATHS)
+ADAPTERS = {h: "openai_chat" for h in PATHS} | {
+    "api.anthropic.com": "anthropic_messages"
 }
 ANTHROPIC_OK = (
     b'{"type": "message", "content": [{"type": "text", "text": "{\\"rules\\": []}"}],'
@@ -64,7 +76,7 @@ def keyed_for(request: ChatRequest, host: str) -> ChatRequest:
 # --- the allowlist file -------------------------------------------------------
 
 
-def test_the_allowlist_file_holds_exactly_the_three_approved_hosts() -> None:
+def test_the_allowlist_file_holds_exactly_the_approved_hosts() -> None:
     hosts = read_yaml(LLM_HOSTS_FILE)["hosts"]
     assert isinstance(hosts, list)
     assert sorted(h["host"] for h in hosts) == sorted(ALLOWED)
@@ -72,6 +84,28 @@ def test_the_allowlist_file_holds_exactly_the_three_approved_hosts() -> None:
     assert all(h["scheme"] == "https" and h["port"] == 443 for h in hosts)
     assert all(str(h["docs"]).startswith("https://") for h in hosts)
     assert sorted(llm_hosts()) == sorted(ALLOWED)
+    assert {h.host: h.path for h in llm_hosts().values()} == PATHS
+    for h in llm_hosts().values():
+        assert h.base_url == f"https://{h.host}{h.path}"
+        assert check_base_url(h.base_url).host == h.host
+
+
+@pytest.mark.parametrize(
+    "path", ["v1", "/v1/", "/V1", "/../v1", "/v1?x=1", "/v1 ", "//v1", "/a/../b"]
+)
+def test_a_bad_path_refuses_the_entry(path: str) -> None:
+    entry = {
+        "id": "x",
+        "label": "X",
+        "host": "api.example.com",
+        "scheme": "https",
+        "port": 443,
+        "adapter": "openai_chat",
+        "docs": "https://d",
+        "path": path,
+    }
+    with pytest.raises(ValidationError):
+        LlmHost.model_validate(entry)
 
 
 GOOD = "id: x, label: X, docs: 'https://d', "

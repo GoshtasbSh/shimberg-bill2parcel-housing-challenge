@@ -87,3 +87,65 @@ def test_another_host_needs_the_request_key(
 def test_an_unknown_host_is_refused(client: TestClient) -> None:
     response = client.get("/api/llm/models", params={"host": "example"})
     assert response.status_code == 404
+
+
+# Team lead 2026-11-29: a local model (Ollama, LM Studio, llama.cpp, vLLM) is listed by
+# its loopback base_url, in local mode only; no other host is reached that way.
+@pytest.fixture
+def local_server() -> Iterator[tuple[int, list[dict[str, Any]]]]:
+    seen: list[dict[str, Any]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append({"path": self.path, "auth": self.headers.get("Authorization")})
+            ids = [{"id": "llama3.2:3b"}, {"id": "qwen2.5:7b"}]
+            payload = json.dumps({"data": ids})
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_port, seen
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_local_model_is_listed_by_base_url_in_local_mode_only(
+    client: TestClient,
+    local_server: tuple[int, list[dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    port, seen = local_server
+    url = f"http://127.0.0.1:{port}/v1"
+    monkeypatch.delenv("B2P_LOCAL_MODE", raising=False)
+    refused = client.get("/api/llm/models", params={"base_url": url})
+    assert refused.status_code == 409
+    assert "B2P_LOCAL_MODE" in refused.json()["reason"]
+    assert seen == []
+    monkeypatch.setenv("B2P_LOCAL_MODE", "1")
+    ok = client.get("/api/llm/models", params={"base_url": url})
+    assert ok.status_code == 200, ok.text
+    assert [m["id"] for m in ok.json()["models"]] == ["llama3.2:3b", "qwen2.5:7b"]
+    assert ok.json()["host"] == "127.0.0.1"
+    assert seen == [{"path": "/v1/models", "auth": None}]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://api.example.com/v1",
+        "http://10.0.0.1:8080/v1",
+        "https://api.openai.com/v1",
+    ],
+)
+def test_base_url_never_reaches_another_host(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("B2P_LOCAL_MODE", "1")
+    response = client.get("/api/llm/models", params={"base_url": url})
+    assert response.status_code == 409

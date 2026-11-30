@@ -25,3 +25,62 @@ hosts:
     port: 443
     adapter: openai_chat
     docs: https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
+  # Team lead 2026-11-29 ("add a fixed host list"): OpenAI-compatible hosts, each base
+  # url as its own docs page states it (read 2026-11-29). DeepSeek (docs page did not
+  # load) and xAI (docs show /v1/responses, not chat completions) are left out.
+  - id: groq
+    label: Groq
+    host: api.groq.com
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /openai/v1
+    docs: https://console.groq.com/docs/openai
+  - id: openrouter
+    label: OpenRouter
+    host: openrouter.ai
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /api/v1
+    docs: https://openrouter.ai/docs/quickstart
+  - id: gemini
+    label: Google Gemini
+    host: generativelanguage.googleapis.com
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /v1beta/openai
+    docs: https://ai.google.dev/gemini-api/docs/openai
+  - id: mistral
+    label: Mistral AI
+    host: api.mistral.ai
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /v1
+    docs: https://docs.mistral.ai/api/endpoint/models
+  - id: together
+    label: Together AI
+    host: api.together.ai
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /v1
+    docs: https://docs.together.ai/docs/openai-api-compatibility
+  - id: cerebras
+    label: Cerebras
+    host: api.cerebras.ai
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /v1
+    docs: https://inference-docs.cerebras.ai/resources/openai
+  - id: fireworks
+    label: Fireworks AI
+    host: api.fireworks.ai
+    scheme: https
+    port: 443
+    adapter: openai_chat
+    path: /inference/v1
+    docs: https://docs.fireworks.ai/tools-sdks/openai-compatibility

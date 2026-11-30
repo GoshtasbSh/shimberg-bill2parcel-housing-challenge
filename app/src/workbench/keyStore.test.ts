@@ -3,7 +3,7 @@
 // X-B2P-LLM-Key header, never in a URL or a body. Session V28b made them (WP1); every key here is a fake canary.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { liveTransport, workbenchApi } from "../api/workbench";
-import { compileAuth, currentChoice, forgetKey, holdChoice, holdKey, keyState, subscribe } from "./keyStore";
+import { compileAuth, currentChoice, forgetAllKeys, forgetHostKey, holdChoice, holdHostKey, keyState, subscribe } from "./keyStore";
 
 const CANARY = `v28b-canary-${crypto.randomUUID()}`; // a fresh fake key per run, never a real one
 const CLAUDE = { id: "anthropic", label: "Anthropic Claude", host: "api.anthropic.com", base_url: "https://api.anthropic.com/v1", model: "claude-test-model" };
@@ -20,15 +20,15 @@ const headers = (init: RequestInit) => (init.headers ?? {}) as Record<string, st
 
 describe("keyStore (A1-2: the key lives in page memory only)", () => {
   beforeEach(() => {
-    forgetKey();
+    forgetAllKeys();
     holdChoice(null);
   });
   afterEach(() => vi.restoreAllMocks());
 
   it("holds the key and shows only its last four characters", () => {
     holdChoice(CLAUDE);
-    holdKey(CANARY);
-    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: true, tail: CANARY.slice(-4), roleTails: { second: null, tiebreak: null } });
+    holdHostKey("api.anthropic.com", CANARY);
+    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: true, tail: CANARY.slice(-4), hosts: { "api.anthropic.com": CANARY.slice(-4) }, checks: {}, locals: [] });
     expect(JSON.stringify(keyState())).not.toContain(CANARY);
     expect(currentChoice()).toEqual(CLAUDE);
   });
@@ -40,8 +40,8 @@ describe("keyStore (A1-2: the key lives in page memory only)", () => {
     const replace = vi.spyOn(window.history, "replaceState");
     const href = window.location.href;
     holdChoice(CLAUDE);
-    holdKey(CANARY);
-    forgetKey();
+    holdHostKey("api.anthropic.com", CANARY);
+    forgetAllKeys();
     expect(set).not.toHaveBeenCalled();
     expect(cookie).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
@@ -55,22 +55,31 @@ describe("keyStore (A1-2: the key lives in page memory only)", () => {
     const seen = vi.fn();
     const off = subscribe(seen);
     holdChoice(CLAUDE);
-    holdKey(CANARY);
-    forgetKey();
+    holdHostKey("api.anthropic.com", CANARY);
+    forgetHostKey("api.anthropic.com");
     off();
-    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: false, tail: null, roleTails: { second: null, tiebreak: null } });
+    expect(keyState()).toEqual({ choice: CLAUDE, hasKey: false, tail: null, hosts: {}, checks: {}, locals: [] });
     expect(compileAuth()).toEqual({ provider: { base_url: CLAUDE.base_url, model: CLAUDE.model } });
     expect(seen).toHaveBeenCalledTimes(3);
   });
 
   it("refuses an empty or blank key and keeps none", () => {
-    holdKey("   ");
+    holdChoice(CLAUDE);
+    holdHostKey("api.anthropic.com", "   ");
     expect(keyState().hasKey).toBe(false);
+    expect(keyState().hosts).toEqual({});
   });
 
-  it("with no choice the compile uses the server default and sends no key, even if one was typed", () => {
-    holdKey(CANARY);
+  it("with no choice the compile uses the server default and sends no key, even if one is held for a host", () => {
+    holdHostKey("api.anthropic.com", CANARY);
     expect(compileAuth()).toEqual({});
+  });
+
+  // Team lead 2026-11-29: one key per host; a key for a host no reader uses is never sent.
+  it("sends reader 1's own host key only, never a key held for another host", () => {
+    holdChoice(CLAUDE);
+    holdHostKey("api.openai.com", "unused-canary-1111");
+    expect(compileAuth()).toEqual({ provider: { base_url: CLAUDE.base_url, model: CLAUDE.model } });
   });
 
   it("with None chosen there is nothing to compile with", () => {
@@ -81,9 +90,9 @@ describe("keyStore (A1-2: the key lives in page memory only)", () => {
 
 describe("the key leaves the page only in the compile header", () => {
   beforeEach(() => {
-    forgetKey();
+    forgetAllKeys();
     holdChoice(CLAUDE);
-    holdKey(CANARY);
+    holdHostKey("api.anthropic.com", CANARY);
   });
 
   it("POST /compile sends the provider in the body and the key in X-B2P-LLM-Key", async () => {

@@ -6,12 +6,16 @@ them; no response ever holds a key, and every key here is a fake canary."""
 from typing import Any
 
 import pytest
-from b2p.public import RECORDED_TARGET, check_base_url, compiler_score
+from b2p.public import RECORDED_TARGET, check_base_url, compiler_score, llm_hosts
 from fastapi.testclient import TestClient
 
 CANARY = "v28b-canary-key-0123456789abcdef"
 URL = "/api/llm/providers"
-YAML_IDS = ["navigator", "anthropic", "openai"]  # engine/b2p/compiler/llm_hosts.yaml
+# engine/b2p/compiler/llm_hosts.yaml (seven hosts added by the team lead 2026-11-29)
+YAML_IDS = [
+    "navigator", "anthropic", "openai", "groq", "openrouter",
+    "gemini", "mistral", "together", "cerebras", "fireworks",
+]  # fmt: skip
 
 
 def get(client: TestClient, **headers: str) -> dict[str, Any]:
@@ -29,7 +33,8 @@ def test_it_lists_every_allowlisted_host_with_a_base_url_the_api_accepts(
     assert [h["id"] for h in body["hosts"]] == YAML_IDS
     for h in body["hosts"]:
         assert set(h) == {"id", "label", "host", "base_url", "adapter"}
-        assert h["base_url"] == f"https://{h['host']}/v1"
+        # Team lead 2026-11-29: each host's documented path (Groq /openai/v1, ...).
+        assert h["base_url"] == llm_hosts()[h["host"]].base_url
         assert check_base_url(h["base_url"]).host == h["host"]
     assert body["hosts"][0]["label"] == "UF NaviGator (default)"
     assert body["local_mode"] is False

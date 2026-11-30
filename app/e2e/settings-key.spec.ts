@@ -20,6 +20,7 @@ const providers = {
 };
 const API: Record<string, unknown> = {
   "GET /api/llm/providers": providers,
+  "GET /api/llm/models": { host: "claude.example.test", models: [{ id: "synthetic-claude-model", score: null }] },
   "GET /api/projects": [],
   "GET /api/projects/syn1": project,
   "GET /api/projects/syn1/rules": [],
@@ -63,14 +64,17 @@ test.describe("W8 Settings: the key stays in page memory", () => {
     await page.goto("/workbench/settings");
     await expect(page.getByRole("heading", { level: 1, name: "AI provider" })).toBeVisible();
 
-    await page.getByRole("radio", { name: /Anthropic Claude/ }).check();
-    const box = page.getByLabel("Your Anthropic Claude key");
+    // Team lead 2026-11-29: one key per host, checked at once; reader 1 then picks that host and one of its live models.
+    const card = page.getByRole("listitem", { name: /^Anthropic Claude/ });
+    const box = card.getByLabel("Your Anthropic Claude API key");
     await expect(box).toHaveAttribute("type", "password");
     await box.fill(CANARY);
-    await page.getByLabel("Model id").fill("synthetic-claude-model");
-    await page.getByRole("button", { name: "Use this provider" }).click();
+    await card.getByRole("button", { name: "Check key" }).click();
+    await expect(page.getByRole("listitem", { name: "Anthropic Claude: Connected · 1 models" })).toBeVisible();
     await expect(box).toHaveValue("");
-    await expect(page.getByText(`Key ending …${CANARY.slice(-4)}, held in this tab's memory.`)).toBeVisible();
+    await expect(card.getByText(`Your key ending …${CANARY.slice(-4)}, held in this tab only.`)).toBeVisible();
+    await page.getByRole("group", { name: "Reader 1" }).getByLabel("AI host").selectOption("anthropic");
+    await expect(page.getByRole("group", { name: "Reader 1" }).getByLabel("Model")).toHaveValue("synthetic-claude-model");
     expect(await page.content()).not.toContain(CANARY);
     const after = await stores(page);
     expect(after).not.toContain(CANARY);
@@ -82,7 +86,7 @@ test.describe("W8 Settings: the key stays in page memory", () => {
     await page.getByRole("button", { name: "Draft rules with AI" }).click();
     await page.getByRole("dialog", { name: "Three AI readers will read this bill" }).getByRole("button", { name: "Start the draft" }).click();
     await expect.poll(() => requests.some((r) => r.method() === "POST")).toBe(true);
-    // The key rides only in the X-B2P-LLM-Key header: once on the compile, and on the live model list of the held host (Settings).
+    // The key rides only in the X-B2P-LLM-Key header: once on the compile, and on the key check (the host's live model list).
     const carried = requests.filter((r) => Object.values(r.headers()).includes(CANARY));
     const where = carried.map((r) => `${r.method()} ${new URL(r.url()).pathname}`);
     expect(where.filter((w) => w === "POST /api/projects/syn1/compile")).toHaveLength(1);
@@ -99,7 +103,7 @@ test.describe("W8 Settings: the key stays in page memory", () => {
     // A reload starts with no key: the page shows none held and the pill says so.
     await page.goto("/workbench/settings");
     await expect(page.getByRole("heading", { level: 1, name: "AI provider" })).toBeVisible();
-    await expect(page.getByText(/Key ending/)).toHaveCount(0);
+    await expect(page.getByText(/Your key ending/)).toHaveCount(0);
     await expect(page.getByRole("link", { name: /AI: server default\s*no key in this tab/ })).toBeVisible();
   });
 

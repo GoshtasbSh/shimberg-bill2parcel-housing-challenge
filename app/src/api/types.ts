@@ -238,9 +238,12 @@ export interface paths {
         /**
          * List Host Models
          * @description Step 6 of the extraction proof plan: the models an allowlisted host lists
-         *     (GET /v1/models), for the Settings AI roles. The env file's host is asked with the
+         *     (GET /v1/models), for the Settings readers. The env file's host is asked with the
          *     env file's key unless the request brings one; any other host only with the
-         *     request's X-B2P-LLM-Key header, used for this call only. Never returns a key.
+         *     request's X-B2P-LLM-Key header, used for this call only. Team lead 2026-11-29: a
+         *     local loopback model (Ollama, LM Studio, llama.cpp, vLLM) is listed by its
+         *     base_url in local mode only (check_base_url), with the request's key if it has
+         *     one. Never returns a key.
          */
         get: operations["list_host_models_api_llm_models_get"];
         put?: never;
@@ -5038,8 +5041,9 @@ export interface operations {
     };
     list_host_models_api_llm_models_get: {
         parameters: {
-            query: {
-                host: string;
+            query?: {
+                host?: string | null;
+                base_url?: string | null;
             };
             header?: never;
             path?: never;

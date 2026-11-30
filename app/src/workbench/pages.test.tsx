@@ -8,7 +8,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { LAST_PROJECT_KEY } from "./Entry";
-import { forgetKey, holdChoice, holdKey, holdRoles } from "./keyStore";
+import { forgetAllKeys, holdChoice, holdHostKey, holdRoles } from "./keyStore";
 
 type Reply = { status: number; body: unknown } | ((req: WbRequest) => { status: number; body: unknown });
 function fake(map: Record<string, Reply>, clock = Date.parse("2000-01-01T10:05:00Z")): Transport & { calls: WbRequest[] } {
@@ -257,7 +257,7 @@ describe("W2 and W2b draft rules", () => {
   it("sends the provider held on Settings with its key, and no key on any other request", async () => {
     const KEY = `v28b-canary-${crypto.randomUUID()}`; // a fresh fake key per run, never a real one
     holdChoice({ id: "anthropic", label: "Anthropic Claude", host: "claude.example.test", base_url: "https://claude.example.test/v1", model: "m1" });
-    holdKey(KEY);
+    holdHostKey("claude.example.test", KEY);
     try {
       const t = fake(base([], { [`POST ${P}/compile`]: { status: 202, body: job("queued") } }));
       mount(t, "/workbench/projects/p1/draft");
@@ -268,7 +268,7 @@ describe("W2 and W2b draft rules", () => {
       expect(post?.key).toBe(KEY);
       expect(t.calls.filter((c) => c.key !== undefined)).toHaveLength(1);
     } finally {
-      forgetKey();
+      forgetAllKeys();
       holdChoice(null);
     }
   });

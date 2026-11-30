@@ -3,7 +3,7 @@
 // server's defaults (GET /llm/providers) and the choices held in this tab (keyStore) into one line per reader, the same way the server
 // resolves them at compile time: the default readers 2 and 3 ride along only when reader 1 is on the server's NaviGator host.
 import type { Providers } from "../api/workbench";
-import type { KeyState, Roles } from "./keyStore";
+import { hostOf, type KeyState, type Roles } from "./keyStore";
 
 export type ReaderLine = {
   n: 1 | 2 | 3;
@@ -38,13 +38,15 @@ export function readerLines(p: Providers, state: KeyState, roles: Roles): Reader
   const off = c !== null && !("host" in c);
   const r1Host = c === null ? nav : off ? null : c.host;
   const r1Model = c === null ? p.default.model : off ? null : c.model;
-  const r1Key = c === null ? p.default.server_key : off || c.host === nav || c.host === "127.0.0.1" || c.host === "localhost" || state.hasKey;
+  const serverNav = (h: string | null) => h !== null && h === nav && p.default.server_key;
+  const local = (h: string | null) => h === "127.0.0.1" || h === "localhost";
+  const r1Key = c === null ? p.default.server_key : off || serverNav(c.host) || local(c.host) || state.hasKey;
   const out: ReaderLine[] = [
     {
       n: 1,
       title: TITLE[1],
       what: WHAT[1],
-      name: off ? "None: no AI drafting (you add rules by hand)" : `${hostLabel(p, r1Host)} · ${r1Model ?? "model not set"}`,
+      name: off ? "None: no AI drafting (you add rules by hand)" : `${c !== null && "label" in c && local(c.host) ? c.label : hostLabel(p, r1Host)} · ${r1Model ?? "model not set"}`,
       host: r1Host,
       model: r1Model,
       byDefault: c === null,
@@ -60,10 +62,9 @@ export function readerLines(p: Providers, state: KeyState, roles: Roles): Reader
       return { n, title: TITLE[n], what: WHAT[n], name: n === 2 ? "None: reader 1 reads alone" : "None: no tie-breaker", host: null, model: null, byDefault: r === null, problem: null };
     }
     if (r === null) return { n, title: TITLE[n], what: WHAT[n], name: `${hostLabel(p, nav)} · ${fallback}`, host: nav, model: fallback ?? null, byDefault: true, problem: null };
-    const host = /^https?:\/\/([^/:]+)/.exec(r.base_url)?.[1] ?? null;
-    const own = which === "second" ? state.roleTails.second : state.roleTails.tiebreak;
-    const keyed = host === nav || host === "127.0.0.1" || host === "localhost" || own !== null || (state.hasKey && host === r1Host);
-    return { n, title: TITLE[n], what: WHAT[n], name: `${hostLabel(p, host)} · ${r.model}`, host, model: r.model, byDefault: false, problem: keyed ? null : `Needs your ${hostLabel(p, host)} key.` };
+    const host = hostOf(r.base_url);
+    const keyed = serverNav(host) || local(host) || (host !== null && host in state.hosts);
+    return { n, title: TITLE[n], what: WHAT[n], name: `${local(host) ? r.label : hostLabel(p, host)} · ${r.model}`, host, model: r.model, byDefault: false, problem: keyed ? null : `Needs your ${hostLabel(p, host)} key.` };
   };
   out.push(role("second", 2), role("tiebreak", 3));
   return out;

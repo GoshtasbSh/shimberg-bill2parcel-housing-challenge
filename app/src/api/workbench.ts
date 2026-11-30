@@ -174,6 +174,8 @@ export function workbenchApi(t: Transport) {
     },
     // Step 6: a host's live model list for the AI roles; the user's key only in this request's header.
     listModels: (host: string, key?: string) => call<ModelList>("GET", "/api/llm/models", {}, { query: { host }, ...(key !== undefined ? { key } : {}) }),
+    // Team lead 2026-11-29: a local model server's list by its loopback base url (local mode only).
+    listLocalModels: (base_url: string, key?: string) => call<ModelList>("GET", "/api/llm/models", {}, { query: { base_url }, ...(key !== undefined ? { key } : {}) }),
     listProviders: () => call<Providers>("GET", "/api/llm/providers"),
     // Step 7: every valid field, op, zoning class and distance column for the edit panel.
     ruleOptions: () => call<RuleOptions>("GET", "/api/rules/options"),

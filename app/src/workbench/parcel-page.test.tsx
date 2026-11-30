@@ -9,7 +9,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { NAV, PARCEL } from "./copy";
-import { forgetKey, holdChoice, holdKey } from "./keyStore";
+import { forgetAllKeys, holdChoice, holdHostKey } from "./keyStore";
 
 const P = "/api/projects/{project_id}";
 const RUN = "a".repeat(64);
@@ -130,7 +130,7 @@ describe("W7 Parcel lookup", () => {
   it("writes a summary with the held provider: the key only in that request's header", async () => {
     const KEY = `v28b-canary-${crypto.randomUUID()}`;
     holdChoice({ id: "anthropic", label: "Anthropic Claude", host: "claude.example.test", base_url: "https://claude.example.test/v1", model: "m1" });
-    holdKey(KEY);
+    holdHostKey("claude.example.test", KEY);
     try {
       const t = fake([runRow]);
       mount(t);
@@ -144,7 +144,7 @@ describe("W7 Parcel lookup", () => {
       expect(keyed[0].query).toEqual({ scenario: "synthetic-bill", summary: "true", base_url: "https://claude.example.test/v1", model: "m1" });
       for (const c of t.calls) expect(JSON.stringify(c.query ?? {})).not.toContain(KEY);
     } finally {
-      forgetKey();
+      forgetAllKeys();
       holdChoice(null);
     }
   });

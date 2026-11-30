@@ -770,32 +770,55 @@ class ModelList(BaseModel):
 
 
 @router.get("/llm/models")
-def list_host_models(host: str, request: Request, s: SettingsDep) -> ModelList:
+def list_host_models(
+    request: Request,
+    s: SettingsDep,
+    host: str | None = None,
+    base_url: str | None = None,
+) -> ModelList:
     """Step 6 of the extraction proof plan: the models an allowlisted host lists
-    (GET /v1/models), for the Settings AI roles. The env file's host is asked with the
+    (GET /v1/models), for the Settings readers. The env file's host is asked with the
     env file's key unless the request brings one; any other host only with the
-    request's X-B2P-LLM-Key header, used for this call only. Never returns a key."""
-    by_id = {h.id: h for h in llm_hosts().values()}
-    if host not in by_id:
-        raise Refusal(404, "no_host", "That model host is not on the allowed list.")
-    name = by_id[host].host
-    base_url = f"https://{name}/v1"
+    request's X-B2P-LLM-Key header, used for this call only. Team lead 2026-11-29: a
+    local loopback model (Ollama, LM Studio, llama.cpp, vLLM) is listed by its
+    base_url in local mode only (check_base_url), with the request's key if it has
+    one. Never returns a key."""
     key = request_key(request)
     with contextlib.ExitStack() as scope:
         if key is not None:
             scope.enter_context(request_secret(key))
-        if key is None and env_host(s) == name:
-            env = load_config(env_file=s.env_file)
-            register_secret(env.api_key.get_secret_value())
+        if base_url is not None:
+            try:
+                endpoint = check_base_url(base_url)
+            except ProviderError as exc:
+                raise Refusal(409, "model_config", _sentence(str(exc))) from None
+            if not endpoint.local:
+                raise Refusal(
+                    409, "model_config", "Use the host id for an allowlisted host."
+                )
+            name = endpoint.host
             config = ProviderConfig(
-                base_url=env.base_url, model=env.model, api_key=env.api_key
+                base_url=base_url, model="list", api_key=SecretStr(key or "")
             )
-        elif key is None:
-            raise Refusal(409, "no_key", NO_KEY)
         else:
-            config = ProviderConfig(
-                base_url=base_url, model="list", api_key=SecretStr(key)
-            )
+            by_id = {h.id: h for h in llm_hosts().values()}
+            if host is None or host not in by_id:
+                raise Refusal(
+                    404, "no_host", "That model host is not on the allowed list."
+                )
+            name = by_id[host].host
+            if key is None and env_host(s) == name:
+                env = load_config(env_file=s.env_file)
+                register_secret(env.api_key.get_secret_value())
+                config = ProviderConfig(
+                    base_url=env.base_url, model=env.model, api_key=env.api_key
+                )
+            elif key is None:
+                raise Refusal(409, "no_key", NO_KEY)
+            else:
+                config = ProviderConfig(
+                    base_url=by_id[host].base_url, model="list", api_key=SecretStr(key)
+                )
         del key
         try:
             ids = list_models(config, handlers=PROVIDER_HANDLERS)
@@ -821,7 +844,7 @@ def list_providers(s: SettingsDep) -> Providers:
             id=h.id,
             label=h.label,
             host=h.host,
-            base_url=f"https://{h.host}/v1",
+            base_url=h.base_url,
             adapter=h.adapter,
         )
         for h in llm_hosts().values()

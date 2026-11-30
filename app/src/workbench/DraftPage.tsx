@@ -16,7 +16,7 @@ import { clock, designOr, designTexts, elapsed, FIGMA, keyer, useApi, useLoad } 
 import { COPY, NAV, NEW_COPY, providerName } from "./copy";
 import { compileAuth, currentRoles, keyState } from "./keyStore";
 import { Modal } from "./Modal";
-import { ReadersSummary } from "./AiRoles";
+import { ReadersSummary } from "./AiSetup";
 import { readerLines } from "./readers";
 import { QuestionSetup } from "./QuestionSetup";
 import { Shell, trayFor } from "./Shell";

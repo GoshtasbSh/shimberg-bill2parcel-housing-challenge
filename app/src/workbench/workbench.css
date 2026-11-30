@@ -845,13 +845,6 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wb-xcard q{font-size:13px;line-height:18px;color:var(--text-secondary);overflow-wrap:anywhere}
 .wb-xcard .btn{align-self:flex-start}
 /* The AI roles on Settings (lead, step 6 of the extraction proof plan, 2026-11-24). */
-.wbs-roles{display:flex;flex-direction:column;gap:10px;margin-top:20px;padding:14px 16px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-surface);font-size:14px;line-height:20px;color:var(--text-primary)}
-.wbs-roles h2{margin:0;font-size:15px;line-height:20px;font-weight:600}
-.wbs-roles p{margin:0;color:var(--text-secondary)}
-.wbs-role{display:flex;flex-direction:column;gap:6px;margin:0;padding:10px 12px;border:1px solid var(--line-default);border-radius:8px}
-.wbs-role legend{padding:0 4px;font-weight:600}
-.wbs-role select{min-height:36px;max-width:100%;padding:0 8px;border:1px solid var(--line-default);border-radius:8px;background:var(--bg-surface);color:var(--text-primary);font:inherit}
-.wbs-rolewhat{font-size:13px;line-height:18px}
 .wb-xacts{display:flex;flex-wrap:wrap;gap:8px}
 /* The edit panel's meaning controls (lead, step 7 of the extraction proof plan, 2026-11-24). */
 .wb-meaning{display:flex;flex-direction:column;gap:6px}
@@ -1261,9 +1254,66 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wbs-rproblem{display:flex;align-items:center;gap:4px;font-size:12px;line-height:17px;font-weight:600;color:var(--status-bad-text)}
 .wbs-rintro{margin:0 0 4px;font-size:14px;line-height:21px;color:var(--text-secondary)}
 .wb-readers-dlg{max-width:620px}
-.wbs-rolekey{display:flex;flex-direction:column;gap:4px;margin-top:8px}
-.wbs-rolekeyrow{display:flex;gap:6px;flex-wrap:wrap}
-.wbs-rolekeyrow input{flex:1 1 220px;min-height:36px;padding:6px 10px;border:1px solid var(--line-control);border-radius:8px;background:var(--bg-canvas);color:var(--text-primary);font:400 14px/20px inherit}
-.wbs-r1{margin:4px 0 8px;font-size:13px;line-height:19px;color:var(--text-secondary)}
 .wbs-from{margin:4px 0 10px;padding:8px 12px;border:1px solid var(--accent-default);border-radius:8px;background:var(--accent-soft);color:var(--accent-text);font-size:13px;line-height:19px}
 .wbs-back{margin:12px 0 0}
+
+/* Team lead 2026-11-29: live Settings in three steps. Step 1 is one card per model host (a key field, Check key and the host's
+   connection state); step 2 is one row per reader (a connected host and one of its live models); step 3 is the readers summary. */
+.wbs-setup{display:flex;flex-direction:column;gap:22px;margin-top:20px}
+.wbs-step{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border:1px solid var(--line-default);border-radius:14px;background:var(--bg-surface)}
+.wbs-step h2{display:flex;align-items:center;gap:10px;margin:0;font-size:17px;line-height:24px;font-weight:600;color:var(--text-primary)}
+.wbs-snum{display:inline-flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;border-radius:999px;background:var(--accent-default);color:var(--accent-on);font-size:13px;font-weight:700}
+.wbs-sintro{margin:0;max-width:640px;font-size:14px;line-height:21px;color:var(--text-secondary)}
+.wbs-conns,.wbs-picks{display:flex;flex-direction:column;gap:10px;margin:4px 0 0;padding:0;list-style:none}
+.wbs-conn{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line-default);border-left:4px solid var(--line-strong);border-radius:12px;background:var(--bg-canvas)}
+.wbs-conn.good{border-left-color:var(--status-good-text)}
+.wbs-conn.bad{border-left-color:var(--status-bad-text)}
+.wbs-conn.wait{border-left-color:var(--status-warn-text)}
+.wbs-chead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wbs-clogo{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent-text);font-size:16px;font-weight:700}
+.wbs-cname{display:flex;flex-direction:column;flex:1 1 160px;min-width:0}
+.wbs-cname strong{font-size:15px;line-height:21px;color:var(--text-primary)}
+.wbs-chost{font-family:var(--font-mono);font-size:12px;line-height:16px;color:var(--text-tertiary);overflow-wrap:anywhere}
+.wbs-badge{display:inline-flex;align-items:center;gap:6px;flex:none;padding:4px 10px;border-radius:999px;font-size:12px;line-height:16px;font-weight:600;background:var(--bg-inset);color:var(--text-secondary)}
+.wbs-badge.good{background:var(--status-good-bg);color:var(--status-good-text)}
+.wbs-badge.bad{background:var(--status-bad-bg);color:var(--status-bad-text)}
+.wbs-badge.wait{background:var(--status-warn-bg);color:var(--status-warn-text)}
+.wbs-cwho{margin:0;font-size:13px;line-height:19px;color:var(--text-secondary)}
+.wbs-crow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wbs-cfield{display:flex;align-items:center;gap:8px;flex:1 1 260px;min-width:0;height:40px;padding:0 12px;border:1px solid var(--line-control);border-radius:9px;background:var(--bg-surface)}
+.wbs-cfield:focus-within{outline:2px solid var(--accent-default);outline-offset:1px}
+.wbs-cfield>svg{flex:none;color:var(--text-tertiary)}
+.wbs-cfield input{flex:1 1 0;min-width:0;height:38px;padding:0;border:0;background:transparent;color:var(--text-primary);font-family:var(--font-mono);font-size:13px;line-height:20px;outline:none}
+.wbs-cerr{margin:0;font-size:13px;line-height:19px;font-weight:500;color:var(--status-bad-text);overflow-wrap:anywhere}
+.wbs-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.wbs-forgetall{margin:0}
+.wbs-pick{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px 12px;align-items:start;padding:14px 16px;border:1px solid var(--line-default);border-radius:12px;background:var(--bg-canvas)}
+.wbs-pick.bad{border-color:var(--status-bad-text)}
+.wbs-pick.off .wbs-rn{background:var(--bg-inset);color:var(--text-secondary)}
+.wbs-ptext{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wbs-ptext strong{font-size:15px;line-height:21px;color:var(--text-primary)}
+.wbs-pctl{grid-column:2/4;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:4px 12px;align-items:end}
+.wbs-pctl label{grid-row:1;font-size:12px;line-height:16px;font-weight:600;color:var(--text-secondary)}
+.wbs-pctl select{grid-row:2;box-sizing:border-box;width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line-control);border-radius:9px;background:var(--bg-surface);color:var(--text-primary);font-size:13px;line-height:20px}
+.wbs-pctl select:focus-visible{outline:2px solid var(--accent-default);outline-offset:1px}
+.wbs-pctl .wbs-cerr{grid-row:2}
+.wbs-pick>.wbs-badge{grid-column:3;grid-row:1}
+.wbs-pprob{grid-column:2/4}
+@media (max-width: 720px){.wbs-pctl{grid-template-columns:minmax(0,1fr)}.wbs-pctl label,.wbs-pctl select,.wbs-pctl .wbs-cerr{grid-row:auto}}
+.wbs-cfield input:focus,.wbs-cfield input:focus-visible{outline:none;box-shadow:none}
+.wbs-code{display:block;padding:8px 12px;border-radius:8px;background:var(--bg-inset);color:var(--text-primary);font-family:var(--font-mono);font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.wbs-presets{display:flex;flex-wrap:wrap;gap:6px}
+.wbs-chip{min-height:32px;padding:0 12px;border:1px solid var(--line-control);border-radius:999px;background:var(--bg-surface);color:var(--text-primary);font-size:13px;font-weight:500;cursor:pointer}
+.wbs-chip.on{border-color:var(--accent-default);background:var(--accent-soft);color:var(--accent-text)}
+.wbs-chip:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
+.wbs-addgrid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center}
+.wbs-addgrid label{font-size:12px;line-height:16px;font-weight:600;color:var(--text-secondary)}
+.wbs-addgrid input{box-sizing:border-box;width:100%;min-height:38px;padding:0 10px;border:1px solid var(--line-control);border-radius:9px;background:var(--bg-surface);color:var(--text-primary);font-family:var(--font-mono);font-size:13px}
+.wbs-addgrid input:focus-visible{outline:2px solid var(--accent-default);outline-offset:1px}
+.wbs-conn.wbs-add{border-left-style:dashed}
+.wbs-cerr>svg{vertical-align:-2px}
+.wbs-more{margin-top:2px}
+.wbs-more>summary{display:flex;align-items:center;min-height:40px;padding:0 14px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--accent-text);font-size:14px;font-weight:600;cursor:pointer;list-style-position:inside}
+.wbs-more>summary:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
+.wbs-more[open]>summary{margin-bottom:10px}
+@media (max-width: 1100px){.wbs-addgrid{grid-template-columns:minmax(0,1fr)}}

@@ -10256,16 +10256,39 @@
     },
     "/api/llm/models": {
       "get": {
-        "description": "Step 6 of the extraction proof plan: the models an allowlisted host lists\n(GET /v1/models), for the Settings AI roles. The env file's host is asked with the\nenv file's key unless the request brings one; any other host only with the\nrequest's X-B2P-LLM-Key header, used for this call only. Never returns a key.",
+        "description": "Step 6 of the extraction proof plan: the models an allowlisted host lists\n(GET /v1/models), for the Settings readers. The env file's host is asked with the\nenv file's key unless the request brings one; any other host only with the\nrequest's X-B2P-LLM-Key header, used for this call only. Team lead 2026-11-29: a\nlocal loopback model (Ollama, LM Studio, llama.cpp, vLLM) is listed by its\nbase_url in local mode only (check_base_url), with the request's key if it has\none. Never returns a key.",
         "operationId": "list_host_models_api_llm_models_get",
         "parameters": [
           {
             "in": "query",
             "name": "host",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Host",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base_url",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Url"
             }
           }
         ],
