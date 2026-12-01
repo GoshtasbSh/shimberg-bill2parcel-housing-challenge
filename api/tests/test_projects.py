@@ -287,7 +287,8 @@ def test_a_real_workspace_defaults_its_data_folder_to_b2p_data_dir_else_repo_dat
     assert s.sample is False
     assert s.workspace == tmp_path / "ws"
     assert s.data_dir == (REPO / "data").resolve()
-    assert s.assumptions == (REPO / "assumptions" / "fl-2026q3.yaml").resolve()
+    # J3 BUG-30: a real workspace runs the fitted 2.x set by default
+    assert s.assumptions == (REPO / "assumptions" / "fl-2026q3-v2.yaml").resolve()
     other = load_settings(
         {"B2P_WORKSPACE": str(tmp_path / "ws"), "B2P_DATA_DIR": str(tmp_path / "d")}
     )

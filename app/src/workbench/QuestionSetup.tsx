@@ -2,7 +2,10 @@
 // questions in nine topics, each asked by default with an Ask box the user may clear to skip it (team lead 2026-11-25), a topic opened to
 // its questions and sources, the catch-all (always asked), and the user's own questions with an optional engine field. After a draft
 // the same tiles show what each topic found. The lead made it on 2026-11-25; the parts render apart so own questions sit in the side column.
+// Live test 2026-11-30 fix round 1 (J11, BUG-12, BUG-16, BUG-19): counts say what they count ("of 55 pieces", the catch-all reconciled
+// with the log), engine fields in words, a notice per unmapped question, the reason Add question is off, and the terms defined.
 import { useId, useMemo, useState } from "react";
+import { Link } from "react-router";
 import type { CompileLog, CustomQuestion, ProjectQuestions, QuestionList } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
 
@@ -24,10 +27,17 @@ type Props = {
   busy?: boolean;
   /** Which part to draw: the topic grid, the own questions, or both (the page draws them in two columns). */
   part?: "topics" | "own" | "both";
+  /** The Review rules page, linked from the pieces no question fits (after a draft). */
+  reviewTo?: string;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const piecesText = (n: number) => (n ? `Rules in ${plural(n, "piece")}` : "None");
+const piecesText = (n: number, of?: number) => (n ? (of ? `Rules in ${n} of ${plural(of, "piece")}` : `Rules in ${plural(n, "piece")}`) : "None");
+/** An engine field in words ("adu_parking_spaces" reads "Adu parking spaces"); the id stays the saved value. */
+const fieldWords = (f: string) => {
+  const w = f.replace(/_/g, " ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
 
 /** A custom question id from its words: custom_ plus up to 40 lowercase letters, digits and underscores; a taken id gets _2, _3. */
 export function customId(ask: string, taken: string[]): string {
@@ -50,7 +60,7 @@ export function topicResults(list: QuestionList, log: CompileLog | null): Record
   return Object.fromEntries(list.topics.map((t) => [t.id, piecesWithRules(log, t.questions.map((q) => q.id))]));
 }
 
-function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JSX.Element {
+function Topics({ list, setup, log, editable, onChange, busy, reviewTo }: Props): React.JSX.Element {
   const [open, setOpen] = useState<string | null>(null);
   const titleId = useId();
   const Lock = FIGMA_ICONS.lock;
@@ -64,6 +74,13 @@ function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JS
   const offQuestions = list.topics.reduce((n, t) => n + t.questions.filter((q) => skipped.has(q.id)).length, 0);
   const onTopics = list.topics.length - offTopics.length;
   const noFit = log?.coverage_table ? piecesWithRules(log, [CATCH_ALL]) : 0;
+  // BUG-16: the log's extract step counts pieces whose only rules sit under the catch-all; the tile counts every piece with a catch-all
+  // rule. Both come from the coverage table, so the page says both.
+  const rows = Object.values(log?.coverage_table ?? {});
+  const onlyCatch = rows.filter((row) => row[CATCH_ALL] === "rules" && Object.values(row).filter((v) => v === "rules").length === 1).length;
+  const noRule = rows.filter((row) => !Object.values(row).includes("rules")).length;
+  const pieces = log?.pieces || undefined;
+  const askedNow = total - offQuestions + 1 + setup.custom.length;
   const toggle = (ids: string[], on: boolean): void => {
     const next = new Set(setup.skipped);
     ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
@@ -76,8 +93,8 @@ function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JS
         <div className="wq-headtext">
           <h2 id={titleId}>{found ? "What each question found" : "Questions the AI asks every piece"}</h2>
           <p className="wq-sub">
-            {total} cited questions in {list.topics.length} topics, plus a catch-all · sources: National Zoning Atlas, Terner Center, HUD form 27300,
-            Bartik-Gupta-Milo
+            {total} cited questions in {list.topics.length} topics, plus the catch-all{setup.custom.length ? ` and your ${plural(setup.custom.length, "question")}` : ""}:{" "}
+            {plural(askedNow, "question")} asked of each piece · sources: National Zoning Atlas, Terner Center, HUD form 27300, Bartik-Gupta-Milo
           </p>
         </div>
         {editable && setup.skipped.length ? (
@@ -96,7 +113,7 @@ function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JS
       )}
       {found ? (
         <p className="wq-legend">
-          <span className="wq-pill good">Rules</span> rules found <span className="wq-pill none">None</span> the bill is silent{" "}
+          <span className="wq-pill good">Rules</span> pieces with a rule · <span className="wq-pill none">None</span> the bill is silent ·{" "}
           <span className="wq-pill warn">Check</span> read by hand
         </p>
       ) : null}
@@ -116,7 +133,7 @@ function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JS
                   Ask
                 </label>
               </div>
-              {!on ? <span className="wq-pill none">Not asked</span> : n !== null ? <span className={`wq-pill ${n ? "good" : "none"}`}>{piecesText(n)}</span> : null}
+              {!on ? <span className="wq-pill none">Not asked</span> : n !== null ? <span className={`wq-pill ${n ? "good" : "none"}`}>{piecesText(n, pieces)}</span> : null}
               <span className="wq-count">{plural(t.questions.length, "question")}</span>
               <span className="wq-fields" title={fields.join(", ")}>
                 {fields.length ? `${fields.slice(0, 3).join(" · ")}${fields.length > 3 ? ` · +${fields.length - 3} more` : ""}` : "no engine field: noted with quotes"}
@@ -144,7 +161,7 @@ function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JS
               <li key={q.id}>
                 <span className="wq-ask">{q.ask}</span>
                 <span className="wq-src">{q.cites.map((c) => `${c.title} · ${c.item} · ${c.locator}`).join("; ")}</span>
-                {found ? <span className="wq-src">{piecesText(piecesWithRules(log, [q.id]))}</span> : null}
+                {found ? <span className="wq-src">{piecesText(piecesWithRules(log, [q.id]), pieces)}</span> : null}
               </li>
             ))}
           </ul>
@@ -154,9 +171,14 @@ function Topics({ list, setup, log, editable, onChange, busy }: Props): React.JS
         <div className={`wq-catch${noFit ? " warn" : ""}`}>
           <span className={`wq-pill ${noFit ? "warn" : "none"}`}>{noFit ? "Check" : "None"}</span>
           <span>
-            {noFit
-              ? `${plural(noFit, "piece fits", "pieces fit")} no question: read ${noFit === 1 ? "it" : "them"} by hand in Review.`
-              : "Every rule found fits a question."}
+            {noFit ? (
+              <>
+                {`${plural(noRule + onlyCatch, "piece")} gave no question a rule: ${noRule} gave no rule at all, ${onlyCatch} only a no-question-fits rule; ${plural(noFit, "piece has", "pieces have")} at least one no-question-fits rule: `}
+                {reviewTo ? <Link to={reviewTo}>read {noFit === 1 ? "it" : "them"} by hand in Review</Link> : `read ${noFit === 1 ? "it" : "them"} by hand in Review`}.
+              </>
+            ) : (
+              "Every rule found fits a question."
+            )}
           </span>
         </div>
       ) : (
@@ -179,6 +201,8 @@ function Own({ list, setup, log, editable, onChange, busy }: Props): React.JSX.E
   const full = setup.custom.length >= list.custom_max;
   const words = ask.trim().replace(/\s+/g, " ");
   const canAdd = editable && !busy && !full && words.length >= 3;
+  const why = full ? `At most ${list.custom_max} questions: remove one to add another.` : busy ? "Saving the questions…" : words.length < 3 ? "Write at least 3 characters to add a question." : null;
+  const asks = useMemo(() => new Map(list.topics.flatMap((t) => t.questions.flatMap((q) => q.fields.map((f) => [f, q.ask] as [string, string]))).reverse()), [list]);
   const ran = !!log?.coverage_table;
   const add = (e: React.FormEvent): void => {
     e.preventDefault();
@@ -189,11 +213,15 @@ function Own({ list, setup, log, editable, onChange, busy }: Props): React.JSX.E
     setField("");
   };
   const remove = (id: string): void => onChange({ ...setup, custom: setup.custom.filter((c) => c.id !== id) });
-  const unmapped = setup.custom.some((c) => !c.field);
   return (
     <section className="wb-card wq-own" aria-labelledby={titleId}>
       <h2 id={titleId}>Your questions</h2>
       <p className="wq-sub">Asked of every piece after the cited set · saved with this project</p>
+      <ul className="wq-defs">
+        <li>Piece: one numbered part of the bill (a section, subsection or paragraph) the AI reads on its own.</li>
+        <li>Cited set: the {list.topics.reduce((n, t) => n + t.questions.length, 0)} questions above, each from a cited source.</li>
+        <li>Engine field: an input the housing model reads by name; a question without one is kept as a cited note.</li>
+      </ul>
       {editable ? (
         <form className="wq-form" onSubmit={add}>
           <label htmlFor={askId} className="wq-label">Your question</label>
@@ -212,12 +240,14 @@ function Own({ list, setup, log, editable, onChange, busy }: Props): React.JSX.E
           <label htmlFor={fieldId} className="wq-label">Engine field (optional)</label>
           <select id={fieldId} value={field} onChange={(e) => setField(e.target.value)}>
             <option value="">None: keep as a cited note, not modelled</option>
-            {fields.map((f) => <option key={f} value={f}>{f}</option>)}
+            {fields.map((f) => <option key={f} value={f} title={asks.get(f)}>{fieldWords(f)}</option>)}
           </select>
+          {field && asks.get(field) ? <span className="wq-sub">{`Asked in the cited set as: ${asks.get(field)}`}</span> : null}
           <div className="wq-addrow">
-            <span className="wq-sub">{full ? `At most ${list.custom_max} questions` : log?.pieces ? `+${plural(log.pieces, "answer")} per draft` : "+1 answer per piece"}</span>
-            <button type="submit" className="btn secondary m" disabled={!canAdd}>Add question</button>
+            <span className="wq-sub">{log?.pieces ? `+1 answer per piece (${plural(log.pieces, "piece")} in the last draft)` : "+1 answer per piece"}</span>
+            <button type="submit" className="btn secondary m" disabled={!canAdd} aria-describedby={why ? `${askId}-why` : undefined}>Add question</button>
           </div>
+          {why ? <span className="wq-sub" id={`${askId}-why`}>{why}</span> : null}
         </form>
       ) : null}
       {setup.custom.length ? (
@@ -227,9 +257,9 @@ function Own({ list, setup, log, editable, onChange, busy }: Props): React.JSX.E
             return (
               <li key={c.id} aria-label={c.ask}>
                 <span className="wq-ask strong">{c.ask}</span>
-                <span className="wq-row">
-                  {c.field ? <span className="wq-pill good mono">{c.field}</span> : <span className="wq-pill warn">Not modelled</span>}
-                  {ran ? <span className={`wq-pill ${n ? "good" : "none"}`}>{piecesText(n)}</span> : null}
+                <span className="wq-mrow">
+                  {c.field ? <span className="wq-pill good" title={c.field}>{fieldWords(c.field)}</span> : <span className="wq-pill warn">Not modelled</span>}
+                  {ran ? <span className={`wq-pill ${n ? "good" : "none"}`}>{piecesText(n, log?.pieces || undefined)}</span> : null}
                   <span className="wb-fill" aria-hidden="true" />
                   {editable ? (
                     <button type="button" className="wq-link" disabled={busy} onClick={() => remove(c.id)} aria-label={`Remove ${c.ask}`}>
@@ -237,15 +267,16 @@ function Own({ list, setup, log, editable, onChange, busy }: Props): React.JSX.E
                     </button>
                   ) : null}
                 </span>
+                {c.field ? null : (
+                  <span className="wq-warn">
+                    Not modelled: the answer keeps its quote and shows in Review, but cannot change the number of homes; if the bill has no answer
+                    the reader returns not found.
+                  </span>
+                )}
               </li>
             );
           })}
         </ul>
-      ) : null}
-      {unmapped ? (
-        <p className="wq-warn">
-          Not modelled: the rule keeps its quote and shows in Review, but cannot change the number of homes until it maps to an engine field.
-        </p>
       ) : null}
     </section>
   );

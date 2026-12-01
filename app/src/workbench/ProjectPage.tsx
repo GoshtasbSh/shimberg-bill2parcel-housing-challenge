@@ -10,6 +10,7 @@ import { dayMonth, FIGMA, keyer, useApi, useLoad } from "./client";
 import { COPY, NAV, NEW_COPY, providerName, runStatusLive } from "./copy";
 import { rememberProject } from "./Entry";
 import { decisionCount } from "./byQuestion";
+import { billSource } from "./BillPanel";
 import { Shell, trayFor, type SideState } from "./Shell";
 import { Empty, ErrorState, Pending } from "./states";
 import "./workbench.css";
@@ -82,7 +83,13 @@ export function taskRows(d: Data, tz: string | undefined): Row[][] {
   const committed = rules.length ? rules[rules.length - 1].version : null;
   const runJob = latest(jobs, "run");
   const b = project.bill;
-  const billSub = b ? [`${cap(b.metadata?.status ?? b.kind)}${b.metadata?.status ? ` ${b.kind}` : ""}`, clauses ? `${clauses} clauses` : null, `read ${dayMonth(b.uploaded_at, tz)}`].filter(Boolean).join(", ") : undefined;
+  // Live test 2026-11-30 BUG-12 (J11): the row says the bill in plain words ("Enrolled bill from a web address") and counts pieces, the
+  // draft's one term for the parts of the bill (figma mode keeps the design text).
+  const billSub = b
+    ? FIGMA
+      ? [`${cap(b.metadata?.status ?? b.kind)}${b.metadata?.status ? ` ${b.kind}` : ""}`, clauses ? `${clauses} clauses` : null, `read ${dayMonth(b.uploaded_at, tz)}`].filter(Boolean).join(", ")
+      : [billSource(b), clauses ? `${clauses} ${clauses === 1 ? "piece" : "pieces"}` : null, `read ${dayMonth(b.uploaded_at, tz)}`].filter(Boolean).join(", ")
+    : undefined;
   // B3 (WP2): a failed latest compile is shown failed, never Done.
   const draftFailed = compile?.state === "failed";
   const draftDone = !!project.draft && !active(compile) && !draftFailed;

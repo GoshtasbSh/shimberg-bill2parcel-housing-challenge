@@ -9,7 +9,7 @@ import type { Transport, WbRequest } from "../api/workbench";
 import { workbenchRoutes } from "../routes/workbench";
 import { ApiProvider } from "./client";
 import { NAV, PARCEL } from "./copy";
-import { forgetAllKeys, holdChoice, holdHostKey } from "./keyStore";
+import { forgetAllKeys, holdChoice, holdHostKey, holdPending } from "./keyStore";
 
 const P = "/api/projects/{project_id}";
 const RUN = "a".repeat(64);
@@ -125,6 +125,21 @@ describe("W7 Parcel lookup", () => {
     await pick(/SYN-1/);
     expect(await screen.findByText(PARCEL.cardRefused("A synthetic rules file changed."))).toBeTruthy();
     expect(screen.queryByText(PARCEL.noCard)).toBeNull();
+  });
+
+  it("a reader with a host chosen but no model picked refuses the summary and sends no summary request", async () => {
+    holdPending(2, "https://claude.example.test/v1");
+    try {
+      const t = fake([runRow]);
+      mount(t);
+      await pick(/SYN-1/);
+      const before = t.calls.length;
+      fireEvent.click(await screen.findByRole("button", { name: PARCEL.writeSummary }));
+      expect(await screen.findByText("Reader 2 has no model picked. Pick one in Settings.")).toBeTruthy();
+      expect(t.calls.slice(before).some((c) => c.query?.summary === "true")).toBe(false);
+    } finally {
+      holdPending(2, null);
+    }
   });
 
   it("writes a summary with the held provider: the key only in that request's header", async () => {

@@ -467,3 +467,31 @@ def test_two_rule_ids_that_differ_only_by_case_are_refused(tmp_path: Path) -> No
     path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
     with pytest.raises((ValidationError, ValueError), match="duplicate rule id"):
         load_rules(path)
+
+
+# Live test 2026-11-30 BUG-26 item 2: a rule approved by default at commit is marked
+# approval: default with no reviewer and no review time, so the file never reads as if
+# a person checked it; it still runs. A file without the field keeps its hash.
+def test_a_default_approved_rule_has_no_reviewer_and_still_runs(tmp_path: Path) -> None:
+    data = fixture_data()
+    rule = data["rules"][0]
+    rule.update(approval="default", reviewer=None, reviewed_at=None)
+    rf = load_rules(write_yaml(tmp_path, data))
+    assert rf.rules[0].approval == "default"
+    assert is_runnable(rf), runnable_problems(rf)
+
+
+def test_default_approval_goes_with_status_approved_only(tmp_path: Path) -> None:
+    data = fixture_data()
+    data["rules"][0].update(approval="default", status="pending")
+    with pytest.raises(ValidationError, match="approval"):
+        load_rules(write_yaml(tmp_path, data))
+
+
+def test_a_file_without_the_approval_field_keeps_its_hash_and_bytes() -> None:
+    from b2p.compiler.assemble import serialize_draft
+
+    rf = load_rules(FIXTURE)
+    assert "approval" not in serialize_draft(rf)
+    assert rules_hash(rf) == rules_hash(load_rules(FIXTURE))
+    assert "approval" not in rf.rules[0].model_dump(mode="json")

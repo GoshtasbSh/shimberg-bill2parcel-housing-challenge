@@ -89,6 +89,10 @@ export const NEW_COPY = {
   emptyProjects: "No projects yet. Name the first one to start.",
   switcherLabel: "Projects",
   sections: "Project sections",
+  needsProject: "Open a bill first",
+  // Live test 2026-11-30 BUG-16 (J11): the Review rules badge says what it counts, the Blocked line's decisionCount total.
+  decisionsLeft: (n: number) => `${n} ${n === 1 ? "decision" : "decisions"} left`,
+  decisionsLeftWhy: (n: number) => `${n} ${n === 1 ? "decision" : "decisions"} left before commit (conflicts and checks), as on the Blocked line`,
   pending: "Loading from the API…",
   errorTitle: "The API refused this request",
   stoppedGeneric: "Drafting stopped",
@@ -120,6 +124,7 @@ export const NEW_COPY = {
   // WP2 (TEAM NOTE copy): W3, W3c, W3d, W3e and M8 strings no frame draws, or live variants of frame text that would be untrue live.
   reviewerName: "Reviewer name",
   needReviewer: "Enter your name as reviewer to decide rules.",
+  reviewerSet: (name: string) => `Decisions are signed by ${name}. Kept in this page only, never stored.`,
   decidedOf: (d: number, t: number) => `${d} of ${t} decided`,
   ruleQueue: "Rule queue",
   decisions: "Decisions",
@@ -140,7 +145,7 @@ export const NEW_COPY = {
   value: "Value",
   unit: "Unit",
   lookupTable: "Lookup table",
-  editNotSent: "This note is not sent: the API keeps no edit reason yet.",
+  editReasonSent: "This reason is sent with the edit and kept with the rule.",
   editSaveNote: 'Saving marks the rule "edited" under your name; it is never approved by itself.',
   pendingLinks: "Pending rules:",
   // WP3 (TEAM NOTE copy): W5 and W6 strings no frame draws, or live variants of frame text that would be untrue live.
@@ -184,6 +189,33 @@ export const NEW_COPY = {
   // Lead 2026-11-23: a cost, fee or rent lever whose every saved point is the run's own median (the headline builder response beta 0).
   leverFlat: "At the headline builder response (beta 0) cost, fee and rent do not change permits; move the builder-response slider to see their effect.",
   leverSummary: (median: string, p10: string, p90: string) => `Median ${median}; in 8 of 10 futures between ${p10} and ${p90}.`,
+  // Live test 2026-11-30 fix round 1 (J6, BUG-31): a scenario whose every approved clause is recorded but not simulated.
+  notModeled: (notSimulated: number, approved: number) => `Not modeled: no clause of this bill reaches the model (${notSimulated} of ${approved} approved clauses not simulated).`,
+  notModeledList: "Clauses not simulated",
+  // J6 round 2 (F2 API): a scenario with no approved rule at all (approved 0, no clauses).
+  notModeledNone: "Not modeled: this bill has no approved clause, so nothing reaches the model.",
+  // J6 round 2: the county table cell and the map note of a not-modeled scenario (no per-county or per-place change is shown).
+  notModeledCell: "Not modeled",
+  notModeledMap: "Not modeled: no clause of this bill reaches the model, so the map shows no per-place change for this scenario.",
+  // J6 BUG-32 (1): the Sensitivity and levers tab is never blank.
+  sweepNone: (legacy: boolean) => (legacy ? "Sensitivity to beta needs a 2.x run; this run used the legacy 1.x model." : "No sensitivity to beta for this run: the beta sweep does not apply to it."),
+  leversNone: (legacy: boolean) => (legacy ? "Levers need a 2.x run; this run used the legacy 1.x model, so it lists no levers." : "This run lists no levers."),
+  // J6 BUG-32 (2): why parcels sit under "missing inputs" (the fields NOT FOUND, top five, parcel counts).
+  missingWhy: (fields: string) => `Missing inputs, by field ${vocabLabel("source_status", "not_found")} (a parcel can miss several, so counts overlap): ${fields}.`,
+  // J6 BUG-32 (4): the baseline level (no bill) with its range, its calibration state and the observed Census BPS permits.
+  baselineLevel: (median: string, p10: string, p90: string, years: number, mean?: string) =>
+    `Baseline level without the bill: about ${median} homes permitted in ${years} years (median); ${mean === undefined ? "" : `mean ${mean}; `}in 8 of 10 futures between ${p10} and ${p90}.`,
+  // J6 round 2: the bill-side level of a modeled scenario, with the mean of its draws when the API sent one.
+  billLevel: (median: string, p10: string, p90: string, years: number, mean?: string) =>
+    `Level under the bill: about ${median} homes permitted in ${years} years (median); ${mean === undefined ? "" : `mean ${mean}; `}in 8 of 10 futures between ${p10} and ${p90}.`,
+  uncalibrated: "Baseline not calibrated: legacy take-up rates (estimate), not fitted to Census permits.",
+  calibrated: "Baseline from the fitted hazard model; its demand ceiling reads the Census BPS permits below.",
+  noBps: "Baseline not checked against Census BPS permits in this run.",
+  bpsSource: "source",
+  bpsAnchor: (county: string, first: number, last: number, units: string, perYear: string) => `Census BPS ${county} ${first}-${last}: ${units} units, about ${perYear} a year.`,
+  bpsCeiling: (perYear: string, binding: string) => `Demand ceiling ${perYear} a year (binding: ${binding}). Source files:`,
+  // J6 BUG-32 (7): the coverage tier map's legend.
+  tierLegend: "Coverage tier legend",
 } as const;
 
 /** W3, W3c, W3d, W3e strings the frames draw (the live page uses them where they are true of the API data). */
@@ -352,9 +384,12 @@ export const SETTINGS = {
 export const PILL = {
   name: (label: string) => `AI: ${label.replace(/ \(default\)$/, "")}`,
   serverDefault: "AI: server default",
+  serverDefaultShort: "server default",
   off: "AI: off",
   offSub: "drafting by hand",
   noKey: "no key in this tab",
+  readers: (n: number) => `AI: ${n} ${n === 1 ? "reader" : "readers"}`,
+  keysHeld: "keys held in this tab",
 } as const;
 
 /** W7 Parcel lookup (Session V28b, WP3): the live strings; figma mode draws the frame's own texts. */
@@ -485,6 +520,42 @@ export const DATA = {
   licence: "Licence check",
   licenceText: "A new layer needs a free licence and a direct download. Layers that fail stay fetch-only and are never shipped.",
   none: "No data layers are registered yet.",
+  // BUG-27 and BUG-28 (live test 2026-11-30): live-mode wording only; figma mode keeps the frame's own texts above.
+  ledeLive: "This page lists the data layers and the methods the model uses. It changes nothing and has no switches. The published run is never changed.",
+  sourceDate: "Source date",
+  fetchedOn: "Fetched on",
+  notRecorded: "not recorded",
+  notUsed: "Not used by a run step (backtest or support layer)",
+  legendTitle: "How to read the status and In use columns",
+  statusWords: [
+    ["connected", "registered, and its data is wired in"],
+    ["partial", "only part of the data or area is covered"],
+    ["stale", "data held but older than its refresh cadence"],
+    ["proposed", "listed as a candidate, not fetched yet"],
+    ["missing", "expected data is not there"],
+    ["invalid", "failed a check; the problem is shown under the word"],
+  ],
+  inUseMeans: "status is connected, partial or stale and the data is held on this machine. A layer can be connected and still hold no data: it then is not in use.",
+  termsTitle: "Key of terms",
+  terms: [
+    ["RLV", "residual land value: what the finished building is worth minus what it costs to build, which is what is left to pay for the land."],
+    ["g", "the margin of a building option: RLV divided by what the lot costs, minus 1."],
+    ["alpha", "the base yearly chance that a lot gets a permit, one per county and building class, fitted to Census Building Permits Survey counts."],
+    ["beta", "how much that chance rises with the margin g."],
+    ["hazard", "the chance per year that a lot gets a permit."],
+    ["shock", "one random number per county in each simulated future that moves every lot's chance up or down together."],
+    ["logistic", "an S-shaped function that turns a score into a chance between 0 and 1."],
+    ["softmax", "turns the margins of the options into shares that add to 1: a larger margin gets a larger share. A smooth version of picking the best."],
+    ["BEBR", "Bureau of Economic and Business Research, University of Florida, which publishes the county population estimates."],
+  ],
+  sensitivityNote: "The beta sweep and how often the demand ceiling binds are per run: see a run's Results page (Sensitivity tab for the beta sweep; the baseline line for how often the demand ceiling binds).",
+  testsCount: (n: number) => `${n} automated test${n === 1 ? "" : "s"}`,
+  ceilingEstimate: "The demand ceiling is a team estimate made for this tool. It is not a BEBR figure: BEBR p.6 gives only the identity population = homes x people per home + group quarters. Group quarters, vacancy, seasonal homes and demolition are ignored. When the cap binds in both the bill run and the today run, the bill effect is 0 by construction.",
+  teamEstimate: "team estimate",
+  notVerified: "NOT VERIFIED",
+  terner: "This citation has no link, so it could not be checked.",
+  logitNote: "Standard multinomial logit with an outside option: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36. Caution (IIA): near-duplicate options inflate the chance.",
+  estimateStamp: "estimate",
 } as const;
 
 /** W4 copy the frame draws in figma mode only (Session V28b, WP2a): its sample layer rows [layer, source, version, used by, stamp], the

@@ -302,6 +302,24 @@ def test_refreshing_the_fake_layer_for_county_11_ends_done_and_rebuilds_the_stor
     assert layer["snapshot"]["rows"] == 3
 
 
+def test_each_layer_says_when_its_data_was_fetched_from_data_lock(
+    client: TestClient,
+) -> None:
+    """Live test 2026-11-30 BUG-27: the Data page shows "Fetched on" beside the
+    source date. fetched_at is the fetch time data.lock recorded for the layer, None
+    when data.lock has no row for it (never guessed)."""
+    import datetime as dt
+
+    before = dt.datetime.now(dt.UTC).replace(microsecond=0)
+    assert all(row["fetched_at"] is None for row in listed(client).values())
+    job = wait(client, refresh(client).json()["id"])
+    assert job["state"] == "done", job
+    rows = listed(client)
+    got = dt.datetime.fromisoformat(rows[FAKE]["fetched_at"].replace("Z", "+00:00"))
+    assert before <= got <= dt.datetime.now(dt.UTC)
+    assert all(r["fetched_at"] is None for lid, r in rows.items() if lid != FAKE)
+
+
 def test_refreshing_for_a_county_outside_the_sample_is_refused_with_county_not_allowed(
     client: TestClient,
 ) -> None:

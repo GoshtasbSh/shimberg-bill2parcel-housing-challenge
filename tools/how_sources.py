@@ -11,8 +11,10 @@ test_how_sources.py runs the same comparison.
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from b2p.hazard import how_sources
+from b2p.methods import plain_how
 
 TARGET = Path(__file__).resolve().parents[1] / "app/src/content/model-sources.ts"
 
@@ -43,9 +45,16 @@ _HEAD = "\n".join(
 )
 
 
+def plain_sources() -> dict[str, list[dict[str, Any]]]:
+    """how_sources() in the Methods tab's plain words (b2p.methods.plain_how, live
+    test 2026-11-30 BUG-28): one text for both pages, internal ids left to the
+    engine's EQUATIONS and the method document."""
+    return plain_how(how_sources())
+
+
 def render() -> str:
     """Return the generated TypeScript text."""
-    src = how_sources()
+    src = plain_sources()
     eqs = json.dumps(src["equations"], indent=2, ensure_ascii=False)
     rows = json.dumps(src["methods"], indent=2, ensure_ascii=False)
     return (

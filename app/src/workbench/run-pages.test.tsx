@@ -244,6 +244,10 @@ describe("W6 static results", () => {
     await screen.findByText("19");
     const sent = new Set(["1,234", "-56", "56", "7,890", "17", "3", "41", "63", "71", "19", "12001", "5", "0", "8", "10",
       "2", "6",
+      // J6 BUG-32 (4): the baseline level line prints the today band as sent (median 1,001, p10 1, p90 3)
+      "1,001",
+      // J6 round 2: the bill level line prints the bill band as sent (median 2,000)
+      "2,000",
       // the header chips are manifest values the API sent: run id head, draws, assumptions version, data date
       "33333333", "16", "0.0", "1", "2000", "-01"]); // "Tier 2" and "(6 origins)" are vocab label text, not run values
     const main = document.querySelector("main");
@@ -526,3 +530,163 @@ describe("W6 live sliders (F6)", () => {
   });
 });
 
+
+// Live test 2026-11-30 fix round 1 (job J6, BUG-31 and BUG-32): a scenario no clause reaches says Not modeled with its clauses, a 1.x
+// run shows its legacy stamp first, the levers tab is never blank, the funnel names why parcels miss inputs, the baseline level sits
+// beside the Census BPS permits the run read, the tier map has a legend and the county table names the county.
+const LEGACY = "Legacy model: this run used the 1.x assumption set syn 1.13.1 (take-up rates, estimate), not the fitted hazard model.";
+const runBody = (extra: Record<string, unknown> = {}, st: Record<string, unknown> = {}) =>
+  ok({ label: "s", manifest: manifest(["syn-bill"]), status: "unpublished", stale: false, stale_reasons: [], state: [state("syn-bill", 0, 0, 0, st)], beta_sweep_status: "not_applicable", beta_sweep: null, ...extra });
+const CHANGE_LAYER = /change in homes/i;
+const NOT_MODELED = [{ scenario: "syn-bill", approved: 2, clauses: [{ id: "r1", field: "fee_procedure", clause: "s. 3(2)" }, { id: "r2", field: "compatibility_review", clause: "s. 4" }] }];
+
+describe("W6 fix round 1 (BUG-31, BUG-32)", () => {
+  it("BUG-31: a scenario no approved clause reaches says Not modeled and lists the clauses; no 0-to-0 range, strip or exact chip", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ not_modeled: NOT_MODELED }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("Not modeled: no clause of this bill reaches the model (2 of 2 approved clauses not simulated).")).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Clauses not simulated" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["fee_procedure: s. 3(2)", "compatibility_review: s. 4"]);
+    expect(screen.queryByText(/between 0 and 0/)).toBeNull();
+    expect(screen.queryByText("exact pre-computed point")).toBeNull();
+    expect(screen.queryByRole("img", { name: /8 in 10 futures/ })).toBeNull();
+  });
+
+  it("BUG-31: another scenario of the same run keeps its headline", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ not_modeled: [{ ...NOT_MODELED[0], scenario: "other" }] }, { median: 40, p10: 10, p90: 70 }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("About 40 more homes; in 8 of 10 futures between 10 and 70.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Not modeled/)).toBeNull();
+  });
+
+  it("BUG-31: a legacy run shows its stamp at the top as an alert", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ legacy_model: LEGACY, warnings: [LEGACY] }, { median: 9, p10: 2, p90: 22 }) })), `/workbench/projects/p1/runs/${RUN}`);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(LEGACY);
+    expect(alert.compareDocumentPosition(screen.getByRole("heading", { level: 1, name: NEW_COPY.resultsTitle })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("BUG-32 (1): the levers tab says why it is empty (legacy run: no sweep and no levers)", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ legacy_model: LEGACY }), [`GET ${R}/levers`]: ok([]) })), `/workbench/projects/p1/runs/${RUN}`);
+    const panel = await screen.findByRole("tabpanel");
+    expect(await within(panel).findByText(NEW_COPY.sweepNone(true))).toBeInTheDocument();
+    expect(await within(panel).findByText(NEW_COPY.leversNone(true))).toBeInTheDocument();
+  });
+
+  it("BUG-32 (1): a 2.x run without a sweep or levers says so too", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({}, { median: 4, p10: 1, p90: 9 }) })), `/workbench/projects/p1/runs/${RUN}`);
+    const panel = await screen.findByRole("tabpanel");
+    expect(await within(panel).findByText(NEW_COPY.sweepNone(false))).toBeInTheDocument();
+    expect(await within(panel).findByText(NEW_COPY.leversNone(false))).toBeInTheDocument();
+  });
+
+  it("BUG-32 (2): the funnel names the top missing fields with parcel counts and says a parcel can miss several", async () => {
+    const mi = [["height_max_stories", 16318], ["lot_coverage_max", 19243], ["max_units_by_right", 17043], ["approval_by_right", 17043], ["min_lot_per_unit_sqft", 16640], ["living_area", 12], ["x", 3]].map(([field, parcels]) => ({ scenario: "syn-bill", field, parcels }));
+    mount(fake(w6({ [`GET ${R}`]: runBody({ missing_inputs: [...mi, { scenario: "other", field: "zzz", parcels: 99999 }] }, { median: 4, p10: 1, p90: 9 }), [`GET ${R}/funnel`]: ok([{ name: "missing inputs", count: 27226 }]) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 4/);
+    fireEvent.click(screen.getByRole("tab", { name: "Eligibility funnel" }));
+    expect(await screen.findByText(NEW_COPY.missingWhy("lot_coverage_max 19,243; max_units_by_right 17,043; approval_by_right 17,043; min_lot_per_unit_sqft 16,640; height_max_stories 16,318"))).toBeInTheDocument();
+    expect(screen.queryByText(/zzz/)).toBeNull();
+  });
+
+  it("BUG-32 (4): the baseline level shows its range, its calibration state and the Census BPS permits the run read, with links", async () => {
+    const anchor = { county_fips: "12001", first_year: 2021, last_year: 2022, units: 11648, per_year: 5824, ceiling_per_year: 2330.4, ceiling_binding: "bps", source_urls: ["https://www2.census.gov/econ/bps/County/co2021a.txt", "https://www2.census.gov/econ/bps/County/co2022a.txt"] };
+    mount(fake(w6({ [`GET ${R}`]: runBody({ bps_anchors: [anchor] }, { median: 4, p10: 1, p90: 9, today: { median: 1001, p10: 300, p90: 4200 } }), [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { county_name: "Alachua" })]) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText(NEW_COPY.baselineLevel("1,001", "300", "4,200", 5))).toBeInTheDocument();
+    const bps = await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === `${NEW_COPY.bpsAnchor("Alachua", 2021, 2022, "11,648", "5,824")} ${NEW_COPY.bpsCeiling("2,330", "bps")} 2021 2022`);
+    expect(within(bps).getByRole("link", { name: "2021" })).toHaveAttribute("href", anchor.source_urls[0]);
+    expect(screen.getByText(NEW_COPY.calibrated)).toBeInTheDocument();
+  });
+
+  it("F2 J-SIM heavy tail: the baseline line shows the mean of the today draws the API sent beside the median", async () => {
+    const means = { "syn-bill": { today: 43.86, bill: 44.1 }, other: { today: 9999, bill: 9999 } };
+    mount(fake(w6({ [`GET ${R}`]: runBody({ level_means: means }, { median: 4, p10: 1, p90: 9, today: { median: 8.87, p10: 2.21, p90: 21.64 } }) })), `/workbench/projects/p1/runs/${RUN}`);
+    const line = await screen.findByText(NEW_COPY.baselineLevel("9", "2", "22", 5, "44"));
+    expect(line.textContent).toContain("(median); mean 44; in 8 of 10 futures between 2 and 22.");
+    expect(screen.queryByText(/9,999/)).toBeNull();
+  });
+
+  it("F2: a run without level means keeps the median-only baseline line", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({}, { median: 4, p10: 1, p90: 9, today: { median: 1001, p10: 300, p90: 4200 } }) })), `/workbench/projects/p1/runs/${RUN}`);
+    const line = await screen.findByText(NEW_COPY.baselineLevel("1,001", "300", "4,200", 5));
+    expect(line.textContent).not.toContain("mean");
+  });
+
+  it("BUG-32 (4): a legacy run's baseline is labelled uncalibrated", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ legacy_model: LEGACY }, { median: 4, p10: 1, p90: 9, today: { median: 9, p10: 2, p90: 22 } }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText(NEW_COPY.uncalibrated)).toBeInTheDocument();
+  });
+
+  it("BUG-32 (7): the tier map has a legend naming each tier", async () => {
+    mount(fake(w6()), `/workbench/projects/p1/runs/${RUN}`);
+    const legend = await screen.findByRole("list", { name: NEW_COPY.tierLegend });
+    expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Tier 1 · local rules", "Tier 2 · partly local", "Tier 3 · state proxy", "Excluded"]);
+  });
+
+  it("BUG-32 (8): the county table names the county beside its FIPS", async () => {
+    mount(fake(w6({ [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { county_name: "Alachua" })]) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(/^About 1,234/);
+    fireEvent.click(screen.getByRole("tab", { name: "Counties" }));
+    expect(await screen.findByRole("rowheader", { name: "Alachua (12001)" })).toBeInTheDocument();
+  });
+
+  // J6 round 2 (reviewer finding): Not modeled reaches the county table and the place map too; no 0-to-0 anywhere for that scenario.
+  const PLACES = { scenario: "syn-bill", view_box: [0, -100, 100, 100], map_box: [-82.5, 29.5, -82.2, 29.8], shapes: [
+    { id: "county:12001", kind: "county", name: null, d: "M0 -100L100 -100L100 0L0 0Z", area: 10000, median: 0, p10: 0, p90: 0 },
+    { id: "place:1225175", kind: "place", name: "Gainesville", d: "M50 -100L100 -100L100 -50L50 -50Z", area: 2500, median: 0, p10: 0, p90: 0 },
+  ] };
+  it("BUG-31 round 2: a not-modeled scenario's county row says Not modeled with no range, and the place map gives no per-place change", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ not_modeled: NOT_MODELED }), [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { median: 0, p10: 0, p90: 0, county_name: "Alachua" })]), [`GET ${R}/places/map`]: ok(PLACES) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(NEW_COPY.notModeled(2, 2));
+    expect(await screen.findByText(NEW_COPY.notModeledMap)).toBeInTheDocument();
+    expect(screen.queryByText("Gainesville")).toBeNull(); // no place rank or card
+    expect(screen.queryByRole("button", { name: CHANGE_LAYER })).toBeNull(); // no change layer
+    fireEvent.click(screen.getByRole("tab", { name: "Counties" }));
+    const row = await screen.findByRole("row", { name: /Alachua \(12001\)/ });
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent).slice(0, 2)).toEqual([NEW_COPY.notModeledCell, ""]);
+    expect(document.body.textContent).not.toMatch(/\b0 to 0\b/);
+  });
+
+  it("P1 BUG-31: a not-modeled county row shows no Parcels affected number beside Not modeled", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ not_modeled: NOT_MODELED }), [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { median: 0, p10: 0, p90: 0, county_name: "Alachua", parcels_affected: 40 })]), [`GET ${R}/places/map`]: ok(PLACES) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(NEW_COPY.notModeled(2, 2));
+    fireEvent.click(screen.getByRole("tab", { name: "Counties" }));
+    const row = await screen.findByRole("row", { name: /Alachua \(12001\)/ });
+    const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells[0]).toBe(NEW_COPY.notModeledCell);
+    expect(cells[cells.length - 1]).toBe("");
+  });
+
+  it("P1 BUG-32: each Baseline BPS link takes its year from its URL (co{year}a.txt), no label when the URL has none", async () => {
+    const anchor = { county_fips: "12001", first_year: 2021, last_year: 2022, units: 11648, per_year: 5824, ceiling_per_year: 2330.4, ceiling_binding: "bps", source_urls: ["https://www2.census.gov/econ/bps/County/co2019a.txt", "https://example.test/other.txt"] };
+    mount(fake(w6({ [`GET ${R}`]: runBody({ bps_anchors: [anchor] }, { median: 4, p10: 1, p90: 9, today: { median: 1001, p10: 300, p90: 4200 } }), [`GET ${R}/counties`]: ok([county("syn-bill", "12001", { county_name: "Alachua" })]) })), `/workbench/projects/p1/runs/${RUN}`);
+    const bps = await screen.findByText((_, el) => el?.tagName === "P" && el.textContent?.startsWith(NEW_COPY.bpsAnchor("Alachua", 2021, 2022, "11,648", "5,824")) === true);
+    expect(within(bps).getByRole("link", { name: "2019" })).toHaveAttribute("href", anchor.source_urls[0]);
+    expect(within(bps).queryByRole("link", { name: "2022" })).toBeNull();
+    expect(within(bps).getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("BUG-31 round 2: a modeled scenario keeps the place rank and the county range", async () => {
+    mount(fake(w6({ [`GET ${R}/places/map`]: ok(PLACES) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText("Gainesville")).toBeInTheDocument();
+    expect(screen.queryByText(NEW_COPY.notModeledMap)).toBeNull();
+  });
+
+  it("round 2: a modeled scenario shows the bill level with the bill-side mean; a not-modeled one shows no bill level", async () => {
+    const means = { "syn-bill": { today: 43.86, bill: 51.2 } };
+    const a = mount(fake(w6({ [`GET ${R}`]: runBody({ level_means: means }, { median: 4, p10: 1, p90: 9, today: { median: 9, p10: 2, p90: 22 }, bill: { median: 13, p10: 3, p90: 30 } }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText(NEW_COPY.billLevel("13", "3", "30", 5, "51"))).toBeInTheDocument();
+    a.unmount();
+    mount(fake(w6({ [`GET ${R}`]: runBody({ level_means: means, not_modeled: NOT_MODELED }, { today: { median: 9, p10: 2, p90: 22 }, bill: { median: 9, p10: 2, p90: 22 } }) })), `/workbench/projects/p1/runs/${RUN}`);
+    await screen.findByText(NEW_COPY.notModeled(2, 2));
+    expect(screen.queryByText(/^Level under the bill/)).toBeNull();
+  });
+
+  it("round 2 (F2 API): a scenario with no approved clause says so, with no 0 of 0 count, no clause list and no range", async () => {
+    mount(fake(w6({ [`GET ${R}`]: runBody({ not_modeled: [{ scenario: "syn-bill", approved: 0, clauses: [] }] }) })), `/workbench/projects/p1/runs/${RUN}`);
+    expect(await screen.findByText(NEW_COPY.notModeledNone)).toBeInTheDocument();
+    expect(NEW_COPY.notModeledNone).toBe("Not modeled: this bill has no approved clause, so nothing reaches the model.");
+    expect(screen.queryByText(/0 of 0/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Clauses not simulated" })).toBeNull();
+    expect(screen.queryByText(/between 0 and 0/)).toBeNull();
+    expect(screen.queryByText("exact pre-computed point")).toBeNull();
+  });
+});

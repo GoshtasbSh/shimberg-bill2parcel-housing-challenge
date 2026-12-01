@@ -7,6 +7,7 @@ needing approval. Written first by the lead for step 4 of the extraction proof p
 """
 
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -376,3 +377,251 @@ def test_the_same_value_from_two_pieces_of_one_section_is_linked_as_one_rule(
     assert first is not None and second is not None, log.rejected
     assert f"same rule as {first.id}" in (second.note or "")
     assert "same rule as" not in (first.note or "")
+
+
+# Live test 2026-11-30 BUG-14, BUG-15, BUG-16: a long draft reports piece progress, the
+# log names every reader with its host, model and request counts and who agreed on each
+# piece, and each step's detail says what its numbers count.
+def _three_readers(
+    tmp_path: Path, ids: list[str], **extra: Any
+) -> tuple[Any, list[tuple[str, int, int]]]:
+    from b2p.compiler.provider import Target
+
+    quote = "below the highest currently allowed"
+    density = _rule(
+        quote,
+        kind="principle",
+        field="max_density_du_per_acre",
+        op="reference",
+        value=None,
+        unit="du per acre",
+        reference=None,
+    )
+    floor = _rule(quote, value=3)
+    first = _asker(ids, {B: ("density", [density, floor])})
+    second = _asker(ids, {B: ("density", [dict(density)])})
+    third = _asker(ids, {B: ("density", [dict(floor)])})
+    seen: list[tuple[str, int, int]] = []
+    log = assemble.compile_bill(
+        [BILL],
+        extra.pop("ask", first),
+        provider="fake",
+        model="first-model",
+        target=RECORDED_TARGET,
+        rules_id="sb1730-three",
+        title="three readers",
+        out=tmp_path / "draft.yaml",
+        statute_cache=tmp_path / "cache",
+        handlers=[Blocked()],
+        pieces=True,
+        second=answer.Reader(
+            "second-model",
+            second,
+            Target(host="two.invalid", model="second-model", sampling={}),
+        ),
+        tiebreak=answer.Reader(
+            "third-model",
+            third,
+            Target(host="three.invalid", model="third-model", sampling={}),
+        ),
+        progress=lambda stage, done, total: seen.append((stage, done, total)),
+        **extra,
+    )
+    return log, seen
+
+
+def test_progress_reports_each_piece_read_and_the_tie_break(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    log, seen = _three_readers(tmp_path, ids)
+    assert log.status == "ok", log.error
+    reading = [s for s in seen if s[0] == "reading"]
+    assert reading[0] == ("reading", 0, 87)  # the front matter is not asked
+    assert reading[-1] == ("reading", 87, 87)
+    assert [d for _, d, _ in reading] == sorted(d for _, d, _ in reading)
+    assert seen[-1] == ("tie-break", 1, 1)
+
+
+def test_the_log_names_every_reader_with_host_model_and_request_counts(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    log, _ = _three_readers(tmp_path, ids)
+    roles = {r.role: r for r in log.roles}
+    assert list(roles) == ["reader 1", "reader 2", "tie-breaker"]
+    assert (roles["reader 1"].host, roles["reader 1"].model) == (
+        RECORDED_TARGET.host,
+        RECORDED_TARGET.model,
+    )
+    assert (roles["reader 2"].host, roles["reader 2"].model) == (
+        "two.invalid",
+        "second-model",
+    )
+    assert (roles["tie-breaker"].host, roles["tie-breaker"].model) == (
+        "three.invalid",
+        "third-model",
+    )
+    # The floor's 3 is not in its quote, so each reader giving it is asked again.
+    assert roles["reader 1"].calls == 87 + answer.REPAIR_TRIES
+    assert roles["reader 2"].calls == 87
+    assert roles["tie-breaker"].calls == 1 + answer.REPAIR_TRIES
+    assert all(r.errors == r.retries == r.timeouts == 0 for r in log.roles)
+    # The stub readers send no host usage, so no count is invented.
+    assert all(r.tokens is None for r in log.roles)
+    # Who agreed on each piece: the density both readers gave, the floor kept by the
+    # tie-breaker's vote.
+    votes = log.piece_votes[B]
+    assert any(
+        "agreed" in v and "first-model" in v and "second-model" in v for v in votes
+    )
+    assert any("tie-broken" in v and "third-model" in v for v in votes)
+
+
+def test_a_server_error_retry_and_a_timeout_are_counted_per_reader(
+    tmp_path: Path, ids: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p.compiler.provider import ProviderError
+
+    monkeypatch.setattr(answer, "RETRY_WAIT_S", (0.0, 0.0))
+    good = _none(ids)
+    failed: set[str] = set()
+
+    def flaky(req: ChatRequest) -> dict[str, object]:
+        if req.clause_id == D1 and D1 not in failed:
+            failed.add(D1)
+            raise ProviderError("provider at x timed out after 1 s")
+        return good(req)
+
+    log, _ = _compile(tmp_path, flaky)
+    assert log.status == "ok", log.error
+    (one,) = log.roles
+    assert (one.role, one.calls, one.retries, one.errors, one.timeouts) == (
+        "reader 1",
+        88,
+        1,
+        1,
+        1,
+    )
+
+
+def test_step_details_say_what_each_number_counts(
+    tmp_path: Path, ids: list[str]
+) -> None:
+    log, _ = _compile(tmp_path, _none(ids))
+    steps = {s.step: s for s in log.steps}
+    statute = steps["statute_check"].detail
+    units = log.statute["checked"]
+    other = 88 - units
+    assert statute.startswith(f"88 pieces: {units} statute units checked")
+    assert f"{other} pieces are not a statute unit" in statute
+    before = {
+        k: v
+        for k, v in log.statute.items()
+        if k not in ("checked", "not a statute unit")
+    }
+    assert sum(before.values()) == units
+    extract = steps["extract"].detail
+    assert "87 asked (front matter not asked)" in extract
+    no_rule = sum(
+        1 for row in log.coverage_table.values() if "rules" not in row.values()
+    )
+    assert f"{no_rule} pieces gave no rule" in extract
+    flag = steps["flag"].detail
+    assert "a flag is a note for the reviewer, not a rejection" in flag
+    assert flag.endswith("rejected")
+
+
+def test_reader_tokens_sum_the_host_usage_per_reader_and_stay_none_without_it() -> None:
+    import threading
+
+    from b2p.compiler import provider
+    from b2p.compiler.assemble import ReaderLog, _tallied
+
+    request = ChatRequest(
+        key="k",
+        prompt_version="v",
+        system="s",
+        user="u",
+        clause_id="c",
+        clause_sha256="x",
+    )
+
+    def host(usage: object) -> Callable[[ChatRequest], dict[str, object]]:
+        def ask(req: ChatRequest) -> dict[str, object]:
+            provider._usage_seen.value = usage
+            return {}
+
+        return ask
+
+    lock = threading.Lock()
+    row = ReaderLog(role="reader 1", label="m", host="h", model="m")
+    counted = _tallied(host((5, 2, 7)), row, lock)
+    counted(request)
+    counted(request)
+    assert (row.prompt_tokens, row.completion_tokens, row.tokens) == (10, 4, 14)
+    bare = ReaderLog(role="reader 2", label="n", host="h", model="n")
+    _tallied(host(None), bare, lock)(request)
+    assert (bare.prompt_tokens, bare.completion_tokens, bare.tokens) == (None,) * 3
+
+
+# J10 round 2 (2026-11-30): a non-chat model is refused before any request (BUG-3),
+# and a piece asked in parts counts once in the progress (BUG-14).
+def test_a_non_chat_model_is_refused_before_any_request(tmp_path: Path) -> None:
+    from b2p.compiler.provider import Target
+
+    asked: list[str] = []
+
+    def ask(req: ChatRequest) -> dict[str, object]:
+        asked.append(req.clause_id)
+        return {"answers": []}
+
+    log = assemble.compile_bill(
+        [BILL],
+        ask,
+        provider="navigator",
+        model="text-embedding-3-small",
+        target=Target(host="x.invalid", model="text-embedding-3-small", sampling={}),
+        rules_id="sb1730-embed",
+        title="embed",
+        out=tmp_path / "draft.yaml",
+        statute_cache=tmp_path / "cache",
+        handlers=[Blocked()],
+        pieces=True,
+    )
+    assert log.status == "failed"
+    assert (log.error or "").startswith("model_not_chat: ")
+    assert "text-embedding-3-small" in (log.error or "")
+    assert asked == []
+
+
+def test_progress_counts_pieces_not_parts(
+    tmp_path: Path, ids: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(answer, "LONG_PIECE_WORDS", 40)
+    monkeypatch.setattr(answer, "PART_WORDS", 20)
+    seen: list[tuple[str, int, int]] = []
+    whole = _none(ids)
+
+    def by_owner(req: ChatRequest) -> dict[str, object]:
+        """Answer every part of B as B (its parts carry " (part k of n)")."""
+        owner = req.clause_id.split(" (part ", 1)[0]
+        return whole(req.model_copy(update={"clause_id": owner}))  # type: ignore[no-any-return]
+
+    log = assemble.compile_bill(
+        [BILL],
+        by_owner,
+        provider="fake",
+        model="fake",
+        target=RECORDED_TARGET,
+        rules_id="sb1730-parts",
+        title="parts",
+        out=tmp_path / "draft.yaml",
+        statute_cache=tmp_path / "cache",
+        handlers=[Blocked()],
+        pieces=True,
+        progress=lambda stage, done, total: seen.append((stage, done, total)),
+    )
+    assert log.status == "ok", log.error
+    reading = [s for s in seen if s[0] == "reading"]
+    assert reading[0] == ("reading", 0, 87)
+    assert reading[-1] == ("reading", 87, 87)
+    assert len(reading) == 88  # one call per piece, never per part

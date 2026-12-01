@@ -14,6 +14,7 @@ import {
   forgetHostKey,
   holdChoice,
   holdHostKey,
+  holdPending,
   holdRoles,
   hostOf,
   removeLocal,
@@ -30,10 +31,21 @@ type Host = Providers["hosts"][number];
 const MAIN_HOSTS = new Set(["navigator", "anthropic", "openai"]);
 const short = (label: string) => label.replace(/ \(default\)$/, "");
 
-/** The model line in a picker: the id, and its measured reader score when there is one. */
-function modelText(m: ModelOut): string {
+/** ModelOut as GET /llm/models sends it; `measured` is new on the API and absent from the generated types until they are regenerated. */
+type ListedModel = ModelOut & { measured?: boolean };
+/** True when the model has a measured reader score (the API's `measured`, else a held score). */
+const isMeasured = (m: ListedModel): boolean => m.measured ?? Boolean(m.score);
+// Client-side guard, same families as the server's NON_CHAT_NAME (engine/b2p/compiler/provider.py is_chat_model): non-chat ids never show.
+const NON_CHAT_NAME = /embed|whisper|kokoro|flux|dall-e|gpt-image|imagen|stable-diffusion|sdxl|moderation|transcribe|rerank|(?:^|[-_./:])tts(?:[-_./:0-9]|$)/;
+const chatModels = (list: ModelOut[]): ListedModel[] => list.filter((m) => !NON_CHAT_NAME.test(m.id.toLowerCase()));
+/** What exact and wrong mean on the answer-key bills (one line, shown with any measured score). */
+const SCORE_DEFINITION = "Measured: exact = answer-key model rules the model found exactly; wrong = model rules it wrote that do not match the key.";
+const SEEN_NOTE = "Both bills were seen while the format was built; this is not held-out accuracy.";
+
+/** The model line in a picker: the id, and its measured reader score when there is one, else "not measured". */
+function modelText(m: ListedModel): string {
   const s = m.score;
-  return s ? `${m.id} (measured: ${s.exact} of ${s.model_rules} exact, ${s.wrong} wrong)` : m.id;
+  return s && isMeasured(m) ? `${m.id} (measured: ${s.exact} of ${s.model_rules} exact, ${s.wrong} wrong)` : `${m.id} (not measured)`;
 }
 
 /** A key check refusal in plain words: a 401 or 403 means the host did not accept the key. */
@@ -332,14 +344,21 @@ function ReaderPick({ p, slot }: { p: Providers; slot: Slot }): React.JSX.Elemen
     const r: Role = roles[which as RoleName];
     current = r === null ? { host: "default", model: "" } : r === "none" ? { host: "none", model: "" } : { host: targetOf(all, r.base_url)?.id ?? "default", model: r.model };
   }
+  // A host picked with no measured model waits here until the user chooses one: nothing is picked silently.
+  const pendUrl = state.pending?.[slot];
+  const pend = pendUrl === undefined ? null : (targetOf(all, pendUrl)?.id ?? null);
+  const [why, setWhy] = useState(false);
+  if (pend !== null) current = { host: pend, model: "" };
   const chosen = all.find((t) => t.id === current.host) ?? null;
   const navTarget = nav ? (all.find((t) => t.id === nav.id) ?? null) : null;
   // The server default reader shows its NaviGator model in the same list; picking another model there makes the choice explicit.
   const shown = chosen ?? (current.host === "default" && fallback ? navTarget : null);
   const shownModel = chosen ? current.model : (fallback ?? "");
-  const models = shown ? connected(state, shown.check) : null;
+  const models = shown ? (connected(state, shown.check) ? chatModels(connected(state, shown.check) as ModelOut[]) : null) : null;
+  const selected = models?.find((m) => m.id === shownModel);
   const line = readerLines(p, state, roles)[slot - 1];
-  const off = !line.problem && line.host === null;
+  const waiting = pend !== null;
+  const off = !waiting && !line.problem && line.host === null;
 
   const setTo = (id: string, model: string): void => {
     const t = all.find((x) => x.id === id);
@@ -357,20 +376,29 @@ function ReaderPick({ p, slot }: { p: Providers; slot: Slot }): React.JSX.Elemen
     holdRoles({ ...currentRoles(), [which as RoleName]: next() });
   };
   const onModel = (model: string): void => {
+    setWhy(false);
     if (current.host === "default" && nav) return model === fallback ? setTo("default", "") : setTo(nav.id, model);
     setTo(current.host, model);
   };
   const onHost = (value: string): void => {
     const t = all.find((x) => x.id === value);
-    const list = t ? connected(keyState(), t.check) : null;
-    // A host change picks its first listed model (measured models come first) so the reader is ready at once.
-    setTo(value, list?.[0]?.id ?? "");
+    const raw = t ? connected(keyState(), t.check) : null;
+    const first = raw ? chatModels(raw).find(isMeasured) : undefined;
+    // Only a measured model may be preselected (measured models come first), and the page says why. Otherwise the user must choose.
+    holdPending(slot, null);
+    if (first) {
+      setWhy(true);
+      return setTo(value, first.id);
+    }
+    setWhy(false);
+    if (t && raw) return holdPending(slot, t.base_url);
+    setTo(value, "");
   };
 
   const Check = FIGMA_ICONS["check-circle"];
   const Alert = FIGMA_ICONS.alert;
   return (
-    <li className={`wbs-pick${line.problem ? " bad" : ""}${off ? " off" : ""}`}>
+    <li className={`wbs-pick${line.problem || waiting ? " bad" : ""}${off ? " off" : ""}`}>
       <span className="wbs-rn" aria-hidden="true">{slot}</span>
       <div className="wbs-ptext">
         <strong id={`${hostId}-t`}>{TITLES[slot]}</strong>
@@ -403,11 +431,14 @@ function ReaderPick({ p, slot }: { p: Providers; slot: Slot }): React.JSX.Elemen
           </select>
         )}
       </div>
-      <span className={`wbs-badge ${line.problem ? "bad" : line.host ? "good" : "idle"}`}>
-        {line.problem ? <Alert size={14} aria-hidden="true" /> : line.host ? <Check size={14} aria-hidden="true" /> : null}
-        {line.problem ? "Not ready" : line.host ? "Ready" : "Off"}
+      <span className={`wbs-badge ${line.problem || waiting ? "bad" : line.host ? "good" : "idle"}`}>
+        {line.problem || waiting ? <Alert size={14} aria-hidden="true" /> : line.host ? <Check size={14} aria-hidden="true" /> : null}
+        {line.problem || waiting ? "Not ready" : line.host ? "Ready" : "Off"}
       </span>
-      {line.problem ? <p className="wbs-cerr wbs-pprob">{line.problem}</p> : null}
+      {waiting ? <p className="wbs-cerr wbs-pprob">Pick a model for this reader: this host has no measured model, so none is chosen for you.</p> : null}
+      {!waiting && line.problem ? <p className="wbs-cerr wbs-pprob">{line.problem}</p> : null}
+      {why && !waiting && selected && isMeasured(selected) ? <p className="wbs-rwhat wbs-pprob">Preselected: the first measured model on this host. You can pick another.</p> : null}
+      {selected?.score && isMeasured(selected) ? <p className="wbs-rwhat wbs-pprob">{SCORE_DEFINITION} {selected.score.note || SEEN_NOTE}</p> : selected ? <p className="wbs-rwhat wbs-pprob">Not measured: no score on the answer-key bills.</p> : null}
     </li>
   );
 }

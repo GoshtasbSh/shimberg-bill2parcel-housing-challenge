@@ -275,7 +275,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if workspace_value := get("B2P_WORKSPACE"):
         workspace, sample = _path(workspace_value), False
         data_dir = _path(get("B2P_DATA_DIR") or str(REPO / "data"))
-        assumptions = REPO / "assumptions" / "fl-2026q3.yaml"
+        # Live test 2026-11-30 BUG-30 (STATUS "V21 W1 answers" W1-4: the default
+        # flips to v2): a real workspace runs the fitted 2.x set; B2P_ASSUMPTIONS
+        # still overrides. A 1.x run is stamped legacy in its run payload.
+        assumptions = REPO / "assumptions" / "fl-2026q3-v2.yaml"
     else:
         workspace, sample, data_dir = SAMPLE_ROOT.resolve(), True, sample_data
         if (value := get("B2P_DATA_DIR")) and _path(value) != sample_data:

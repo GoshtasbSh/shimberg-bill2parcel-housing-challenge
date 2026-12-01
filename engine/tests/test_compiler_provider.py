@@ -19,6 +19,7 @@ from b2p.compiler.provider import (
     load_config,
     read_env_file,
     recording_provider,
+    take_usage,
 )
 
 Reply = Callable[[BaseHTTPRequestHandler, dict[str, Any]], None]
@@ -271,3 +272,38 @@ def test_a_recording_holds_the_request_labels_and_answer_without_the_key(
     assert saved["answer"] == {"rules": []}
     assert sentinel not in text
     assert "Bearer" not in text
+
+
+def _reply_with(content: str, usage: object) -> Reply:
+    def reply(handler: BaseHTTPRequestHandler, seen: dict[str, Any]) -> None:
+        body = json.dumps(
+            {"choices": [{"message": {"content": content}}], "usage": usage}
+        ).encode()
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    return reply
+
+
+def test_the_host_usage_is_taken_once_after_a_call_and_is_none_when_absent(
+    stub: Callable[[Reply], tuple[str, dict[str, Any]]],
+    chat_request: ChatRequest,
+    navigator: Callable[..., Ask],
+) -> None:
+    usage = {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
+    base, _ = stub(_reply_with('{"rules": []}', usage))
+    ask = navigator(base)
+    take_usage()
+    assert ask(chat_request) == {"rules": []}
+    assert take_usage() == (7, 3, 10)
+    assert take_usage() is None  # reading clears it
+    base2, _ = stub(json_reply('{"rules": []}'))
+    navigator(base2)(chat_request)
+    assert take_usage() == (None, None, None)  # the host sent no usage
+    base3, _ = stub(
+        _reply_with('{"rules": []}', {"total_tokens": "x", "prompt_tokens": True})
+    )
+    navigator(base3)(chat_request)
+    assert take_usage() == (None, None, None)

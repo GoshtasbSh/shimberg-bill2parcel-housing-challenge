@@ -3,7 +3,8 @@
 // X-B2P-LLM-Key header, never in a URL or a body. Session V28b made them (WP1); every key here is a fake canary.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { liveTransport, workbenchApi } from "../api/workbench";
-import { compileAuth, currentChoice, forgetAllKeys, forgetHostKey, holdChoice, holdHostKey, keyState, subscribe } from "./keyStore";
+import { compileAuth, currentChoice, forgetAllKeys, forgetHostKey, holdChoice, holdHostKey, holdPending, holdRoles, keyState, subscribe, unreadyReason } from "./keyStore";
+import { readerLines } from "./readers";
 
 const CANARY = `v28b-canary-${crypto.randomUUID()}`; // a fresh fake key per run, never a real one
 const CLAUDE = { id: "anthropic", label: "Anthropic Claude", host: "api.anthropic.com", base_url: "https://api.anthropic.com/v1", model: "claude-test-model" };
@@ -128,5 +129,52 @@ describe("the key leaves the page only in the compile header", () => {
     const { calls, api } = recorder();
     await api.listProviders();
     expect(`${calls[0].init.method} ${calls[0].url}`).toBe("GET /api/llm/providers");
+  });
+});
+
+// Live test 2026-11-30 BUG-13: reader 2 left at the server default, reader 3 set to Claude.
+describe("a tie-breaker set with the default second reader", () => {
+  beforeEach(() => {
+    forgetAllKeys();
+    holdChoice(null);
+    holdRoles({ second: null, tiebreak: { label: CLAUDE.label, base_url: CLAUDE.base_url, model: CLAUDE.model } });
+  });
+  afterEach(() => holdRoles({ second: null, tiebreak: null }));
+
+  it("sends reader 3 with only its own host key", () => {
+    holdHostKey("api.ai.it.ufl.edu", "uf-canary-key-0000");
+    holdHostKey("api.anthropic.com", CANARY);
+    expect(compileAuth()).toEqual({ roles: { tiebreak: { base_url: CLAUDE.base_url, model: CLAUDE.model } }, roleKeys: { tiebreak: CANARY } });
+  });
+
+  it("sends reader 3 with no key when its host holds none", () => {
+    holdHostKey("api.ai.it.ufl.edu", "uf-canary-key-0000");
+    expect(compileAuth()).toEqual({ roles: { tiebreak: { base_url: CLAUDE.base_url, model: CLAUDE.model } } });
+  });
+});
+
+describe("a reader whose host is chosen but model is not (live test 2026-11-30 BUG-6)", () => {
+  const providers = { hosts: [], default: { kind: "navigator", host: "api.ai.it.ufl.edu", model: "m", server_key: true }, roles: { second: "s", tiebreak: "t" } } as never;
+  afterEach(() => {
+    holdPending(3, null);
+    holdRoles({ second: null, tiebreak: null });
+    holdChoice(null);
+  });
+
+  it("is a not-ready state with a plain reason naming the reader, and clears when a model is held", () => {
+    expect(unreadyReason()).toBeNull();
+    holdPending(3, CLAUDE.base_url);
+    expect(unreadyReason()).toBe("Reader 3 has no model picked.");
+    expect(readerLines(providers, keyState(), { second: null, tiebreak: null })[2].problem).toBe("Reader 3 has no model picked.");
+    holdRoles({ second: null, tiebreak: { label: CLAUDE.label, base_url: CLAUDE.base_url, model: CLAUDE.model } });
+    expect(unreadyReason()).toBeNull();
+  });
+
+  it("reader 1 pending clears on holdChoice; the snapshot has no pending key when none is waiting", () => {
+    holdPending(1, CLAUDE.base_url);
+    expect(unreadyReason()).toBe("Reader 1 has no model picked.");
+    holdChoice(CLAUDE);
+    expect(unreadyReason()).toBeNull();
+    expect("pending" in keyState()).toBe(false);
   });
 });

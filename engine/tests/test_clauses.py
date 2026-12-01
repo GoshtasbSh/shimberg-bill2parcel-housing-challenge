@@ -186,3 +186,31 @@ def test_edited_rules_folds_minus_zero_to_the_zero_level() -> None:
     value = next(r.value for r in minus.rules if r.id == lever.rule_id)
     assert math.copysign(1.0, float(value)) == 1.0, value
     assert rules_hash(minus) == rules_hash(zero)
+
+
+# J10 final round (2026-11-30): a clause lever on a rule approved by default at commit
+# (approval default, no reviewer, no review time) must not crash; the edited rule
+# drops the default mark, names REVIEWER and a review time taken from the file, so it
+# is runnable and the same level gives the same hash.
+def test_a_lever_on_a_default_approved_rule_is_edited_runnable_and_deterministic() -> (
+    None
+):
+    raw = load_rules(BILL).model_dump(mode="python")
+    for rule in raw["rules"]:
+        if rule["id"] == "d019":
+            rule.update(
+                approval="default", reviewer=None, reviewed_at=None, status="approved"
+            )
+    rf = RulesFile.model_validate(raw)
+    lever = next(lv for lv in clauses.clause_levers(rf) if lv.rule_id == "d019")
+    edited = clauses.edited_rules(rf, "d019", lever.levels[-1])
+    rule = next(r for r in edited.rules if r.id == "d019")
+    assert (rule.status, rule.approval, rule.reviewer) == (
+        "edited",
+        None,
+        clauses.REVIEWER,
+    )
+    assert rule.reviewed_at is not None
+    assert not [p for p in runnable_problems(edited) if "d019" in p]
+    again = clauses.edited_rules(rf, "d019", lever.levels[-1])
+    assert rules_hash(again) == rules_hash(edited)

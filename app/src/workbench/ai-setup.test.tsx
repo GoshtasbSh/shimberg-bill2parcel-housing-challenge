@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Providers, Transport, WbRequest } from "../api/workbench";
 import { AiSetup, ReadersSummary } from "./AiSetup";
 import { ApiProvider } from "./client";
-import { compileAuth, forgetAllKeys, holdChoice, holdRoles, keyState, removeLocal, setCheck } from "./keyStore";
+import { compileAuth, forgetAllKeys, holdChoice, holdPending, holdRoles, keyState, removeLocal, setCheck, unreadyReason } from "./keyStore";
 
 const GOOD = `canary-good-${crypto.randomUUID()}`;
 const BAD = `canary-bad-${crypto.randomUUID()}`;
@@ -22,9 +22,9 @@ const providers = {
 } as unknown as Providers;
 
 const NAV_MODELS = [
-  { id: "gpt-oss-120b", score: { host: "api.ai.it.ufl.edu", model: "gpt-oss-120b", bills: ["SB 1730"], model_rules: 32, exact: 30, wrong: 4, measured_on: "2026-11-24" } },
-  { id: "gemma-4-31b-it", score: null },
-  { id: "llama-3.3-70b-instruct", score: null },
+  { id: "gpt-oss-120b", score: { host: "api.ai.it.ufl.edu", model: "gpt-oss-120b", bills: ["SB 1730"], model_rules: 32, exact: 30, wrong: 4, measured_on: "2026-11-24", note: "both bills were seen while the format was built, not held-out accuracy" }, measured: true },
+  { id: "gemma-4-31b-it", score: null, measured: false },
+  { id: "llama-3.3-70b-instruct", score: null, measured: false },
 ];
 const CLAUDE_MODELS = [{ id: "claude-test-a", score: null }, { id: "claude-test-b", score: null }];
 
@@ -53,6 +53,7 @@ const card = (name: RegExp) => screen.getByRole("listitem", { name });
 const reader = (name: string) => screen.getByRole("group", { name });
 
 afterEach(() => {
+  for (const n of [1, 2, 3] as const) holdPending(n, null);
   holdRoles({ second: null, tiebreak: null });
   holdChoice(null);
   forgetAllKeys();
@@ -95,11 +96,45 @@ describe("AI setup on Settings", () => {
     expect(keyState().hosts).toEqual({ "api.anthropic.com": GOOD.slice(-4) });
     expect(within(c).getByText(`Your key ending …${GOOD.slice(-4)}, held in this tab only.`)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain(GOOD);
-    // Reader 1 on Claude: the host change picks its first model at once, and the compile carries the Claude key.
+    // Reader 1 on Claude (no measured model there): no silent pick, badge Not ready, then the user picks and the compile carries the key.
     fireEvent.change(within(reader("Reader 1")).getByLabelText("AI host"), { target: { value: "anthropic" } });
+    expect(within(reader("Reader 1")).getByLabelText("Model")).toHaveValue("");
+    expect(screen.getAllByText("Not ready").length).toBeGreaterThan(0);
+    expect(unreadyReason()).toBe("Reader 1 has no model picked.");
+    fireEvent.change(within(reader("Reader 1")).getByLabelText("Model"), { target: { value: "claude-test-a" } });
+    expect(unreadyReason()).toBeNull();
     expect(within(reader("Reader 1")).getByLabelText("Model")).toHaveValue("claude-test-a");
     fireEvent.change(within(reader("Reader 1")).getByLabelText("Model"), { target: { value: "claude-test-b" } });
     expect(compileAuth()).toEqual({ provider: { base_url: "https://api.anthropic.com/v1", model: "claude-test-b" }, key: GOOD });
+  });
+
+  it("non-chat ids never show, unmeasured models say so, and the measured line defines exact and wrong and carries the API note", async () => {
+    const t = fake();
+    const send = t.send.bind(t);
+    t.send = async (req) => {
+      const r = await send(req);
+      if (req.template === "/api/llm/models" && req.query?.host === "navigator") {
+        return { status: 200, body: { host: "api.ai.it.ufl.edu", models: [...NAV_MODELS, { id: "flux.1-dev", score: null }, { id: "whisper-large-v3", score: null }, { id: "sfr-embedding-mistral", score: null }] } };
+      }
+      return r;
+    };
+    mount(t);
+    await waitFor(() => expect(card(/^UF NaviGator: Connected/)).toBeTruthy());
+    const model = within(reader("Reader 2")).getByLabelText("Model");
+    const names = within(model).getAllByRole("option").map((o) => o.textContent);
+    expect(names.some((n) => /flux|whisper|embedding/.test(n ?? ""))).toBe(false);
+    expect(names).toContain("gemma-4-31b-it (not measured)");
+    expect(names.some((n) => n?.startsWith("gpt-oss-120b (measured: 30 of 32 exact, 4 wrong)"))).toBe(true);
+    expect(screen.getAllByText(/both bills were seen while the format was built, not held-out accuracy/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/exact = /).length).toBeGreaterThan(0);
+  });
+
+  it("a host with a measured model preselects it and says why; one without waits for the user", async () => {
+    mount(fake());
+    await waitFor(() => expect(card(/^UF NaviGator: Connected/)).toBeTruthy());
+    fireEvent.change(within(reader("Reader 1")).getByLabelText("AI host"), { target: { value: "navigator" } });
+    expect(within(reader("Reader 1")).getByLabelText("Model")).toHaveValue("gpt-oss-120b");
+    expect(screen.getByText(/first measured model/)).toBeTruthy();
   });
 
   it("a host that is not connected cannot be picked for a reader", () => {
@@ -117,6 +152,7 @@ describe("AI setup on Settings", () => {
     await waitFor(() => expect(card(/^Anthropic Claude: Connected/)).toBeTruthy());
     fireEvent.change(within(reader("Reader 2")).getByLabelText("Model"), { target: { value: "llama-3.3-70b-instruct" } });
     fireEvent.change(within(reader("Reader 3 (tie-breaker)")).getByLabelText("AI host"), { target: { value: "anthropic" } });
+    fireEvent.change(within(reader("Reader 3 (tie-breaker)")).getByLabelText("Model"), { target: { value: "claude-test-a" } });
     expect(compileAuth()).toEqual({
       roles: { second: { base_url: "https://api.ai.it.ufl.edu/v1", model: "llama-3.3-70b-instruct" }, tiebreak: { base_url: "https://api.anthropic.com/v1", model: "claude-test-a" } },
       roleKeys: { tiebreak: GOOD },
@@ -165,6 +201,7 @@ describe("AI setup on Settings", () => {
     await waitFor(() => expect(screen.getByRole("listitem", { name: "Ollama: Connected · 1 models" })).toBeTruthy());
     expect(t.calls.some((c) => c.query?.base_url === "http://127.0.0.1:11434/v1" && c.key === undefined)).toBe(true);
     fireEvent.change(within(reader("Reader 3 (tie-breaker)")).getByLabelText("AI host"), { target: { value: "local:http://127.0.0.1:11434/v1" } });
+    fireEvent.change(within(reader("Reader 3 (tie-breaker)")).getByLabelText("Model"), { target: { value: "llama3.2:3b" } });
     expect(compileAuth()).toEqual({ roles: { tiebreak: { base_url: "http://127.0.0.1:11434/v1", model: "llama3.2:3b" } } });
   });
 
@@ -201,6 +238,7 @@ describe("AI setup on Settings", () => {
     fireEvent.click(within(c).getByRole("button", { name: "Check key" }));
     await waitFor(() => expect(screen.getByRole("listitem", { name: "Groq: Connected · 1 models" })).toBeTruthy());
     fireEvent.change(within(reader("Reader 2")).getByLabelText("AI host"), { target: { value: "groq" } });
+    fireEvent.change(within(reader("Reader 2")).getByLabelText("Model"), { target: { value: "groq-test-model" } });
     expect(compileAuth()).toEqual({ roles: { second: { base_url: "https://api.groq.com/openai/v1", model: "groq-test-model" } }, roleKeys: { second: GOOD } });
   });
 });

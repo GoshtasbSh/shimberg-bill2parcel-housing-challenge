@@ -372,6 +372,12 @@ class Rule(BaseModel):
     # the rule (pieces mode; "no_question_fits" for the catch-all). Left out of the
     # dump when unset, so older files keep their bytes and their hash.
     question: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Live test 2026-11-30 BUG-26: "default" marks a rule approved by default at
+    # commit (no person checked it); it then names no reviewer and no review time.
+    # Left out of the dump when unset, so older files keep their bytes and hash.
+    approval: Literal["default"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def _op_fields_agree(self) -> "Rule":
@@ -391,6 +397,8 @@ class Rule(BaseModel):
             raise ValueError(f"rule {self.id}: conditions goes with the share rule")
         if self.reference_vintage != "higher_of_both" and not self.reference:
             raise ValueError(f"rule {self.id}: reference_vintage needs a reference")
+        if self.approval == "default" and self.status != "approved":
+            raise ValueError(f"rule {self.id}: approval default needs status approved")
         if (self.distance_column is None) != (self.field != "parking_cut_transit_m"):
             raise ValueError(
                 f"rule {self.id}: distance_column goes with parking_cut_transit_m only"
@@ -555,6 +563,7 @@ _V19_RULE_DEFAULTS: dict[str, object] = {
     "conditions": "any",
     "reference_vintage": "higher_of_both",
     "question": None,
+    "approval": None,
 }
 
 
@@ -627,7 +636,10 @@ _value_problems = value_problems
 
 
 def _unsigned(rule: Rule) -> bool:
-    """An approved or edited rule that names no reviewer or no review time."""
+    """An approved or edited rule that names no reviewer or no review time; a rule
+    approved by default at commit (approval default) names neither by design."""
+    if rule.approval == "default":
+        return False
     return rule.status in ("approved", "edited") and (
         not (rule.reviewer or "").strip() or rule.reviewed_at is None
     )

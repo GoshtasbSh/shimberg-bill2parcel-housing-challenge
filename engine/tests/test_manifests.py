@@ -104,6 +104,22 @@ def test_proposed_insurance_layer_loads_and_is_inactive() -> None:
     assert is_active(layer) is False
 
 
+def test_the_insurance_placeholder_says_not_found_and_names_what_is_read() -> None:
+    # Live test 2026-11-30 BUG-29 (J3): the pro forma never reads this layer; it
+    # reads nfip-policies and oir-premiums (b2p.insurance), and a NOT FOUND part
+    # leaves the option not computed, never priced at $0 insurance.
+    layer = load_layer(INSURANCE)
+    assert layer.consumer_steps == []
+    text = " ".join(layer.known_limits)
+    for words in ("NOT FOUND", "nfip-policies", "oir-premiums", "not computed"):
+        assert words in text
+    index = yaml.safe_load(
+        (INSURANCE.parents[1] / "index.yaml").read_text(encoding="utf-8")
+    )
+    (row,) = [r for r in index["layers"] if r["id"] == "property-insurance"]
+    assert row["consumer_steps"] == []
+
+
 def test_connected_layer_without_snapshot_is_refused() -> None:
     with pytest.raises(ValidationError, match="snapshot"):
         LayerManifest.model_validate(connected_layer(snapshot=None))

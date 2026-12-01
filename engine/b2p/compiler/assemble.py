@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.request
@@ -46,6 +47,7 @@ from b2p.compiler.ledger import (
     no_rule_pieces,
 )
 from b2p.compiler.pieces import (
+    FRONT,
     Ledger,
     MarkedLine,
     build_pieces,
@@ -53,12 +55,22 @@ from b2p.compiler.pieces import (
     html_marked_lines,
     pdf_marked_lines,
 )
-from b2p.compiler.provider import Ask, ProviderError, Target
+from b2p.compiler.provider import (
+    AnswerError,
+    Ask,
+    ChatRequest,
+    ProviderError,
+    Target,
+    is_chat_model,
+    take_posts,
+    take_usage,
+)
 from b2p.compiler.questions import CustomQuestion, with_custom, without
 from b2p.compiler.questions import load as load_questions
 from b2p.compiler.split import Clause, fetch_statute, split, split_statute
 from b2p.compiler.statute_check import check as statute_check
 from b2p.compiler.verify import Verdict, normalize_ws, verify_all
+from b2p.fields import REGISTRY
 from b2p.io import atomic_write, move_dir
 from b2p.rules import (
     ChangelogEntry,
@@ -138,6 +150,10 @@ def _note(verdict: Verdict) -> str | None:
     if "review_first" in verdict.flags:
         what = "scope rule" if verdict.proposal.kind == "scope" else "threshold"
         parts.append(f"{REVIEW_FIRST}: {what}")
+    review = getattr(verdict.proposal, "review", [])
+    if review:
+        # Fix round 1 (2026-11-30): never approved by default (answer.rule_conflicts).
+        parts.append(f"{piece_answer.NEEDS_REVIEW}: " + " / ".join(review))
     flagged = [flag for flag in _NOTED_FLAGS if flag in verdict.flags]
     if flagged:
         parts.append("flags: " + ", ".join(flagged))
@@ -239,7 +255,13 @@ def _source(bills: list[BillText]) -> Source:
         effective_date=next(
             (m.effective_date for m in metas if m.effective_date), None
         ),
-        sunset_date=next((m.sunset_date for m in metas if m.sunset_date), None),
+        # BUG-21 (2026-11-30): a sunset of one statute section ("This section
+        # expires", HB 399 s. 163.31803(4)) is not the act's; its sunset_date rule
+        # cites that section, so the source keeps only a sunset of the whole act.
+        sunset_date=next(
+            (m.sunset_date for m in metas if m.sunset_date and not m.sunset_scope),
+            None,
+        ),
         text_hash=text_hash([bill.sha256 for bill in bills]),
     )
 
@@ -281,6 +303,64 @@ def _linked(rules: list[Rule]) -> list[Rule]:
     return out
 
 
+def _scope_value(value: object) -> object:
+    """A scope value without stray spaces or end punctuation (BUG-18, 2026-11-30)."""
+    if not isinstance(value, str):
+        return value
+    return normalize_ws(value).strip(" .,;:") or value
+
+
+def _scope_key(value: object) -> str:
+    """ "Local government" and "local government" are one scope value."""
+    return value.casefold() if isinstance(value, str) else json.dumps(value)
+
+
+def collapse_scope(verdicts: list[Verdict]) -> list[Verdict]:
+    """BUG-18 (HB 399 live test, 2026-11-30): 17 near-copy scope rules said "local
+    government" once per piece. Accepted scope rules of one statute section, field
+    and normalised value become one rule, the first one (a rule no reader disputes
+    first); its note lists the other pieces. Every other verdict stays as it is."""
+    groups: dict[tuple[object, ...], list[int]] = {}
+    out = list(verdicts)
+    for i, v in enumerate(out):
+        p = v.proposal
+        if not (v.accepted and p.kind == "scope" and _in_draft(v)):
+            continue
+        value = _scope_value(p.value)
+        out[i] = v.model_copy(
+            update={"proposal": p.model_copy(update={"value": value})}
+        )
+        narrow = p.narrowing.model_dump_json() if p.narrowing else ""
+        key = (piece_answer._section(p.clause_id), p.field, narrow, _scope_key(value))
+        groups.setdefault(key, []).append(i)
+    dropped: set[int] = set()
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        keep = next(
+            (i for i in members if not getattr(out[i].proposal, "disputed", False)),
+            members[0],
+        )
+        others = [out[i].proposal.clause_id for i in members if i != keep]
+        p = out[keep].proposal
+        also = "also stated in: " + ", ".join(others)
+        # Round 2: a dropped member's review reasons (a narrow scope in its own
+        # quote) move to the kept rule, so it stays held.
+        review = list(
+            dict.fromkeys(
+                r for i in members for r in getattr(out[i].proposal, "review", [])
+            )
+        )
+        update: dict[str, Any] = {"note": f"{p.note}; {also}" if p.note else also}
+        if review:
+            update["review"] = review
+        out[keep] = out[keep].model_copy(
+            update={"proposal": p.model_copy(update=update)}
+        )
+        dropped.update(i for i in members if i != keep)
+    return [v for i, v in enumerate(out) if i not in dropped]
+
+
 def assemble_draft(
     verdicts: list[Verdict],
     clauses: list[Clause],
@@ -311,6 +391,12 @@ def assemble_draft(
     )
     if source.status == "filed" and not any(b.metadata.status for b in bills):
         note += " Source status not found in the input; filed assumed."
+    for meta in (b.metadata for b in bills):
+        if meta.sunset_date and meta.sunset_scope:
+            note += (
+                f" Sunset {meta.sunset_date.isoformat()} covers {meta.sunset_scope} "
+                "only, not the whole act; source.sunset_date is left unset."
+            )
     note += " " + COUNTY_AREA_REVIEW
     return RulesFile(
         id=rules_id,
@@ -358,6 +444,71 @@ class QuestionRef(BaseModel):
     dimension: str
 
 
+class ReaderLog(BaseModel):
+    """One AI reader of a compile (live test 2026-11-30 BUG-15): its role ("reader 1",
+    "reader 2", "tie-breaker"), the label its votes carry, its host and model, and the
+    model requests it sent. calls counts every request, retries included; retries a
+    request sent again after a server error or time-out; errors every request that
+    failed (a provider error or an answer that could not be read); timeouts the
+    errors that hit the time limit. prompt_tokens, completion_tokens and tokens (the
+    total) sum the "usage" the host sent with its replies, answers that failed to
+    parse included; each is None when the host gave no such count (BUG-15)."""
+
+    role: str
+    label: str
+    host: str | None
+    model: str
+    calls: int = 0
+    retries: int = 0
+    errors: int = 0
+    timeouts: int = 0
+    tokens: int | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+def _add(have: int | None, new: int | None) -> int | None:
+    return have if new is None else (0 if have is None else have) + new
+
+
+def _tallied(ask: Ask, row: ReaderLog, guard: threading.Lock) -> Ask:
+    """Wrap one reader's ask so its row counts calls, retries, errors and timeouts.
+    A retry is the same request object asked again on the same thread (answer's
+    _ask_with_retry); a repair builds a new request and is a new call."""
+    local = threading.local()
+
+    def asked(request: ChatRequest) -> dict[str, object]:
+        again = getattr(local, "last", None) is request
+        local.last = request
+        with guard:
+            row.calls += 1
+            row.retries += again
+        take_usage()  # drop a count left by an earlier request on this thread
+        take_posts()
+        try:
+            return ask(request)
+        except (ProviderError, AnswerError) as exc:
+            with guard:
+                row.errors += 1
+                row.timeouts += "timed out" in str(exc)
+            raise
+        finally:
+            # J10 round 3: an ask that posted more than once (the json_object
+            # re-post after a refused schema) counts each post as a call.
+            extra = take_posts() - 1
+            if extra > 0:
+                with guard:
+                    row.calls += extra
+            used = take_usage()
+            if used is not None:
+                with guard:
+                    row.prompt_tokens = _add(row.prompt_tokens, used[0])
+                    row.completion_tokens = _add(row.completion_tokens, used[1])
+                    row.tokens = _add(row.tokens, used[2])
+
+    return asked
+
+
 class CompileLog(BaseModel):
     """What one compile did; written even when the job fails, never with a key."""
 
@@ -369,6 +520,9 @@ class CompileLog(BaseModel):
     # (A1-2, Session V09); never a key. None for a log that asked no model.
     host: str | None = None
     model_id: str | None = None
+    # BUG-15 and BUG-13 (2026-11-30): every reader of the compile with its host,
+    # model and request counts (ReaderLog), reader 1 first.
+    roles: list[ReaderLog] = []
     prompt_version: str = PROMPT_VERSION
     input_sha256: list[str] = []
     warnings: list[str] = []
@@ -396,6 +550,10 @@ class CompileLog(BaseModel):
     # disputed (a person decides each; never approved by default).
     readers: dict[str, int] = {}
     disputed: list[str] = []
+    # BUG-15 (2026-11-30): per piece, each model-field rule and which readers agreed
+    # ("agreed", "tie-broken") or which one alone found it ("disputed"); empty with
+    # one reader.
+    piece_votes: dict[str, list[str]] = {}
     # Audit 2026-11-24 (plan step 2): pieces checked against the statute in force
     # before the bill, counted by status ("match", "differs", "statute not given").
     statute: dict[str, int] = {}
@@ -535,8 +693,12 @@ def _verify_steps(verdicts: list[Verdict], start: float) -> list[StepLog]:
     mean = sum(v.confidence for v in accepted) / len(accepted) if accepted else 0.0
     flags = Counter(flag for v in verdicts for flag in v.flags)
     missing = f"{len(verdicts) - len(quoted)} quotes not found in their clause"
-    rejected = f"{len(verdicts) - len(accepted)} rejected"
     flagged = sum(1 for v in verdicts if v.flags)
+    # BUG-16 (2026-11-30): the count is rules with a flag; a flag is not a rejection.
+    rejected = (
+        f"{flagged} rules carry a flag (a flag is a note for the reviewer, not a "
+        f"rejection); {len(verdicts) - len(accepted)} rejected"
+    )
     return [
         _step("attach_quotes", len(quoted), missing, start),
         StepLog(
@@ -732,7 +894,20 @@ def _prepare_pieces(
     start = time.monotonic()
     log.statute, checked, warnings = _statute_check(ledger, bills, cache, handlers)
     log.warnings += warnings
-    detail = ", ".join(f"{k} {v}" for k, v in log.statute.items())
+    # BUG-16 (2026-11-30): the counts add up. log.statute counts both sides of each
+    # piece; with no enacted text yet, a statute unit's before side holds its status
+    # and a piece that is not a statute unit is counted on both sides.
+    before = ", ".join(
+        f"{k} {v}"
+        for k, v in log.statute.items()
+        if k not in ("checked", "not a statute unit")
+    )
+    other = len(ledger.pieces) - checked
+    detail = (
+        f"{len(ledger.pieces)} pieces: {checked} statute units checked against the "
+        f"{statute_year(bills[0])} statute (before text: {before or 'none'}); "
+        f"{other} pieces are not a statute unit (bill sections and front matter)"
+    )
     log.steps.append(_step("statute_check", checked, detail, start))
     return bills, ledger, outside
 
@@ -783,8 +958,10 @@ def compile_bill(
     tiebreak: "piece_answer.Reader | None" = None,
     custom: Sequence[CustomQuestion] = (),
     skip: Sequence[str] = (),
+    progress: "piece_answer.Progress | None" = None,
 ) -> CompileLog:
     """Compile inputs into one draft at out; the log is written even on failure.
+    progress(stage, done, total) is told each piece read (pieces mode, BUG-14).
     custom: the project's own questions, asked after the cited set (pieces mode);
     skip: cited question ids the user switched off (the catch-all is always asked).
     json_modes is the counter the provider fills; the log copies it when written.
@@ -795,7 +972,9 @@ def compile_bill(
         provider=provider, model=model, host=target.host, model_id=target.model
     )
     modes: Counter[str] = Counter() if json_modes is None else json_modes
+    ask, second, tiebreak = _tally_readers(result, ask, target, model, second, tiebreak)
     try:
+        _chat_only([target.model] + [r.target.model for r in (second, tiebreak) if r])
         if pieces:
             proposals, clauses, bills, struck = _answer_pieces(
                 inputs,
@@ -810,6 +989,7 @@ def compile_bill(
                 allow_planted=rules_id.startswith(PLANTED_ID),
                 custom=custom,
                 skip=skip,
+                progress=progress,
             )
         else:
             bills, clauses, struck = _prepare(
@@ -826,6 +1006,7 @@ def compile_bill(
         held: list[dict[str, str]] = []
         if pieces:
             verdicts, held = _buildable(verdicts)
+            verdicts = collapse_scope(verdicts)
             accepted = [
                 v.proposal
                 for v in verdicts
@@ -884,6 +1065,72 @@ def compile_bill(
     return result
 
 
+def _chat_only(models: Sequence[str]) -> None:
+    """Refuse a reader model whose name marks it as no chat model (an image, speech,
+    embedding, rerank or moderation model; provider.is_chat_model by name) before any
+    request is sent (J10 round 2, BUG-3: the API takes any model id)."""
+    for name in models:
+        if not is_chat_model({"id": name}):
+            raise JobError(
+                f"model_not_chat: {name} is not a chat model (its name marks an "
+                "image, speech, embedding, rerank or moderation model); pick a chat "
+                "model. Nothing was asked."
+            )
+
+
+def _tally_readers(
+    result: CompileLog,
+    ask: Ask,
+    target: Target,
+    model: str,
+    second: "piece_answer.Reader | None",
+    tiebreak: "piece_answer.Reader | None",
+) -> "tuple[Ask, piece_answer.Reader | None, piece_answer.Reader | None]":
+    """Give each reader a ReaderLog row in result.roles and a counting ask."""
+    guard = threading.Lock()
+
+    def row(role: str, label: str, on: Target) -> ReaderLog:
+        one = ReaderLog(role=role, label=label, host=on.host, model=on.model)
+        result.roles.append(one)
+        return one
+
+    ask = _tallied(ask, row("reader 1", model, target), guard)
+    out: list[piece_answer.Reader | None] = []
+    for role, reader in (("reader 2", second), ("tie-breaker", tiebreak)):
+        if reader is None:
+            out.append(None)
+            continue
+        counted = _tallied(reader.ask, row(role, reader.label, reader.target), guard)
+        out.append(reader._replace(ask=counted))
+    return ask, out[0], out[1]
+
+
+def _piece_votes(
+    proposals: Sequence[Any],
+    second: "piece_answer.Reader | None",
+    tiebreak: "piece_answer.Reader | None",
+) -> dict[str, list[str]]:
+    """Per piece, each voted model-field rule and who agreed (BUG-15)."""
+    if second is None:
+        return {}
+    out: dict[str, list[str]] = {}
+    for p in proposals:
+        votes = list(getattr(p, "votes", []))
+        if not votes or votes == ["code"] or p.field not in REGISTRY:
+            continue
+        rule = f"{p.field} {p.op} {json.dumps(p.value, default=str)}"
+        if getattr(p, "disputed", False):
+            said = f"disputed: only {', '.join(votes)} found it"
+        elif len(votes) > 1 and tiebreak is not None and votes[-1] == tiebreak.label:
+            said = f"tie-broken: {votes[0]} and the tie-breaker {votes[-1]}"
+        elif len(votes) > 1:
+            said = f"agreed: {' and '.join(votes)}"
+        else:
+            continue
+        out.setdefault(p.clause_id, []).append(f"{rule}: {said}")
+    return out
+
+
 def _answer_pieces(
     inputs: Sequence[Input],
     ask: Ask,
@@ -898,6 +1145,7 @@ def _answer_pieces(
     allow_planted: bool = False,
     custom: Sequence[CustomQuestion] = (),
     skip: Sequence[str] = (),
+    progress: "piece_answer.Progress | None" = None,
 ) -> tuple[list[Any], list[Clause], list[BillText], set[str]]:
     """Pieces mode: read pieces, ask each one every question and the catch-all,
     and record coverage and conflicts in the log. Quotes are checked against the
@@ -917,7 +1165,10 @@ def _answer_pieces(
         second=second,
         tiebreak=tiebreak,
         first_label=first_label,
+        progress=progress,
     )
+    answers.proposals = _custom_yes_no(answers.proposals, custom)
+    result.piece_votes = _piece_votes(answers.proposals, second, tiebreak)
     result.coverage = answers.counts
     result.readers = answers.readers
     result.questions = [
@@ -930,15 +1181,62 @@ def _answer_pieces(
         for qid, status in row.items()
         if status == "not answered"
     ]
+    # BUG-16 (2026-11-30): the detail says what each number counts.
+    asked = sum(1 for p in ledger.pieces if p.id != FRONT)
+    front = " (front matter not asked)" if asked < len(ledger.pieces) else ""
+    rows = answers.coverage.values()
+    no_rule = sum(1 for row in rows if "rules" not in row.values())
+    only_catch = sum(
+        1
+        for row in rows
+        if row.get(piece_answer.CATCH_ALL) == "rules"
+        and list(row.values()).count("rules") == 1
+    )
     detail = (
-        f"{len(answers.proposals)} proposals from {len(ledger.pieces)} pieces x "
-        f"{len(book.questions) + 1} questions; {answers.counts['not answered']} "
-        f"not answered"
+        f"{len(answers.proposals)} proposals from {len(ledger.pieces)} pieces, "
+        f"{asked} asked{front}, each against {len(book.questions) + 1} questions; "
+        f"{answers.counts['not answered']} not answered; {no_rule} pieces gave no "
+        f"rule; {only_catch} pieces gave rules only under no question fits"
     )
     result.steps.append(
         _step("extract", len(answers.proposals), detail, begin, answers.errors)
     )
     return list(answers.proposals), piece_answer.as_clauses(ledger), bills, set()
+
+
+_YES = frozenset({"yes", "true", "y"})
+_NO = frozenset({"no", "false", "n"})
+
+
+def _custom_yes_no(proposals: list[Any], custom: Sequence[CustomQuestion]) -> list[Any]:
+    """BUG-17 (2026-11-30): a yes/no question's value is True or False. "yes" or
+    "no" in words is read as the bool, noted; any other value (the quote as text) is
+    rejected with custom_yes_no_not_true_or_false."""
+    yes_no = {c.id for c in custom if c.answer == "yes_no"}
+    if not yes_no:
+        return proposals
+    out = []
+    for p in proposals:
+        if p.question in yes_no and not isinstance(p.value, bool):
+            word = str(p.value).strip().strip(".").casefold()
+            if word in _YES or word in _NO:
+                read = f"code read {p.value!r} as {word in _YES}"
+                note = f"{p.note}; {read}" if p.note else read
+                # The same hold a JSON bool gets in answer._review (round 2), the
+                # ban polarity check included (J10 final round).
+                review = [*p.review]
+                for why in piece_answer.bool_review(
+                    p.field, word in _YES, p.evidence_quote
+                ):
+                    if why not in review:
+                        review.append(why)
+                update = {"value": word in _YES, "note": note, "review": review}
+                p = p.model_copy(update=update)
+            else:
+                bad = [*p.problems, "custom_yes_no_not_true_or_false"]
+                p = p.model_copy(update={"problems": bad})
+        out.append(p)
+    return out
 
 
 def _write(path: Path, text: str) -> None:

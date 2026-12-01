@@ -1148,7 +1148,7 @@
         "type": "object"
       },
       "BillMetadata": {
-        "description": "What a bill or statute says about itself; fields not found stay None or empty.",
+        "description": "What a bill or statute says about itself; fields not found stay None or empty.\n\neffective_date is the one date the whole act takes effect: None when the text\nstates none, or when its sections take effect on different days (HB 399, 2026:\nSections 1-3 and 6-8 on January 1, 2027, the rest upon becoming a law). Then\nsection_effective lists each bill section's own date, ISO or \"upon becoming a\nlaw\" (fix round 1, 2026-11-30); it is empty when no section names its own date.\nsunset_scope names the statute section a sunset covers (\"s. 163.31803\"); None\nmeans the sunset ends the whole act (or the text names no sunset).",
         "properties": {
           "amended_sections": {
             "default": [],
@@ -1205,6 +1205,14 @@
             ],
             "title": "Effective Date"
           },
+          "section_effective": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Section Effective",
+            "type": "object"
+          },
           "session_year": {
             "anyOf": [
               {
@@ -1245,6 +1253,17 @@
               }
             ],
             "title": "Sunset Date"
+          },
+          "sunset_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sunset Scope"
           },
           "title": {
             "anyOf": [
@@ -1321,6 +1340,58 @@
           "file"
         ],
         "title": "Body_upload_bill_api_projects__project_id__bill_post",
+        "type": "object"
+      },
+      "BpsAnchor": {
+        "description": "The observed Census BPS permits a run's demand ceiling read for one county\n(b2p.ceiling, D-1.14): the years, the total units, units per year, the ceiling\nused and which side bound it, and the Census source files.",
+        "properties": {
+          "ceiling_binding": {
+            "title": "Ceiling Binding",
+            "type": "string"
+          },
+          "ceiling_per_year": {
+            "title": "Ceiling Per Year",
+            "type": "number"
+          },
+          "county_fips": {
+            "title": "County Fips",
+            "type": "string"
+          },
+          "first_year": {
+            "title": "First Year",
+            "type": "integer"
+          },
+          "last_year": {
+            "title": "Last Year",
+            "type": "integer"
+          },
+          "per_year": {
+            "title": "Per Year",
+            "type": "number"
+          },
+          "source_urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Urls",
+            "type": "array"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "county_fips",
+          "first_year",
+          "last_year",
+          "units",
+          "per_year",
+          "ceiling_per_year",
+          "ceiling_binding",
+          "source_urls"
+        ],
+        "title": "BpsAnchor",
         "type": "object"
       },
       "BuilderFloor": {
@@ -1714,6 +1785,17 @@
             "title": "Not Answered",
             "type": "array"
           },
+          "piece_votes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Piece Votes",
+            "type": "object"
+          },
           "pieces": {
             "default": 0,
             "title": "Pieces",
@@ -1753,6 +1835,14 @@
               "type": "object"
             },
             "title": "Rejected",
+            "type": "array"
+          },
+          "roles": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReaderLog"
+            },
+            "title": "Roles",
             "type": "array"
           },
           "status": {
@@ -2485,8 +2575,9 @@
         "title": "CountyFigure",
         "type": "object"
       },
-      "CountyResult": {
+      "CountyRow": {
         "additionalProperties": false,
+        "description": "One county result with its Census county name (counties-census layer) beside\nthe FIPS (BUG-32 (8)); None when the store has no name for it.",
         "properties": {
           "backtest_pass": {
             "anyOf": [
@@ -2513,6 +2604,17 @@
             "pattern": "^(09|12|49)[0-9]{3}$",
             "title": "County Fips",
             "type": "string"
+          },
+          "county_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "County Name"
           },
           "coverage_shares": {
             "anyOf": [
@@ -2627,7 +2729,7 @@
           "backtest_pass",
           "coverage_tier"
         ],
-        "title": "CountyResult",
+        "title": "CountyRow",
         "type": "object"
       },
       "CoverageShares": {
@@ -3119,7 +3221,7 @@
         "type": "object"
       },
       "Equation": {
-        "description": "One model equation as How it works states it.",
+        "description": "One model equation as How it works states it. Live test 2026-11-30 BUG-28:\nsource joins source_lines (one plain source per line, with its link where one\nwas opened); notes are plain caveats; refs is the internal citation text (a\nmachine field, not for display).",
         "properties": {
           "body": {
             "title": "Body",
@@ -3129,9 +3231,28 @@
             "title": "Formula",
             "type": "string"
           },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "refs": {
+            "default": "",
+            "title": "Refs",
+            "type": "string"
+          },
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "source_lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Lines",
+            "type": "array"
           },
           "title": {
             "title": "Title",
@@ -3602,6 +3723,16 @@
               }
             ]
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project_id": {
             "anyOf": [
               {
@@ -3657,6 +3788,11 @@
             },
             "title": "Steps",
             "type": "array"
+          },
+          "stopping": {
+            "default": false,
+            "title": "Stopping",
+            "type": "boolean"
           },
           "submitted_at": {
             "format": "date-time",
@@ -3724,6 +3860,52 @@
           "out"
         ],
         "title": "JobProcess",
+        "type": "object"
+      },
+      "JobProgress": {
+        "description": "Live progress of a running job (BUG-14, 2026-11-30), held in memory only.\n\nstage: what the job does now (\"reading\", \"tie-break\", ...); unit: what done and\ntotal count (\"pieces\"); total None when not known yet; requests: model requests\nsent so far (every reader); on_stop: what stays if the user stops the job now.",
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "on_stop": {
+            "default": "",
+            "title": "On Stop",
+            "type": "string"
+          },
+          "requests": {
+            "default": 0,
+            "title": "Requests",
+            "type": "integer"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "unit",
+          "done",
+          "total"
+        ],
+        "title": "JobProgress",
         "type": "object"
       },
       "JobStep": {
@@ -3916,6 +4098,18 @@
               }
             ],
             "title": "Fetch Command"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
           },
           "has_data": {
             "title": "Has Data",
@@ -4169,6 +4363,25 @@
           "p90"
         ],
         "title": "Level",
+        "type": "object"
+      },
+      "LevelMeans": {
+        "description": "The mean of one scenario's state level draws, today and bill, at the horizon\nend (live test 2026-11-30 fix round F2, J-SIM heavy-tail note): read from the\nrun's outcome_draws.parquet, the draws the median and 80% band come from.",
+        "properties": {
+          "bill": {
+            "title": "Bill",
+            "type": "number"
+          },
+          "today": {
+            "title": "Today",
+            "type": "number"
+          }
+        },
+        "required": [
+          "today",
+          "bill"
+        ],
+        "title": "LevelMeans",
         "type": "object"
       },
       "LeverOut": {
@@ -4594,6 +4807,20 @@
             "title": "Id",
             "type": "string"
           },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
           "slot": {
             "title": "Slot",
             "type": "string"
@@ -4695,6 +4922,30 @@
         "title": "MethodsView",
         "type": "object"
       },
+      "MissingInput": {
+        "description": "Parcels of a scenario's \"missing inputs\" funnel row that lack one field.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "parcels": {
+            "title": "Parcels",
+            "type": "integer"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "field",
+          "parcels"
+        ],
+        "title": "MissingInput",
+        "type": "object"
+      },
       "ModelList": {
         "description": "GET /llm/models: the host's live model list, measured models first.",
         "properties": {
@@ -4718,11 +4969,16 @@
         "type": "object"
       },
       "ModelOut": {
-        "description": "One model a host lists, with its measured reader score when there is one.",
+        "description": "One model a host lists, with its measured reader score when there is one.\nmeasured is False for a model with no measured score (live test 2026-11-30 BUG-3:\nthe Settings list labels it \"not measured\").",
         "properties": {
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "measured": {
+            "default": false,
+            "title": "Measured",
+            "type": "boolean"
           },
           "score": {
             "anyOf": [
@@ -4803,6 +5059,36 @@
           "reason"
         ],
         "title": "NotComputed",
+        "type": "object"
+      },
+      "NotModeled": {
+        "description": "A scenario no approved clause reaches (BUG-31): its count of approved clauses\nand every one of them, none simulated, so its 0 is not a tested effect.",
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "clauses": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Clauses",
+            "type": "array"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "approved",
+          "clauses"
+        ],
+        "title": "NotModeled",
         "type": "object"
       },
       "OptionFactsOut": {
@@ -5849,6 +6135,95 @@
         "title": "QuestionRef",
         "type": "object"
       },
+      "ReaderLog": {
+        "description": "One AI reader of a compile (live test 2026-11-30 BUG-15): its role (\"reader 1\",\n\"reader 2\", \"tie-breaker\"), the label its votes carry, its host and model, and the\nmodel requests it sent. calls counts every request, retries included; retries a\nrequest sent again after a server error or time-out; errors every request that\nfailed (a provider error or an answer that could not be read); timeouts the\nerrors that hit the time limit. prompt_tokens, completion_tokens and tokens (the\ntotal) sum the \"usage\" the host sent with its replies, answers that failed to\nparse included; each is None when the host gave no such count (BUG-15).",
+        "properties": {
+          "calls": {
+            "default": 0,
+            "title": "Calls",
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "retries": {
+            "default": 0,
+            "title": "Retries",
+            "type": "integer"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "timeouts": {
+            "default": 0,
+            "title": "Timeouts",
+            "type": "integer"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "required": [
+          "role",
+          "label",
+          "host",
+          "model"
+        ],
+        "title": "ReaderLog",
+        "type": "object"
+      },
       "ReaderScore": {
         "description": "One model's measured score as a reader (step 6): over the answer-key bills,\nmodel-field rules found exactly and model-field rules written wrong.",
         "properties": {
@@ -5986,6 +6361,18 @@
       "Rule": {
         "additionalProperties": false,
         "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "const": "default",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
           "basis": {
             "default": "source",
             "enum": [
@@ -6270,7 +6657,8 @@
             "default": "values",
             "enum": [
               "values",
-              "readers"
+              "readers",
+              "review"
             ],
             "title": "Kind",
             "type": "string"
@@ -6593,6 +6981,17 @@
             "title": "File",
             "type": "string"
           },
+          "file_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Sha256"
+          },
           "hash": {
             "title": "Hash",
             "type": "string"
@@ -6661,6 +7060,20 @@
             "title": "Beta Sweep Status",
             "type": "string"
           },
+          "bill_permits_median": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Bill Permits Median",
+            "type": "object"
+          },
+          "bps_anchors": {
+            "items": {
+              "$ref": "#/components/schemas/BpsAnchor"
+            },
+            "title": "Bps Anchors",
+            "type": "array"
+          },
           "demand_limited_labels": {
             "items": {
               "type": "string"
@@ -6679,8 +7092,40 @@
             "title": "Label",
             "type": "string"
           },
+          "legacy_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Model"
+          },
+          "level_means": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LevelMeans"
+            },
+            "title": "Level Means",
+            "type": "object"
+          },
           "manifest": {
             "$ref": "#/components/schemas/RunManifest"
+          },
+          "missing_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/MissingInput"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "not_modeled": {
+            "items": {
+              "$ref": "#/components/schemas/NotModeled"
+            },
+            "title": "Not Modeled",
+            "type": "array"
           },
           "stale": {
             "title": "Stale",
@@ -12828,7 +13273,7 @@
     },
     "/api/projects/{project_id}/runs/{run_id}/counties": {
       "get": {
-        "description": "Return the county results of one of the run's scenarios.",
+        "description": "Return the county results of one of the run's scenarios, each with its\nCensus county name (J3 BUG-32 (8)).",
         "operationId": "get_counties_api_projects__project_id__runs__run_id__counties_get",
         "parameters": [
           {
@@ -12865,7 +13310,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/CountyResult"
+                    "$ref": "#/components/schemas/CountyRow"
                   },
                   "title": "Response Get Counties Api Projects  Project Id  Runs  Run Id  Counties Get",
                   "type": "array"

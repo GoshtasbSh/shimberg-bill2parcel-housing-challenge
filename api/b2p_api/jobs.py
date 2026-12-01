@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Annotated, Literal, NoReturn, cast
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 from b2p_api import exposure, supervisor
 from b2p_api.app import ApiError, Refusal, Settings, add_redaction
@@ -42,11 +42,13 @@ CRASHED = "Something went wrong on the server; the log has details."
 UNREADABLE = "job record unreadable"
 ENDED = "This job has already ended."
 NOT_CANCELLABLE = (
-    "Only a queued job, a running run or a running clauses pre-bake can be cancelled."
+    "Only a queued job, a running run, a running draft or a running clauses pre-bake "
+    "can be cancelled."
 )
 # A running job of these kinds can be cancelled: a run kills its child; a clauses
-# pre-bake (V25 WP3) also stops before its next level.
-CANCELLABLE: frozenset[str] = frozenset({"run", "clauses"})
+# pre-bake (V25 WP3) also stops before its next level; a compile (live test
+# 2026-11-30 BUG-14) stops before its next model request.
+CANCELLABLE: frozenset[str] = frozenset({"run", "clauses", "compile"})
 CANCEL_WAIT_S = 30.0  # after the group is killed, the worker ends the job well within
 # stop(): once a run's group is dead the worker ends the job (done when the result
 # line came) within milliseconds. estimate: 5 s, the same as KILL_GRACE_S; past it
@@ -78,6 +80,24 @@ class JobStep(BaseModel):
     detail: str
     elapsed_s: float
     state: Literal["running", "done", "failed"]
+    # BUG-14 (2026-11-30): when a running step started (perf_counter), never saved;
+    # a read of the job fills elapsed_s from it, so the seconds tick while it runs.
+    _started: float | None = PrivateAttr(default=None)
+
+
+class JobProgress(BaseModel):
+    """Live progress of a running job (BUG-14, 2026-11-30), held in memory only.
+
+    stage: what the job does now ("reading", "tie-break", ...); unit: what done and
+    total count ("pieces"); total None when not known yet; requests: model requests
+    sent so far (every reader); on_stop: what stays if the user stops the job now."""
+
+    stage: str
+    unit: str
+    done: int
+    total: int | None
+    requests: int = 0
+    on_stop: str = ""
 
 
 class JobProcess(BaseModel):
@@ -117,6 +137,10 @@ class Job(BaseModel):
     # one data/current named at submit, plus those its run draft pins. b2p data gc
     # keeps them while the job is queued or running (retention._job_pins).
     pins: list[str] = []
+    # BUG-14 (2026-11-30): live progress while running (see JobProgress) and True
+    # from the moment a running job is asked to stop until it ends.
+    progress: JobProgress | None = None
+    stopping: bool = False
 
 
 Work = Callable[["JobContext"], dict[str, str]]
@@ -129,6 +153,16 @@ def _now() -> dt.datetime:
 def _no_job(job_id: str) -> Refusal:
     shown = job_id if JOB_ID_RE.fullmatch(job_id) else "that id"
     return Refusal(404, "no_job", f"There is no job {shown}.")
+
+
+def _live(job: Job) -> Job:
+    """A copy of job whose running steps show the seconds since they started."""
+    out = job.model_copy(deep=True)
+    now = time.perf_counter()
+    for step, mine in zip(out.steps, job.steps, strict=True):
+        if step.state == "running" and mine._started is not None:
+            step.elapsed_s = round(now - mine._started, 3)
+    return out
 
 
 def _end_failed(job: Job, error: ApiError) -> None:
@@ -550,8 +584,9 @@ class JobRunner:
             self._owner[job_id] = user
 
     def _read(self, job: Job) -> Job:
-        """Copy a job and fill its position; the caller holds the lock."""
-        out = job.model_copy(deep=True)
+        """Copy a job and fill its position and the live seconds of a running step;
+        the caller holds the lock."""
+        out = _live(job)
         if job.state == "queued" and job.id in self._queued:
             ahead = self._queued.index(job.id)
             out.position = ahead + 1 + (1 if self._running is not None else 0)
@@ -576,7 +611,7 @@ class JobRunner:
             for job in self._jobs.values():
                 if project_id is not None and job.project_id != project_id:
                     continue
-                copy = job.model_copy(deep=True)
+                copy = _live(job)
                 if job.state == "queued" and job.id in index:
                     copy.position = index[job.id] + 1 + busy
                 out.append(copy)
@@ -608,6 +643,7 @@ class JobRunner:
             if job.kind not in CANCELLABLE:
                 raise Refusal(409, "not_cancellable", NOT_CANCELLABLE)
             self._cancel.add(job.id)
+            job.stopping = True
             child = self._children.get(job.id)
 
         try:
@@ -694,6 +730,7 @@ class JobRunner:
             def finish(job: Job) -> None:
                 nonlocal cancelled, error
                 self._running = None
+                job.stopping = False
                 if job.state != "running":
                     return  # stop() gave up waiting and ended it server_stopped
                 # A cancel or stop that lost the race with a finished run keeps it
@@ -738,8 +775,9 @@ class JobContext:
         new = JobStep(
             name=name, count=count, detail=detail, elapsed_s=0.0, state="running"
         )
-        self._runner._change(self.job_id, lambda j: j.steps.append(new))
         start = time.perf_counter()
+        new._started = start
+        self._runner._change(self.job_id, lambda j: j.steps.append(new))
         state: Literal["done", "failed"] = "failed"
         try:
             yield
@@ -749,6 +787,7 @@ class JobContext:
 
             def end(_: Job) -> None:
                 new.elapsed_s, new.state = elapsed, state
+                new._started = None
 
             self._runner._change(self.job_id, end)
 
@@ -812,6 +851,50 @@ class JobContext:
                 running[-1].detail = detail
 
         self._runner._change(self.job_id, change)
+
+    def progress(
+        self,
+        *,
+        stage: str,
+        unit: str,
+        done: int,
+        total: int | None,
+        on_stop: str | None = None,
+    ) -> None:
+        """Set the job's live progress in memory (BUG-14): no save, so a call per
+        piece costs a lock and a few assignments. The request count and on_stop
+        text carry over unless given."""
+        runner = self._runner
+        with runner._lock:
+            job = runner._jobs.get(self.job_id)
+            if job is None:
+                return
+            old = job.progress
+            job.progress = JobProgress(
+                stage=stage,
+                unit=unit,
+                done=done,
+                total=total,
+                requests=0 if old is None else old.requests,
+                on_stop=(old.on_stop if old is not None else "")
+                if on_stop is None
+                else on_stop,
+            )
+
+    def count_request(self) -> int:
+        """Count one model request on the job's live progress (in memory) and
+        return the count so far."""
+        runner = self._runner
+        with runner._lock:
+            job = runner._jobs.get(self.job_id)
+            if job is None:
+                return 0
+            if job.progress is None:
+                job.progress = JobProgress(
+                    stage="starting", unit="", done=0, total=None
+                )
+            job.progress.requests += 1
+            return job.progress.requests
 
     def add_step(self, name: str, elapsed_s: float) -> None:
         """Record a finished step measured elsewhere (an engine timing line)."""

@@ -20,31 +20,31 @@ export const MODEL_EQUATIONS: readonly ModelEquation[] = [
     "title": "Margin of each building option",
     "formula": "g = RLV / acquisition - 1",
     "body": "Residual land value of the option over what the lot costs to buy. An ADU keeps the house, so it reads g_ADU = RLV / total ADU cost.",
-    "source": "AMENDMENT-A1 A1-5a row 2; Terner Center, Casey et al. 2022, p.12 and fn 24 (team lead, 2026-11-11). ADU margin: g_ADU = RLV / total ADU cost: design choice, no published source (estimate)"
+    "source": "Casey, Metcalf, Garcia, Tiu and Romem (2022) Modeling New Housing Supply in Los Angeles: Simulations from the Terner Housing Policy Dashboard, Terner Center brief, October 2022, p.12 (residual land value to land value ratio, RLVLV) and endnote 24 p.22 (that land value is the cost of buying the property, land and improvements); https://ternercenter.berkeley.edu/wp-content/uploads/2022/10/Dashboard-Brief-Final.pdf (accessed 2026-11-30). Here g = RLVLV - 1, the same ranking; ADU margin g_ADU = RLV / total ADU cost: design choice, no published source (estimate)"
   },
   {
     "title": "Every allowed option weighs in",
     "formula": "v_i = alpha[class of i] + beta x g_i over the allowed options; z = log sum_i exp(v_i)",
     "body": "Each lot weighs every option it may build, the better margins more (choice scale 1); z, the log-sum of those weights, is the lot's overall pull to build.",
-    "source": "D-1.1 option rule smooth_max@2.0.0 (validation/protocol.yaml methods_default): design choice, no published source"
+    "source": "Train (2009) Discrete Choice Methods with Simulation, 2nd ed., ch. 3, eq. 3.6 p.36: the logit choice probability; https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf (accessed 2026-11-30); Train (2009) ch. 3, eq. 3.10 p.55: the log-sum ln(sum_j exp(V_j)), the expected value of the best option; https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf (accessed 2026-11-30); Waddell (2003) UrbanSim technical report, p.28 and section 5.4 p.39: logit with a no-development option (no link recorded)"
   },
   {
     "title": "Chance of a permit each year, over all options",
     "formula": "P = logistic(z + shock)",
     "body": "A yearly hazard per lot. alpha is fitted per draw to Census Building Permits Survey counts by class; beta is the registered point 0 with a labelled sweep, and never below 0.",
-    "source": "D-1.1, D-1.39; smooth_max@2.0.0; A1-5a row 3: Train (2009) Discrete Choice Methods with Simulation, eq. 3.6 p.36"
+    "source": "Train (2009) Discrete Choice Methods with Simulation, 2nd ed., ch. 3, eq. 3.6 p.36: the logit choice probability; https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf (accessed 2026-11-30) (two outcomes: build or not); alpha fitted to U.S. Census Bureau, Building Permits Survey, annual county files co{YYYY}a.txt, https://www2.census.gov/econ/bps/County/"
   },
   {
     "title": "Homes over five years, shared across options",
-    "formula": "units_5 = (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), capped by the demand ceiling",
+    "formula": "units_5 = (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), capped by the demand ceiling; ADUs_5 = (1 - (1 - P_adu)^5) x (1 - P)^5 per eligible lot",
     "body": "A lot develops at most once at a constant yearly chance; its expected homes are shared across its options by their weights, each share to its option's class. ADUs are their own class and never enter the permit sum or the ceiling.",
-    "source": "D-1.1, D-1.14, D-1.41; smooth_max@2.0.0; A1-5a row 4: Jenkins (2005) Survival Analysis notes, eq. 2.48 p.20"
+    "source": "Jenkins (2005) Survival Analysis lecture notes, eq. 2.48 p.20: at most one event at a constant yearly hazard (no link recorded); ADU rate: City of Gainesville Affordable Housing Advisory Committee, Incentives and Recommendations Report 2025 p.9 (83 ADU applications, 44 with a certificate of occupancy, June 2021 to October 2025), https://www.gainesvillefl.gov/files/assets/public/v/1/housing-amp-community-development/irr-2025-oct29-2025-ahac.pdf, and 2023 p.9, https://www.gainesvillefl.gov/files/assets/public/v/1/housing-amp-community-development/documents/irr-2023-final.pdf (accessed 2026-11-16)"
   },
   {
     "title": "The bill's effect",
     "formula": "effect = homes(bill) - homes(today)",
     "body": "Bill minus today on the same model runs with the same inputs, so the difference is not run-to-run noise.",
-    "source": "D-1.1 (bill effect on the same model runs), D-4.5"
+    "source": "Design choice, no published source: bill and today run on the same model runs with the same inputs (paired runs)"
   }
 ];
 
@@ -56,18 +56,18 @@ export const METHOD_ROWS: readonly MethodRow[] = [
     "status": "design choice, no published source",
     "default": false,
     "backtested": false,
-    "citation": "",
-    "formula": "pick = argmax_i g_i (first slot on ties); P = logistic(alpha[class of pick] + shock + beta x g_pick) (A1-5a row 3, binary logit); units = units_pick x (1 - (1 - P)^5) (A1-5a row 4)",
+    "citation": "Design choice, no published source (the pick of one option); Train (2009) Discrete Choice Methods with Simulation, 2nd ed., ch. 3, eq. 3.6 p.36: the logit choice probability; https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf (accessed 2026-11-30); Jenkins (2005) Survival Analysis lecture notes, eq. 2.48 p.20: at most one event at a constant yearly hazard (no link recorded)",
+    "formula": "pick = argmax_i g_i (first slot on ties); P = logistic(alpha[class of pick] + shock + beta x g_pick) (binary logit); units = units_pick x (1 - (1 - P)^5)",
     "gloss": "Each lot builds at most one option: the one with the best margin in that simulated future."
   },
   {
     "slot": "option_rule",
     "method": "smooth_max",
     "version": "2.0.0",
-    "status": "design choice, no published source",
+    "status": "sourced",
     "default": true,
     "backtested": false,
-    "citation": "",
+    "citation": "Train (2009) Discrete Choice Methods with Simulation, 2nd ed., ch. 3, eq. 3.6 p.36: the logit choice probability; https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf (accessed 2026-11-30); Train (2009) ch. 3, eq. 3.10 p.55: the log-sum ln(sum_j exp(V_j)), the expected value of the best option; https://eml.berkeley.edu/books/choice2nd/Ch03_p34-75.pdf (accessed 2026-11-30); Waddell (2003) UrbanSim technical report, p.28 and section 5.4 p.39: logit with a no-development option (no link recorded); Jenkins (2005) Survival Analysis lecture notes, eq. 2.48 p.20: at most one event at a constant yearly hazard (no link recorded)",
     "formula": "v_i = alpha[class of i] + beta x g_i over the valid options; P = logistic(log sum_i exp(v_i) + shock) (choice scale 1, estimate); units = (1 - (1 - P)^5) x sum_i share_i units_i, share = softmax(v), each share to its option's class",
     "gloss": "Each lot's chance of building weighs every allowed option, the better ones more; its homes are shared across those options."
   },
@@ -89,7 +89,7 @@ export const METHOD_ROWS: readonly MethodRow[] = [
     "status": "sourced",
     "default": true,
     "backtested": false,
-    "citation": "BEBR Estimates of Population 2025 p.6 (P = H x PPH + GQ); Census HVS definitions p.5; CRS IN12628 (2025) p.1",
+    "citation": "Ceiling: team estimate, not a BEBR figure: ceiling_units_per_year = (BEBR medium projection 2030 - BEBR estimate 2025) / 5 / average household size 2025; Alachua (314,600 - 298,485) / 5 / 2.32 = 1,389.2 units per year; Floor: never below the Census BPS permits of the 5 years before the run start; for Alachua (2021-2025) that floor is above the estimate, so the floor sets the Alachua ceiling. Each run's Results page shows the permits it read, with the Census files; BEBR (2026) Bulletin 203, Projections of Florida Population by County 2030-2050, with Estimates for 2025, https://bebr.ufl.edu/wp-content/uploads/2026/02/projections_2026.xlsx, and BEBR (2025) Bulletin 202 households, https://bebr.ufl.edu/wp-content/uploads/2025/12/households_2025.xlsx (checked 2026-10-04); U.S. Census Bureau, Building Permits Survey, annual county files co{YYYY}a.txt, https://www2.census.gov/econ/bps/County/; BEBR Estimates of Population 2025 p.6: the identity population = households x persons per household + group quarters (identity only, not the ceiling); Congressional Research Service IN12628 (2025) p.1 (background only)",
     "formula": "capped = min(total, ceiling), applied to the five-year sum",
     "gloss": "New homes are capped at what projected household growth can absorb, never below permits already observed."
   },

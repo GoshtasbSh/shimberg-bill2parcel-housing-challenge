@@ -75,6 +75,15 @@ def test_a_2x_run_takes_the_registered_file_and_equals_the_engine_run(
     detail = client.get(f"/api/projects/{pid}/runs/{run_id}").json()
     inputs = [i for i in detail["manifest"]["inputs"] if i["role"] == "fitted"]
     assert [(i["key"], i["sha256"]) for i in inputs] == list(want.items())
+    # Live test 2026-11-30 BUG-30 (J3): the run's methods are the ones the Methods
+    # tab marks default, and a 2.x run carries no legacy stamp
+    shown = {
+        r["slot"]: f"{r['id']}@{r['version']}"
+        for r in client.get("/api/methods").json()["methods"]
+        if r["default"]
+    }
+    assert detail["manifest"]["methods"] == shown
+    assert detail["legacy_model"] is None
     rules = committed_path(s, store.read_project(s, pid), "1.0.0")
     engine = run_simulation(
         list(s.counties), [str(rules)], tmp_path / "engine", draws=DRAWS, seed=SEED,

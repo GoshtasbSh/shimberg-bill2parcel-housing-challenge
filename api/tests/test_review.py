@@ -289,7 +289,12 @@ def test_approve_pending_approves_each_untouched_rule_by_default_and_says_so(
     assert by_id["r002"].status == "rejected"
     for n in range(3, 7):
         rule = by_id[f"r00{n}"]
-        assert rule.status == "approved" and rule.reviewer == WHO
+        # BUG-26 (2026-11-30): marked default, no reviewer named for it.
+        assert (rule.status, rule.approval, rule.reviewer) == (
+            "approved",
+            "default",
+            None,
+        )
         assert (rule.note or "").endswith(
             "approved by default at commit (no reviewer action)"
         )
@@ -335,6 +340,33 @@ def test_commit_after_all_rules_are_reviewed_writes_an_immutable_version_file(
     assert client.get(f"/api/projects/{pid}/rules").json() == [version]
     assert client.get(f"/api/projects/{pid}/rules/1.0.0").json()["version"] == "1.0.0"
     assert review.committed_path(settings, store.read_project(settings, pid)) == path
+
+
+def test_the_version_record_holds_the_sha256_of_the_file_bytes(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    import hashlib
+
+    review_all(client, pid)
+    version = commit(client, pid, "1.0.0").json()
+    path = store.project_dir(settings, pid) / version["file"]
+    assert version["file_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert (
+        store.read_project(settings, pid).rules_versions[0].file_sha256
+        == (version["file_sha256"])
+    )
+
+
+def test_a_version_record_saved_without_file_sha256_loads_as_none() -> None:
+    old = {
+        "version": "1.0.0",
+        "hash": "a",
+        "file": "rules/x-1.0.0.yaml",
+        "note": "n",
+        "committed_at": "2026-11-01T00:00:00Z",
+        "reviewer": None,
+    }
+    assert store.RulesVersion.model_validate(old).file_sha256 is None
 
 
 def test_the_committed_file_has_the_new_version_and_a_changelog_entry_and_loads_with_load_rules(  # noqa: E501
@@ -603,3 +635,170 @@ def test_the_parking_cut_takes_its_distance_column(
         "walk_dist_m",
         402.336,
     )
+
+
+# Live test 2026-11-30 BUG-25 item 5: an edit (or approval) may carry a reason; it is
+# kept on the rule with the reviewer and time, and the committed changelog names it.
+def test_an_edit_reason_is_stored_on_the_rule_and_in_the_committed_changelog(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    response = patch(
+        client, pid, "r002", action="edit", value=650, reason="the bill says 650"
+    )
+    assert response.status_code == 200, response.text
+    rule = rule_of(response.json(), "r002")
+    assert rule["note"].endswith("reviewer edited: the bill says 650")
+    assert rule["reviewer"] == WHO and rule["reviewed_at"] is not None
+    same = rule_of(draft(client, pid), "r003")["value"]
+    plain = patch(client, pid, "r003", action="edit", value=same)
+    assert plain.status_code == 200, plain.text
+    assert "reviewer edited" not in (rule_of(plain.json(), "r003")["note"] or "")
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 201, response.text
+    rf = load_rules(store.project_dir(settings, pid) / response.json()["file"])
+    assert rf.changelog[-1].note.endswith(
+        f"; reasons: r002 edited by {WHO}: the bill says 650"
+    )
+
+
+# Live test 2026-11-30 BUG-26: default approval is marked as such with no reviewer;
+# the committed versions carry one changelog lineage; a version file a crashed commit
+# left behind (never recorded) is replaced on retry, not refused; a commit held by
+# rules flagged for review says what to do.
+def test_a_rule_approved_by_default_names_no_reviewer_and_no_review_time(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    assert patch(client, pid, "r001", action="approve").status_code == 200
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 201, response.text
+    rf = load_rules(store.project_dir(settings, pid) / response.json()["file"])
+    by_id = {r.id: r for r in rf.rules}
+    assert (by_id["r001"].approval, by_id["r001"].reviewer) == (None, WHO)
+    for n in range(2, 7):
+        rule = by_id[f"r00{n}"]
+        assert (rule.status, rule.approval) == ("approved", "default")
+        assert (rule.reviewer, rule.reviewed_at) == (None, None)
+    assert response.json()["reviewer"] == WHO  # the commit names who committed
+
+
+def test_a_later_version_carries_the_changelog_of_the_versions_before_it(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    review_all(client, pid)
+    assert commit(client, pid, "1.0.0", note="first").status_code == 201
+    assert patch(client, pid, "r002", action="edit", value=650).status_code == 200
+    second = commit(client, pid, "1.1.0", note="second")
+    assert second.status_code == 201, second.text
+    rf = load_rules(store.project_dir(settings, pid) / second.json()["file"])
+    assert [e.version for e in rf.changelog][-2:] == ["1.0.0", "1.1.0"]
+    assert [e.note for e in rf.changelog][-2:] == ["first", "second"]
+    assert len({(e.version, e.note) for e in rf.changelog}) == len(rf.changelog)
+
+
+def test_a_version_file_left_by_a_crashed_commit_is_replaced_on_retry(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    review_all(client, pid)
+    rules = store.project_dir(settings, pid) / "rules"
+    rules.mkdir()
+    orphan = rules / f"{pid}-1.0.0.yaml"
+    orphan.write_text("half a file", encoding="utf-8")
+    orphan.chmod(0o444)
+    response = commit(client, pid, "1.0.0")
+    assert response.status_code == 201, response.text
+    assert load_rules(orphan).version == "1.0.0"
+    assert [v["version"] for v in client.get(f"/api/projects/{pid}/rules").json()] == [
+        "1.0.0"
+    ]
+
+
+def test_a_commit_held_by_rules_flagged_for_review_says_approve_edit_or_reject(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    from b2p.compiler.answer import NEEDS_REVIEW
+
+    view = draft(client, pid)
+    log = view["rules_file"]["changelog"]
+    log[0]["note"] = log[0]["note"] + f" {review.PIECES_NOTE}v7"
+    change_draft(
+        settings, pid, _file={"changelog": log}, r003={"note": f"{NEEDS_REVIEW}: a ban"}
+    )
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "rules_conflict"
+    assert "approve, edit or reject each flagged rule" in body["reason"]
+
+
+# J10 round 2 (2026-11-30): any person action clears a default approval; an edit
+# reason keeps its own ";"; a later version lists only the reasons given since the
+# version before it.
+def test_a_person_acting_on_a_default_approved_rule_clears_the_default_mark(
+    client: TestClient, pid: str
+) -> None:
+    assert commit(client, pid, "1.0.0", approve_pending=True).status_code == 201
+    assert rule_of(draft(client, pid), "r003")["approval"] == "default"
+    rejected = patch(client, pid, "r003", action="reject", reason="wrong")
+    assert rejected.status_code == 200, rejected.text
+    rule = rule_of(rejected.json(), "r003")
+    assert (rule["status"], rule.get("approval")) == ("rejected", None)
+    approved = patch(client, pid, "r004", action="approve")
+    assert approved.status_code == 200, approved.text
+    rule = rule_of(approved.json(), "r004")
+    assert (rule["status"], rule.get("approval"), rule["reviewer"]) == (
+        "approved",
+        None,
+        WHO,
+    )
+
+
+def test_an_edit_reason_with_a_semicolon_reaches_the_changelog_whole(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    why = "the bill says 650; see s.4"
+    assert (
+        patch(client, pid, "r002", action="edit", value=650, reason=why).status_code
+        == 200
+    )
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 201, response.text
+    rf = load_rules(store.project_dir(settings, pid) / response.json()["file"])
+    assert rf.changelog[-1].note.endswith(f"r002 edited by {WHO}: {why}")
+
+
+def test_a_later_version_lists_only_the_edit_reasons_given_since_the_last(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    assert (
+        patch(client, pid, "r002", action="edit", value=650, reason="old").status_code
+        == 200
+    )
+    assert commit(client, pid, "1.0.0", approve_pending=True).status_code == 201
+    assert (
+        patch(client, pid, "r004", action="edit", value=3, reason="new").status_code
+        == 200
+    )
+    second = commit(client, pid, "1.1.0", approve_pending=True)
+    assert second.status_code == 201, second.text
+    rf = load_rules(store.project_dir(settings, pid) / second.json()["file"])
+    last = rf.changelog[-1].note
+    assert f"r004 edited by {WHO}: new" in last
+    assert "r002" not in last
+
+
+# J10 final round (2026-11-30): only an edit that carried a reason lists one; a later
+# edit with no reason never repeats an older reason or a reject reason.
+def test_an_edit_without_a_reason_lists_no_older_reason(
+    client: TestClient, settings: Settings, pid: str
+) -> None:
+    assert (
+        patch(client, pid, "r002", action="edit", value=650, reason="A").status_code
+        == 200
+    )
+    assert patch(client, pid, "r002", action="reject", reason="B").status_code == 200
+    assert patch(client, pid, "r002", action="edit", value=700).status_code == 200
+    response = commit(client, pid, "1.0.0", approve_pending=True)
+    assert response.status_code == 201, response.text
+    rf = load_rules(store.project_dir(settings, pid) / response.json()["file"])
+    assert "r002 edited" not in rf.changelog[-1].note
+    assert "reasons:" not in rf.changelog[-1].note

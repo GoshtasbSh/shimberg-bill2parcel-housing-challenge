@@ -6,11 +6,12 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { BillLine, CompileLog, DraftView, Rule, RuleOptions } from "../api/workbench";
 import { FIGMA_ICONS } from "../kit/figma-icons";
-import { type Choice, type ConflictItem, decisionCount, excerptMarks, excerptsOf, opWords, type QuestionView, type RuleState, ruleState, shortClause, type Step } from "./byQuestion";
+import { type Choice, type ConflictItem, decisionCount, reviewReasons, excerptMarks, excerptsOf, opWords, type QuestionView, type RuleState, ruleState, shortClause, type Step } from "./byQuestion";
+import { NEW_COPY } from "./copy";
 import { fieldWords } from "./ScrollReview";
 
 export const STATE: Record<RuleState, { label: string; icon: keyof typeof FIGMA_ICONS; why: string }> = {
-  conflict: { label: "Conflict", icon: "alert", why: "the AI gave different values: pick, combine or keep all" },
+  conflict: { label: "Conflict", icon: "alert", why: "the AI gave different values, or the code holds a rule for a person: keep one, keep all, or combine when two quotes are halves of one sentence; never approved by default" },
   check: { label: "Needs check", icon: "alert", why: "the code could not confirm it" },
   dflt: { label: "Not reviewed", icon: "circle-dashed", why: "nobody looked yet: approved by default at commit unless you edit or reject it" },
   ok: { label: "Approved", icon: "check-circle", why: "a person approved it" },
@@ -48,7 +49,11 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
  *  says how many decisions its rules make (two rules that disagree are one decision). */
 export function stateParts(q: QuestionView): Array<[RuleState, string]> {
   const words: Record<RuleState, (n: number) => string> = {
-    conflict: (n) => `${n} in conflict${q.conflicts.length ? ` (${plural(q.conflicts.length, "decision", "decisions")})` : ""}`,
+    conflict: (n) => {
+      // A rule in a conflict owned by another question names that question, so the counts here and in the sidebar agree (BUG-25).
+      const parts = [...(q.conflicts.length ? [plural(q.conflicts.length, "decision", "decisions")] : []), ...new Set(q.elsewhere.map((e) => `decided in ${e.ownerName}`))];
+      return `${n} in conflict${parts.length ? ` (${parts.join(", ")})` : ""}`;
+    },
     check: (n) => `${n} ${n === 1 ? "needs" : "need"} a check`,
     dflt: (n) => `${n} approved by default`,
     ok: (n) => `${n} approved`,
@@ -133,6 +138,8 @@ type Props = {
   whyId: string;
   reviewerField: React.ReactNode;
   commit: React.ReactNode;
+  /** The id of the "Blocked: n decisions left" line, so a disabled Commit can point at it. */
+  blockedId?: string;
   notice: React.ReactNode;
   onAct: (ruleId: string, act: "edit" | "reject") => void;
   onApprove: (ruleIds: string[]) => void;
@@ -157,19 +164,31 @@ function ConflictCard({ c, props }: { c: ConflictItem; props: Props }): React.JS
   const off = !props.canAct || props.busy;
   const why = props.canAct ? undefined : props.whyId;
   const chosen = c.choices.find((x) => x.id === pick) ?? null;
+  // Keep one of several rejects the others: ask first, naming them (BUG-25 (2)); Combine and a single rule's choice write at once.
+  const [asking, setAsking] = useState<Choice | null>(null);
   const use = (x: Choice): void => {
+    setAsking(null);
     if (x.combine) props.onCombine(x.combine.rule, x.combine.value, x.combine.unit, x.drop);
     else props.onDecide(x.keep, x.drop);
   };
+  const tryUse = (x: Choice): void => (x.drop.length && x.keep.length && !x.combine ? setAsking(x) : use(x));
+  const byId = new Map(c.rules.map((r) => [r.id, r]));
+  const dropped = (x: Choice): string => [...new Set(x.drop.map((id) => shortClause(byId.get(id)?.citation?.clause ?? "")).filter(Boolean))].join(" · ");
   const where = [...new Set(c.rules.map((r) => shortClause(r.citation?.clause ?? "")))].join(" · ");
   return (
     <section className="wq-conf" role="group" aria-labelledby={headId}>
       <header className="wq-confh">
         <h4 id={headId}>{fieldWords(c.field)}</h4>
         <span className="wq-chip">{where}</span>
-        <Badge s="conflict" />
+        <Badge s="conflict" text={c.kind === "review" ? "Needs a person" : undefined} />
       </header>
       {c.kind === "readers" ? <p className="wq-confnote">Only one of the two AI readers found this rule, and the tie-breaker did not confirm it.</p> : null}
+      {c.kind === "review" ? <p className="wq-confnote">The code holds this rule for a person: it is never approved by default. Read the quote, then approve, edit or reject it.</p> : null}
+      {c.reasons.length ? (
+        <ul className="wq-reasons" aria-label="Why a person must check it">
+          {c.reasons.map((x) => <li key={x}>{x}</li>)}
+        </ul>
+      ) : null}
       <fieldset className="wq-choices">
         <legend className="sr">Choose how to settle {fieldWords(c.field)}</legend>
         {c.choices.map((x) => (
@@ -186,9 +205,19 @@ function ConflictCard({ c, props }: { c: ConflictItem; props: Props }): React.JS
         ))}
       </fieldset>
       <div className="wq-acts">
-        <button type="button" className="btn primary m" disabled={off || !chosen} aria-describedby={why} onClick={() => chosen && use(chosen)}>Use this choice</button>
+        <button type="button" className="btn primary m" disabled={off || !chosen} aria-describedby={why} onClick={() => chosen && tryUse(chosen)}>Use this choice</button>
         <button type="button" className="btn ghost m" disabled={off} aria-describedby={why} onClick={() => props.onAct(c.rules[0].id, "edit")}>Edit by hand</button>
+        {props.canAct ? null : <span className="wq-need">{NEW_COPY.needReviewer}</span>}
       </div>
+      {asking ? (
+        <div className="wq-confirm" role="alert">
+          <p>{`This rejects ${asking.drop.join(", ")}${dropped(asking) ? ` (${dropped(asking)})` : ""}. Rules from other clauses may apply to different cases: keep all if so.`}</p>
+          <div className="wq-acts">
+            <button type="button" className="btn primary m" disabled={off} aria-describedby={why} onClick={() => use(asking)}>{`Reject ${asking.drop.join(", ")} and keep ${asking.keep.join(", ")}`}</button>
+            <button type="button" className="btn ghost m" onClick={() => setAsking(null)}>Back</button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -265,6 +294,7 @@ export function QuestionReview(props: Props): React.JSX.Element {
   const blocked = q ? q.conflicts.length + q.counts.check : 0;
   const fields = q ? [...new Set(q.rules.map((r) => r.field))] : [];
   const noRule = (log?.no_rule ?? []).filter((n) => n.word_net);
+  const reviewIds = new Set(q ? q.conflicts.filter((c) => c.kind === "review").flatMap((c) => c.rules.map((r) => r.id)) : []);
   return (
     <div className="wq">
       <section className="wq-bar" aria-label="Review rules">
@@ -284,7 +314,7 @@ export function QuestionReview(props: Props): React.JSX.Element {
           <div className="wq-who">{props.reviewerField}</div>
           <div className="wq-commit">
             {props.commit}
-            {decisions.total ? <p className="wq-blocked">{`Blocked: ${plural(decisions.total, "decision", "decisions")} left (${plural(decisions.conflicts, "conflict", "conflicts")}, ${plural(decisions.checks, "check", "checks")})`}</p> : null}
+            {decisions.total ? <p className="wq-blocked" id={props.blockedId}>{`Blocked: ${plural(decisions.total, "decision", "decisions")} left (${plural(decisions.conflicts, "conflict", "conflicts")}, ${plural(decisions.checks, "check", "checks")})`}</p> : null}
           </div>
         </div>
         {props.notice}
@@ -295,7 +325,8 @@ export function QuestionReview(props: Props): React.JSX.Element {
             <p className="wq-over">{`Step ${stepNo} · ${STEPS[stepNo - 1]?.label ?? ""} · Question ${index} of ${questions.length}`}</p>
             <header className="wq-head">
               <h2 id="wq-title">{q.info.dimension}</h2>
-              {q.state === "decide" ? <Badge s="conflict" text={plural(blocked, "decision", "decisions")} /> : q.state === "lookover" ? <Badge s="dflt" text={`${q.counts.dflt} approved by default`} /> : q.state === "done" ? <Badge s="ok" text="Every rule decided" /> : null}
+              {q.state === "decide" ? <Badge s="conflict" text={plural(blocked, "decision", "decisions")} /> : q.state === "lookover" && q.counts.dflt ? <Badge s="dflt" text={`${q.counts.dflt} approved by default`} /> : q.state === "done" ? <Badge s="ok" text="Every rule decided" /> : null}
+              {q.elsewhere.length ? <Badge s="conflict" text={`${plural(q.elsewhere.length, "conflict", "conflicts")} decided in another question`} /> : null}
             </header>
             {q.info.ask ? <p className="wq-ask">{`Asked of every piece: “${q.info.ask}”`}</p> : null}
             {q.info.cites[0] ? <p className="wq-cite">{`Question source: ${q.info.cites[0].title}, ${q.info.cites[0].item}, ${q.info.cites[0].locator}`}</p> : null}
@@ -308,7 +339,15 @@ export function QuestionReview(props: Props): React.JSX.Element {
               <>
                 <section className="wq-card main" aria-labelledby="wq-c1">
                   <header className="wq-cardh"><h3 id="wq-c1">1  Final rules: what goes into the model</h3><span>one row per thing the bill sets; same values merged</span></header>
+                  {canAct ? null : <p className="wq-need">{NEW_COPY.needReviewer}</p>}
                   {q.conflicts.map((c) => <div key={c.key} {...hover(c.rules[0]?.id)}><ConflictCard c={c} props={props} /></div>)}
+                  {q.elsewhere.map((e) => (
+                    <div key={e.item.key} className="wq-away" {...hover(e.item.rules.find((r) => q.rules.includes(r))?.id)}>
+                      <Badge s="conflict" />
+                      <span>{`${e.item.rules.filter((r) => q.rules.includes(r)).map((r) => r.id).join(", ")} ${e.item.rules.filter((r) => q.rules.includes(r)).length === 1 ? "is" : "are"} in a conflict with ${e.item.rules.filter((r) => !q.rules.includes(r)).map((r) => r.id).join(", ")} on ${fieldWords(e.item.field)}, decided in the question ${e.ownerName}.`}</span>
+                      <button type="button" className="wq-btn" onClick={() => props.onSelect(e.owner)}>{`Decide it in ${e.ownerName}`}</button>
+                    </div>
+                  ))}
                   {q.rows.map((row) => {
                     const u = howUsed(row.field, options, notUsed, q);
                     const ids = row.rules.map((r) => r.id);
@@ -324,14 +363,15 @@ export function QuestionReview(props: Props): React.JSX.Element {
                         <div className={`wq-rowu${u.feeds ? " feeds" : ""}`}>{u.feeds ? <FIGMA_ICONS.engine size={14} aria-hidden="true" /> : null}<span>{u.text}</span></div>
                         <div className="wq-rows">
                           <Badge s={row.state} />
-                          {pend.length ? <button type="button" className="wq-btn" disabled={off} aria-describedby={why} onClick={() => props.onApprove(pend)} aria-label={`Approve ${ids.join(", ")}`}>Approve</button> : null}
+                          {pend.length ? <button type="button" className="wq-btn" disabled={off} aria-describedby={why} onClick={() => props.onApprove(pend)} aria-label={`Approve ${pend.join(", ")}`}>Approve</button> : null}
                         </div>
                       </div>
                     );
                   })}
                   <div className="wq-final">
                     <button type="button" className="btn primary m" disabled={off || blocked > 0 || pending.length === 0} aria-describedby={why} onClick={() => props.onApprove(pending)}>{`Finalize ${q.info.dimension}${pending.length ? ` (approves its ${pending.length} not-reviewed ${pending.length === 1 ? "rule" : "rules"})` : ""}`}</button>
-                    <span>{blocked ? `Unlocks once the ${blocked} ${blocked === 1 ? "decision is" : "decisions are"} made above.` : pending.length ? `Approves the ${pending.length} not-reviewed ${pending.length === 1 ? "rule" : "rules"} of this question.` : "Every rule of this question is decided."}</span>
+                    {canAct ? null : <span className="wq-need">{NEW_COPY.needReviewer}</span>}
+                    <span>{blocked ? `Unlocks once the ${blocked} ${blocked === 1 ? "decision is" : "decisions are"} made above.` : pending.length ? `Approves the ${pending.length} not-reviewed ${pending.length === 1 ? "rule" : "rules"} of this question.` : q.elsewhere.length ? `Its rules in conflict are decided in ${[...new Set(q.elsewhere.map((e) => e.ownerName))].join(", ")}.` : "Every rule of this question is decided."}</span>
                   </div>
                 </section>
 
@@ -352,13 +392,15 @@ export function QuestionReview(props: Props): React.JSX.Element {
                       <p className="wq-groupv">{opWords(rs[0])}<span>{`${fieldWords(rs[0].field)} · found in ${rs.length} ${rs.length === 1 ? "clause" : "clauses"}`}</span></p>
                       {rs.map((r) => {
                         const st = ruleState(r, held);
+                        const reasons = reviewReasons(r.note);
                         return (
                           <div key={r.id} className={`wq-find ${st}`} {...hover(r.id)}>
                             <code className="wq-fid">{r.id}</code>
                             <div className="wq-fbody">
                               <span className="wq-fclause">§ {r.citation?.clause ?? "no clause"}{r.citation?.line_start ? ` · lines ${r.citation.line_start} to ${r.citation.line_end ?? r.citation.line_start}` : ""}</span>
                               {r.evidence_quote ? <q>{r.evidence_quote}</q> : <em>No quote from the bill</em>}
-                              <span className="wq-fmeta"><Badge s={st} />{readers(r) ? <span className="wq-chip">{readers(r)}</span> : null}</span>
+                              {reasons.length && st !== "rej" ? <ul className="wq-reasons" aria-label={`Why a person must check ${r.id}`}>{reasons.map((x) => <li key={x}>{x}</li>)}</ul> : null}
+                              <span className="wq-fmeta"><Badge s={st} text={st === "conflict" && reviewIds.has(r.id) ? "Needs a person" : undefined} />{readers(r) ? <span className="wq-chip">{readers(r)}</span> : null}</span>
                             </div>
                             <div className="wq-facts">
                               <button type="button" className="wq-btn ghost" onClick={() => show(r.id)} aria-label={`Show in the bill: ${r.id}`}>Show in the bill</button>

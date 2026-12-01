@@ -35,7 +35,7 @@ from b2p.public import (
 )
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from b2p_api import store
 from b2p_api.app import (
@@ -134,12 +134,18 @@ def _evidence_bytes(evidence: Path, assumptions: Path) -> bytes:
 
 
 class Equation(BaseModel):
-    """One model equation as How it works states it."""
+    """One model equation as How it works states it. Live test 2026-11-30 BUG-28:
+    source joins source_lines (one plain source per line, with its link where one
+    was opened); notes are plain caveats; refs is the internal citation text (a
+    machine field, not for display)."""
 
     title: str
     formula: str
     body: str
     source: str
+    source_lines: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    refs: str = ""
 
 
 class MethodRow(BaseModel):
@@ -154,6 +160,10 @@ class MethodRow(BaseModel):
     gloss: str
     sources: list[str]
     tests: list[str]
+    # Live test 2026-11-30 BUG-28: plain caveats, and the internal citation text and
+    # ids (a machine field, not for display).
+    notes: list[str] = Field(default_factory=list)
+    refs: list[str] = Field(default_factory=list)
 
 
 class MethodsView(BaseModel):

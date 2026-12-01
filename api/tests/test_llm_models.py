@@ -62,9 +62,13 @@ def test_navigator_models_use_the_env_key_and_rank_measured_first(
     assert models_host[0]["auth"] == f"Bearer {SENTINEL}"
     assert SENTINEL not in response.text
     ids = [m["id"] for m in body["models"]]
-    assert sorted(ids) == sorted(IDS)
+    # Live test 2026-11-30 BUG-3: chat models only; whisper is a speech model.
+    assert sorted(ids) == sorted(i for i in IDS if i != "whisper-large-v3")
     measured = [m for m in body["models"] if m["score"] is not None]
     assert ids[: len(measured)] == [m["id"] for m in measured]
+    assert measured, "the stub lists measured models"
+    for m in body["models"]:
+        assert m["measured"] is (m["score"] is not None)
 
 
 def test_another_host_needs_the_request_key(

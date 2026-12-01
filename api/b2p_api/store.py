@@ -73,6 +73,9 @@ class RulesVersion(BaseModel):
     note: str
     committed_at: dt.datetime
     reviewer: str | None
+    # BUG-26 item 1: SHA-256 of the exact bytes written to the file (shasum -a 256);
+    # None for a version committed before this field existed.
+    file_sha256: str | None = None
 
 
 class Project(BaseModel):

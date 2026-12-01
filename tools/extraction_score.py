@@ -1,7 +1,8 @@
 """Score one pieces-mode draft against an answer key: model rules found exactly, side
 conditions found, and model rules written wrong (each marked flagged when the compile
 log lists it as disputed by the AI readers, or when it sits in a conflict the review
-screen shows: rules giving one fact different values, never approved by default).
+screen shows: rules giving one fact different values, never approved by default). A
+"review" hold (every engine-field rule since pieces-v7) is counted apart, not flagged.
 
 Only key rules in paragraphs the bill prints count. A model rule (a registry field)
 matches by field, paragraph and value, or by its reference table. A side condition
@@ -148,9 +149,7 @@ def main(bill: str, draft: str, log: str, key: str) -> dict[str, int]:
         if r["status"] != "rejected"
     ]
     disputed = set(json.loads(Path(log).read_text("utf-8")).get("disputed", []))
-    conflicted = {
-        rid for c in rule_conflicts(load_rules(Path(draft)).rules) for rid in c.rule_ids
-    }
+    conflicted, review_held = conflict_sets(load_rules(Path(draft)).rules)
     keyed = [
         k
         for k in key_rules(Path(key))
@@ -201,11 +200,15 @@ def main(bill: str, draft: str, log: str, key: str) -> dict[str, int]:
         where = unit(d["citation"]["clause"])
         print(f"wrong ({m}): {where} {d['field']} {d.get('op')} {d.get('value')}")
     flagged = by_readers + by_conflict + by_number
+    # J2 round 2: a review hold (every engine-field rule waits for a person) is not
+    # a sign the rule is wrong, so it is counted apart and never as flagged.
+    held_n = sum(1 for d in wrong if d["id"] in review_held)
     print(
         f"model rules: {found} of {len(model)} exact; wrong {len(wrong)} "
         f"({by_readers} flagged by readers, {by_conflict} by conflict, "
         f"{by_number} held for a number not in the quote, "
-        f"{len(wrong) - flagged} silent)"
+        f"{len(wrong) - flagged} silent; {held_n} of the wrong rules are also "
+        "held for review)"
     )
     print(
         f"side conditions: {side_found} of {len(side)} found "
@@ -224,7 +227,19 @@ def main(bill: str, draft: str, log: str, key: str) -> dict[str, int]:
         "side_n": len(side),
         "wrong": len(wrong),
         "flagged": flagged,
+        "held_for_review": held_n,
     }
+
+
+def conflict_sets(rules: Any) -> tuple[set[str], set[str]]:
+    """The rule ids in a conflict of values or readers (a sign of a wrong rule), and
+    the ids held only for review (J2 round 2, 2026-11-30: every engine-field rule
+    gets one, so it is no conflict flag)."""
+    conflicted: set[str] = set()
+    held: set[str] = set()
+    for c in rule_conflicts(rules):
+        (held if c.kind == "review" else conflicted).update(c.rule_ids)
+    return conflicted, held
 
 
 def mark(d: dict[str, Any], disputed: set[str], conflicted: set[str]) -> str:

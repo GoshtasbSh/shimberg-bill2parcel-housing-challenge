@@ -17,7 +17,7 @@ import { countyTotal, MapCanvas, PlaceCard, PlaceMapPanel, placeLabel, signed, u
 import { designTexts, FIGMA, keyer, useApi, useLoad } from "./client";
 import { NAV, PARCEL, PARCEL_FIGMA } from "./copy";
 import { designRects } from "./fixtureTransport";
-import { compileAuth } from "./keyStore";
+import { compileAuth, unreadyReason } from "./keyStore";
 import { sideState, useProjectData } from "./ProjectPage";
 import { Shell, trayFor } from "./Shell";
 import { ErrorBox, ErrorState, Pending } from "./states";
@@ -513,6 +513,8 @@ function SummaryBox({ projectId, runId, hit, scenario }: { projectId: string; ru
   const [state, setState] = useState<{ text: string; by: string | null } | { error: unknown } | { off: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const write = async (): Promise<void> => {
+    const unready = unreadyReason();
+    if (unready !== null) return setState({ off: `${unready} Pick one in Settings.` });
     const auth = compileAuth();
     if (auth === null) return setState({ off: PARCEL.aiOff });
     setBusy(true);

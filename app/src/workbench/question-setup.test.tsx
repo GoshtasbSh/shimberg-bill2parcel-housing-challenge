@@ -2,6 +2,7 @@
 // a topic opened to its questions and sources, the user's own questions, and after a draft what each topic found. Team lead 2026-11-25:
 // every topic is asked by default and the user may switch topics off; the catch-all is always asked. Written first by the lead.
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import type { CompileLog, ProjectQuestions, QuestionList } from "../api/workbench";
 import { QuestionSetup, customId, topicResults } from "./QuestionSetup";
@@ -102,11 +103,11 @@ describe("QuestionSetup after a draft", () => {
   it("shows what each topic found, the pieces no question fits, and own-question results", () => {
     const setup = { skipped: ["height"], custom: [{ id: "custom_owner", ask: "Owner?", answer: "yes_no" as const, field: null }] };
     render(<QuestionSetup list={LIST} setup={setup} log={LOG} editable onChange={vi.fn()} />);
-    expect(screen.getByRole("group", { name: "Parking and transit" }).textContent).toMatch(/Rules in 1 piece/);
-    expect(screen.getByRole("group", { name: "Accessory dwelling units" }).textContent).toMatch(/Rules in 1 piece/);
+    expect(screen.getByRole("group", { name: "Parking and transit" }).textContent).toMatch(/Rules in 1 of 2 pieces/);
+    expect(screen.getByRole("group", { name: "Accessory dwelling units" }).textContent).toMatch(/Rules in 1 of 2 pieces/);
     expect(screen.getByRole("group", { name: "Density, height and lot" }).textContent).toMatch(/Not asked/);
-    expect(screen.getByText(/1 piece fits no question/)).toBeTruthy();
-    expect(screen.getByRole("listitem", { name: "Owner?" }).textContent).toMatch(/Rules in 1 piece/);
+    expect(screen.getByText(/1 piece has at least one no-question-fits rule/)).toBeTruthy();
+    expect(screen.getByRole("listitem", { name: "Owner?" }).textContent).toMatch(/Rules in 1 of 2 pieces/);
   });
 
   it("counts pieces per topic", () => {
@@ -114,6 +115,55 @@ describe("QuestionSetup after a draft", () => {
     expect(r.parking).toBe(1);
     expect(r.adu).toBe(1);
     expect(r.form).toBe(0);
+  });
+});
+
+// Live test 2026-11-30 fix round 1 (J11): BUG-12 (own questions), BUG-16 and BUG-19 (counts and words after a draft).
+describe("own questions and counts in plain words (BUG-12, BUG-16, BUG-19)", () => {
+  it("each unmapped question carries its own notice, and Remove sits in the question row", () => {
+    const setup = { skipped: [], custom: [{ id: "custom_owner", ask: "Owner?", answer: "yes_no" as const, field: null }, { id: "custom_fee", ask: "Fee?", answer: "number" as const, field: "adu_parking_spaces" }] };
+    render(<QuestionSetup list={LIST} setup={setup} log={null} editable onChange={vi.fn()} />);
+    const owner = screen.getByRole("listitem", { name: "Owner?" });
+    expect(owner.textContent).toMatch(/if the bill has no answer the reader returns not found/);
+    expect(owner.querySelector(".wq-mrow button")).not.toBeNull();
+    const fee = screen.getByRole("listitem", { name: "Fee?" });
+    expect(fee.textContent).not.toMatch(/Not modelled/);
+    expect(fee.textContent).toMatch(/Adu parking spaces/);
+    expect(document.querySelector(".wq-row")).toBeNull();
+  });
+  it("says why Add question is off, labels engine fields in words and defines the terms", () => {
+    render(<QuestionSetup list={LIST} setup={EMPTY} log={null} editable onChange={vi.fn()} />);
+    expect((screen.getByRole("button", { name: "Add question" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Write at least 3 characters to add a question/)).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Adu parking spaces" })).toBeTruthy();
+    const own = screen.getByRole("region", { name: "Your questions" });
+    expect(own.textContent).toMatch(/Piece: one numbered part of the bill/);
+    expect(own.textContent).toMatch(/Cited set: the .* questions above/);
+    expect(own.textContent).toMatch(/Engine field: an input the housing model reads by name/);
+    expect(own.textContent).toMatch(/\+1 answer per piece/);
+  });
+  it("after a draft: of N pieces, a plain legend, the catch-all reconciled and linked, one answers-per-piece wording", () => {
+    const setup = { skipped: [], custom: [{ id: "custom_owner", ask: "Owner?", answer: "yes_no" as const, field: null }] };
+    render(<MemoryRouter><QuestionSetup list={LIST} setup={setup} log={LOG} editable onChange={vi.fn()} reviewTo="/workbench/projects/p1/review" /></MemoryRouter>);
+    expect(screen.getByRole("group", { name: "Parking and transit" }).textContent).toMatch(/Rules in 1 of 2 pieces/);
+    expect(document.body.textContent).not.toMatch(/Rules rules found/);
+    expect(screen.getByText(/0 pieces gave no question a rule: 0 gave no rule at all, 0 only a no-question-fits rule; 1 piece has at least one no-question-fits rule/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /read it by hand in Review/ })).toHaveAttribute("href", "/workbench/projects/p1/review");
+    expect(screen.getByText(/4 cited questions in 3 topics, plus the catch-all and your 1 question: 6 questions asked of each piece/)).toBeTruthy();
+    expect(screen.getByText(/\+1 answer per piece \(2 pieces in the last draft\)/)).toBeTruthy();
+  });
+});
+
+// J11 round 3 (BUG-16): the log's "pieces gave no rule" and "only no question fits" counts, both from the coverage table.
+describe("catch-all counts reconcile with the log", () => {
+  it("names the no-rule pieces, the only-catch-all pieces and the pieces with any catch-all rule", () => {
+    const log = { ...LOG, pieces: 3, coverage_table: {
+      A: { parking: "none", transit_oriented: "none", accessory_dwellings: "none", height: "none", no_question_fits: "none" },
+      B: { parking: "none", transit_oriented: "none", accessory_dwellings: "none", height: "none", no_question_fits: "rules" },
+      C: { parking: "rules", transit_oriented: "none", accessory_dwellings: "none", height: "none", no_question_fits: "rules" },
+    } } as unknown as CompileLog;
+    render(<MemoryRouter><QuestionSetup list={LIST} setup={EMPTY} log={log} editable onChange={vi.fn()} /></MemoryRouter>);
+    expect(screen.getByText(/2 pieces gave no question a rule: 1 gave no rule at all, 1 only a no-question-fits rule; 2 pieces have at least one no-question-fits rule/)).toBeTruthy();
   });
 });
 

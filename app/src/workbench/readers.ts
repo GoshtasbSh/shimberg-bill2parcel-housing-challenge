@@ -67,6 +67,8 @@ export function readerLines(p: Providers, state: KeyState, roles: Roles): Reader
     return { n, title: TITLE[n], what: WHAT[n], name: `${local(host) ? r.label : hostLabel(p, host)} · ${r.model}`, host, model: r.model, byDefault: false, problem: keyed ? null : `Needs your ${hostLabel(p, host)} key.` };
   };
   out.push(role("second", 2), role("tiebreak", 3));
+  // Host chosen, model not picked yet: a real not-ready state naming the reader (live test 2026-11-30 BUG-6).
+  for (const l of out) if (state.pending?.[l.n]) l.problem = `Reader ${l.n} has no model picked.`;
   return out;
 }
 

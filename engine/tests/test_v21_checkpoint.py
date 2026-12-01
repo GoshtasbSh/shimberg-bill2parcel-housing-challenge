@@ -388,6 +388,86 @@ def test_the_sweep_removes_only_old_checkpoint_folders(tmp_path: Path) -> None:
     assert not old.exists() and new.exists() and keep.exists()
 
 
+def _flaky_rmtree(
+    monkeypatch: pytest.MonkeyPatch, fails: int
+) -> list[tuple[Path, bool]]:
+    """Make checkpoint's rmtree fail its first `fails` calls the way a sync client
+    (Dropbox) makes it fail: a file appears in the folder while it is removed. With
+    ignore_errors the failure is silent (the folder stays); without, it raises."""
+    import errno
+    import shutil
+
+    real = shutil.rmtree
+    calls: list[tuple[Path, bool]] = []
+
+    def rmtree(path: Any, ignore_errors: bool = False, **kw: Any) -> None:
+        calls.append((Path(path), ignore_errors))
+        if len(calls) <= fails:
+            if ignore_errors:
+                return
+            raise OSError(errno.ENOTEMPTY, "Directory not empty", str(path))
+        real(path, ignore_errors=ignore_errors, **kw)
+
+    monkeypatch.setattr(checkpoint.shutil, "rmtree", rmtree)
+    return calls
+
+
+def test_release_retries_a_failed_removal_of_a_finished_run_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BUG-32 item 6 (live test 2026-11-30): runs/.ckpt-<id> was left after a finished
+    run; rmtree(ignore_errors=True) hid the failure. The first rmtree fails: release
+    tries again and the folder is gone."""
+    ck = checkpoint.folder(tmp_path, "d" * 64)
+    fd = checkpoint.hold(ck)
+    (ck / "chunk-12001.ckpt").write_bytes(b"x" * 10)
+    calls = _flaky_rmtree(monkeypatch, fails=1)
+    checkpoint.release(ck, fd, remove=True)
+    assert not ck.exists()
+    assert len(calls) >= 2
+
+
+def test_release_warns_naming_the_folder_it_cannot_remove(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    ck = checkpoint.folder(tmp_path, "e" * 64)
+    fd = checkpoint.hold(ck)
+    _flaky_rmtree(monkeypatch, fails=1000)
+    with caplog.at_level("WARNING", logger=checkpoint.log.name):
+        checkpoint.release(ck, fd, remove=True)
+    assert ck.exists()
+    assert any(str(ck) in r.getMessage() for r in caplog.records)
+
+
+def test_the_sweep_removes_a_fresh_folder_of_a_finished_run(tmp_path: Path) -> None:
+    """A checkpoint folder whose run folder exists (the run finished) is swept at the
+    next run start whatever its age; a fresh one without a run folder is kept."""
+    done, live = "f" * 64, "0" * 64
+    (tmp_path / done).mkdir()  # the published run
+    for rid in (done, live):
+        ck = checkpoint.folder(tmp_path, rid)
+        ck.mkdir()
+        (ck / "x").write_bytes(b"1")
+    removed = checkpoint.sweep(tmp_path, env={})
+    assert removed == [f"{checkpoint.PREFIX}{done}"]
+    assert (tmp_path / done).exists()
+    assert checkpoint.folder(tmp_path, live).exists()
+
+
+def test_the_sweep_never_removes_a_held_folder_of_a_finished_run(
+    tmp_path: Path,
+) -> None:
+    rid = "1" * 64
+    (tmp_path / rid).mkdir()
+    ck = checkpoint.folder(tmp_path, rid)
+    fd = checkpoint.hold(ck)  # an identical run still works in it
+    try:
+        assert checkpoint.sweep(tmp_path, env={}) == []
+        assert ck.exists()
+    finally:
+        os.close(fd)
+
+
 # --- the 2.x path ------------------------------------------------------------------
 
 

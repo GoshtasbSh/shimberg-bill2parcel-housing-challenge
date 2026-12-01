@@ -704,6 +704,7 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wdl-table tbody .wdl-use>span{display:block;width:90px}
 .wdl-table tbody .wdl-ver{font-family:var(--font-mono,"JetBrains Mono",monospace);font-size:12px;line-height:16px;font-weight:500;color:var(--text-tertiary)}
 .wdl-table tbody .wdl-ver>span{display:block;width:80px}
+.wdl-table tbody .wdl-fetched>span{width:90px}
 .wdl-problem{display:block;margin-top:4px;font-size:12px;line-height:16px;color:var(--text-secondary)}
 .wdl-limits{margin-top:4px;font-size:12px;line-height:16px;color:var(--text-secondary);font-weight:400}
 .wdl-limits summary{cursor:pointer}
@@ -909,7 +910,24 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wq-addrow .wq-sub{flex:1}
 .wq-mine{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .wq-mine li{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--line-default)}
-.wq-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wq-mrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+/* Live test 2026-11-30 J11 (BUG-12): own-question rows use .wq-mrow (Review owns the grid .wq-row), the terms list, the bill panel. */
+.wq-defs{margin:0;padding:0 0 0 16px;font-size:12px;line-height:17px;color:var(--text-tertiary)}
+.wq-mine .wq-warn{display:block}
+.wb-billpanel{display:flex;flex-direction:column;gap:10px;margin-bottom:16px;padding:18px;scroll-margin-top:16px}
+.wb-billpanel h2,.wb-readers h2{margin:0;font-size:var(--type-heading-h3-size);line-height:var(--type-heading-h3-line);font-weight:600}
+.wb-billcheck,.wb-billnote{margin:0;font-size:13px;line-height:19px;color:var(--text-secondary)}
+.wb-billfacts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:0;font-size:13px;line-height:19px}
+.wb-billfacts>div{display:contents}.wb-billfacts dt{color:var(--text-tertiary)}.wb-billfacts dd{margin:0;overflow-wrap:anywhere}
+.wb-billwarn{margin:0;padding:10px 12px 10px 28px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:12px;line-height:17px}
+.wb-billacts{display:flex;flex-wrap:wrap;gap:8px}
+.wb-billtext{max-height:360px;overflow:auto;margin:0;padding:8px 8px 8px 48px;border:1px solid var(--line-default);border-radius:8px;font:12px/18px var(--font-mono,monospace);white-space:pre-wrap}
+.wb-progress{margin:0 0 12px;font-size:13px;line-height:19px;color:var(--text-secondary)}
+.wb-stopask{margin:0 0 12px;padding:12px 14px;border:1px solid var(--status-warn-text);border-radius:10px;font-size:13px;line-height:19px}
+.wb-stopask p{margin:0 0 8px}
+.wb-readers{display:flex;flex-direction:column;gap:8px;margin-top:16px;padding:18px}
+.wb-readers ul{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none;font-size:13px;line-height:19px}
+.wb-readers .wb-rowsub,.wb-rlabel .wb-rowsub{display:block}
 .wq-link{padding:4px 0;border:0;background:none;color:var(--text-tertiary);font:inherit;font-size:13px;cursor:pointer}
 .wq-link:hover{color:var(--status-bad-text)}
 .wq-warn{margin:0;padding:10px 12px;border-radius:8px;background:var(--status-warn-bg);color:var(--status-warn-text);font-size:12px;line-height:16px}
@@ -1179,7 +1197,7 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wq-choicel{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:14px;line-height:20px;font-weight:500;color:var(--text-primary)}
 .wq-choiced{font-size:12px;line-height:17px;color:var(--text-secondary);overflow-wrap:anywhere}
 .wq-acts{display:flex;gap:8px;flex-wrap:wrap}
-.wq-row{display:grid;grid-template-columns:minmax(130px,1fr) minmax(140px,1.3fr) auto minmax(140px,1.1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-canvas)}
+.wq-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line-default);border-radius:10px;background:var(--bg-canvas)}
 .wq-row.dflt{border-style:dashed;border-color:var(--line-strong)}
 .wq-row.check{border-color:var(--status-warn-text);background:color-mix(in srgb,var(--status-warn-bg) 40%,var(--bg-canvas))}
 .wq-row.ok{border-color:var(--status-good-text)}.wq-row.edit{border-color:var(--accent-default)}.wq-row.rej{opacity:.7}
@@ -1188,12 +1206,12 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wq-roww strong{font-size:14px;line-height:19px;font-weight:600;overflow-wrap:anywhere}
 .wq-roww span{font-size:12px;line-height:16px;color:var(--text-secondary);overflow-wrap:anywhere}
 .wq-rowv{font-size:14px;line-height:19px;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.wq-rowf{display:flex;flex-direction:column;gap:2px}
-.wq-rowf code{font:500 12px/16px var(--font-mono,monospace);color:var(--text-secondary);white-space:nowrap}
+.wq-rowf{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wq-rowf code{font:500 12px/16px var(--font-mono,monospace);color:var(--text-secondary);overflow-wrap:anywhere}
 .wq-rowf span{font-size:11px;line-height:15px;color:var(--text-tertiary)}
 .wq-rowu{display:flex;gap:6px;align-items:flex-start;font-size:12px;line-height:17px;color:var(--text-tertiary);min-width:0;overflow-wrap:anywhere}
 .wq-rowu.feeds{color:var(--text-primary)}.wq-rowu svg{flex:none;margin-top:1px;color:var(--accent-text)}
-.wq-rows{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.wq-rows{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0}
 .wq-btn{font:500 13px/18px inherit;min-height:32px;padding:5px 12px;border:1px solid var(--line-default);border-radius:8px;background:var(--bg-canvas);color:var(--text-primary);cursor:pointer}
 .wq-btn.ghost{border-color:transparent;background:none;color:var(--accent-text)}
 .wq-btn.bad{color:var(--status-bad-text)}
@@ -1231,7 +1249,15 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wq-exl mark.check{background:var(--status-warn-bg);box-shadow:inset 0 -2px 0 var(--status-warn-text)}
 .wq-exl mark.dflt{background:var(--accent-soft);box-shadow:inset 0 -2px 0 var(--accent-default)}
 .wq-exl mark.ok,.wq-exl mark.edit{background:var(--status-good-bg);box-shadow:inset 0 -2px 0 var(--status-good-text)}
-.wq-exl mark.rej{background:none;text-decoration:line-through}
+.wq-exl mark.rej{background:none;color:var(--text-tertiary);font-weight:400;font-style:italic;box-shadow:inset 0 -1px 0 var(--line-strong)}
+/* Fix round 1 (2026-11-30): review hold reasons, the reviewer note by the buttons, the pointer to a conflict decided elsewhere and the
+   Keep one confirmation. */
+.wq-reasons{margin:0;padding-left:18px;font-size:12px;line-height:17px;color:var(--status-bad-text)}
+.wq-need{font-size:12px;line-height:17px;color:var(--status-warn-text);margin:0}
+.wq-away{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px dashed var(--status-bad-text);border-radius:10px;font-size:13px;line-height:19px}
+.wq-away span{min-width:0;flex:1 1 240px;overflow-wrap:anywhere}
+.wq-confirm{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--status-warn-text);border-radius:8px;background:color-mix(in srgb,var(--status-warn-bg) 40%,var(--bg-canvas));font-size:13px;line-height:19px}
+.wq-confirm p{margin:0;overflow-wrap:anywhere}
 .wq-exq{display:block;padding:8px 12px;font-size:13px;line-height:19px}
 .wq-empty{margin:24px;color:var(--text-tertiary)}
 .wq-billpane:focus-visible,.wq-btn:focus-visible,.wq-q:focus-visible,.wq-stepbtn:focus-visible,.wq-choice:focus-within{outline:2px solid var(--accent-default);outline-offset:2px}
@@ -1317,3 +1343,10 @@ input.wb-ta[readonly]{background:var(--bg-surface-2)}
 .wbs-more>summary:focus-visible{outline:2px solid var(--accent-default);outline-offset:2px}
 .wbs-more[open]>summary{margin-bottom:10px}
 @media (max-width: 1100px){.wbs-addgrid{grid-template-columns:minmax(0,1fr)}}
+.wdl-inuse{font-size:13px;line-height:18px;color:var(--text-secondary);white-space:nowrap}
+.wdl-inuse.on{color:var(--text-primary);font-weight:600}
+.wdl-legend,.wdl-terms{margin:12px 0 0;max-width:716px}
+.wdl-srcs{margin:0;padding-left:16px}
+.wdl-plain{display:block;font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wdl-verify{font-size:13px;line-height:18px;color:var(--text-secondary)}
+.wdl-notes{margin:6px 0 0;padding-left:16px;font-size:13px;line-height:18px;color:var(--text-secondary)}

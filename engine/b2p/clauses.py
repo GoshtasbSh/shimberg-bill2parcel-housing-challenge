@@ -22,6 +22,7 @@ column, tagged edited (D-3.1: never auto-approved), its change paired per draw.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
@@ -227,8 +228,23 @@ def edited_rules(
             value: int | float = (
                 int(level) if isinstance(rule.value, int) else float(level)
             )
+            # J10 final round (2026-11-30): the lever's edit replaces a default
+            # approval (approval None). A rule with no review time takes the date of
+            # the file's last changelog entry, so the same level gives the same hash
+            # and the edited rule is signed (runnable_problems); a file with no
+            # changelog takes 1970-01-01 (no date known, never a real review date).
+            day = rf.changelog[-1].date if rf.changelog else dt.date(1970, 1, 1)
+            reviewed = rule.reviewed_at or dt.datetime.combine(
+                day, dt.time(0), tzinfo=dt.UTC
+            )
             rule = rule.model_copy(
-                update={"value": value, "status": "edited", "reviewer": REVIEWER}
+                update={
+                    "value": value,
+                    "status": "edited",
+                    "reviewer": REVIEWER,
+                    "reviewed_at": reviewed,
+                    "approval": None,
+                }
             )
         rules.append(rule)
     return RulesFile.model_validate(
