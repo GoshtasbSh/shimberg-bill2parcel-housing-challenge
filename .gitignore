@@ -147,3 +147,4 @@ app/e2e/figma/report/
 !/docs/reports/v2/COMPLETENESS-WORKLIST.md
 !/docs/reports/v2/RISK-REGISTER.md
 !/docs/reports/v2/V11a-prep/
+.ipynb_checkpoints/
