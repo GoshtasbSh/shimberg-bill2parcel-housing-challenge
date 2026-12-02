@@ -1,9 +1,0 @@
-# Provider change note: three AI readers, one key per reader (2026-11-29)
-
-This note records a key-handling change under the A1-2 rule (the S08 lead rule was retired on 2026-11-14 and replaced by a note file plus a STATUS row). The lead wrote it at the team lead's request of 2026-11-29 ("the options of three AI ... dynamic ... a pop up before the draft"). The provider list (llm_hosts.yaml), the default (UF NaviGator, gemma-4-31b-it, with gpt-oss-120b and llama-3.3-70b-instruct as default readers 2 and 3), the provider call and its auth header (`Authorization: Bearer`, checked against the Anthropic API overview on 2026-11-29) do not change. Keys are still held in browser page memory only and are never stored or logged.
-
-1. Each reader may bring its own key: the compile route reads `X-B2P-LLM-Key-Second` and `X-B2P-LLM-Key-Tiebreak` (same checks as `X-B2P-LLM-Key`: length, printable ASCII, never echoed). A reader without its own header uses `X-B2P-LLM-Key`, as before. Every key of the request is redacted from every log record while the request and the job run (`request_secret`), and none reaches the job record (test `test_each_reader_uses_its_own_key_and_reader_one_may_pick_a_navigator_model`).
-2. Reader 1 on the env file's host may pick any model that host lists and uses the env key (`projects.chosen_provider(..., s)`), as readers 2 and 3 already did; a reader on any other host still needs the user's key (409 no_key).
-3. `CompileRequest.no_tiebreak` drops the tie-breaker while the default reader 2 rides along.
-4. The app holds the readers' own keys in keyStore page memory (`holdRoleKey`, `roleListKey`), sends each only in its own header, shows the three readers on Settings ("The three AI readers") and in a dialog before every live draft, with a link to Settings and back.
-5. CORS allows the two new headers.

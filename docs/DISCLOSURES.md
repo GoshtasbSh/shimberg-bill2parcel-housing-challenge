@@ -7,7 +7,7 @@ AI-assisted development is welcome in the challenge (template docs/DISCLOSURES.m
 
 # AI-Assisted Code Generation
 
-Several AI coding tools wrote code in this repository, all under human review; the team lead reviews, tests and answers for all submitted code. `docs/reports/v2/STATUS.md` records the venue (tool) of each build session in its Decisions table (rows "<session> venue" and "Tool mix (correction)", 2026-11-10). Terms below are the pages already opened and cited in this repository; a tool whose terms page has not been opened reads NOT FOUND.
+Several AI coding tools wrote code in this repository, all under human review; the team lead reviews, tests and answers for all submitted code. The build-session reports, `STATUS.md` and `CLAUDE.md` were taken out of the current tree on 2026-12-02, before the repository went public; they stay readable in the git history up to commit 65b90645 (for example `git show 65b90645:docs/reports/v2/STATUS.md`). `docs/reports/v2/STATUS.md` records the venue (tool) of each build session in its Decisions table (rows "<session> venue" and "Tool mix (correction)", 2026-11-10). Terms below are the pages already opened and cited in this repository; a tool whose terms page has not been opened reads NOT FOUND.
 
 | Tool | Used for (STATUS.md) | Terms |
 | --- | --- | --- |

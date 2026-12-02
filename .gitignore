@@ -134,3 +134,16 @@ bench/results/
 # Session F1 (RUNBOOK-v3 section 5.0 fixture privacy): the design fixture and the pixel-gate report hold Figma text; .githooks/pre-commit refuses both.
 app/src/fixtures/design-v2/
 app/e2e/figma/report/
+
+# 2026-12-02 (team lead, before the repository went public): session reports, STATUS.md and
+# CLAUDE.md stay on the team's machines only. The files that code, tests and layer citations
+# read stay tracked: the known-limits list, the completeness worklist, the risk register and the
+# cited V11a-prep research tables. Every removed file is in the git history up to 65b90645.
+/CLAUDE.md
+/docs/reports/*
+!/docs/reports/v2/
+/docs/reports/v2/*
+!/docs/reports/v2/FINAL-2026-11-22.md
+!/docs/reports/v2/COMPLETENESS-WORKLIST.md
+!/docs/reports/v2/RISK-REGISTER.md
+!/docs/reports/v2/V11a-prep/

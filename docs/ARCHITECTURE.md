@@ -142,6 +142,8 @@ b2p run simulate (cli.py)
 
 ### 5.1 Per-session map (merged build sessions)
 
+The session reports, `STATUS.md` and `CLAUDE.md` cited in this section were taken out of the current tree on 2026-12-02, before the repository went public. Read them in the git history up to commit 65b90645, for example `git show 65b90645:docs/reports/v2/session-V25.md`.
+
 One row per merged build session, from the MERGED rows of `docs/reports/v2/STATUS.md` (line in the last column; STATUS.md is append-only) and the session reports.
 - Venues: sessions ran in more than one AI coding tool, each under human review. The tools are the four that `docs/DISCLOSURES.md` lists: OpenAI Codex (for example F4), Cline with OmniRoute and UF NaviGator models, Claude via the Anthropic API in Cline (for example V05c), and Claude Code (STATUS rows "Tool mix (correction)" and "<id> venue"). The Venue column gives the planned venue from those rows, dated 2026-11-10 or later. NOT FOUND means no venue row exists. A planned venue is not a record of the tool that wrote each line.
 - Modules: the top paths of the merge diff where the merge sha resolves, else the paths the session report names most.
