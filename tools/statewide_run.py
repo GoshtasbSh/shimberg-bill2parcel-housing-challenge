@@ -15,6 +15,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -312,22 +313,46 @@ def _parcel_layer(gdb: Path) -> str:
 
 def download(s: Settings) -> dict[str, int]:
     """Step 2: download every layer for the counties, build the parcel store and
-    count the parcels of each county."""
+    count the parcels of each county. A layer that is expected to be missing (see
+    EXPECTED) is noted and the run goes on; any other failed layer is tried once more
+    on its own (some need another layer first); one that still fails stops the step."""
     if s.download:
-        args = ["data", "fetch", "--all", "--allow-large"]
-        if s.counties:
-            args += ["--counties", ",".join(map(str, s.wanted()))]
+        scope = ["--counties", ",".join(map(str, s.wanted()))] if s.counties else []
         say("Downloading every layer (this is the longest wait of the data step)...")
-        if not b2p(s, args, "2-fetch"):
+        ok = b2p(s, ["data", "fetch", "--all", "--allow-large", *scope], "2-fetch")
+        failed = fetch_failures(_logs(s) / "2-fetch.log")
+        if not ok and not failed:
             raise StepFailed(
                 "The download stopped. Last lines of the log "
                 f"{_logs(s) / '2-fetch.log'}:\n{_tail(_logs(s) / '2-fetch.log')}"
             )
+        expected, retry = _sort_failures(s, failed)
+        still: dict[str, str] = {}
+        for layer in sorted(retry):
+            say(f"Trying {layer} once more on its own...")
+            log = f"2-fetch-{layer}"
+            args = ["data", "fetch", layer, "--allow-large", *scope]
+            if not b2p(s, args, log):
+                why = fetch_failures(_logs(s) / f"{log}.log").get(layer)
+                still[layer] = why or _last_error(_logs(s) / f"{log}.log")
+        _write_json(
+            s.work / "download_report.json",
+            {"expected_missing": expected, "failed": still},
+        )
+        for layer, why in sorted(expected.items()):
+            say(f"Not downloaded, as expected: {layer} ({why})")
+        if still:
+            lines = [f"- {k}: {v}" for k, v in sorted(still.items())]
+            raise StepFailed(
+                "These layers could not be downloaded (also in download_report.json):"
+                "\n" + "\n".join(lines) + "\nIf a website was busy, run this cell "
+                "again; otherwise send this message to the Bill2Parcel team."
+            )
         if not (s.data / STORE).is_file():  # the fetch builds it when it fetched
             say("Building the parcel store...")
             if not b2p(s, ["data", "build-store"], "2-build-store"):
-                log = _logs(s) / "2-build-store.log"
-                raise StepFailed(f"build-store failed:\n{_tail(log)}")
+                log_path = _logs(s) / "2-build-store.log"
+                raise StepFailed(f"build-store failed:\n{_tail(log_path)}")
     else:
         say("Download skipped (download=False): using the data already in the folder.")
     if not b2p(s, ["data", "verify"], "2-verify"):
@@ -341,6 +366,48 @@ def download(s: Settings) -> dict[str, int]:
         say("No parcels for: " + ", ".join(f"{co} {name_of(co)}" for co in missing))
     say("Step 2 OK.")
     return counts
+
+
+# Layers a run is expected to miss: the text of their fetch failure and why. Alachua's
+# runs were made without them too (none of them is in data.lock).
+EXPECTED = (
+    ("fail closed", "its licence is not cleared for data.lock; never used"),
+    ("no GTFS feed is listed", "no transit feed is listed for this county"),
+    ("has no table for counties", "detailed zoning is Alachua only; estimate used"),
+    ("no zoning map was written", "detailed zoning is Alachua only; estimate used"),
+)
+_FAILED = re.compile(r"^([a-z0-9][a-z0-9-]*): fetch failed: (.*)$")
+
+
+def fetch_failures(log: Path) -> dict[str, str]:
+    """Layer id -> reason, for every 'fetch failed' line of a b2p data fetch log."""
+    out: dict[str, str] = {}
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        m = _FAILED.match(line.strip())
+        if m:
+            out[m.group(1)] = m.group(2)[:300]
+    return out
+
+
+def _sort_failures(
+    s: Settings, failed: dict[str, str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Split failed layers into expected ones (layer -> why) and ones to retry."""
+    expected, retry = {}, {}
+    gdb = (s.data / "Parcels.gdb").is_dir()
+    for layer, reason in failed.items():
+        why = next((w for text, w in EXPECTED if text in reason), None)
+        if why is None and layer == "parcels-fgio-rest" and gdb:
+            why = "the parcels come from Parcels.gdb"
+        if why is None:
+            retry[layer] = reason
+        else:
+            expected[layer] = why
+    return expected, retry
 
 
 def parcel_counts(s: Settings) -> dict[str, int]:

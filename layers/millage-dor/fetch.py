@@ -27,6 +27,7 @@ from b2p.download import (
     snapshot_of,
     source_date,
 )
+from b2p.fetch_scope import statewide
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -294,7 +295,11 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
         try:
             found, when = _tacd(base, co_no, files.get(co_no))
         except (ValueError, DownloadError) as exc:
-            if counties is not None:
+            # on the Mac (Alachua) a TACD file that cannot be read stops the fetch;
+            # on the statewide server (B2P_STATEWIDE=1) a county whose TACD file has
+            # another layout keeps its county row, as a statewide fetch always did
+            # (team lead 2026-12-02); parcels_view then reads millage_source 'county'
+            if counties is not None and not statewide():
                 raise
             _warn(f"{co_no} {COUNTY_NAME[co_no]} uses its county row: {exc}")
             continue

@@ -49,6 +49,12 @@ LAYER = PRIOR_NAL
 # DOR moved the staging folder from ~NAL-Temp (404 when re-read 2026-11-28) to
 # ~NAL-Temp2, which lists every year 2002F to 2026S.
 FOLDER = f"{portal.ROOT}/~Public Records/~NAL-Temp2/NAL"
+# DOR moved it again to ~NAL-Temp3 and re-posted 2023F.zip (872,657,375 bytes) on
+# 2026-12-02 (listing read that day). When FOLDER lists no such zip, the newest
+# ~NAL-Temp<n>/NAL folder that does is used instead, and the URL in data.lock says
+# which one was read.
+PUBLIC = f"{portal.ROOT}/~Public Records"
+_TEMP = re.compile(r"~NAL-Temp(\d*)")
 # Team lead written OK, 2026-11-09: this one vintage only (other years wait for the
 # statewide server, A3). The listing gave 872,655,425 bytes on 2026-11-09; the cap is
 # raised for this one fetch only, and a listed size other than that is refused.
@@ -205,6 +211,45 @@ def vintages() -> tuple[str, ...]:
     return tuple(sorted(set(VINTAGES) | set(picked)))
 
 
+def _find(vintage: str) -> tuple[str, list[portal.Entry]]:
+    """The folder that lists <vintage>.zip and its entries: FOLDER first, else the
+    newest ~NAL-Temp<n>/NAL of the Public Records folder that lists it."""
+    name = f"{vintage}.zip"
+    hits = [e for e in portal.listing(FOLDER, "Files", LAYER) if e.name == name]
+    if hits:
+        return FOLDER, hits
+    temps = []
+    for e in portal.listing(PUBLIC, "Folders", LAYER):
+        m = _TEMP.fullmatch(e.name)
+        if m:
+            temps.append((int(m.group(1) or 1), e.name))
+    for _, temp in sorted(temps, reverse=True):
+        folder = f"{PUBLIC}/{temp}/NAL"
+        try:
+            listed = portal.listing(folder, "Files", LAYER)
+        except DownloadError:
+            continue  # a temp folder without NAL/
+        found = [e for e in listed if e.name == name]
+        if found:
+            return folder, found
+    return FOLDER, []
+
+
+def _reposted(iid: str, item: portal.Entry) -> bool:
+    """True when the portal lists the file as changed after its data.lock row was
+    written (DOR re-posts old rolls); the server then records the new bytes."""
+    from b2p.datalock import current_rows, lock_path, read_lock
+
+    row = current_rows(read_lock(lock_path())).get((iid, FIPS))
+    if row is None or row.fetched_at is None:
+        return False
+    try:
+        listed = dt.datetime.fromisoformat(item.modified.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return listed > row.fetched_at
+
+
 def _download(item: portal.Entry, dest: str, cap: int, locked: str | None) -> Any:
     return portal.download(item, dest, cap, locked)
 
@@ -213,13 +258,11 @@ def _one(
     vintage: str, tmp: str, counties: list[int] | None = None
 ) -> dict[int, tuple[pa.Table, VintageInput]] | SkippedVintage:
     counties = counties or [ALACHUA]
-    hits = [
-        e for e in portal.listing(FOLDER, "Files", LAYER) if e.name == f"{vintage}.zip"
-    ]
+    folder, hits = _find(vintage)
     if len(hits) != 1:
         return SkippedVintage(
             layer=LAYER, vintage=vintage, file="nal", url=None, bytes=None,
-            reason=f"NOT FOUND: {len(hits)} {vintage}.zip entries in {FOLDER}",
+            reason=f"NOT FOUND: {len(hits)} {vintage}.zip entries in {folder}",
         )  # fmt: skip
     item = hits[0]
     url = portal.public_url(item.url_path)
@@ -227,14 +270,22 @@ def _one(
     if approved is None and not statewide():
         raise DownloadError(f"{vintage}.zip has no approved size here; refused")
     if approved is not None and item.size != approved:
-        raise DownloadError(
-            f"{vintage}.zip is listed at {item.size} bytes, not the "
-            f"{approved:,} the team lead approved; refused"
-        )
+        if not statewide():
+            raise DownloadError(
+                f"{vintage}.zip is listed at {item.size} bytes, not the "
+                f"{approved:,} the team lead approved; refused"
+            )
+        # the statewide run's written approval covers a DOR re-post (team lead
+        # 2026-12-02): its listed size is recorded, not pinned
+        _warn(f"{vintage}.zip re-posted: listed {item.size} bytes, was {approved:,}")
+        approved = None
     iid = f"{LAYER}-{vintage.lower()}"
     locked = locked_sha(iid)
     if locked == SUPERSEDED_SHA256.get(vintage):
         locked = None  # the superseded post; the re-post's sha256 is locked next
+    if locked is not None and statewide() and _reposted(iid, item):
+        _warn(f"{vintage}.zip was re-posted after data.lock was written; new sha256")
+        locked = None
     dest = f"{tmp}/{vintage}.zip"
     if approved is not None:
         got = _download(item, dest, CAP, locked)

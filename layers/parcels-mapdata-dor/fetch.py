@@ -24,7 +24,13 @@ import shapely  # type: ignore[import-untyped]
 from b2p import dor_portal as portal
 from b2p import transient
 from b2p.download import DownloadError, check_zip, data_dir, safe_child, snapshot_of
-from b2p.fetch_scope import county_keys, county_name, fetch_counties, name_key
+from b2p.fetch_scope import (
+    county_fips,
+    county_keys,
+    county_name,
+    fetch_counties,
+    name_key,
+)
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.vintage import (
@@ -263,7 +269,9 @@ def _one(
         )  # fmt: skip
     input_id = f"{LAYER}-{vintage.lower()}"
     zname = f"{vintage}.zip" if co_no == ALACHUA else f"{co_no}-{vintage}.zip"
-    got = portal.download(item, f"{LAYER}/{zname}", CAP, locked_sha(input_id))
+    # the lock row is per county: Alachua's sha must never gate another county's file
+    locked = locked_sha(input_id, county_fips(co_no))
+    got = portal.download(item, f"{LAYER}/{zname}", CAP, locked)
     try:
         rows, distinct, facts = _convert(
             got.path, vintage, tmp / tmp_name(vintage, co_no), co_no
