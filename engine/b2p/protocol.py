@@ -389,8 +389,9 @@ def option_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> OptionRule:
 
 
 # Step 2 session B (team lead 2026-11-28): the pooled fit of two or more counties.
-POOL_RULE_VERSION = "1.0.0"
-_POOL_TEXT = ("shock_sd", "shock_shares", "beta_cap", "alpha_shrinkage", "label")
+POOL_RULE_VERSION = "1.1.0"  # 1.1.0: D3 class values, D4 no own sd (2026-12-03)
+_POOL_TEXT = ("shock_sd", "shock_shares", "beta_cap", "alpha_shrinkage", "label",
+              "class_dispersion", "own_sd_not_found")  # fmt: skip
 
 
 def pool_rule(path: Path = PROTOCOL, sha_path: Path = SHA_FILE) -> str:

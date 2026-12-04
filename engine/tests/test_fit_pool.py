@@ -167,8 +167,9 @@ def test_each_draw_is_shrunk_on_its_own() -> None:
 
 def _protocol(tmp: Path) -> tuple[Path, Path]:
     text = (
-        "version: 1\npool_rule:\n  version: 1.0.0\n  label: planted\n"
+        "version: 1\npool_rule:\n  version: 1.1.0\n  label: planted\n"
         "  shock_sd: planted\n  shock_shares: planted\n  beta_cap: planted\n"
+        "  class_dispersion: planted\n  own_sd_not_found: planted\n"
         f"  alpha_shrinkage: planted\nbeta_floor:\n  {METHOD}:\n    e0: 0.12\n"
     )  # fmt: skip
     path = tmp / "protocol.yaml"
@@ -261,7 +262,7 @@ def test_the_pool_holds_one_sd_one_cap_and_the_shares(stage1: dict[str, Any]) ->
                      / sum(w.values()))  # fmt: skip
     assert p.shock_sd == pytest.approx(want, rel=1e-14)
     assert abs(sum(p.shares) - 1.0) < 1e-12 and min(p.shares) >= 0
-    assert p.pool_rule == "1.0.0" and p.draws_points == POINTS
+    assert p.pool_rule == "1.1.0" and p.draws_points == POINTS
     out = fp.write_pool(p, stage1["tmp"] / "pool.json")
     assert fp.read_pool(out) == p
 
@@ -286,7 +287,7 @@ def test_the_pool_needs_a_registered_pool_rule(tmp_path: Path) -> None:
                    encoding="utf-8")  # fmt: skip
     with pytest.raises(ValueError, match="no pool_rule"):
         protocol.pool_rule(path, sha)
-    assert protocol.pool_rule() == "1.0.0"  # the real, registered protocol
+    assert protocol.pool_rule() == "1.1.0"  # the real, registered protocol
 
 
 def _stage2(stage1: dict[str, Any], p: fp.Pool) -> list[fitted.Fitted]:
@@ -360,7 +361,7 @@ def _pool_of(counties: list[str]) -> fp.Pool:
                    shares=[0.2, 0.1, 0.7] if len(counties) > 1 else [0.0, 0.0, 1.0],
                    beta_cap=0.5, years=YEARS, draws_seed=42, draws_points=POINTS,
                    e_to_beta=[[0.0, 0.0], [0.47, 0.0]], files=[], details={},
-                   protocol_sha="c" * 64, pool_rule="1.0.0")  # fmt: skip
+                   protocol_sha="c" * 64, pool_rule="1.1.0")  # fmt: skip
 
 
 @pytest.mark.filterwarnings("ignore:Mean of empty slice")
@@ -426,3 +427,66 @@ def test_the_shrunk_files_pass_the_one_per_run_check_of_hazard_run(
         assert [b for b, _ in q.alpha_by_beta or ()] == [
             b for b, _ in first.alpha_by_beta or ()
         ]
+
+
+# --- D3 and D4 (team lead 2026-12-03, pool_rule 1.1.0) --------------------------------
+
+
+def test_the_pool_measures_a_class_some_county_could_not(
+    stage1: dict[str, Any],
+) -> None:
+    nan = math.nan
+    k = dict(zip(CLASSES, [0.1, nan, 0.2, 0.3], strict=True))
+    rho = {"pooled": 0.1, "by_class": dict(zip(CLASSES, [0.1, nan, 0.2, 0.3],
+                                               strict=True))}  # fmt: skip
+    small = fitted.write(_county("12005", -5.5, 1.0, 0.5, nb_k=k, rho_y=rho),
+                         stage1["tmp"] / "s1", *stage1["proto"])  # fmt: skip
+    p = _pool(stage1, [*stage1["paths"], small])
+    two = CLASSES[1]
+    assert set(p.nb_k_by_class) == {two} and set(p.rho_y_by_class) == {two}
+    files = [fitted.load(*q.stem.split("-", 1), q.parent, *stage1["proto"],
+                         allow_planted=True) for q in stage1["paths"]]  # fmt: skip
+    data = fp.read_bps(stage1["bps"], [f.county_fips for f in files], YEARS)
+    w = [float(data[f.county_fips]["bldgs"][:, 1].sum()) for f in files]
+    want = sum(wi * f.nb_k[two] for wi, f in zip(w, files, strict=True)) / sum(w)
+    assert p.nb_k_by_class[two] == pytest.approx(want, rel=1e-12)
+    assert fp.read_pool(fp.write_pool(p, stage1["tmp"] / "pool.json")) == p
+
+
+def test_a_county_with_no_own_sd_is_left_out_of_the_shared_sd(
+    stage1: dict[str, Any],
+) -> None:
+    from b2p.fit_write import OWN_SD_LABEL, OWN_SD_NOT_FOUND
+
+    without = _pool(stage1)
+    flat = fitted.write(_county("12005", -5.5, 1.0, 0.0,
+                                notes={OWN_SD_NOT_FOUND: OWN_SD_LABEL}),
+                        stage1["tmp"] / "s1", *stage1["proto"])  # fmt: skip
+    p = _pool(stage1, [*stage1["paths"], flat])
+    assert p.counties == ["12001", "12003", "12005", "12007"]
+    w = p.details["weights"]
+    want = math.sqrt((w["12001"] * 0.64 + w["12003"] * 0.16 + w["12007"] * 0.36)
+                     / (w["12001"] + w["12003"] + w["12007"]))  # fmt: skip
+    assert p.shock_sd == pytest.approx(want, rel=1e-14)
+    assert without.shock_sd == pytest.approx(want, rel=1e-14)
+    with pytest.raises(ValueError, match="no fit county has its own shock sd"):
+        _pool(stage1, [flat])
+
+
+def test_class_value_weights_by_buildings_and_skips_nan() -> None:
+    assert fp.class_value([1.0, math.nan, 3.0], [1.0, 5.0, 3.0]) == 2.5
+    assert fp.class_value([1.0, 3.0], [0.0, 0.0]) == 2.0
+    assert fp.class_value([math.nan], [4.0]) is None
+
+
+def test_the_shares_never_go_below_zero_by_rounding() -> None:
+    # 2026-12-03: with no county component, 1 - a - b was -2.8e-17 and read_pool
+    # refused the pool.
+    logs = {
+        "a": np.log([10.0, 20, 40, 10]),
+        "b": np.log([12.0, 25, 50, 12]),
+        "c": np.log([30.0, 15, 60, 30]),
+        "d": np.log([33.0, 17, 66, 33]),
+    }
+    shares, _ = fp.anova_shares(logs, {"a": "r1", "b": "r1", "c": "r2", "d": "r2"})
+    assert min(shares) >= 0 and abs(sum(shares) - 1.0) <= 1e-12

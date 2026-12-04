@@ -17,7 +17,7 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +75,10 @@ class Pool:
     details: dict[str, Any]
     protocol_sha: str
     pool_rule: str
+    # D3 (team lead 2026-12-03, pool_rule 1.1.0): per class some county could not
+    # measure, the value of the counties that could (class_value); stage 2 reads it.
+    nb_k_by_class: dict[str, float] = field(default_factory=dict)
+    rho_y_by_class: dict[str, float] = field(default_factory=dict)
 
 
 # --- BPS ------------------------------------------------------------------------------
@@ -160,7 +164,23 @@ def anova_shares(
         info["reason"] = "every component is 0: not identified"
         return [0.0, 0.0, 1.0], info
     sh = [s_s / tot, s_r / tot]
-    return [sh[0], sh[1], 1.0 - sh[0] - sh[1]], info
+    # Rounding can leave the county share at -2e-16 when its component is 0, which
+    # read_pool refuses (found by a three-county test, 2026-12-03): clamp at 0.
+    return [sh[0], sh[1], max(0.0, 1.0 - sh[0] - sh[1])], info
+
+
+def class_value(values: Sequence[float], weights: Sequence[float]) -> float | None:
+    """D3: one class value from the counties that measured it (finite values), the
+    mean weighted by their fit-year BPS buildings of the class (the plain mean when
+    every weight is 0); None when no county measured it."""
+    v = np.asarray(values, dtype=np.float64)
+    w = np.asarray(weights, dtype=np.float64)
+    ok = np.isfinite(v)
+    if not ok.any():
+        return None
+    if (w[ok] > 0).any():
+        return float((w[ok] * v[ok]).sum() / w[ok].sum())
+    return float(v[ok].mean())
 
 
 def pooled_sd(sds: Sequence[float], weights: Sequence[float]) -> float:
@@ -239,7 +259,17 @@ def pool(
         logs = {c: np.where(u > 0, np.log(u), np.nan) for c, u in units.items()}
     shares, info = anova_shares(logs, regions)
     weights = [float(units[c].mean()) for c in counties]
-    sd = pooled_sd([f.shock_sd for f in files], weights)
+    # D4: a county whose own sd is NOT FOUND ran stage 1 at sd 0; it is left out.
+    from b2p.fit_write import OWN_SD_NOT_FOUND
+
+    sds = [math.nan if OWN_SD_NOT_FOUND in f.notes else f.shock_sd for f in files]
+    if not any(math.isfinite(x) for x in sds):
+        raise ValueError(
+            "refused: no fit county has its own shock sd (every one has a fit year "
+            "with no target), so the shared shock sd cannot be measured"
+        )
+    sd = pooled_sd(sds, weights) if len(sds) > 1 else float(sds[0])
+    nb_by, rho_by = _class_values(files, data)
     cap = min(beta_cap_of(f) for f in files)
     info |= {"own_shock_sd": dict(zip(counties, [f.shock_sd for f in files],
                                       strict=True)),
@@ -249,11 +279,37 @@ def pool(
                           for n, i in zip(names, order, strict=True)}}  # fmt: skip
     if len(counties) == 1:
         shares = [0.0, 0.0, 1.0]
+    if nb_by or rho_by:
+        info["class_values"] = {"nb_k": nb_by, "rho_y": rho_by}
     return Pool(counties=counties, shock_sd=sd, shares=[float(x) for x in shares],
                 beta_cap=float(cap), years=years, draws_seed=int(seed),
                 draws_points=int(points), e_to_beta=e2b, files=names, details=info,
                 protocol_sha=protocol.check(protocol_path, sha_path),
-                pool_rule=rule)  # fmt: skip
+                pool_rule=rule, nb_k_by_class=nb_by,
+                rho_y_by_class=rho_by)  # fmt: skip
+
+
+def _class_values(
+    files: Sequence[fitted.Fitted], bps: Mapping[str, Any]
+) -> tuple[dict[str, float], dict[str, float]]:
+    """D3: for each class some file left NaN (no fit-year cells), the class_value of
+    the files that measured it; a class no file measured is left out (stage 2 then
+    stores 0, labelled)."""
+    tables = (
+        [dict(f.nb_k) for f in files],
+        [dict(f.rho_y.get("by_class", {})) for f in files],
+    )
+    out: list[dict[str, float]] = [{}, {}]
+    for j, table in enumerate(tables):
+        for i, cls in enumerate(CLASSES):
+            values = [float(row.get(cls, math.nan)) for row in table]
+            if all(math.isfinite(x) for x in values):
+                continue
+            w = [float(bps[f.county_fips]["bldgs"][:, i].sum()) for f in files]
+            got = class_value(values, w)
+            if got is not None:
+                out[j][cls] = got
+    return out[0], out[1]
 
 
 def _load(path: Path, protocol_path: Path, sha_path: Path,

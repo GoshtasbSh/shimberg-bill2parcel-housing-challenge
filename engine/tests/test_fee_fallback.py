@@ -97,3 +97,28 @@ def test_a_one_county_layer_changes_nothing() -> None:
     assert np.array_equal(a.per_unit, b.per_unit)
     assert np.array_equal(a.complete, b.complete)
     assert a.missing_texts == b.missing_texts and not b.estimated.any()
+
+
+def test_a_county_with_no_row_takes_the_state_median_of_county_totals() -> None:
+    # team lead 2026-12-03: totals per county (utilities apart) at 1500 sq ft:
+    # 12001 1000, 12003 3000, 12005 4000, 12007 300 (fire; not_found parks skipped)
+    from b2p.fees import state_total_fallback
+
+    tot = state_total_fallback(STATE, "duplex", "sf", 1500.0, {})
+    assert tot is not None and tot.counties == 4
+    assert tot.median == float(np.median([1000.0, 3000.0, 4000.0, 300.0]))
+    got = resolve(ctx("12077", STATE), "duplex", 1500.0)  # type: ignore[arg-type]
+    assert got.per_unit[0] == 0.0 and got.estimated[0]
+    assert got.estimate_per_unit[0] == tot.median
+    assert got.estimate_low[0] == tot.p10 and got.estimate_high[0] == tot.p90
+    assert not got.complete[0]
+    text = got.missing_texts[got.missing[0]]
+    assert "state median of county totals estimate" in text and "4 counties" in text
+
+
+def test_a_county_with_rows_never_takes_the_total_fallback() -> None:
+    got = resolve(ctx("12007", STATE), "duplex", 1500.0)  # type: ignore[arg-type]
+    text = got.missing_texts[got.missing[0]]
+    assert "county totals" not in text  # its own rows and the parks median only
+    none = resolve(ctx("12077", None), "duplex", 1500.0)  # type: ignore[arg-type]
+    assert not none.estimated[0]  # no state layer: no estimate

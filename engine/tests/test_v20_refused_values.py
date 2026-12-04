@@ -186,3 +186,25 @@ def test_the_options_file_insurance_is_null_where_insurance_is_not_found() -> No
     assert got["insurance"].to_pylist() == [800.0, None] * k
     plain = _side_columns(side(None), True, frozenset({"insurance"}))
     assert plain["insurance"].to_pylist() == [800.0, 300.0] * k
+
+
+def test_wp3_values_pend_at_stage_1_and_take_the_pool_at_stage_2() -> None:
+    # D3 (team lead 2026-12-03, pool_rule 1.1.0)
+    import math
+    from types import SimpleNamespace
+
+    k = K.copy()
+    k[1] = np.nan
+    rho = RHO.copy()
+    rho[1] = np.nan
+    one, one_rho, labels = fit_write.wp3_values(SHARE, k, rho)
+    assert math.isnan(one[1]) and math.isnan(one_rho[1])
+    assert len(labels) == 2 and all("stage 1" in x for x in labels)
+    pool = SimpleNamespace(nb_k_by_class={"2-units": 0.7}, rho_y_by_class={})
+    two, two_rho, labels = fit_write.wp3_values(SHARE, k, rho, pool)
+    assert two[1] == 0.7 and two_rho[1] == 0.0
+    assert "the pool's value" in labels[0] and "every fit county" in labels[1]
+    full, full_rho, none = fit_write.wp3_values(SHARE, K, RHO)
+    assert (full, full_rho) == fit_write.wp3_checked(SHARE, K, RHO) and none == []
+    with pytest.raises(ValueError, match="s_exist"):
+        fit_write.wp3_values(np.full_like(SHARE, np.nan), K, RHO)

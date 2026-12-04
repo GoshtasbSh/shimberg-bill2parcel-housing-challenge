@@ -21,7 +21,7 @@ import subprocess
 import tempfile
 import time
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -794,11 +794,17 @@ def verify_lock(
     path: Path | None = None,
     data: Path | None = None,
     previous: Path | bytes | None = None,
+    counties: Collection[str] | None = None,
 ) -> list[str]:
     """Return one plain line per problem of data.lock: unreadable, not canonical, a
     class that is not its text's class, a refused or unclassified row, an old row
     edited or removed against previous, data/current naming another lock, and every
-    current row whose local data has another sha256 or row count."""
+    current row whose local data has another sha256 or row count.
+
+    counties (county FIPS codes) limits the local data check to those counties'
+    rows and the statewide rows: a statewide run of some counties keeps the committed
+    rows of the other counties (Alachua's) in data.lock without their data. Every row
+    is still checked for form, class and append only."""
     path = path or lock_path()
     root = data or data_dir()
     try:
@@ -832,6 +838,8 @@ def verify_lock(
             f"{sha[:12]}; fetch or adopt again"
         )
     for row in current_rows(lock).values():
+        if counties is not None and row.county_fips not in (None, *counties):
+            continue
         try:
             problems += _local_problems(row, root, pin)
         except LockError as exc:

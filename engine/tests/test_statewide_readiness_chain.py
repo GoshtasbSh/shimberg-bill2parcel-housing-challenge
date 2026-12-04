@@ -4,8 +4,9 @@ synthetic three-county folder of synth_chain (Step 2 session E, team lead
 14 take their zoning through the zoning-map join from a data collector table; the
 default switches run (not_found_as_missing_input true). 12001 and 12007 go through
 fit years, stage 1, pool, stage 2, shrink, a 2.x run, the 2018 rolling backtest and
-leave-county-out folds with held-out refits; 12003 (single-family permits only) is
-refused at stage 1 with its reason. B2P_STATEWIDE=1 is set by monkeypatch only.
+leave-county-out folds with held-out refits; 12003 (single-family permits only)
+fits stage 1 with its 2-units NB k NOT FOUND (NaN, D3, team lead 2026-12-03) and
+takes the pool's value at stage 2. B2P_STATEWIDE=1 is set by monkeypatch only.
 """
 
 from __future__ import annotations
@@ -95,6 +96,10 @@ def chain(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]:
         out["refused"] = refused
         bps = data / "current" / "permits-bps" / "permits-bps.parquet"
         regions = dict(states.active().county_region)
+        # D3 (team lead 2026-12-03): a pool of all three gives 12003 its class value
+        every = fit_pool.pool([s1[c] for c in sorted(s1)], bps, regions)
+        out["pool_all"] = every
+        out["small_s2"] = fit_write.build(specs["12003"], YEARS, "12003", every)[0]
         pool = fit_pool.pool([s1[c] for c in FIT], bps, regions)
         out["pool"] = pool
         s2 = [fit_write.build(specs[c], YEARS, c, pool)[0] for c in FIT]
@@ -182,12 +187,27 @@ def test_county_14_lots_take_their_own_districts(chain: dict[str, Any]) -> None:
     assert why is not None and "Sec. 9.9 (synthetic)" in why[0]
 
 
-def test_stage_one_fits_two_counties_and_refuses_one(chain: dict[str, Any]) -> None:
-    assert set(chain["stage1"]) == set(FIT)
+def test_stage_one_fits_every_county_and_marks_a_class_with_no_cells(
+    chain: dict[str, Any],
+) -> None:
+    assert set(chain["stage1"]) == {*FIT, "12003"} and not chain["refused"]
     for _, info in chain["stage1"].values():
         assert math.isfinite(info["shock_sd"]) and info["atoms_kept"] > 0
-    assert set(chain["refused"]) == {"12003"}
-    assert "nb_k is NOT FOUND for class 2-units" in chain["refused"]["12003"]
+    small, _ = chain["stage1"]["12003"]
+    assert math.isnan(small.nb_k["2-units"])  # D3: NOT FOUND at stage 1
+    assert any("stored NaN at stage 1" in x for x in small.labels)
+    for c in FIT:
+        assert all(math.isfinite(v) for v in chain["stage1"][c][0].nb_k.values())
+
+
+def test_stage_two_gives_the_small_county_the_pools_class_value(
+    chain: dict[str, Any],
+) -> None:
+    pool, f = chain["pool_all"], chain["small_s2"]
+    assert pool.counties == ["12001", "12003", "12007"]
+    assert "2-units" in pool.nb_k_by_class
+    assert f.nb_k["2-units"] == pool.nb_k_by_class["2-units"]
+    assert any("the pool's value" in x for x in f.labels)
 
 
 def test_pool_stage_two_and_shrink_run(chain: dict[str, Any]) -> None:

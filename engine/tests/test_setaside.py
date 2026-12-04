@@ -69,7 +69,7 @@ def test_blended_rent_caps_only_the_set_aside_share() -> None:
     np.testing.assert_allclose(
         got[[0, 1, 3]], [0.6 * 3000 + 0.4 * 2000, 2000.0, 3000.0]
     )
-    assert np.isnan(got[2])
+    assert got[2] == 3000.0  # no cap row: market rent (2026-12-03)
     none = np.full(4, np.nan)
     assert blended_rent(market, cap, none) is market
 
@@ -113,12 +113,15 @@ def test_cap_above_market_and_no_share_change_nothing() -> None:
         assert pf.value.tobytes() == base.value.tobytes()
 
 
-def test_set_aside_with_cap_not_found_is_not_computed() -> None:
+def test_set_aside_with_cap_not_found_keeps_the_market_rent() -> None:
+    # team lead 2026-12-03: no cap row, so the set-aside is not modelled
     from b2p.setaside import SetAside
 
     nf = SetAside(cap=np.full((1, BEDROOMS), np.nan))
     pf = _pf("small_apartments", 0.4, nf)
-    assert not pf.computed[0]
+    base = _pf("small_apartments", np.nan, None)
+    assert pf.computed[0]
+    assert pf.value.tobytes() == base.value.tobytes()
 
 
 def test_the_adu_is_never_set_aside() -> None:

@@ -496,3 +496,43 @@ def test_the_pooled_shock_sd_is_nan_when_no_class_has_two_offsets() -> None:
     yearly = np.stack([target_of(base, 0.05)])  # one year: no class has 2 offsets
     sd = fit_inputs.shock_sd(p, u.beta, yearly)
     assert math.isnan(sd.pooled)
+
+
+def _row(num: np.ndarray, den: np.ndarray, found: list[bool]) -> Any:
+    share = np.full(num.shape, np.nan)
+    np.divide(num, den, out=share, where=den > 0)
+    return fit_inputs.SExist(1, (2016, 2017, 2018), share, num, den,
+                             np.array(found), np.zeros(0, bool))  # fmt: skip
+
+
+def test_gap_cells_take_the_county_class_share_pooled_over_found_years() -> None:
+    # D2 (team lead 2026-12-03): 2017 has BPS 5+ units but no NAL 5+ unit built.
+    num, den = np.zeros((3, 1, C)), np.zeros((3, 1, C))
+    num[0, 0, 3], den[0, 0, 3] = 2.0, 8.0  # 2016: 2 of 8 on existing parcels
+    num[2, 0, 3], den[2, 0, 3] = 4.0, 8.0  # 2018: 4 of 8
+    num[:, 0, 0], den[:, 0, 0] = 1.0, 2.0  # 1-unit: built every year
+    bps = np.zeros((3, 1, C))
+    bps[:, 0, 3] = 20.0
+    bps[:, 0, 0] = 5.0
+    bps[1, 0, 2] = 4.0  # 3-4 units permitted in 2017, never built in a found year
+    share, cells = fit_inputs.gap_filled(_row(num, den, [True, True, True]), bps)
+    assert share[1, 0, 3] == 6.0 / 16.0  # pooled over the found years
+    assert share[1, 0, 2] == 0.0  # none built in any found year: NO_BUILT_NOTE
+    assert share[0, 0, 3] == 0.25 and share[1, 0, 0] == 0.5  # others unchanged
+    assert math.isnan(share[0, 0, 1])  # no BPS units: no gap, stays NaN
+    assert cells == [(2017, 0, hazard.CLASSES[2]), (2017, 0, hazard.CLASSES[3])]
+    t = fit_inputs.fit_target(bps, share, years=(2016, 2017, 2018),
+                              found=np.array([True, True, True]))  # fmt: skip
+    assert not t.no_built  # every gap was filled before the target
+
+
+def test_gap_filling_skips_years_not_found_and_leaves_a_full_county_as_it_was() -> None:
+    num, den = np.zeros((3, 1, C)), np.zeros((3, 1, C))
+    num[:, 0, :], den[:, 0, :] = 1.0, 4.0
+    bps = np.full((3, 1, C), 3.0)
+    full = _row(num, den, [True, True, True])
+    share, cells = fit_inputs.gap_filled(full, bps)
+    assert cells == [] and np.array_equal(share, full.share)
+    den[1, 0, 3] = 0.0  # a gap in a year whose prior vintage is NOT FOUND
+    share, cells = fit_inputs.gap_filled(_row(num, den, [True, False, True]), bps)
+    assert cells == [] and math.isnan(share[1, 0, 3])

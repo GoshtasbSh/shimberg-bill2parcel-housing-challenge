@@ -76,27 +76,24 @@ def test_runbook_fit_commands_run_on_three_synthetic_counties(
         assert sorted(pairs) == ["2016", "2017"]
         assert all(Path(p).exists() for v in pairs.values() for p in v)
 
-    # 6.2: stage 1; 12003 (single-family permits only) is refused (E3), the rest fit
+    # 6.2: stage 1; every county fits. 12003 (single-family permits only) has no
+    # fit-year cells for some classes: NaN there, filled by the pool (D3, 2026-12-03)
     passed = []
-    for co, fips in COUNTIES.items():
+    for co in COUNTIES:
         argv = ["fit", "write-fitted", "--pairs", str(work / "pairs" / str(co) /
                 "pairs.json"), "--county", str(co), "--years", YEARS,
                 "--out", str(work / "stage1")]  # fmt: skip
-        if fips == "12003":
-            with pytest.raises(ValueError):
-                cli.main(argv)
-            continue
         assert cli.main(argv) == 0
         passed.append(co)
     capsys.readouterr()
     stage1 = sorted((work / "stage1").glob("*.json"))
-    assert [p.name[:5] for p in stage1] == ["12001", "12007"]
+    assert [p.name[:5] for p in stage1] == ["12001", "12003", "12007"]
 
     # 6.3: pool
     assert cli.main(["fit", "pool", "--files", *map(str, stage1),
                      "--out", str(work / "pool.json")]) == 0  # fmt: skip
     pool = json.loads(capsys.readouterr().out)
-    assert pool["counties"] == 2
+    assert pool["counties"] == 3
 
     # 6.4: stage 2 with the pool, then shrink into the registered folder
     for co in passed:
@@ -105,7 +102,7 @@ def test_runbook_fit_commands_run_on_three_synthetic_counties(
                          YEARS, "--pool", str(work / "pool.json"),
                          "--out", str(work / "stage2")]) == 0  # fmt: skip
     stage2 = sorted((work / "stage2").glob("*.json"))
-    assert len(stage2) == 2
+    assert len(stage2) == 3
     capsys.readouterr()
     assert cli.main(["fit", "shrink", "--pool", str(work / "pool.json"), "--files",
                      *map(str, stage2), "--out", str(final)]) == 0  # fmt: skip
@@ -113,16 +110,17 @@ def test_runbook_fit_commands_run_on_three_synthetic_counties(
     assert shrunk["shrunk"] is True
     shas = {Path(f).stem.split("-", 1)[0]: Path(f).stem.split("-", 1)[1]
             for f in shrunk["files"]}  # fmt: skip
-    assert sorted(shas) == ["12001", "12007"]
+    assert sorted(shas) == ["12001", "12003", "12007"]
 
     # section 7: a 2.x run of the pooled counties takes the registered files
     v2 = REPO / "assumptions" / "fl-2026q3-v2.yaml"
     out = tmp_path / "runs2x"
-    assert cli.main(["run", "simulate", "--counties", "11,14", "--scenarios",
+    assert cli.main(["run", "simulate", "--counties", "11,12,14", "--scenarios",
                      "adu-benchmark", "--assumptions", str(v2), "--out", str(out),
                      "--fitted", f"12001={shas['12001']}",
+                     "--fitted", f"12003={shas['12003']}",
                      "--fitted", f"12007={shas['12007']}"]) == 0  # fmt: skip
     (folder,) = [p for p in out.iterdir() if (p / "manifest.json").is_file()]
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["counties"] == [11, 14]
+    assert manifest["counties"] == [11, 12, 14]
     assert json.loads((folder / "state.json").read_text())

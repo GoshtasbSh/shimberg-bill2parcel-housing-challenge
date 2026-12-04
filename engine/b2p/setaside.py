@@ -7,6 +7,10 @@ the greater of the state or MSA median income (s.420.0004(3), (12)), sized at 1.
 persons per bedroom (FHFC convention, PROXY). Lead decision W1-1: the values come from
 the HUD FY2026 Income Limits (public), derived in rules/livelocal-rent-cap.yaml and
 checked on load; the FHFC 2026 chart is a cross-check only.
+A county without a row (team lead 2026-12-03: only Alachua's row is derived) keeps the
+market rent on the set-aside share: the set-aside is not modelled there, and the run
+names those counties (pipeline rule_flags, NOT_MODELLED_TEXT); it is never a made-up
+cap and never drops the option.
 The utility allowance is NOT FOUND: a run setting labelled `estimate`, default 0 (the
 gross limit itself, the upper bound of the cap rent). A county without a row is NOT
 FOUND: a set-aside option on its parcels is not computed (no substitute rent).
@@ -35,6 +39,11 @@ UTILITY_ALLOWANCE_LABEL = (
     "rent limit itself, the upper bound of the cap rent)"
 )
 NOT_FOUND_TEXT = "set-aside rent cap NOT FOUND for the county"
+NOT_MODELLED_TEXT = (
+    "set-aside rent cap NOT FOUND for the county: the set-aside is not modelled "
+    "(market rent on every unit), so the bill's effect there is an upper bound"
+)
+FLAG_KEY = RENT_CAP_FILE.stem  # the rule_flags key naming those counties
 
 
 class CapRow(BaseModel):
@@ -150,10 +159,11 @@ def per_parcel(
 def blended_rent(market: Array, cap: Array, share: Array) -> Array:
     """Return per unit the rent mix of a set-aside: (1 - s) x market + s x min(market,
     cap). A parcel without a share (NaN or 0) keeps the market rent bit for bit; with a
-    share and a NaN cap the result is NaN (not computed)."""
+    share and a NaN cap (no row for its county) it keeps the market rent too (the
+    set-aside is not modelled, team lead 2026-12-03)."""
     s = np.asarray(share, dtype=np.float64)
     on = np.isfinite(s) & (s > 0)
     if not on.any():
         return market
-    capped = np.minimum(market, cap)  # NaN cap stays NaN
+    capped = np.where(np.isnan(cap), market, np.minimum(market, cap))
     return np.where(on, (1.0 - s) * market + s * capped, market)

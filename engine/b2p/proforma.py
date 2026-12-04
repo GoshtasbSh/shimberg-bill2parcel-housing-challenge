@@ -574,8 +574,10 @@ def proforma(
     rent = _column(parcels, rent_column)
     millage = _column(parcels, "total_millage")
     # V12 (D-1.15, A53): the new-build premium is the parcel's county value from
-    # rents-acs (B25111 E002 / E001 - 1); NULL there means not computed, never a
-    # substitute. The rent_premium_new_build assumption is swept by the draws as a ratio
+    # rents-acs (B25111 E002 / E001 - 1); NULL there means not computed. A county whose
+    # premium ACS suppressed takes the RPC or state median at fetch, labelled estimate
+    # (layers/rents-acs, team lead 2026-12-03). The rent_premium_new_build assumption is
+    # swept by the draws as a ratio
     # around it (draws.py rent_mult), so it does not enter here.
     premium = _column(parcels, PREMIUM_COLUMN)
     share = fields.get("affordability_share")

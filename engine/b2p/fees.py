@@ -15,6 +15,11 @@ state layer (one value per dwelling unit at the option's unit size), labelled
 `estimate` with presence unknown, its p10 and p90 kept for the Sobol range. It needs
 found rows from at least MIN_FALLBACK_COUNTIES counties: a median of one county is not
 a state median, so with Alachua rows only a not_found row stays a missing part.
+A county with no impact-fee row at all (team lead 2026-12-03, extending D-1.20)
+takes the state median of the county totals instead: each county with found rows
+gives its unincorporated per-unit total of the option's housing type (countywide and
+unincorporated rows, utilities apart), and the median, p10 and p90 over those counties
+(MIN_FALLBACK_COUNTIES or more) are the estimate, labelled, presence unknown.
 TAX_AUTH_CD stacking (D-1.20) is not applied: no fee row carries a taxing authority
 (the layer keys rows by county, place and applies_in only).
 """
@@ -379,6 +384,42 @@ def state_fallback(
     return out
 
 
+def state_total_fallback(
+    rows: FeeRows | None,
+    option: str,
+    fee_type: str | None,
+    sqft: float,
+    erc: Mapping[tuple[str, str], float],
+) -> Fallback | None:
+    """Return the state fallback of a county with no impact-fee row (team lead
+    2026-12-03): the median, p10 and p90 of the counties' unincorporated per-unit
+    totals of fee_type at sqft per unit (found countywide and unincorporated rows,
+    utilities apart; a row whose amount needs what is NOT FOUND is left out); None
+    with fewer than MIN_FALLBACK_COUNTIES counties."""
+    if rows is None or fee_type is None:
+        return None
+    ok = math.isfinite(sqft) and sqft > 0
+    totals: dict[str, float] = {}
+    for i in range(len(rows.status)):
+        if (rows.status[i] != "found" or rows.category[i] in UTILITY_CATEGORIES
+                or rows.housing_type[i] != fee_type
+                or rows.applies_in[i] not in ("countywide", "unincorporated")
+                or math.isnan(rows.amount[i])):  # fmt: skip
+            continue
+        v, _ = _part_value(rows.basis[i], rows.amount[i], rows.tiers[i], ok,
+                           erc.get((option, rows.category[i])))  # fmt: skip
+        if v is None:
+            continue
+        if isinstance(v, tuple):
+            v = float(_term(v, np.array([sqft]))[0])
+        totals[rows.county_fips[i]] = totals.get(rows.county_fips[i], 0.0) + float(v)
+    if len(totals) < MIN_FALLBACK_COUNTIES:
+        return None
+    a = np.array(sorted(totals.values()))
+    p10, med, p90 = (float(x) for x in np.percentile(a, [10, 50, 90]))
+    return Fallback(med, p10, p90, len(a), len(a))
+
+
 def _resolve_group(
     rows: FeeRows | None,
     fips: str,
@@ -388,6 +429,7 @@ def _resolve_group(
     sqft_ok: bool,
     erc: Mapping[tuple[str, str], float],
     fallback: Mapping[str, Fallback] | None = None,
+    total: Fallback | None = None,
 ) -> _Group:
     """Return the per-unit fees of one area and option (D-1.20 stacking), with the
     unit-size terms left for resolve; sqft_ok False: parcels with no unit sq ft."""
@@ -409,6 +451,17 @@ def _resolve_group(
     ]
     if not hit:
         why = ("no impact fee row for this county or place",)
+        county_rows = any(c == fips for c in rows.county_fips)
+        if total is not None and not county_rows:
+            # team lead 2026-12-03: a county with no row takes the state median
+            # of the county totals (module docstring), labelled, presence unknown
+            text = (
+                f"no impact fee row for this county: state median of county totals "
+                f"estimate ${total.median:,.0f} per unit (p10 ${total.p10:,.0f} to "
+                f"p90 ${total.p90:,.0f}, {total.counties} counties); presence unknown"
+            )
+            return _Group(0.0, (text,), (), 0.0, why, (),
+                          (total.median, total.p10, total.p90), True)  # fmt: skip
         return _Group(0.0, why, (), 0.0, why, ())
     out: dict[bool, list[Any]] = {False: [0.0, [], []], True: [0.0, [], []]}
     own = "city" if city else "unincorporated"
@@ -505,6 +558,7 @@ def _resolve(ctx: FeeContext, option: str, unit_sqft: float | Array) -> OptionFe
     sq = np.broadcast_to(np.asarray(unit_sqft, dtype=np.float64), (n,))
     bad = ~(sq > 0)  # NaN too
     fallback: dict[str, Fallback] = {}
+    total: Fallback | None = None
     if ctx.state_rows is not None:
         # one unit size for the state median: the option's, or the median of the
         # parcels' positive sizes when it varies by parcel (estimate)
@@ -512,9 +566,11 @@ def _resolve(ctx: FeeContext, option: str, unit_sqft: float | Array) -> OptionFe
         one = float(np.median(pos)) if pos.size else math.nan
         fallback = state_fallback(ctx.state_rows, option, fee_type, one,
                                   ctx.erc_per_unit)  # fmt: skip
+        total = state_total_fallback(ctx.state_rows, option, fee_type, one,
+                                     ctx.erc_per_unit)  # fmt: skip
     groups = [
         _resolve_group(ctx.rows, fips, place, option, fee_type, ok, ctx.erc_per_unit,
-                       fallback)
+                       fallback, total)
         for fips, place in ctx.areas
         for ok in (True, False)
     ]  # fmt: skip

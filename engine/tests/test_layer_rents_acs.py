@@ -141,7 +141,9 @@ def test_each_county_gets_its_own_b25031_bedroom_medians(tmp_path: Path) -> None
     a, b = rows[11], rows[12]
     assert [a[f"rent_{n}br"] for n in range(5)] == [900, 1100, 1300, 1600, 1900]
     assert [a[f"rent_{n}br_moe"] for n in range(5)] == [50, 30, 25, 40, 90]
-    assert [b[f"rent_{n}br"] for n in range(5)] == [700, 800, 950, None, 1400]
+    # 12003's 3-bedroom median is suppressed: the median of the Florida counties
+    # with it (1600 and 1101; no RPC peer in the fixture), team lead 2026-12-03
+    assert [b[f"rent_{n}br"] for n in range(5)] == [700, 800, 950, 1350, 1400]
     assert (a["county_fips"], b["county_fips"]) == ("12001", "12003")
     assert a["rent_source"] == b["rent_source"] == "acs_b25031"
     assert a["vintage"] == "2020-2024"
@@ -150,8 +152,11 @@ def test_each_county_gets_its_own_b25031_bedroom_medians(tmp_path: Path) -> None
 
 def test_a_suppressed_bedroom_cell_is_null_with_its_jam_reason(tmp_path: Path) -> None:
     b = fetched(tmp_path, [12])[12]
-    assert b["rent_3br"] is None and b["rent_3br_moe"] is None
+    assert b["rent_3br"] == 1350 and b["rent_3br_moe"] is None  # estimate, no moe
     assert "B25031_E005" in b["rent_reason"] and "-666666666" in b["rent_reason"]
+    assert "estimate: rent_3br suppressed by ACS" in b["rent_reason"]
+    assert "median of 2 counties of Florida" in b["rent_reason"]
+    assert b["b25031_e005"] is None  # the raw cell stays as ACS gave it
 
 
 def test_the_new_build_premium_is_e002_over_e001_minus_one_with_a_moe_range(
@@ -169,9 +174,20 @@ def test_the_new_build_premium_is_e002_over_e001_minus_one_with_a_moe_range(
 
 def test_a_suppressed_e002_gives_a_null_premium_with_a_reason(tmp_path: Path) -> None:
     b = fetched(tmp_path, [12])[12]
-    assert b["premium_new_build"] is None
-    assert b["premium_low"] is None and b["premium_high"] is None
+    peers = [1800 / 1500 - 1, 1300 / 1200 - 1]  # 12001 and 12005
+    assert b["premium_new_build"] == pytest.approx(sum(peers) / 2)
+    assert b["premium_low"] == pytest.approx(min(peers))
+    assert b["premium_high"] == pytest.approx(max(peers))
     assert "B25111_E002" in b["premium_reason"] and "-666666666" in b["premium_reason"]
+    assert "estimate: premium_new_build suppressed by ACS" in b["premium_reason"]
+
+
+def test_a_county_with_every_value_reads_no_other_county(
+    tmp_path: Path, server: ThreadingHTTPServer
+) -> None:
+    a = fetched(tmp_path, [11])[11]
+    assert a["rent_reason"] is None and a["premium_reason"] is None
+    assert a["fetch_requests"] < 200  # one county's lines only
 
 
 def test_the_fetch_records_its_requests_and_bytes_far_below_the_file_sizes(

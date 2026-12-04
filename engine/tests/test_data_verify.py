@@ -123,3 +123,27 @@ def test_verify_catches_a_pointer_that_does_not_match_the_lock(
     problems = verify_lock(lock_path(), fetched)
     assert len(problems) == 1
     assert "data/current" in problems[0]
+
+
+def test_verify_of_some_counties_skips_the_other_counties_rows(
+    fetched: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A statewide test of Leon (47) alone in a new data folder (team lead,
+    # 2026-12-03): data.lock keeps the committed Alachua (11) row, but the new
+    # folder holds county 47 only.
+    leon = tmp_path / "leon-data"
+    leon.mkdir()
+    monkeypatch.setenv("B2P_DATA_DIR", str(leon))
+    monkeypatch.setenv("B2P_STATEWIDE", "1")  # rule A3: set by the test only
+    fetch_layer("syn-parts", [47])
+    everything = verify_lock(lock_path(), leon)
+    assert len(everything) == 1
+    assert "syn-parts 12001" in everything[0] and "co_no=11 is missing" in everything[0]
+    assert verify_lock(lock_path(), leon, counties=["12073"]) == []
+    assert verify_lock(lock_path(), leon, counties=["12001"]) == everything
+    assert cli.main(["data", "verify", "--counties", "47"]) == 0
+    assert "data.lock ok" in capsys.readouterr().out
+    assert cli.main(["data", "verify"]) == 1

@@ -109,8 +109,8 @@ def test_registered_rule_reads_back_and_validates(copy: tuple[Path, Path]) -> No
 
 # lead approved 2026-11-22, option_class_rule 2.0.0 smooth, e0 re-measured
 # on FGIO 2026-11-18; re-registered 2026-11-28 with pool_rule 1.0.0 (Step 2 B)
-# and validation_rule 1.0.0 (Step 2 D)
-APPROVED = "481e67de44001f0349a5e5307ada0bfe8d56a9ae0cfa6e21b930035500031953"
+# and validation_rule 1.0.0 (Step 2 D), and pool_rule 1.1.0 (2026-12-03, D2 to D4)
+APPROVED = "08b805dea4fbea5ace2d2aa951922de40980e13d3ecca087b28ef7c46dd64929"
 
 
 def test_the_approved_sha_is_the_registered_one() -> None:

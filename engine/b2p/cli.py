@@ -965,13 +965,18 @@ def _proxy_accuracy(co_no: int) -> int:
     return 0
 
 
-def _data_verify(previous: Path | None) -> int:
-    """Print one line per data.lock problem and return 1 when there is any."""
+def _data_verify(previous: Path | None, counties: list[int] | None = None) -> int:
+    """Print one line per data.lock problem and return 1 when there is any; with
+    counties, only those counties' rows (and statewide rows) are checked against the
+    local data."""
     from b2p.datalock import head_previous, lock_path, read_lock, verify_lock
 
     path = lock_path()
     old = previous if previous is not None else head_previous()
-    problems = verify_lock(path, previous=old)
+    fips = (
+        None if counties is None else [states.active().county_fips[n] for n in counties]
+    )
+    problems = verify_lock(path, previous=old, counties=fips)
     for line in problems:
         print(line, file=sys.stderr)
     if problems:
@@ -1137,7 +1142,7 @@ def _data(action: str, args: argparse.Namespace) -> int:
         if action == "proxy-accuracy":
             return _proxy_accuracy(args.county)
         if action == "verify":
-            return _data_verify(args.previous)
+            return _data_verify(args.previous, args.counties)
         if action == "adopt":
             return _data_adopt()
         if action == "notice":
@@ -1663,6 +1668,11 @@ def build_parser() -> argparse.ArgumentParser:
     verify = data_sub.add_parser("verify", help="check data.lock against local data")
     verify.add_argument(
         "--previous", type=Path, help="an older data.lock (default: git HEAD's copy)"
+    )
+    verify.add_argument(
+        "--counties",
+        type=_county_list,
+        help="check only these counties' local data, e.g. 47 (default: every row)",
     )
     data_sub.add_parser(
         "adopt", help="move legacy data/<layer> folders into immutable objects"

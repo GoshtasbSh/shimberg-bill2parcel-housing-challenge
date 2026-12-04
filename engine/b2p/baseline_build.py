@@ -11,6 +11,11 @@ class (low and high their min and max, at least two jurisdictions), parking the 
 sweep. Per jurisdiction and class the district holding the most verified
 parcels is used (the Session 04 rule) and recorded. Session V12 made it; run
 `uv run python -m b2p.baseline_build` (reads the data folder, downloads nothing).
+
+The estimate block (team lead 2026-12-03, D1) gives a county with no zoning table of
+its own labelled estimates from Alachua's rows of each class, only for keys the class
+PROXY leaves NOT FOUND; `--estimate-only` adds it to the committed table and changes
+nothing else in it.
 """
 
 import argparse
@@ -39,6 +44,8 @@ from b2p.scenario import (
     BASELINE_CACHE_SUFFIX,
     BASELINE_KEYS,
     BOOL_KEYS,
+    ESTIMATE_KEYS,
+    ESTIMATE_NOTE,
     PROXY_NOTE,
     SQFT_PER_ACRE,
     ZONING_CLASSES,
@@ -77,7 +84,10 @@ HEADER = """\
 # FOUND value runs as its class PROXY, labelled "today's zoning NOT FOUND for
 # <jurisdiction>: PROXY"; a cited value with no number (cited text not machine-
 # readable) is never a PROXY. adu_status unknown runs as the two-arm switch {not
-# allowed, allowed} outside the draws (D-1.40, FI-18).
+# allowed, allowed} outside the draws (D-1.40, FI-18). The estimate block (team lead
+# 2026-12-03, D1) is read only by parcels of a county with no jurisdiction here (no
+# zoning table): per class, labelled estimates from Alachua's rows for keys the class
+# PROXY leaves NOT FOUND; Alachua parcels never read it.
 """
 
 
@@ -1256,8 +1266,133 @@ def build(
         data["code_rows"] = by_code
     if table.compatibility:  # V11e WP3 rest: cited rules, values as in rules.yaml
         data["compatibility"] = [compatibility(c) for c in table.compatibility]
+    data["estimate"] = estimates(data)  # D1 (team lead 2026-12-03)
     BaselineTable.model_validate(data)
     return data
+
+
+# D1 (team lead 2026-12-03): keys the estimate never sets (the ADU two-arm switch
+# stays, D-1.40; parking already has the D-1.22 estimate sweep).
+_NO_ESTIMATE = frozenset({"adu_allowed", "adu_by_right", "parking_min_per_unit"})
+# 2026-12-03 (found by a Leon test): residential use is not by right on most Florida
+# commercial and industrial land (the premise of s. 166.04151(7), F.S., the Live
+# Local Act), and four of Alachua's six commercial and three of its four industrial
+# districts leave it NOT FOUND; so the estimate never gives these classes by-right
+# approval (NOT FOUND stays, a bill rule may still set it). Their other values stay.
+_NOT_BY_RIGHT_CLASSES = frozenset({"commercial", "industrial"})
+_TWO_FAMILY_UNITS = 2.0
+_TWO_FAMILY_NOTE = (
+    "estimate: a two_family district allows at most two units per building "
+    "(layers/zoning-verified/classes.yaml rule 2), read as two units per lot; no "
+    "Alachua two_family row gives a number; no zoning table for this county"
+)
+
+
+def estimates(data: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return the statewide estimate block (team lead 2026-12-03, D1) from a baseline
+    table's Alachua rows and code rows, for each class key the class PROXY leaves NOT
+    FOUND (and the by-right single-family permission, which has no PROXY):
+
+    - true or false: the value every cited or derived row of the class gives, when
+      at least one does and none disagrees;
+    - a number: the median over jurisdictions of each one's median row value
+      (cited, derived or a labelled estimate), swept min to max over jurisdictions;
+    - max_units_by_right with no number: no per-lot cap when every row with a
+      source says the code sets none (density governs); two_family: two units.
+
+    Every value is kind estimate with a note naming its rows; a key with no row stays
+    NOT FOUND (the class PROXY)."""
+    alachua = {j["id"] for j in data["jurisdictions"] if int(j["co_no"]) == ALACHUA}
+    rows = [
+        r
+        for r in [*data["rows"], *data.get("code_rows", [])]
+        if r["jurisdiction"] in alachua
+    ]
+    out: dict[str, dict[str, Any]] = {}
+    for cls in ZONING_CLASSES:
+        mine = [r for r in rows if r["zoning_class"] == cls]
+        got: dict[str, Any] = {}
+        for key in ESTIMATE_KEYS:
+            proxy = data["proxy"][cls].get(key)
+            if key in _NO_ESTIMATE or (
+                proxy is not None and proxy["source"]["kind"] != "not_found"
+            ):
+                continue
+            if key == "approval_by_right" and cls in _NOT_BY_RIGHT_CLASSES:
+                continue
+            item = _estimate_of(cls, key, mine)
+            if item is not None:
+                got[key] = item
+        if got:
+            out[cls] = got
+    return out
+
+
+def _estimate_of(cls: str, key: str, rows: list[Any]) -> dict[str, Any] | None:
+    boolean = key in BOOL_KEYS or key == "sf_detached_by_right"
+    by_jur: dict[str, list[Any]] = defaultdict(list)
+    no_cap: set[str] = set()
+    other = 0
+    for r in rows:
+        item = r.get(key)
+        if not isinstance(item, dict):
+            continue
+        kind, value = item["source"]["kind"], item["value"]
+        if boolean:
+            if kind in ("citation", "derived") and value is not None:
+                by_jur[r["jurisdiction"]].append(bool(value))
+        elif value is not None and kind in ("citation", "derived", "estimate"):
+            by_jur[r["jurisdiction"]].append(float(value))
+        elif item.get("per_lot_cap") == "none":
+            no_cap.add(r["jurisdiction"])
+        elif kind != "not_found":
+            other += 1
+    jurs = sorted(by_jur)
+    n = sum(len(v) for v in by_jur.values())
+    where = f"{_count(n, 'row')} in {_count(len(jurs), 'jurisdiction')}: " + ", ".join(
+        jurs
+    )
+    tail = f"; no zoning table for this county ({ESTIMATE_NOTE})"
+    if boolean:
+        values = {v for vs in by_jur.values() for v in vs}
+        if len(values) != 1:
+            return None  # none, or the rows disagree: NOT FOUND stays
+        (value,) = values
+        note = f"estimate: every cited Alachua {cls} row says {value} ({where}){tail}"
+        return {"value": value, "source": {"kind": "estimate", "note": note}}
+    if jurs:
+        meds = [statistics.median(by_jur[j]) for j in jurs]
+        note = (
+            f"estimate: median of the Alachua {cls} jurisdiction values (each the "
+            f"median of its rows; {where}), swept min to max{tail}"
+        )
+        return {
+            "value": round(statistics.median(meds), 6),
+            "source": {
+                "kind": "estimate",
+                "note": note,
+                "low": round(min(meds), 6),
+                "high": round(max(meds), 6),
+            },
+        }
+    if key == "max_units_by_right" and no_cap and not other:
+        note = (
+            f"estimate: no per-lot dwelling cap (density governs), as every cited "
+            f"Alachua {cls} row says ({_count(len(no_cap), 'jurisdiction')}: "
+            f"{', '.join(sorted(no_cap))}){tail}"
+        )
+        return {"value": None, "source": {"kind": "estimate", "note": note}}
+    if key == "max_units_by_right" and cls == "two_family":
+        note = _TWO_FAMILY_NOTE + f" ({ESTIMATE_NOTE})"
+        return {
+            "value": _TWO_FAMILY_UNITS,
+            "source": {"kind": "estimate", "note": note},
+        }
+    return None
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
 
 
 def compatibility(rule: Any) -> dict[str, Any]:
@@ -1357,7 +1492,18 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument(
+        "--estimate-only",
+        action="store_true",
+        help="add the statewide estimate block (D1) to the table at --out and "
+        "change nothing else (reads no data)",
+    )
     args = parser.parse_args(argv)
+    if args.estimate_only:
+        table = dict(read_yaml(args.out))
+        table["estimate"] = estimates(table)
+        write(table, args.out)
+        return
     data = args.data or data_dir()
     manifest = read_yaml(PLACES_MANIFEST)
     snap = manifest.get("snapshot") or {}

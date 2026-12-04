@@ -11,7 +11,10 @@
 # FOUND value runs as its class PROXY, labelled "today's zoning NOT FOUND for
 # <jurisdiction>: PROXY"; a cited value with no number (cited text not machine-
 # readable) is never a PROXY. adu_status unknown runs as the two-arm switch {not
-# allowed, allowed} outside the draws (D-1.40, FI-18).
+# allowed, allowed} outside the draws (D-1.40, FI-18). The estimate block (team lead
+# 2026-12-03, D1) is read only by parcels of a county with no jurisdiction here (no
+# zoning table): per class, labelled estimates from Alachua's rows for keys the class
+# PROXY leaves NOT FOUND; Alachua parcels never read it.
 id: baseline-zoning
 version: 2.0.0
 title: Baseline local zoning per jurisdiction and class, Alachua County
@@ -9328,3 +9331,213 @@ compatibility:
       Zoning ... U1 ... 3 stories and 36''" (C); Sec. 30-4.1 residential districts "SF Single-Family,
       RC Residential Conservation, MH Mobile Home, RMF-5 Single/Multi-Family, RMF-6 to 8 Multi-Family".
       Read in Chrome on Municode 2026-11-16, no CAPTCHA.'
+estimate:
+  single_family:
+    height_max_stories:
+      value: 3.5
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua single_family jurisdiction values (each the median of its
+          rows; 8 rows in 8 jurisdictions: 11-0100, 11-0101, 11-0102, 11-0103, 11-0104, 11-0105, 11-0107,
+          11-0108), swept min to max; no zoning table for this county (statewide zoning estimate from
+          Alachua''s cited rows of the class)'
+        low: 3.0
+        high: 6.0
+    approval_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua single_family row says True (3 rows in 3 jurisdictions: 11-0100,
+          11-0101, 11-0103); no zoning table for this county (statewide zoning estimate from Alachua''s
+          cited rows of the class)'
+    sf_detached_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua single_family row says True (3 rows in 3 jurisdictions: 11-0100,
+          11-0101, 11-0103); no zoning table for this county (statewide zoning estimate from Alachua''s
+          cited rows of the class)'
+  two_family:
+    max_units_by_right:
+      value: 2.0
+      source:
+        kind: estimate
+        note: 'estimate: a two_family district allows at most two units per building (layers/zoning-verified/classes.yaml
+          rule 2), read as two units per lot; no Alachua two_family row gives a number; no zoning table
+          for this county (statewide zoning estimate from Alachua''s cited rows of the class)'
+    min_lot_per_unit_sqft:
+      value: 3630.0
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua two_family jurisdiction values (each the median of its
+          rows; 1 row in 1 jurisdiction: 11-0103), swept min to max; no zoning table for this county (statewide
+          zoning estimate from Alachua''s cited rows of the class)'
+        low: 3630.0
+        high: 3630.0
+    height_max_stories:
+      value: 3.0
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua two_family jurisdiction values (each the median of its
+          rows; 1 row in 1 jurisdiction: 11-0103), swept min to max; no zoning table for this county (statewide
+          zoning estimate from Alachua''s cited rows of the class)'
+        low: 3.0
+        high: 3.0
+    approval_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua two_family row says True (1 row in 1 jurisdiction: 11-0103);
+          no zoning table for this county (statewide zoning estimate from Alachua''s cited rows of the
+          class)'
+  multifamily:
+    max_units_by_right:
+      value: null
+      source:
+        kind: estimate
+        note: 'estimate: no per-lot dwelling cap (density governs), as every cited Alachua multifamily
+          row says (3 jurisdictions: 11-0100, 11-0101, 11-0103); no zoning table for this county (statewide
+          zoning estimate from Alachua''s cited rows of the class)'
+    height_max_stories:
+      value: 3.5
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua multifamily jurisdiction values (each the median of its
+          rows; 9 rows in 4 jurisdictions: 11-0100, 11-0101, 11-0103, 11-0104), swept min to max; no zoning
+          table for this county (statewide zoning estimate from Alachua''s cited rows of the class)'
+        low: 3.0
+        high: 6.0
+    approval_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua multifamily row says True (8 rows in 3 jurisdictions: 11-0100,
+          11-0101, 11-0103); no zoning table for this county (statewide zoning estimate from Alachua''s
+          cited rows of the class)'
+    sf_detached_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua multifamily row says True (2 rows in 1 jurisdiction: 11-0103);
+          no zoning table for this county (statewide zoning estimate from Alachua''s cited rows of the
+          class)'
+  mixed:
+    max_units_by_right:
+      value: null
+      source:
+        kind: estimate
+        note: 'estimate: no per-lot dwelling cap (density governs), as every cited Alachua mixed row says
+          (2 jurisdictions: 11-0101, 11-0103); no zoning table for this county (statewide zoning estimate
+          from Alachua''s cited rows of the class)'
+    height_max_stories:
+      value: 4.5
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua mixed jurisdiction values (each the median of its rows;
+          14 rows in 5 jurisdictions: 11-0100, 11-0101, 11-0103, 11-0104, 11-0105), swept min to max;
+          no zoning table for this county (statewide zoning estimate from Alachua''s cited rows of the
+          class)'
+        low: 3.0
+        high: 7.0
+    approval_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua mixed row says True (12 rows in 3 jurisdictions: 11-0100,
+          11-0101, 11-0103); no zoning table for this county (statewide zoning estimate from Alachua''s
+          cited rows of the class)'
+    sf_detached_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua mixed row says True (7 rows in 1 jurisdiction: 11-0103);
+          no zoning table for this county (statewide zoning estimate from Alachua''s cited rows of the
+          class)'
+  commercial:
+    max_units_by_right:
+      value: null
+      source:
+        kind: estimate
+        note: 'estimate: no per-lot dwelling cap (density governs), as every cited Alachua commercial
+          row says (2 jurisdictions: 11-0101, 11-0103); no zoning table for this county (statewide zoning
+          estimate from Alachua''s cited rows of the class)'
+    lot_coverage_max:
+      value: 1.0
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua commercial jurisdiction values (each the median of its
+          rows; 1 row in 1 jurisdiction: 11-0101), swept min to max; no zoning table for this county (statewide
+          zoning estimate from Alachua''s cited rows of the class)'
+        low: 1.0
+        high: 1.0
+    height_max_stories:
+      value: 4.0
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua commercial jurisdiction values (each the median of its
+          rows; 5 rows in 5 jurisdictions: 11-0101, 11-0102, 11-0103, 11-0105, 11-0107), swept min to
+          max; no zoning table for this county (statewide zoning estimate from Alachua''s cited rows of
+          the class)'
+        low: 3.0
+        high: 6.0
+  agricultural:
+    max_units_by_right:
+      value: null
+      source:
+        kind: estimate
+        note: 'estimate: no per-lot dwelling cap (density governs), as every cited Alachua agricultural
+          row says (5 jurisdictions: 11-0100, 11-0102, 11-0103, 11-0105, 11-0108); no zoning table for
+          this county (statewide zoning estimate from Alachua''s cited rows of the class)'
+    height_max_stories:
+      value: 4.5
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua agricultural jurisdiction values (each the median of its
+          rows; 6 rows in 6 jurisdictions: 11-0100, 11-0101, 11-0102, 11-0103, 11-0104, 11-0108), swept
+          min to max; no zoning table for this county (statewide zoning estimate from Alachua''s cited
+          rows of the class)'
+        low: 3.0
+        high: 7.0
+    approval_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua agricultural row says True (4 rows in 4 jurisdictions: 11-0100,
+          11-0101, 11-0103, 11-0108); no zoning table for this county (statewide zoning estimate from
+          Alachua''s cited rows of the class)'
+    sf_detached_by_right:
+      value: true
+      source:
+        kind: estimate
+        note: 'estimate: every cited Alachua agricultural row says True (1 row in 1 jurisdiction: 11-0108);
+          no zoning table for this county (statewide zoning estimate from Alachua''s cited rows of the
+          class)'
+  industrial:
+    lot_coverage_max:
+      value: 1.0
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua industrial jurisdiction values (each the median of its
+          rows; 1 row in 1 jurisdiction: 11-0101), swept min to max; no zoning table for this county (statewide
+          zoning estimate from Alachua''s cited rows of the class)'
+        low: 1.0
+        high: 1.0
+    height_max_stories:
+      value: 5.5
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua industrial jurisdiction values (each the median of its
+          rows; 2 rows in 2 jurisdictions: 11-0101, 11-0103), swept min to max; no zoning table for this
+          county (statewide zoning estimate from Alachua''s cited rows of the class)'
+        low: 5.0
+        high: 6.0
+  other:
+    min_lot_per_unit_sqft:
+      value: 435600.0
+      source:
+        kind: estimate
+        note: 'estimate: median of the Alachua other jurisdiction values (each the median of its rows;
+          1 row in 1 jurisdiction: 11-0105), swept min to max; no zoning table for this county (statewide
+          zoning estimate from Alachua''s cited rows of the class)'
+        low: 435600.0
+        high: 435600.0

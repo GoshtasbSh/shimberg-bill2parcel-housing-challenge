@@ -65,6 +65,10 @@ BASELINE_KEYS: tuple[str, ...] = (
     "approval_by_right",
 )
 BOOL_KEYS = frozenset({"adu_allowed", "adu_by_right", "approval_by_right"})
+# Statewide zoning estimate (team lead 2026-12-03, D1): the keys the estimate block
+# may set for a county with no zoning table of its own; the by-right single-family
+# permission is not a baseline key but the estimate gives it too.
+ESTIMATE_KEYS: tuple[str, ...] = (*BASELINE_KEYS, "sf_detached_by_right")
 _ADU_KEYS = ("adu_allowed", "adu_by_right")
 # Baseline key -> resolved field name. Registry names where one exists; the keys
 # max_units_by_right and adu_allowed have no registry field and keep their names.
@@ -153,6 +157,18 @@ PROXY_NOTE = "proxy precision measured in Alachua only"
 def proxy_label(jurisdiction: str) -> str:
     """Return the D-1.40 label of a PROXY value in one jurisdiction."""
     return f"today's zoning NOT FOUND for {jurisdiction}: PROXY ({PROXY_NOTE})"
+
+
+ESTIMATE_NOTE = "statewide zoning estimate from Alachua's cited rows of the class"
+
+
+def estimate_label(jurisdiction: str) -> str:
+    """Return the label of a value a parcel of a county with no zoning table takes
+    from the statewide estimate block (team lead 2026-12-03, D1)."""
+    return (
+        f"today's zoning NOT FOUND for {jurisdiction} (no zoning table for this "
+        f"county): estimate ({ESTIMATE_NOTE})"
+    )
 
 
 PRO_FORMA_KEYS: tuple[str, ...] = (
@@ -585,6 +601,13 @@ class BaselineTable(BaseModel):
     compatibility: tuple[CompatibilityRule, ...] = Field(
         default=(), exclude_if=lambda v: len(v) == 0
     )
+    # Statewide zoning estimate (team lead 2026-12-03, D1): per class, labelled
+    # estimate values for parcels of a county with no jurisdiction in this table
+    # (no zoning table of its own). Keys the class PROXY already gives are left out;
+    # a key not here takes the class PROXY. Alachua parcels never read it.
+    estimate: dict[str, dict[str, BaselineValue]] = Field(
+        default_factory=dict, exclude_if=lambda v: len(v) == 0
+    )
 
     @model_validator(mode="after")
     def _keys_fit(self) -> "BaselineTable":
@@ -627,6 +650,19 @@ class BaselineTable(BaseModel):
             for key, item in values.items():
                 if item.source.kind not in ("proxy", "estimate", "not_found", "user"):
                     raise ValueError(f"proxy {cls} {key} is not PROXY or NOT FOUND")
+        for cls, values in self.estimate.items():
+            if cls not in ZONING_CLASSES:
+                raise ValueError(f"estimate names an unknown zoning class {cls}")
+            for key, item in values.items():
+                if key not in ESTIMATE_KEYS:
+                    raise ValueError(f"estimate {cls} has an unknown key {key}")
+                if item.source.kind not in ("estimate", "user"):
+                    raise ValueError(f"estimate {cls} {key} is not an estimate")
+                boolean = key in BOOL_KEYS or key == "sf_detached_by_right"
+                if boolean != isinstance(item.value, bool):
+                    raise ValueError(
+                        f"estimate {cls} {key} has a value of the wrong type"
+                    )
         return self
 
     @cached_property
@@ -650,6 +686,7 @@ class BaselineTable(BaseModel):
         rows = {(r.jurisdiction, r.zoning_class): r for r in self.rows}
         code = list(self.code_rows)
         proxy = {c: dict(v) for c, v in self.proxy.items()}
+        estimate = {c: dict(v) for c, v in self.estimate.items()}
         wide = [(k, v) for k, v in overrides.items() if ":" not in k]
         one = [(k, v) for k, v in overrides.items() if ":" in k]
         for name, values in [*wide, *one]:
@@ -671,8 +708,14 @@ class BaselineTable(BaseModel):
             if not jur:
                 for key, value in values.items():
                     proxy[cls][key] = _user_value(proxy[cls][key], value, note)
+                    # D1: a class-wide value reaches the statewide estimate too.
+                    if key in estimate.get(cls, {}):
+                        estimate[cls][key] = _user_value(
+                            estimate[cls][key], value, note
+                        )
         data = {name: getattr(self, name) for name in type(self).model_fields}
         data |= {"rows": tuple(rows.values()), "proxy": proxy, "code_rows": tuple(code)}
+        data["estimate"] = estimate
         return type(self).model_validate(data)
 
 
@@ -751,6 +794,11 @@ class _Grids:
     # reference-table code (county FIPS for unincorporated land, else place GEOID).
     muni: Array = field(default_factory=lambda: np.zeros(0, dtype=bool))
     ref_codes: tuple[str, ...] = ()
+    # Statewide zoning estimate (D1): its cells are est_start .. est_start + classes
+    # - 1, after the code rows (-1: the table has none); listed_county[co_no] is True
+    # for a county with a jurisdiction in the table (its parcels never take it).
+    est_start: int = -1
+    listed_county: Array = field(default_factory=lambda: np.zeros(100, dtype=bool))
 
 
 _N_CLASS = len(ZONING_CLASSES) + 1
@@ -785,6 +833,11 @@ def _build_grids(table: BaselineTable) -> _Grids:
         slots.append((j, len(ZONING_CLASSES), None))
     for r in table.code_rows:
         slots.append((jur_at[r.jurisdiction], ZONING_CLASSES.index(r.zoning_class), r))
+    # D1: one estimate cell per known class after the code rows (no row: values
+    # from table.estimate, else the class PROXY).
+    est_start = len(slots) if table.estimate else -1
+    if table.estimate:
+        slots += [(len(jurs), c, None) for c in range(len(ZONING_CLASSES))]
     size = len(slots)
     values: dict[str, Array] = {}
     not_found: dict[str, Array] = {}
@@ -802,6 +855,8 @@ def _build_grids(table: BaselineTable) -> _Grids:
                 continue  # unknown class: NOT FOUND
             proxy = table.proxy[ZONING_CLASSES[c]][key]
             item = proxy if row is None else _cell_value(getattr(row, key), proxy)
+            if 0 <= est_start <= at:
+                item = table.estimate.get(ZONING_CLASSES[c], {}).get(key, proxy)
             kd[at] = _KIND_OF[item.source.kind]
             # A cited field whose text is not machine-readable keeps its citation
             # kind (never a PROXY) with no value: NOT FOUND for the engine. A user
@@ -861,6 +916,11 @@ def _build_grids(table: BaselineTable) -> _Grids:
             sf_value = found.sf_detached_by_right.value
             if sf_value is not None:
                 sf_by_right[at] = 1 if sf_value else 0
+        if 0 <= est_start <= at:  # D1: the estimate's by-right permission
+            sf_est = table.estimate.get(ZONING_CLASSES[slots[at][1]], {})
+            sf_item = sf_est.get("sf_detached_by_right")
+            if sf_item is not None and sf_item.value is not None:
+                sf_by_right[at] = 1 if sf_item.value else 0
         if found is not None and found.min_lot_area is not None:
             lot_value = found.min_lot_area.value
             if lot_value is not None:
@@ -932,6 +992,9 @@ def _build_grids(table: BaselineTable) -> _Grids:
             places.append(jur.place_geoid)
             place_jur.append(j)
     lut = np.array([UNLISTED_PLACE, *place_jur, _OUTSIDE], dtype=np.int32)
+    listed_county = np.zeros(100, dtype=bool)
+    for jur in jurs:
+        listed_county[int(jur.co_no)] = True
     return _Grids(
         ids=tuple(j.id for j in jurs),
         names=tuple(j.name for j in jurs),
@@ -973,6 +1036,8 @@ def _build_grids(table: BaselineTable) -> _Grids:
         place_lut=lut,
         muni=np.array([j.kind != "unincorporated" for j in jurs], dtype=bool),
         ref_codes=tuple(_ref_code(j) for j in jurs),
+        est_start=est_start,
+        listed_county=listed_county,
     )
 
 
@@ -1091,6 +1156,12 @@ def index_parcels(table: BaselineTable, parcels: pa.Table) -> ParcelIndex:
         k = g.code_row[code_at]
         own = (g.code_jur[k] == jur) & (g.code_cls[k] == cls)
         cell = np.where(own, g.code_cell[k], cell)
+    if g.est_start >= 0:
+        # D1: a parcel of a county with no jurisdiction in the table (no zoning
+        # table of its own) and a known class takes the statewide estimate cell.
+        est = (row == len(g.ids)) & (cls < len(ZONING_CLASSES)) & (co_no > 0)
+        est &= ~g.listed_county[co_no]
+        cell = np.where(est, g.est_start + cls.astype(np.intp), cell)
     fallback = (cell < g.base_size) & g.has_row[cell] & (g.pick_cell[code_at] != cell)
     return ParcelIndex(
         ids=g.ids,
@@ -1119,6 +1190,7 @@ class TodaySources:
     permitted_section: tuple[str, ...] = ()  # V11e b1: per cell, the use table section
     # V11e WP3 rest: per compatibility rule, the reason text its refusals start with.
     compat_texts: tuple[str, ...] = ()
+    est_start: int = -1  # D1: the first statewide estimate cell (-1: none)
 
     def kind(self, name: str) -> Array:
         """Return SOURCE_KINDS codes (int8) of field name for every parcel; a cited
@@ -1136,6 +1208,8 @@ class TodaySources:
                 f"PROXY: class pick {self.districts[cell]} row ({jur} {cls}, D-1.40), "
                 "not the parcel's own district"
             )
+        if k == PROXY and 0 <= self.est_start <= cell:
+            return estimate_label(self.index.name(self.names, i))
         if k == PROXY:
             return proxy_label(self.index.name(self.names, i))
         flags = self.utility.get(name)
@@ -1586,6 +1660,7 @@ def resolve(
             base_size=g.base_size,
             permitted_section=g.permitted_section,
             compat_texts=tuple(compat_text(r) for r in baseline.compatibility),
+            est_start=g.est_start,
         ),
         utility_arm=utility_arm,
     )

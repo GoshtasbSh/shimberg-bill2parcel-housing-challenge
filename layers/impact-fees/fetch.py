@@ -3,6 +3,9 @@
 It checks every group (status, amounts, sources, place codes), expands each group to
 one row per housing type and writes co_no=NN/part.parquet for the requested counties.
 Session 03 made it; b2p data fetch impact-fees runs it, and it downloads nothing.
+On the statewide server (B2P_STATEWIDE=1) it writes every county the table has, so
+a county without rows can take the state median of the county totals (b2p.fees,
+team lead 2026-12-03); the requested counties without rows are only noted.
 """
 
 import datetime as dt
@@ -13,6 +16,7 @@ import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p.download import snapshot_of
+from b2p.fetch_scope import statewide
 from b2p.manifests import Snapshot
 from b2p.rules import read_yaml
 from b2p.store import COUNTY_FIPS
@@ -165,6 +169,14 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     present = sorted(set(table["co_no"].to_pylist()))
     wanted = present if counties is None else sorted(set(counties))
     missing = [n for n in wanted if n not in present]
+    if counties is not None and statewide():
+        # 2026-12-03: every county of the table, so the state median exists
+        if missing:
+            print(
+                f"impact-fees: no rows for county {', '.join(map(str, missing))}; "
+                "its fee takes the state median of the county totals (estimate)"
+            )
+        wanted, missing = present, []
     if missing:
         have = ", ".join(map(str, present))
         raise ValueError(

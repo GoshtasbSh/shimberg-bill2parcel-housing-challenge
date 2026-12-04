@@ -1,6 +1,7 @@
 """This test checks tools/statewide_run.py, the step functions behind the statewide
 notebook (team lead 2026-12-02): the fit step on the clearly synthetic three-county
-folder of synth_chain (one county refused and listed, two fitted and shrunk), the
+folder of synth_chain (one county's fit-year pairs fail by a planted error and it is
+listed, two fitted and shrunk; with D3, 2026-12-03, 12003 itself fits), the
 project step on a zipped project, and the command line's Alachua-only switch.
 B2P_STATEWIDE=1 is set by monkeypatch only (rule A3).
 """
@@ -30,13 +31,8 @@ def _tool() -> Any:
     return mod
 
 
-@pytest.mark.skipif(
-    not PLACES.is_file(),
-    reason="Alachua's baseline needs the places-census layer (read only)",
-)
-def test_fit_step_fits_two_synthetic_counties_and_lists_the_refused_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _synthetic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any]:
+    """The tool and Settings on the synthetic three-county chain (in process)."""
     from b2p import fit_write, pipeline
     from synth_chain import (
         COUNTIES,
@@ -68,16 +64,41 @@ def test_fit_step_fits_two_synthetic_counties_and_lists_the_refused_one(
             monkeypatch.setenv(key, value)
     monkeypatch.setenv("B2P_LAYERS_DIR", str(layers))
     sw._write_json(s.work / "parcel_counts.json", {str(co): 5 for co in COUNTIES})
+    return sw, s
+
+
+needs_places = pytest.mark.skipif(
+    not PLACES.is_file(),
+    reason="Alachua's baseline needs the places-census layer (read only)",
+)
+
+
+@needs_places
+def test_fit_step_fits_two_synthetic_counties_and_lists_the_refused_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from synth_chain import COUNTIES
+
+    sw, s = _synthetic(tmp_path, monkeypatch)
+    fips = {co: f for co, f in COUNTIES.items()}
+    (refused,) = [co for co in COUNTIES if fips[co] == "12007"]
+    real = sw.fit_year_tool
+
+    def planted(s_: Any, args: list[str], log: str) -> bool:
+        if args[:2] == ["--county", str(refused)]:
+            print("ValueError: planted failure for the test")
+            return False
+        return bool(real(s_, args, log))
+
+    monkeypatch.setattr(sw, "fit_year_tool", planted)
 
     result = sw.fit(s)
 
-    fips = {co: f for co, f in COUNTIES.items()}
-    assert result["fitted"] == [co for co in COUNTIES if fips[co] != "12003"]
-    (refused,) = [co for co in COUNTIES if fips[co] == "12003"]
+    assert result["fitted"] == [co for co in COUNTIES if co != refused]
     assert list(result["refused"]) == [str(refused)]
     listed = json.loads((s.work / "refused_counties.json").read_text())
-    assert listed[str(refused)]["reason"].startswith("stage 1: ")
-    assert sorted(f[:5] for f in result["files"]) == ["12001", "12007"]
+    assert listed[str(refused)]["reason"].startswith("fit-year pairs: ")
+    assert sorted(f[:5] for f in result["files"]) == ["12001", "12003"]
     assert all((s.work / "final" / f).is_file() for f in result["files"])
 
     # a second call skips the finished counties' pairs and stage 1
@@ -146,3 +167,88 @@ def test_alachua_alone_never_sets_the_statewide_switch(
     assert "B2P_STATEWIDE" not in alachua.env()
     assert sw.Settings(work=Path("/w")).env()["B2P_STATEWIDE"] == "1"
     assert sw.Settings(work=Path("/w")).wanted() == list(range(11, 78))
+
+
+def test_expected_misses_are_sorted_from_failures_to_retry(tmp_path: Path) -> None:
+    sw = _tool()
+    s = sw.Settings(work=tmp_path / "w", data=tmp_path / "d")
+    failed = {
+        "zoning-rules": "zoning-rules has no table for counties [49]; the old data "
+        "is kept",
+        "impact-fees": "b2p data fetch impact-fees: no impact fee rows for county 49 "
+        "in fees.yaml (rows exist for 11, 47); the old data is kept",
+        "rents-acs": "HTTP 503",
+    }
+    expected, retry = sw._sort_failures(s, failed)
+    assert set(expected) == {"zoning-rules", "impact-fees"}
+    assert "statewide zoning estimate" in expected["zoning-rules"]
+    assert "flagged missing part" in expected["impact-fees"]
+    assert retry == {"rents-acs": "HTTP 503"}
+
+
+@needs_places
+def test_a_county_failing_stage_two_is_left_out_and_the_rest_pooled_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-03: one county never stops the run (planted stage-2 failure of 12003)
+    from synth_chain import COUNTIES
+
+    sw, s = _synthetic(tmp_path, monkeypatch)
+    (bad,) = [co for co, f in COUNTIES.items() if f == "12003"]
+    real = sw.b2p
+    pools: list[list[str]] = []
+
+    def planted(s_: Any, args: list[str], log: str) -> bool:
+        if args[:2] == ["fit", "pool"]:
+            pools.append(sorted(Path(x).name[:5] for x in args[3:-2]))
+        if (
+            "--pool" in args
+            and "--county" in args
+            and args[args.index("--county") + 1] == str(bad)
+        ):
+            print("ValueError: planted stage 2 failure")
+            return False
+        return bool(real(s_, args, log))
+
+    monkeypatch.setattr(sw, "b2p", planted)
+    result = sw.fit(s)
+    assert list(result["refused"]) == [str(bad)]
+    assert result["refused"][str(bad)].startswith("stage 2: ")
+    assert sorted(f[:5] for f in result["files"]) == ["12001", "12007"]
+    assert pools == [["12001", "12003", "12007"], ["12001", "12007"]]
+
+
+def test_fit_workers_follow_the_machine() -> None:
+    sw = _tool()
+    assert sw.Settings(work=Path("/w"), in_process=True).fit_workers() == 1
+    assert sw.Settings(work=Path("/w"), workers=5).fit_workers() == 5
+    assert sw.Settings(work=Path("/w")).fit_workers() >= 1
+
+
+def test_results_tables_list_every_county_and_place(tmp_path: Path) -> None:
+    # 2026-12-03: the spreadsheet tables of the zip, from planted publish files
+    import csv
+
+    sw = _tool()
+    pub, work = tmp_path / "publish", tmp_path / "work"
+    run = pub / "runs" / "r1"
+    run.mkdir(parents=True)
+    work.mkdir()
+    band = {"median": 5.0, "p10": 1.0, "p90": 9.0}
+    (pub / "bills.json").write_text(json.dumps({"bills": [
+        {"title": "HB 1 (2026)", "run_id": "r1", "project_id": "p"}]}))  # fmt: skip
+    (run / "places_unit.json").write_text(json.dumps({"counties": [{
+        "county_fips": "12073", "scenario": "p", "county": band, "unincorporated": band,
+        "new_plat": band, "places": [{"place": "1270600", "name": "Tallahassee",
+                                      **band}]}]}))  # fmt: skip
+    (work / "refused_counties.json").write_text(json.dumps(
+        {"49": {"county": "Liberty", "reason": "stage 1: planted"}}))  # fmt: skip
+    county, place, readme = sw.results_tables(pub, work)
+    rows = list(csv.DictReader(county.open()))
+    assert [(r["county"], r["status"]) for r in rows] == [
+        ("Leon", "fitted"), ("Liberty", "left out")]  # fmt: skip
+    assert rows[0]["extra_homes_5yr_median"] == "5.0" and rows[1]["reason"]
+    assert rows[0]["scenario"] == "p"
+    (p,) = list(csv.DictReader(place.open()))
+    assert p["place"] == "Tallahassee" and p["extra_homes_5yr_p90"] == "9.0"
+    assert "results_by_county.csv" in readme.read_text()

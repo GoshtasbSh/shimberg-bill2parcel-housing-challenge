@@ -24,6 +24,7 @@ import time
 import urllib.error
 import zipfile
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,9 @@ class Settings:
     fgio_layer: str = ""  # the parcels layer in Parcels.gdb; step 1 finds it
     years: tuple[int, int] | None = None  # fit years; None keeps 2016-2019
     in_process: bool = False  # tests only: call the commands in this process
+    # counties fitted at once (each fit uses one core and up to about 3 GB); 0: half
+    # the cores, at most one per 3 GB of memory (2026-12-03)
+    workers: int = 0
 
     def env(self) -> dict[str, str]:
         """The environment every command of the run gets."""
@@ -86,6 +90,14 @@ class Settings:
         else:
             env.pop("B2P_STATEWIDE", None)
         return env
+
+    def fit_workers(self) -> int:
+        if self.in_process:
+            return 1  # tests: the commands share this process
+        if self.workers > 0:
+            return self.workers
+        ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+        return max(1, min((os.cpu_count() or 2) // 2, int(ram_gb // 3)))
 
     def wanted(self) -> list[int]:
         return sorted(self.counties) if self.counties else list(ALL_COUNTIES)
@@ -355,7 +367,10 @@ def download(s: Settings) -> dict[str, int]:
                 raise StepFailed(f"build-store failed:\n{_tail(log_path)}")
     else:
         say("Download skipped (download=False): using the data already in the folder.")
-    if not b2p(s, ["data", "verify"], "2-verify"):
+    # A run of some counties checks only their data: data.lock keeps the committed
+    # rows of the other counties (Alachua's) whose data is not in this data folder.
+    scope = ["--counties", ",".join(map(str, s.wanted()))] if s.counties else []
+    if not b2p(s, ["data", "verify", *scope], "2-verify"):
         raise StepFailed(f"data verify failed:\n{_tail(_logs(s) / '2-verify.log')}")
     b2p(s, ["data", "status"], "2-status")
     counts = parcel_counts(s)
@@ -373,8 +388,26 @@ def download(s: Settings) -> dict[str, int]:
 EXPECTED = (
     ("fail closed", "its licence is not cleared for data.lock; never used"),
     ("no GTFS feed is listed", "no transit feed is listed for this county"),
-    ("has no table for counties", "detailed zoning is Alachua only; estimate used"),
-    ("no zoning map was written", "detailed zoning is Alachua only; estimate used"),
+    # No zoning table of the county's own: its parcels read the labelled statewide
+    # zoning estimate (assumptions/baseline-zoning.yaml estimate block, team lead
+    # 2026-12-03, D1).
+    (
+        "has no table for counties",
+        "no zoning table for this county; the labelled "
+        "statewide zoning estimate is used",
+    ),
+    (
+        "no zoning map was written",
+        "no zoning map for this county; the labelled statewide zoning estimate is used",
+    ),
+    # layers/impact-fees/fees.yaml has rows for a few counties only (2026-12-03: 11,
+    # 16, 23, 39, 47, 58, 62); a county without them runs with its fee a flagged
+    # missing part (fee_complete false, b2p.fees), never a made-up amount.
+    (
+        "no impact fee rows for county",
+        "no impact fee table for this county; its fee is a flagged missing part "
+        "(fee_complete false)",
+    ),
 )
 _FAILED = re.compile(r"^([a-z0-9][a-z0-9-]*): fetch failed: (.*)$")
 
@@ -444,8 +477,16 @@ def fit(s: Settings) -> dict[str, Any]:
         f"Fitting {len(counties)} counties. Each county takes minutes; the log of "
         f"each one is in {_logs(s)}."
     )
-    passed: list[int] = []
-    for i, co in enumerate(counties, 1):
+
+    def stage_one(i: int, co: int) -> str | None:
+        try:
+            return _stage_one(i, co)
+        except Exception as err:  # noqa: BLE001 - one county never stops the run
+            say(f"({i}/{len(counties)}) {co}: REFUSED ({type(err).__name__})")
+            return f"stage 1: {type(err).__name__}: {err}"[:300]
+
+    def _stage_one(i: int, co: int) -> str | None:
+        """Fit-year pairs and stage 1 of one county; None or the refusal reason."""
         fips, label = fips_of(co), f"{co} {name_of(co)}"
         pairs = pairs_dir / str(co) / "pairs.json"
         if not pairs.is_file():
@@ -456,16 +497,14 @@ def fit(s: Settings) -> dict[str, Any]:
                 f"3-pairs-{co}",
             )
             if not ok or not pairs.is_file():
-                refused[str(co)] = "fit-year pairs: " + _last_error(
-                    _logs(s) / f"3-pairs-{co}.log"
-                )
                 say(f"({i}/{len(counties)}) {label}: REFUSED at the fit-year pairs")
-                continue
+                return "fit-year pairs: " + _last_error(_logs(s) / f"3-pairs-{co}.log")
             say(
                 f"({i}/{len(counties)}) {label}: fit-year pairs done "
                 f"({time.perf_counter() - t0:.0f} s)"
             )
         if not list(stage1.glob(f"{fips}-*.json")):
+            t0 = time.perf_counter()
             ok = b2p(
                 s,
                 [
@@ -482,48 +521,92 @@ def fit(s: Settings) -> dict[str, Any]:
                 f"3-stage1-{co}",
             )
             if not ok:
-                refused[str(co)] = "stage 1: " + _last_error(
-                    _logs(s) / f"3-stage1-{co}.log"
-                )
                 say(f"({i}/{len(counties)}) {label}: REFUSED at stage 1")
-                continue
-        passed.append(co)
-        say(f"({i}/{len(counties)}) {label}: stage 1 done")
+                return "stage 1: " + _last_error(_logs(s) / f"3-stage1-{co}.log")
+            say(
+                f"({i}/{len(counties)}) {label}: stage 1 done "
+                f"({(time.perf_counter() - t0) / 60:.0f} min)"
+            )
+        return None
+
+    workers = s.fit_workers()
+    say(f"{workers} counties are fitted at a time.")
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        outcome = list(
+            ex.map(lambda a: stage_one(*a), enumerate(counties, 1))
+        )  # one subprocess per county, so threads are enough
+    passed: list[int] = []
+    for co, why in zip(counties, outcome, strict=True):
+        if why is None:
+            passed.append(co)
+        else:
+            refused[str(co)] = why
     _write_json(
         s.work / "refused_counties.json",
         {k: {"county": name_of(int(k)), "reason": v} for k, v in refused.items()},
     )
     if not passed:
         raise StepFailed("No county passed stage 1; see refused_counties.json.")
-    files = [str(next(stage1.glob(f"{fips_of(co)}-*.json"))) for co in passed]
-    pool = s.work / "pool.json"
-    say(f"Pooling {len(passed)} counties (shared shock settings)...")
-    if not b2p(s, ["fit", "pool", "--files", *files, "--out", str(pool)], "3-pool"):
-        raise StepFailed(f"fit pool failed:\n{_tail(_logs(s) / '3-pool.log')}")
     stage2, final = s.work / "stage2", s.work / "final"
-    for folder in (stage2, final):  # both depend on this pool
-        shutil.rmtree(folder, ignore_errors=True)
-    for co in passed:
-        ok = b2p(
-            s,
-            [
-                "fit",
-                "write-fitted",
-                "--pairs",
-                str(pairs_dir / str(co) / "pairs.json"),
-                "--county",
-                str(co),
-                *years,
-                "--pool",
-                str(pool),
-                "--out",
-                str(stage2),
-            ],
-            f"3-stage2-{co}",
+    pool = s.work / "pool.json"
+    while True:
+        files = [str(_newest(stage1, fips_of(co))) for co in passed]
+        say(f"Pooling {len(passed)} counties (shared shock settings)...")
+        if not b2p(s, ["fit", "pool", "--files", *files, "--out", str(pool)],
+                   "3-pool"):  # fmt: skip
+            raise StepFailed(
+                f"fit pool failed for counties {', '.join(map(str, passed))}:\n"
+                f"{_tail(_logs(s) / '3-pool.log')}"
+            )
+        for folder in (stage2, final):  # both depend on this pool
+            shutil.rmtree(folder, ignore_errors=True)
+
+        def stage_two(co: int) -> str | None:
+            try:
+                return _stage_two(co)
+            except Exception as err:  # noqa: BLE001 - one county never stops the run
+                return f"stage 2: {type(err).__name__}: {err}"[:300]
+
+        def _stage_two(co: int) -> str | None:
+            ok = b2p(
+                s,
+                [
+                    "fit",
+                    "write-fitted",
+                    "--pairs",
+                    str(pairs_dir / str(co) / "pairs.json"),
+                    "--county",
+                    str(co),
+                    *years,
+                    "--pool",
+                    str(pool),
+                    "--out",
+                    str(stage2),
+                ],
+                f"3-stage2-{co}",
+            )
+            if ok:
+                say(f"{co} {name_of(co)}: stage 2 done")
+                return None
+            return "stage 2: " + _last_error(_logs(s) / f"3-stage2-{co}.log")
+
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            got = list(ex.map(stage_two, passed))
+        failed = {co: why for co, why in zip(passed, got, strict=True) if why}
+        if not failed:
+            break
+        # 2026-12-03: a county that fails stage 2 is left out and listed, and the
+        # others are pooled again without it, so one county never stops the run.
+        for co, why in failed.items():
+            refused[str(co)] = why
+            passed.remove(co)
+            say(f"{co} {name_of(co)}: REFUSED at stage 2 ({why[:120]})")
+        _write_json(
+            s.work / "refused_counties.json",
+            {k: {"county": name_of(int(k)), "reason": v} for k, v in refused.items()},
         )
-        if not ok:
-            log = _logs(s) / f"3-stage2-{co}.log"
-            raise StepFailed(f"stage 2 failed for county {co}:\n{_tail(log)}")
+        if not passed:
+            raise StepFailed("No county passed stage 2; see refused_counties.json.")
     say("Shrinking alpha county to region to state...")
     stage2_files = sorted(str(p) for p in stage2.glob("*.json"))
     if not b2p(
@@ -645,7 +728,7 @@ def add_projects(s: Settings) -> list[str]:
             if not versions:
                 raise StepFailed(f"{pid}: the project has no committed rules")
             dest = root / pid
-            shutil.rmtree(dest, ignore_errors=True)
+            _remove(dest)
             shutil.copytree(folder, dest, ignore=shutil.ignore_patterns("runs"))
         meta["published_run_id"] = None
         meta["archived_run_ids"] = []
@@ -663,6 +746,20 @@ def add_projects(s: Settings) -> list[str]:
         say(f"Project {pid}: '{meta['title']}', rules {versions[-1]['version']}")
     say(f"Step 5 OK: {len(ids)} projects in {root}.")
     return ids
+
+
+def _remove(folder: Path) -> None:
+    """Delete folder (a project left by an earlier run); a late write by a finished
+    job can recreate a subfolder while it is deleted, so it is tried a few times
+    (2026-12-04: a rerun of step 5 met an empty leftover folder)."""
+    for _ in range(5):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            return
+        time.sleep(1)
+    raise StepFailed(
+        f"could not delete {folder}; close any program using it and run this step again"
+    )
 
 
 # ---------------------------------------------------------------- step 6: run
@@ -747,13 +844,17 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
-    results: dict[str, Any] = {"counties": counties, "runs": {}}
+    results: dict[str, Any] = {"counties": counties, "runs": {}, "failed": {}}
     try:
         _wait_api(s, api)
         for pid in ids:
-            results["runs"][pid] = _run_one(
-                s, pid, counties, list(BENCHMARKS) if pid == carrier else []
-            )
+            try:
+                results["runs"][pid] = _run_one(
+                    s, pid, counties, list(BENCHMARKS) if pid == carrier else []
+                )
+            except StepFailed as err:  # 2026-12-03: the next project still runs
+                results["failed"][pid] = str(err)
+                say(f"{pid}: FAILED, the next project goes on: {str(err)[:300]}")
     finally:
         api.terminate()
         try:
@@ -762,7 +863,17 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
             api.kill()
         log.close()
     _write_json(s.work / "runs.json", results)
-    say(f"Step 6 OK: {len(ids)} runs made and published on {len(counties)} counties.")
+    if not results["runs"]:
+        raise StepFailed(
+            "No project run was published:\n"
+            + "\n".join(f"- {k}: {v}" for k, v in results["failed"].items())
+        )
+    say(
+        f"Step 6 OK: {len(results['runs'])} of {len(ids)} runs made and published on "
+        f"{len(counties)} counties."
+        + (f" FAILED: {', '.join(results['failed'])} (in runs.json)."
+           if results["failed"] else "")
+    )  # fmt: skip
     return results
 
 
@@ -860,11 +971,14 @@ def write_json(s: Settings) -> Path:
         git("bundle", "create", str(bundle), s.branch, *(["^main"] if has_main else []))
     except StepFailed:
         say("No new commit on the branch to bundle (the fit is already on main).")
+    tables = results_tables(out, s.work)
     zpath = s.work / "bill2parcel-statewide-json.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
             z.write(p, Path("publish") / p.relative_to(out))
         z.write(s.work / "summary.json", "summary.json")
+        for path in tables:
+            z.write(path, path.name)
         if bundle.is_file():
             z.write(bundle, bundle.name)
         refused = s.work / "refused_counties.json"
@@ -873,6 +987,85 @@ def write_json(s: Settings) -> Path:
     say(f"Step 7 OK: {len(files)} JSON files ({size / 1e6:.1f} MB) in {out}.")
     say(f"Send this one file to the Bill2Parcel team: {zpath}")
     return zpath
+
+
+RESULTS_README = """Bill2Parcel statewide results
+
+results_by_county.csv: one row per bill, scenario and county (scenario: the bill's own
+project id, or one of the five benchmarks the first bill also runs). extra_homes_5yr_*
+is the change in expected permitted homes (units and ADUs) over five years under the
+bill against today's rules: the median and the 10th and 90th percentiles of the
+model's draws.
+A county the fit left out has status "left out" and the reason; it has no numbers.
+results_by_place.csv: the same per city (Census place) and unincorporated area.
+publish/: the JSON the public website reads (do not edit). summary.json: the run
+facts. refused_counties.json: the counties left out and why.
+statewide-server-fit.bundle: the git commit of the fitted files (for the team).
+Values marked estimate in the model (zoning, fees or rents a county lacks) are
+labelled in the run files; see MODEL_AND_ASSUMPTIONS.md in the repository.
+Live Local bills outside Alachua: the "highest density allowed" lookup and the
+set-aside rent cap exist for Alachua only, so there those rules are not applied and
+the set-aside is not modelled (each run names the counties under rule_flags). Their
+results there are a floor for the density rules and an upper bound for the set-aside.
+"""
+
+
+def results_tables(publish: Path, work: Path) -> list[Path]:
+    """Write results_by_county.csv, results_by_place.csv and README.txt from the
+    published runs (publish/bills.json and each run's places_unit.json) and
+    refused_counties.json, for reading in a spreadsheet (2026-12-03)."""
+    import csv
+
+    bills = _read_json(publish / "bills.json", {}).get("bills", [])
+    refused = _read_json(work / "refused_counties.json", {})
+    by_county = work / "results_by_county.csv"
+    by_place = work / "results_by_place.csv"
+    band = ("median", "p10", "p90")
+    with (
+        by_county.open("w", newline="", encoding="utf-8") as fc,
+        by_place.open("w", newline="", encoding="utf-8") as fp,
+    ):
+        wc, wp = csv.writer(fc), csv.writer(fp)
+        wc.writerow(["bill", "scenario", "county_fips", "county", "status",
+                     *(f"extra_homes_5yr_{b}" for b in band),
+                     *(f"unincorporated_{b}" for b in band),
+                     *(f"new_plat_{b}" for b in band), "run_id", "reason"])  # fmt: skip
+        wp.writerow(["bill", "scenario", "county_fips", "county", "place_geoid",
+                     "place", *(f"extra_homes_5yr_{b}" for b in band),
+                     "run_id"])  # fmt: skip
+        for bill in bills:
+            title, run_id = bill.get("title", ""), bill.get("run_id", "")
+            unit = _read_json(publish / "runs" / run_id / "places_unit.json", {})
+            for c in unit.get("counties", []):
+                fips = c["county_fips"]
+                name = name_of(_county_no(fips))
+                nums = [(c.get(k) or {}).get(b, "")
+                        for k in ("county", "unincorporated", "new_plat")
+                        for b in band]  # fmt: skip
+                scen = c.get("scenario", "")
+                wc.writerow([title, scen, fips, name, "fitted", *nums, run_id, ""])
+                for pl in c.get("places", []):
+                    wp.writerow([title, scen, fips, name, pl["place"],
+                                 pl.get("name", ""),
+                                 *(pl.get(b, "") for b in band), run_id])  # fmt: skip
+            for co, item in sorted(refused.items(), key=lambda x: int(x[0])):
+                wc.writerow([title, "", fips_of(int(co)), item["county"], "left out",
+                             *[""] * 9, run_id, item["reason"]])  # fmt: skip
+    readme = work / "README.txt"
+    readme.write_text(RESULTS_README, encoding="utf-8")
+    return [by_county, by_place, readme]
+
+
+def _newest(folder: Path, fips: str) -> Path:
+    """The newest fitted file of a county in folder (a file left by an older run of
+    other code has another sha and is older)."""
+    return max(folder.glob(f"{fips}-*.json"), key=lambda p: p.stat().st_mtime_ns)
+
+
+def _county_no(fips: str) -> int:
+    from b2p.fetch_scope import county_no
+
+    return county_no(fips)
 
 
 # ---------------------------------------------------------------- command line

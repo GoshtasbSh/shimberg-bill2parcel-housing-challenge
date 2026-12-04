@@ -229,15 +229,52 @@ _VACANT_SQL = (
     + " END"
 )
 
+# Statewide id spelling (2026-12-03, a Liberty (49) test): some counties' older Map
+# Data vintages write a parcel id with dashes and spaces ("001-1N-6W-00306 000") that
+# the NAL writes without ("0011N6W00306000"). A Map Data id that is not a roll id
+# takes the roll id with the same letters and digits (KEY_SQL) when exactly one roll
+# id has them; an id the roll already has is kept. On Alachua's 2015F and 2018F
+# vintages it changes no id (every key match is an exact match).
+KEY_SQL = "regexp_replace(upper(trim({col})), '[^0-9A-Z]', '', 'g')"
+SPELLED_CTE = """
+nal_ids AS (SELECT DISTINCT parcel_id FROM ({roll}) WHERE parcel_id IS NOT NULL),
+nal_keys AS (
+    SELECT {key} AS key, any_value(parcel_id) AS nid FROM nal_ids
+    GROUP BY key HAVING count(*) = 1
+),
+{name} AS (
+    SELECT s.* EXCLUDE (pid0),
+        CASE WHEN s.pid0 IS NULL OR e.parcel_id IS NOT NULL THEN s.pid0
+             ELSE coalesce(k.nid, s.pid0) END AS pid
+    FROM {src} s
+    LEFT JOIN nal_ids e ON e.parcel_id = s.pid0
+    LEFT JOIN nal_keys k ON k.key = {skey}
+)"""
+
+
+def spelled_cte(name: str, src: str, roll: str) -> str:
+    """Return the CTEs that give relation src (a pid0 column, the Map Data id rule's
+    id) the column pid in the spelling of roll (a SELECT with parcel_id): see
+    KEY_SQL."""
+    return SPELLED_CTE.format(
+        roll=roll,
+        key=KEY_SQL.format(col="parcel_id"),
+        name=name,
+        src=src,
+        skey=KEY_SQL.format(col="s.pid0"),
+    )
+
+
 _PARCELS_SQL = """
-WITH pin AS (
-    SELECT parcel_id AS raw, {id_sql} AS pid
+WITH pin0 AS (
+    SELECT parcel_id AS raw, {id_sql} AS pid0
     FROM {pin} WHERE co_no = {co} AND vintage = $vintage
 ),
+nal AS ({attrs}),
+{spelled},
 ids AS (
     SELECT pid, min(raw) AS pin_parcel_id FROM pin WHERE pid IS NOT NULL GROUP BY pid
 ),
-nal AS ({attrs}),
 j AS (
     SELECT ids.pid, ids.pin_parcel_id, nal.*,
         nal.parcel_id IS NOT NULL AS matched,
@@ -299,6 +336,7 @@ def _parcels(
         attrs=attrs,
         co=int(co_no),
         vacant=_VACANT_SQL.format(col="dor_uc"),
+        spelled=spelled_cte("pin", "pin0", "SELECT parcel_id FROM nal"),
     )
     params = {"vintage": pin_vintage, "rollback": rollback}
     table = con.execute(sql, params).to_arrow_table()

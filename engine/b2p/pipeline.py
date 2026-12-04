@@ -2352,6 +2352,14 @@ def run_deterministic_with_parcels(
         own.tick(f"{p}resolve and scope")
         rf_cfg = elig_settings(rf)
         set_aside = set_aside_of(resolved.bill, county_fips)  # V19 D-1.21: or None
+        if set_aside is not None:  # 2026-12-03: counties with no cap row are named
+            share = np.asarray(resolved.bill["affordability_share"], dtype=np.float64)
+            lost = np.isnan(set_aside.cap[:, 0]) & np.isfinite(share) & (share > 0)
+            if lost.any():
+                fips = sorted({str(f) for f in np.asarray(county_fips)[lost]})
+                resolved.reference_flags[setaside.FLAG_KEY] = [
+                    f"{f}: {setaside.NOT_MODELLED_TEXT}" for f in fips
+                ]
         bill = _run_side(
             resolved,
             parcels,

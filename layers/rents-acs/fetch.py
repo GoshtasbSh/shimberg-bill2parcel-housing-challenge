@@ -6,10 +6,19 @@ It reads only the county lines of the two nationwide table-based summary files w
 HTTP Range requests (b2p.acs_summary; team lead rule A3, never the whole nation), turns
 Census jam values into NULL with a reason, derives the new-build rent premium and writes
 co_no=NN/part.parquet per county. Session V12 made it; b2p data fetch rents-acs runs it.
+
+ACS suppresses the medians of small counties (jam -666666666). A requested county
+with a NULL bedroom rent or new-build premium (team lead 2026-12-03) takes the median
+of the other counties of its regional planning council that have the value (two or
+more), else the median of every Florida county that has it, labelled estimate in
+rent_reason or premium_reason (the premium's range is the min to max of those
+values). Only then are the other county lines read (one range request each, never
+the whole nation). A county with every value keeps its row unchanged.
 """
 
 import math
 import os
+import statistics
 from pathlib import Path
 from typing import Any
 
@@ -151,6 +160,82 @@ def _row(co_no: int, fips: str, lines: dict[str, list[str]]) -> dict[str, Any]:
     return row
 
 
+# team lead 2026-12-03: an ACS median the Bureau suppressed for a small county.
+MIN_PEERS = 2
+GAP_FIELDS = (*(f"rent_{b}br" for b in BEDROOM_CELL), "premium_new_build")
+
+
+def fill_gaps(
+    rows: dict[int, dict[str, Any]],
+    peers: dict[int, dict[str, Any]],
+    region: dict[str, str],
+) -> dict[int, dict[str, Any]]:
+    """Return rows with each NULL GAP_FIELDS value filled from peers (every county
+    row read, rows included): the median of the same field over the other counties of
+    the row's regional planning council with a value (MIN_PEERS or more), else over
+    every other county with one; labelled estimate; unchanged when none has it."""
+    out = {}
+    for co_no, row in rows.items():
+        row = dict(row)
+        notes: dict[str, list[str]] = {"rent": [], "premium": []}
+        mine = region.get(row["county_fips"])
+        for name in GAP_FIELDS:
+            if row[name] is not None:
+                continue
+            others = [p for n, p in peers.items() if n != co_no and p[name] is not None]
+            same = [p for p in others if region.get(p["county_fips"]) == mine]
+            use, where = (
+                (same, f"its regional planning council ({mine})")
+                if len(same) >= MIN_PEERS
+                else (others, "Florida")
+            )
+            if len(use) < MIN_PEERS:
+                continue
+            values = [float(p[name]) for p in use]
+            med = statistics.median(values)
+            text = (
+                f"estimate: {name} suppressed by ACS for this county; median of "
+                f"{len(values)} counties of {where} (team lead 2026-12-03)"
+            )
+            if name == "premium_new_build":
+                row["premium_new_build"] = med
+                row["premium_low"], row["premium_high"] = min(values), max(values)
+                notes["premium"].append(text + ", range their min to max")
+            else:
+                row[name] = round(med)
+                row[f"{name}_moe"] = None
+                notes["rent"].append(text)
+        if notes["rent"]:
+            row["rent_reason"] = "; ".join(
+                x for x in (row["rent_reason"], *notes["rent"]) if x
+            )
+        if notes["premium"]:
+            row["premium_reason"] = "; ".join(
+                x for x in (row["premium_reason"], *notes["premium"]) if x
+            )
+        out[co_no] = row
+    return out
+
+
+def _enough(
+    rows: dict[int, dict[str, Any]],
+    peers: dict[int, dict[str, Any]],
+    region: dict[str, str],
+) -> bool:
+    """True when every NULL GAP_FIELDS value of rows has MIN_PEERS values among the
+    other counties of its regional planning council in peers."""
+    for co_no, row in rows.items():
+        mine = region.get(row["county_fips"])
+        for name in GAP_FIELDS:
+            if row[name] is not None:
+                continue
+            same = [p for n, p in peers.items() if n != co_no and p[name] is not None
+                    and region.get(p["county_fips"]) == mine]  # fmt: skip
+            if len(same) < MIN_PEERS:
+                return False
+    return True
+
+
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     """Write out_dir/co_no=NN/part.parquet for each county; None means every county of
     the active state pack. An absent county line is NOT FOUND and stops the fetch."""
@@ -183,8 +268,49 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
                     "is kept"
                 )
             found.setdefault(geo, {})[table] = fields
+    rows = {n: _row(n, pack.county_fips[n], found[geos[n]]) for n in wanted}
+    if any(r[f] is None for r in rows.values() for f in GAP_FIELDS):
+        # 2026-12-03: read the other county lines for the RPC medians, then the
+        # rest of the state only when an RPC has too few values
+        region = dict(pack.county_region)
+
+        def read(numbers: list[int]) -> dict[int, dict[str, Any]]:
+            """The GAP_FIELDS of other counties: B25031 and B25111 lines only."""
+            geo_of = {n: f"0500000US{pack.county_fips[n]}" for n in numbers}
+            more: dict[str, dict[str, list[str]]] = {}
+            for table, name, n in TABLES:
+                if table not in ("B25031", "B25111"):
+                    continue
+                got = read_lines(
+                    f"{base}/{name}", header(table, n), list(geo_of.values()),
+                    allow_local=local, stats=stats,
+                )  # fmt: skip
+                for geo, fields in got.lines.items():
+                    if fields is not None:
+                        more.setdefault(geo, {})[table] = fields
+            out: dict[int, dict[str, Any]] = {}
+            for n, g in geo_of.items():
+                if len(more.get(g, {})) != 2:
+                    continue
+                v31, w31 = _cells("B25031", more[g]["B25031"])
+                v11, w11 = _cells("B25111", more[g]["B25111"])
+                peer: dict[str, Any] = {"county_fips": pack.county_fips[n]}
+                for b, i in BEDROOM_CELL.items():
+                    peer[f"rent_{b}br"] = v31[f"b25031_e{i:03d}"]
+                peer |= _premium(v11, w11)
+                out[n] = peer
+            return out
+
+        rpcs = {region.get(r["county_fips"]) for r in rows.values()}
+        near = [n for n, f in pack.county_fips.items()
+                if n not in rows and region.get(f) in rpcs]  # fmt: skip
+        peers = dict(rows) | read(near)
+        if not _enough(rows, peers, region):
+            rest = [n for n in pack.county_fips if n not in peers]
+            peers |= read(rest)
+        rows = fill_gaps(rows, peers, region)
     for co_no in wanted:
-        row = _row(co_no, pack.county_fips[co_no], found[geos[co_no]])
+        row = rows[co_no]
         row |= {"fetch_requests": stats.requests, "fetch_bytes": stats.bytes}
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir(parents=True, exist_ok=True)

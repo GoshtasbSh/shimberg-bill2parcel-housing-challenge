@@ -17,6 +17,7 @@ import dataclasses
 import json
 import math
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -225,7 +226,8 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
              rho_y: dict[str, Any], e_prior_high: float, data_lock_sha: str,
              code_sha: str, years: Any = YEARS,
              pool: Any = None, own_shock_sd: float | None = None,
-             held_out: bool = False,
+             held_out: bool = False, extra_labels: Sequence[str] = (),
+             extra_notes: dict[str, str] | None = None,
              ) -> fitted.Fitted:  # fmt: skip
     """The real Fitted record (planted False): alpha_draws = the beta 0 rows. pool
     (b2p.fit_pool.Pool, stage 2) sets the shared shock sd label, the shares and the
@@ -266,6 +268,7 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
                 else []
             ),
             *([f"{HELD_OUT_LABEL} {', '.join(pool.counties)}"] if held_out else []),
+            *extra_labels,
         ],  # fmt: skip
         data_lock_sha=data_lock_sha,
         code_sha=code_sha,
@@ -287,9 +290,12 @@ def assemble(*, county: str, by_beta: dict[str, Any], pooled: dict[str, Any],
         notes=(
             {"own_shock_sd": repr(float(own_shock_sd)), "beta_cap": fit_pool.CAP_LABEL}
             if pooled_run and own_shock_sd is not None
+            else {"beta_cap": fit_pool.CAP_LABEL}  # D4: no own sd to note
+            if pooled_run
             else {}
         )
-        | ({"held_out_of_pool": json.dumps(list(pool.counties))} if held_out else {}),
+        | ({"held_out_of_pool": json.dumps(list(pool.counties))} if held_out else {})
+        | dict(extra_notes or {}),
         shock_sd_by_class=[float(x) for x in shock_sd_by_class],
         shock_sd_by_class_label=fitted.SHOCK_BY_CLASS_LABEL,
         planted=False,
@@ -329,11 +335,82 @@ def wp3_checked(
     return [max(float(x), 0.0) for x in k], [float(x) for x in rho]
 
 
+# D3 (team lead 2026-12-03, pool_rule 1.1.0): a class with no fit-year cells (no
+# BPS building of it in any fit year) has no NB dispersion or lag-1 correlation of
+# its own. Stage 1 stores NaN (NOT FOUND); the pool measures the class value from
+# the counties that have it and stage 2 takes it; with no such county, Poisson 0
+# and rho 0, labelled.
+CLASS_POOLED_LABEL = (
+    "estimate (team lead 2026-12-03, D3, pool_rule 1.1.0): {name} of class {cls} "
+    "NOT FOUND for this county (no fit-year cells); the pool's value from the fit "
+    "counties that have the class (weighted by their fit-year BPS buildings)"
+)
+CLASS_ZERO_LABEL = (
+    "estimate (team lead 2026-12-03, D3, pool_rule 1.1.0): {name} of class {cls} "
+    "NOT FOUND for this county and every fit county; 0 (Poisson, no correlation)"
+)
+STAGE1_PENDING_LABEL = (
+    "{name} of class {cls} NOT FOUND for this county (no fit-year cells); stored NaN "
+    "at stage 1, the pool fills it at stage 2 (team lead 2026-12-03, D3)"
+)
+# D4 (team lead 2026-12-03, pool_rule 1.1.0): a county whose own shock sd cannot be
+# measured (a fit year with a zero target in every class) runs stage 1 at sd 0; the
+# pool leaves it out of the shared sd (fit_pool.pool), and stage 2 refits it at the
+# shared sd like every county.
+OWN_SD_NOT_FOUND = "own_shock_sd_not_found"
+OWN_SD_LABEL = (
+    "estimate (team lead 2026-12-03, D4, pool_rule 1.1.0): this county's own shock "
+    "sd is NOT FOUND (no draw has a fitted alpha in two or more fit years of a class "
+    "with a target); stage 1 ran at sd 0 and the pool leaves it out of the shared sd"
+)
+
+
+def wp3_values(
+    share: Any, k: Any, rho_by_class: Any, pool: Any = None
+) -> tuple[list[float], list[float], list[str]]:
+    """Return nb_k and rho_y by class and their labels (D3). A non-finite s_exist
+    share in a used fit year is still refused (D2 fills every gap before). A NaN
+    class value (no fit-year cells) is NaN at stage 1 (pool None, labelled pending),
+    the pool's class value at stage 2 when it has one, else 0, labelled; k <= 0
+    stays the documented Poisson 0 (fit_inputs.NB_NOTE). A county with every class
+    measured gets wp3_checked's values and no label."""
+    share, k, rho = (np.asarray(x, dtype=np.float64) for x in (share, k, rho_by_class))
+    if not np.isfinite(share).all():
+        raise ValueError(
+            "refused: an s_exist share is NOT FOUND in a used fit year; nb_k would "
+            "count its buildings as 0"
+        )
+    labels: list[str] = []
+    out: dict[str, list[float]] = {}
+    pooled = {
+        "nb_k": dict(getattr(pool, "nb_k_by_class", {}) or {}),
+        "rho_y": dict(getattr(pool, "rho_y_by_class", {}) or {}),
+    }
+    for name, values in (("nb_k", k), ("rho_y", rho)):
+        row = []
+        for i, cls in enumerate(hazard.CLASSES):
+            x = float(values[i])
+            if math.isfinite(x):
+                row.append(max(x, 0.0) if name == "nb_k" else x)
+            elif pool is None:
+                row.append(math.nan)
+                labels.append(STAGE1_PENDING_LABEL.format(name=name, cls=cls))
+            elif cls in pooled[name]:
+                row.append(float(pooled[name][cls]))
+                labels.append(CLASS_POOLED_LABEL.format(name=name, cls=cls))
+            else:
+                row.append(0.0)
+                labels.append(CLASS_ZERO_LABEL.format(name=name, cls=cls))
+        out[name] = row
+    return out["nb_k"], out["rho_y"], labels
+
+
 def _wp3_inputs(
-    cur: Path, tg: fi.Target, fit_years: Any = YEARS, county: str = FIPS
-) -> dict[str, Any]:
+    cur: Path, tg: fi.Target, fit_years: Any = YEARS, county: str = FIPS,
+    pool: Any = None,
+) -> dict[str, Any]:  # fmt: skip
     """NB k, units per building and rho_y as WP3 measured them
-    (tools/v20_fit_inputs)."""
+    (tools/v20_fit_inputs); D3 fills a class with no fit-year cells (wp3_values)."""
     years = (int(fit_years[0]) - 1, *fit_years)
     co = county_of(county)[0]
     se = fi.read_s_exist(cur / f"nal-dor/co_no={co}/part.parquet",
@@ -347,19 +424,22 @@ def _wp3_inputs(
     i = up.counties.index(county)
     use = [years.index(y) for y in tg.years]
     bldgs = bps.bldgs[use]
-    share1 = se.rows[0].share[use]
+    lag1 = next(x for x in se.rows if x.lag == 1)
+    share1 = fi.gap_filled(lag1, bps.units)[0][use]  # D2, as the target reads it
     # Step 2 E: a class with no BPS buildings in a year has no share to read (0 / 0)
     # and nothing to count: 0, exact. A NaN share where BPS counts buildings is
-    # still refused (wp3_checked). Alachua's shares are all finite (unchanged).
+    # filled by D2 above (gap_filled); wp3_checked still refuses any NaN left.
+    # Alachua's shares are all finite (unchanged).
     share1 = np.where((bldgs == 0) & ~np.isfinite(share1), 0.0, share1)
     obs = bldgs * share1
     with np.errstate(divide="ignore", invalid="ignore"):
         mean_b = np.where(up.value[i] > 0, tg.mean / up.value[i], np.nan)
     nb = fi.nb_dispersion(obs, mean_b)
     rho = fi.rho_y(tg.per_year - tg.mean[None])
-    nb_k, by_class = wp3_checked(share1, nb.k, rho.by_class)
+    nb_k, by_class, labels = wp3_values(share1, nb.k, rho.by_class, pool)
     return {"nb_k": nb_k, "upb": [float(x) for x in up.value[i]],
-            "rho_y": {"pooled": rho.pooled, "by_class": by_class}}  # fmt: skip
+            "rho_y": {"pooled": rho.pooled, "by_class": by_class},
+            "labels": labels}  # fmt: skip
 
 
 def _code_sha() -> str:
@@ -383,7 +463,9 @@ def targets(
     se = fi.read_s_exist(nal, pins, years=ys)
     bps = fi.read_bps(cur / "permits-bps/permits-bps.parquet", county, years=ys)
     r = next(x for x in se.rows if x.lag == 1)
-    tg = fi.fit_target(bps.units, r.share, years=ys, found=r.found)
+    share, filled = fi.gap_filled(r, bps.units)  # D2 (team lead 2026-12-03)
+    tg = fi.fit_target(bps.units, share, years=ys, found=r.found)
+    tg = tg._replace(filled=tuple(filled))
     h = fi.read_h0(cur / f"housing-units-pep/co_no={co}/part.parquet", years=tg.years)
     return tg, h
 
@@ -560,14 +642,9 @@ def build(
                           "shares": (0.0, 0.0, 1.0)}  # fmt: skip
     u0 = hd.build(s, shock_sd=0.0, **kw).u
     own, sd_by = pooled_shock([keep_live(y["pair"])[0] for y in ys], full_k, u0, tg)
-    if pool is None and not math.isfinite(own):
-        # Step 2 E: a clear refusal, not shock_sd NaN far down the chain
-        raise ValueError(
-            f"refused: county {county}: no draw has a fitted alpha in two or more fit "
-            "years of a class with a target, so its own shock sd cannot be measured "
-            "(stage 1)"
-        )
-    sd = own if pool is None else float(pool.shock_sd)
+    # D4 (team lead 2026-12-03): no own sd -> stage 1 at sd 0, left out of the pool
+    own_nf = not math.isfinite(own)
+    sd = (0.0 if own_nf else own) if pool is None else float(pool.shock_sd)
     if pool is not None:
         kw["shares"] = tuple(float(x) for x in pool.shares)
     u = hd.build(s, shock_sd=sd, **kw).u
@@ -585,7 +662,7 @@ def build(
     h0 = float(np.mean([y["area"].h0_sqft for y in ys]))
     e0s = smooth_e0(full_k, in_cell[live], u, sm, sd, h0, _sqft(s))
     t5 = time.perf_counter()
-    wp3 = _wp3_inputs(data_dir() / "current", tg, years, county)
+    wp3 = _wp3_inputs(data_dir() / "current", tg, years, county, pool)
     f = assemble(county=county, by_beta=by, pooled=pooled, smooth_by=sm, seed=seed,
                  points=hd.POINTS, shock_sd=sd,
                  shock_sd_by_class=sd_by, target_new_plat=tg.new_plat[0].tolist(),
@@ -593,7 +670,12 @@ def build(
                  e_prior_high=prior.params["high"],
                  data_lock_sha=current_lock_sha(lock_path()),
                  code_sha=_code_sha(), years=years,
-                 pool=pool, own_shock_sd=own, held_out=held_out)  # fmt: skip
+                 pool=pool, own_shock_sd=None if own_nf else own,
+                 held_out=held_out,
+                 extra_labels=[*_gap_labels(tg), *wp3["labels"],
+                               *([OWN_SD_LABEL] if own_nf else [])],
+                 extra_notes={OWN_SD_NOT_FOUND: OWN_SD_LABEL} if own_nf else {},
+                 )  # fmt: skip
     info = {"beta_cap": bcap, "betas": betas, "shock_sd": sd, "draws": int(u.n),
             "atoms_kept": int(full_k.base.size), "unfit_cells_at_0": int(
                 np.isnan(by[repr(0.0)]).any(axis=0).sum()),
@@ -606,6 +688,14 @@ def build(
                         "smooth_sweep": round(t4 - t3, 1),
                         "smooth_e0": round(t5 - t4, 1)}}  # fmt: skip
     return f, info
+
+
+def _gap_labels(tg: fi.Target) -> list[str]:
+    """The D2 label of a county whose s_exist had gap cells (none for Alachua)."""
+    if not tg.filled:
+        return []
+    cells = ", ".join(f"{y} {c}" for y, _, c in tg.filled)
+    return [fi.GAP_SHARE_NOTE.format(cells=cells, no_built=fi.NO_BUILT_NOTE)]
 
 
 def cli(args: argparse.Namespace) -> int:

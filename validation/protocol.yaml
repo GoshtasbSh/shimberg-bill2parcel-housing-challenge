@@ -513,8 +513,11 @@ option_class_rule:
 # b2p.fit_pool). Used only on the statewide server; a one-county fit (Alachua on the
 # Mac, rule A3) is unchanged by it.
 pool_rule:
-  version: 1.0.0
-  label: "team lead approval 2026-11-28 (PLAN-STEP2 questions 2 and 3); estimate"
+  version: 1.1.0
+  label: "team lead approval 2026-11-28 (PLAN-STEP2 questions 2 and 3); 1.1.0 team lead approval 2026-12-03 (D3, D4, after a Leon test); estimate"
+  class_dispersion: "a class with no fit-year cells in a county (no BPS building of it in any fit year) has no NB k or lag-1 rho_y of its own: NaN at stage 1, then the mean over the fit counties that measured it, weighted by their fit-year BPS buildings of the class (plain mean when all are 0); with no such county, k 0 (Poisson) and rho_y 0; labelled estimate (D3)"
+  own_sd_not_found: "a county whose own shock sd cannot be measured (no draw has a fitted alpha in two or more fit years of a class with a target) runs stage 1 at sd 0 and is left out of the shared shock sd; stage 2 refits it at the shared sd; with no county measured, the pool refuses (D4)"
+  s_exist_gap: "before the fit target and nb_k, a found fit year's cell with BPS units but no NAL parcel of the class built that year takes the county and class s_exist pooled over the found years, else 0 (the new-plat estimate); Alachua has no such cell in 2016-2019 (D2, team lead 2026-12-03)"
   order: "stage 1: b2p fit write-fitted per county; b2p fit pool; stage 2: b2p fit write-fitted --pool per county; b2p fit shrink"
   shock_sd: "one shock sd for the fit counties: sqrt(sum w_c sd_c^2 / sum w_c), sd_c each county's own method-of-moments sd (stage 1), w_c its mean fit-year BPS units; every stage-2 alpha is refitted at it, because hazard_run reads one shock sd per run (D-1.23)"
   shock_shares: "state, RPC and county variance shares by nested ANOVA (method of moments) on log BPS units (all classes) of the fit years, each county centred on its own mean; counties with a zero year are left out; negative components set to 0 (positive-part shrinkage); fewer than two counties: [0, 0, 1] (D-1.23)"

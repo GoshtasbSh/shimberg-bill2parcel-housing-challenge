@@ -192,15 +192,26 @@ def _link_tree(src: Path, dst: Path, skip: tuple[str, ...] = ()) -> None:
 
 
 def _pin_rows(
-    con: Any, pin_path: Path, vintage: str, co_no: int = ALACHUA
-) -> tuple[pa.Table, int, int]:
+    con: Any, pin_path: Path, vintage: str, co_no: int = ALACHUA,
+    nal_path: Path | None = None,
+) -> tuple[pa.Table, int, int]:  # fmt: skip
     """The PIN rows of a vintage with a usable id (PARCEL_ID, geometry), the row
-    count and the unusable-id count."""
+    count and the unusable-id count; with nal_path, ids in the NAL's spelling
+    (b2p.vintage_build.KEY_SQL, as rolled_parcels gives them)."""
     scan = "read_parquet('" + str(pin_path).replace("'", "''") + "')"
-    sql = (
-        f"SELECT {vb.ID_SQL} AS PARCEL_ID, geometry FROM {scan} "  # noqa: S608
-        "WHERE co_no = ? AND vintage = ? ORDER BY fid"
-    )
+    if nal_path is None:
+        sql = (
+            f"SELECT {vb.ID_SQL} AS PARCEL_ID, geometry FROM {scan} "  # noqa: S608
+            "WHERE co_no = ? AND vintage = ? ORDER BY fid"
+        )
+    else:
+        nal = "read_parquet('" + str(nal_path).replace("'", "''") + "')"
+        sql = (
+            f"WITH p0 AS (SELECT fid, {vb.ID_SQL} AS pid0, geometry FROM {scan} "  # noqa: S608
+            "WHERE co_no = ? AND vintage = ?), "
+            + vb.spelled_cte("p", "p0", f"SELECT parcel_id FROM {nal}")  # noqa: S608
+            + " SELECT pid AS PARCEL_ID, geometry FROM p ORDER BY fid"
+        )
     raw = con.execute(sql, [co_no, vintage]).to_arrow_table()
     usable = raw.filter(pc.is_valid(raw["PARCEL_ID"]))
     return usable, raw.num_rows, raw.num_rows - usable.num_rows
@@ -369,7 +380,9 @@ def build(
     nal_path = layers[NAL_LAYER] / f"co_no={co_no}" / "part.parquet"
     con = open_duckdb()
     try:
-        raw, pin_rows, unusable = _pin_rows(con, pin_path, item.vintage, co_no)
+        raw, pin_rows, unusable = _pin_rows(
+            con, pin_path, item.vintage, co_no, nal_path
+        )
         rolled = vb.rolled_parcels(
             con, pin_path, nal_path, cutoff_year(year), item.vintage, co_no
         )

@@ -49,6 +49,7 @@ WINDOW = 4096
 MAX_LINE = 16384
 TIMEOUT_S = 60.0
 MAX_REQUESTS = 200  # per read_lines call; a sorted 60 MB file needs about 40
+GEO_BATCH = 10  # geos per reader in read_lines (2026-12-03)
 _RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 _WHOLE = re.compile(r"-?\d+")
 
@@ -251,6 +252,13 @@ def _key(line: bytes) -> bytes:
 
 def _search(f: _File, data: int, target: bytes, width: int) -> list[str] | None:
     """Binary search the sorted lines from offset data for GEO_ID target."""
+    return _search_at(f, data, target, width)[0]
+
+
+def _search_at(
+    f: _File, data: int, target: bytes, width: int
+) -> tuple[list[str] | None, int | None]:
+    """_search, also returning the offset after the found line (None if absent)."""
     lo, hi = data, f.size
     below: bytes | None = None  # the largest key seen under target
     above: bytes | None = None  # the smallest key seen over target
@@ -263,7 +271,7 @@ def _search(f: _File, data: int, target: bytes, width: int) -> list[str] | None:
         _, line, after = got
         key = _key(line)
         if key == target:
-            return _split(line, width, f.url)
+            return _split(line, width, f.url), after
         if (below is not None and key <= below) or (above is not None and key >= above):
             raise RangeError(f"{f.url}: lines are not sorted by GEO_ID")
         if key < target:
@@ -271,7 +279,7 @@ def _search(f: _File, data: int, target: bytes, width: int) -> list[str] | None:
         else:
             hi, above = mid, key
     if lo >= f.size:
-        return None
+        return None, None
     body = f.get(lo, min(f.size - 1, hi - 1 + CHUNK))
     at, last = 0, below
     while lo + at < hi and at < len(body):
@@ -289,10 +297,10 @@ def _search(f: _File, data: int, target: bytes, width: int) -> list[str] | None:
             raise RangeError(f"{f.url}: lines are not sorted by GEO_ID")
         last = key
         if key == target:
-            return _split(line, width, f.url)
+            return _split(line, width, f.url), lo + at
         if key > target:
-            return None
-    return None
+            return None, None
+    return None, None
 
 
 def read_lines(
@@ -308,10 +316,26 @@ def read_lines(
     The header row must equal header exactly; each found line has len(header) fields.
     Only Range requests are sent: one for the header, a few KB per search step.
     """
-    f = _File(url, allow_local, stats)
-    data = _header(f, header)
-    lines = {
-        geo: _search(f, data, geo.encode("ascii"), len(header))
-        for geo in sorted(set(geo_ids))
-    }
+    lines: dict[str, list[str] | None] = {}
+    geos = sorted(set(geo_ids))
+    f = None
+    # 2026-12-03: at most GEO_BATCH geos per reader, each reader with its own
+    # MAX_REQUESTS guard, so a whole state's counties (67 for Florida) never hit it.
+    for i in range(0, max(len(geos), 1), GEO_BATCH):
+        f = _File(url, allow_local, stats)
+        data = _header(f, header)
+        after: int | None = None
+        for geo in geos[i : i + GEO_BATCH]:
+            target = geo.encode("ascii")
+            # the geos are asked in sorted order and a state's counties are adjacent
+            # lines: the line after the last one found is tried first (one request)
+            if after is not None and after < f.size:
+                line, nxt = _line_from(f, after)
+                if _key(line) == target:
+                    lines[geo], after = _split(line, len(header), f.url), nxt
+                    continue
+            lines[geo], found_after = _search_at(f, data, target, len(header))
+            after = found_after if found_after is not None else after
+    if f is None:  # never: the loop runs at least once
+        raise RangeError(f"{url}: no reader was opened")
     return Found(lines=lines, size=f.size, modified=f.modified)

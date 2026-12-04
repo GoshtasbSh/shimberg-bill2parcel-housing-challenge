@@ -69,6 +69,17 @@ NO_BUILT_NOTE = (
     "a cell with BPS units but no NAL parcel built that year takes s_exist 0 (all its "
     "units go to the new-plat line; estimate)"
 )
+# D2 (team lead 2026-12-03): before NO_BUILT_NOTE applies, such a cell takes its
+# county and class share pooled over the found years (permits and completions often
+# fall in different years); only a class with no NAL unit built in any found year
+# keeps NO_BUILT_NOTE. Alachua has no such cell in its fit years (unchanged).
+GAP_SHARE_NOTE = (
+    "estimate (team lead 2026-12-03, D2): s_exist of the fit-year cells {cells} "
+    "(year and class; BPS units but no NAL parcel of the class built that year) is the "
+    "county's own share of the class pooled over the found years (units built on "
+    "existing parcels over all units built); a class with none built in any found "
+    "year takes 0 ({no_built})"
+)
 
 
 def class_of_units(units: Array) -> Array:
@@ -182,6 +193,35 @@ class Target(NamedTuple):
     years: tuple[int, ...]
     skipped: tuple[int, ...]
     no_built: list[tuple[int, str]]
+    # D2: the (year, county, class) cells gap_filled gave a pooled share (or 0).
+    filled: tuple[tuple[int, int, str], ...] = ()
+
+
+def gap_filled(row: SExist, bps: Array) -> tuple[Array, list[tuple[int, int, str]]]:
+    """Return row.share with D2 applied and the filled (year, county, class) cells: in
+    a found year, a cell with BPS units (bps > 0) and no NAL unit of its class built
+    (NaN share) takes its county and class share pooled over the found years
+    (numerator over denominator summed), or 0 when nothing of the class was built in
+    any found year (NO_BUILT_NOTE). Other cells are unchanged, so a county with no
+    such cell gets the same array back."""
+    share = np.asarray(row.share, dtype=np.float64)
+    b = np.asarray(bps, dtype=np.float64)
+    if b.shape != share.shape:
+        raise ValueError("bps and share must have the same shape")
+    found = np.asarray(row.found, bool)
+    gap = found[:, None, None] & (b > 0) & ~np.isfinite(share)
+    if not gap.any():
+        return share, []
+    num = np.asarray(row.numerator, dtype=np.float64)[found].sum(axis=0)
+    den = np.asarray(row.denominator, dtype=np.float64)[found].sum(axis=0)
+    pooled = np.zeros_like(num)
+    np.divide(num, den, out=pooled, where=den > 0)
+    out = np.where(gap, pooled[None], share)
+    cells = [
+        (int(row.years[y]), int(k), hazard.CLASSES[c])
+        for y, k, c in zip(*np.nonzero(gap), strict=True)
+    ]
+    return out, cells
 
 
 def fit_target(
@@ -511,9 +551,15 @@ def read_s_exist(
     roll = {str(x) for x in con.execute(
         "SELECT DISTINCT parcel_id FROM read_parquet(?) WHERE parcel_id IS NOT NULL",
         [str(nal)]).fetchnumpy()["parcel_id"]}  # fmt: skip
+    from b2p.vintage_build import spelled_cte
+
+    # the ids in the NAL's spelling (vintage_build.KEY_SQL, 2026-12-03)
     pins = con.execute(
-        f"SELECT DISTINCT vintage, {_ID_SQL} AS id FROM read_parquet(?)",  # noqa: S608
-        [str(mapdata)],
+        f"WITH p0 AS (SELECT DISTINCT vintage, {_ID_SQL} AS pid0 "  # noqa: S608
+        "FROM read_parquet($map)), "
+        + spelled_cte("p", "p0", "SELECT parcel_id FROM read_parquet($nal)")
+        + " SELECT DISTINCT vintage, pid AS id FROM p",
+        {"map": str(mapdata), "nal": str(nal)},
     ).fetchall()
     by_v: dict[int, set[str]] = {}
     for v, i in pins:
