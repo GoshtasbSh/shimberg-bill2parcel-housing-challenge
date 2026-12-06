@@ -69,7 +69,10 @@ class Settings:
     poll_s: float = 30.0
     workspace: Path = REPO / "workspace" / "statewide"
     fgio_layer: str = ""  # the parcels layer in Parcels.gdb; step 1 finds it
-    years: tuple[int, int] | None = None  # fit years; None keeps 2016-2019
+    # fit years: the last five full BPS years, the same years as the observed-permit
+    # floor of the demand ceiling (D-1.8, D-1.14; team lead 2026-12-06, option A).
+    # None falls back to the tools' own default, 2016-2019.
+    years: tuple[int, int] | None = (2021, 2025)
     in_process: bool = False  # tests only: call the commands in this process
     # counties fitted at once (each fit uses one core and up to about 3 GB); 0: half
     # the cores, at most one per 3 GB of memory (2026-12-03)
@@ -1010,7 +1013,7 @@ def write_json(s: Settings) -> Path:
         git("bundle", "create", str(bundle), s.branch, *(["^main"] if has_main else []))
     except StepFailed:
         say("No new commit on the branch to bundle (the fit is already on main).")
-    tables = results_tables(out, s.work, s.titles)
+    tables = results_tables(out, s.work, s.titles, s.workspace)
     zpath = s.work / "bill2parcel-statewide-json.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
@@ -1046,6 +1049,10 @@ bill against today's rules: the median and the 10th and 90th percentiles of the
 model's draws.
 A county the fit left out has status "left out" and the reason; it has no numbers.
 A bill whose run failed has status "run failed" and the reason; it has no numbers.
+note (both tables): when a 0 is not a measured effect (the bill reaches no model
+input, or the model gives no response), when a headline is the demand ceiling minus
+today rather than what the parcels could supply, and when a place is below today only
+because the county demand ceiling shares the capped total across places.
 summary.json "not_made" lists everything the run did not make (empty: complete).
 results_by_place.csv: the same per city (Census place) and unincorporated area.
 publish/: the JSON the public website reads (do not edit). summary.json: the run
@@ -1060,12 +1067,78 @@ results there are a floor for the density rules and an upper bound for the set-a
 """
 
 
+NOT_MODELLED = (
+    "not modelled: none of the {n} approved clauses of this bill changes a model "
+    "input, so 0 is not a measured effect"
+)
+NO_RESPONSE_FLOOR = (
+    "no change modelled, not a measured zero: the builder response is at its floor "
+    "(0), so rules that only change costs (fees, parking, rents) move no homes, and "
+    "rules that change what is allowed found no parcel to act on here (beta_sweep.json "
+    "shows the change at higher builder responses)"
+)
+NO_RESPONSE = (
+    "no change modelled, not a measured zero: no parcel here meets this scenario's "
+    "conditions"
+)
+PLACE_BELOW_CEILING = (
+    "below today only because the county demand ceiling caps the bill's total and "
+    "shares it across places (docs/method.md sections 21 and 24); the bill does not "
+    "remove homes here"
+)
+
+
+def _scenario_notes(
+    publish: Path, run_id: str, manifest: Path | None
+) -> dict[str, dict[str, Any]]:
+    """Per scenario of one published run: its demand-limited label (the state row's
+    "demand-limited: ..." label), whether the builder response is at its floor, and
+    the approved-clause count when no approved clause is simulated (manifest
+    rules_simulated, as the API's not_modeled_of reads it)."""
+    out: dict[str, dict[str, Any]] = {}
+    run = _read_json(publish / "runs" / run_id / "run.json", {})
+    for f in run.get("figures", []):
+        if f.get("level") != "state" or f.get("scenario") == "today":
+            continue
+        labels = [str(x) for x in f.get("labels") or []]
+        out[f["scenario"]] = {
+            "demand": next((x for x in labels if x.startswith("demand-limited")), ""),
+            "floor": "builder_response_at_floor" in (f.get("badges") or []),
+            "not_modelled": 0,
+        }
+    rules = _read_json(manifest, {}).get("rules_simulated", {}) if manifest else {}
+    for scen, r in rules.items():
+        approved = set(r.get("approved") or [])
+        skipped = {str(c.get("id")) for c in r.get("not_simulated") or []}
+        if approved and approved <= skipped:
+            out.setdefault(scen, {"demand": "", "floor": False})
+            out[scen]["not_modelled"] = len(approved)
+    return out
+
+
+def _county_note(c: dict[str, Any], info: dict[str, Any]) -> str:
+    """The plain note of one county row (2026-12-06, after a Clay review: a bare 0.0
+    read as "no effect", and a capped headline read as supply)."""
+    if info.get("not_modelled"):
+        return NOT_MODELLED.format(n=info["not_modelled"])
+    band = c.get("county") or {}
+    if all(band.get(b) == 0 for b in ("median", "p10", "p90")):
+        return NO_RESPONSE_FLOOR if info.get("floor") else NO_RESPONSE
+    return str(info.get("demand") or "")
+
+
 def results_tables(
-    publish: Path, work: Path, titles: dict[str, str] | None = None
+    publish: Path,
+    work: Path,
+    titles: dict[str, str] | None = None,
+    workspace: Path | None = None,
 ) -> list[Path]:
     """Write results_by_county.csv, results_by_place.csv and README.txt from the
-    published runs (publish/bills.json and each run's places_unit.json) and
-    refused_counties.json, for reading in a spreadsheet (2026-12-03)."""
+    published runs (publish/bills.json and each run's places_unit.json and run.json)
+    and refused_counties.json, for reading in a spreadsheet (2026-12-03). The note
+    column says when a 0 is not a measured effect, when a headline is the demand
+    ceiling minus today, and when a place is below today only because of that
+    ceiling (2026-12-06); workspace gives the run manifests (clauses simulated)."""
     import csv
 
     bills = _read_json(publish / "bills.json", {}).get("bills", [])
@@ -1081,12 +1154,17 @@ def results_tables(
         wc.writerow(["bill", "scenario", "county_fips", "county", "status",
                      *(f"extra_homes_5yr_{b}" for b in band),
                      *(f"unincorporated_{b}" for b in band),
-                     *(f"new_plat_{b}" for b in band), "run_id", "reason"])  # fmt: skip
+                     *(f"new_plat_{b}" for b in band), "run_id", "reason",
+                     "note"])  # fmt: skip
         wp.writerow(["bill", "scenario", "county_fips", "county", "place_geoid",
                      "place", *(f"extra_homes_5yr_{b}" for b in band),
-                     "run_id"])  # fmt: skip
+                     "run_id", "note"])  # fmt: skip
         for bill in bills:
             title, run_id = bill.get("title", ""), bill.get("run_id", "")
+            pid = str(bill.get("project_id", ""))
+            manifest = (workspace / "projects" / pid / "runs" / run_id / "manifest.json"
+                        if workspace and pid and run_id else None)  # fmt: skip
+            notes = _scenario_notes(publish, run_id, manifest)
             unit = _read_json(publish / "runs" / run_id / "places_unit.json", {})
             for c in unit.get("counties", []):
                 fips = c["county_fips"]
@@ -1095,14 +1173,18 @@ def results_tables(
                         for k in ("county", "unincorporated", "new_plat")
                         for b in band]  # fmt: skip
                 scen = c.get("scenario", "")
-                wc.writerow([title, scen, fips, name, "fitted", *nums, run_id, ""])
+                info = notes.get(scen, {})
+                wc.writerow([title, scen, fips, name, "fitted", *nums, run_id, "",
+                             _county_note(c, info)])  # fmt: skip
                 for pl in c.get("places", []):
+                    below = info.get("demand") and (pl.get("median") or 0) < 0
                     wp.writerow([title, scen, fips, name, pl["place"],
                                  pl.get("name", ""),
-                                 *(pl.get(b, "") for b in band), run_id])  # fmt: skip
+                                 *(pl.get(b, "") for b in band), run_id,
+                                 PLACE_BELOW_CEILING if below else ""])  # fmt: skip
             for co, item in sorted(refused.items(), key=lambda x: int(x[0])):
                 wc.writerow([title, "", fips_of(int(co)), item["county"], "left out",
-                             *[""] * 9, run_id, item["reason"]])  # fmt: skip
+                             *[""] * 9, run_id, item["reason"], ""])  # fmt: skip
         # 2026-12-06: a bill whose run failed has a row per county saying so, so a
         # missing bill is never silent in the tables.
         runs = _read_json(work / "runs.json", {})
@@ -1110,7 +1192,7 @@ def results_tables(
             for co in runs.get("counties", []):
                 wc.writerow([(titles or {}).get(pid, pid), pid, fips_of(int(co)),
                              name_of(int(co)), "run failed", *[""] * 9, "",
-                             why])  # fmt: skip
+                             why, ""])  # fmt: skip
     readme = work / "README.txt"
     readme.write_text(RESULTS_README, encoding="utf-8")
     return [by_county, by_place, readme]

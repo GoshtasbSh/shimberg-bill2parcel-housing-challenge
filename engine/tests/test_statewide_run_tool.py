@@ -302,3 +302,59 @@ def test_a_failed_bill_or_missing_benchmarks_is_never_silent(tmp_path: Path) -> 
     (work / "runs.json").write_text(json.dumps(
         {"counties": [16], "runs": {"hb": done, "sb": ok}, "failed": {}}))  # fmt: skip
     assert sw.problems(work) == []
+
+
+def test_notes_say_when_a_zero_or_a_capped_number_is_not_an_effect(
+    tmp_path: Path,
+) -> None:
+    """2026-12-06 (a Clay review): a 0 the model cannot produce otherwise, a headline
+    that is the demand ceiling minus today, and a place below today only because of
+    that ceiling each carry a note in the tables."""
+    import csv
+
+    sw = _tool()
+    pub, work, ws = tmp_path / "publish", tmp_path / "work", tmp_path / "ws"
+    run = pub / "runs" / "r1"
+    run.mkdir(parents=True)
+    work.mkdir()
+    zero = {"median": 0.0, "p10": 0.0, "p90": 0.0}
+    up = {"median": 50.0, "p10": 40.0, "p90": 60.0}
+    (pub / "bills.json").write_text(json.dumps({"bills": [
+        {"title": "HB 1", "run_id": "r1", "project_id": "p"}]}))  # fmt: skip
+    from b2p import aggregate
+
+    cap = aggregate.demand_label(0.999)
+    floor = ["builder_response_at_floor"]
+    (run / "run.json").write_text(json.dumps({"figures": [
+        {"level": "state", "scenario": "today", "labels": [], "badges": []},
+        {"level": "state", "scenario": "p", "labels": [], "badges": floor},
+        {"level": "state", "scenario": "fees", "labels": [], "badges": floor},
+        {"level": "state", "scenario": "mm", "labels": [cap], "badges": floor},
+    ]}))  # fmt: skip
+    row = {"county_fips": "12019", "unincorporated": zero, "new_plat": zero}
+    (run / "places_unit.json").write_text(json.dumps({"counties": [
+        {**row, "scenario": "p", "county": zero, "places": []},
+        {**row, "scenario": "fees", "county": zero, "places": []},
+        {**row, "scenario": "mm", "county": up, "places": [
+            {"place": "1", "name": "Up", **up},
+            {"place": "2", "name": "Down", "median": -5.0, "p10": -9.0,
+             "p90": -1.0}]},
+    ]}))  # fmt: skip
+    m = ws / "projects" / "p" / "runs" / "r1"
+    m.mkdir(parents=True)
+    (m / "manifest.json").write_text(json.dumps({"rules_simulated": {
+        "p": {"approved": ["r1", "r2"], "not_simulated": [
+            {"id": "r1", "field": "f", "clause": "c"},
+            {"id": "r2", "field": "f", "clause": "c"}]},
+        "fees": {"approved": ["x"], "not_simulated": []}}}))  # fmt: skip
+    county, place, _ = sw.results_tables(pub, work, None, ws)
+    notes = {r["scenario"]: r["note"] for r in csv.DictReader(county.open())}
+    assert notes["p"] == sw.NOT_MODELLED.format(n=2)
+    assert notes["fees"] == sw.NO_RESPONSE_FLOOR
+    assert notes["mm"] == cap
+    places = {r["place"]: r["note"] for r in csv.DictReader(place.open())}
+    assert places == {"Up": "", "Down": sw.PLACE_BELOW_CEILING}
+    # without the manifest the bill's 0 still says it is not a measured zero
+    county, _, _ = sw.results_tables(pub, work, None, None)
+    first = next(csv.DictReader(county.open()))
+    assert first["note"] == sw.NO_RESPONSE_FLOOR

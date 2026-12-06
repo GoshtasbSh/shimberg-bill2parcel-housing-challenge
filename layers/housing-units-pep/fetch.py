@@ -1,5 +1,5 @@
 """This script fetches the Census Population Estimates Program (PEP) county housing-unit
-estimates for Florida, keeps the Alachua July 1 estimates of 2014 to 2024 (06-DESIGN
+estimates for Florida, keeps the Alachua July 1 estimates of 2014 to 2025 (06-DESIGN
 D-1.4: H0, the housing stock of a stock-row numerator match) and deletes the workbooks.
 Session V20 made it (WP3, STATUS "V20 WP3 decisions" Q-W3-3); b2p data fetch
 housing-units-pep --counties 11 runs it. Step 2 session A (team lead 2026-11-28)
@@ -7,7 +7,10 @@ made it take any county on the statewide server (B2P_STATEWIDE=1, b2p.fetch_scop
 each workbook is read once and each county's line goes to its own partition.
 
 Two keyless workbooks on www2.census.gov: CO-EST2019-ANNHU-12.xlsx (vintage 2019,
-July 1 2010 to 2019) and CO-EST2024-HU-12.xlsx (vintage 2024, July 1 2020 to 2024).
+July 1 2010 to 2019) and CO-EST2025-HU-12.xlsx (vintage 2025, July 1 2020 to 2025;
+it replaced vintage 2024 on 2026-12-06, when the statewide fit moved to the years
+2021-2025: one vintage per decade, the latest, as Census advises, since each new
+vintage revises the earlier years).
 Each is one catalogue entry (kind pep-housing-units) dated by its HTTP Last-Modified,
 with the sha256 of the workbook as downloaded; a workbook over MAX_BYTES is refused,
 and one without exactly one Alachua line is refused.
@@ -39,15 +42,16 @@ LAYER = PEP
 ALACHUA = 11
 LINE = ".Alachua County, Florida"
 BASE = "https://www2.census.gov"
-# (vintage, path): the two Florida county tables (folder listings read 2026-11-15:
-# 17,857 bytes, Last-Modified 2020-05-21; 16,554 bytes, Last-Modified 2025-05-15)
+# (vintage, path): the two Florida county tables (folder listing read 2026-11-15:
+# 17,857 bytes, Last-Modified 2020-05-21; HTTP HEAD read 2026-12-06: 17,037 bytes,
+# Last-Modified 2026-05-14)
 FILES = (
     ("2019", "/programs-surveys/popest/tables/2010-2019/housing/totals/"
              "CO-EST2019-ANNHU-12.xlsx"),
-    ("2024", "/programs-surveys/popest/tables/2020-2024/housing/totals/"
-             "CO-EST2024-HU-12.xlsx"),
+    ("2025", "/programs-surveys/popest/tables/2020-2025/housing/totals/"
+             "CO-EST2025-HU-12.xlsx"),
 )  # fmt: skip
-YEARS = range(2014, 2025)  # the vintage years: fit years 2015-2019, t-1 of 2020-2025
+YEARS = range(2014, 2026)  # fit years 2015-2025 (the forward fit 2021-2025), 2014 start
 MAX_BYTES = 100_000_000  # lead: every file under 100 MB, else stop and ask
 MAX_UNZIPPED_BYTES = 5_000_000  # chosen, far above the real workbooks
 MAX_ROWS, MAX_COLS = 200, 20  # the real sheets: 77 rows, at most 13 used columns

@@ -2025,7 +2025,9 @@ def test_run_detail_shows_a_demand_limited_headline(
     assert all(r["demand_limited"] is None for r in detail["state"])
     folder = run_folder(settings, pid, a)
     label = (
-        "demand-limited: the BEBR household ceiling binds in 97% of draws; the "
+        "demand-limited: the demand ceiling (the higher of the BEBR household "
+        "projection and the permits of the last five years) binds in "
+        "97% of draws; the "
         "headline is the ceiling minus today, not the parcels' supply"
     )
     band = {"median": 5.0, "p10": 1.0, "p90": 9.0}

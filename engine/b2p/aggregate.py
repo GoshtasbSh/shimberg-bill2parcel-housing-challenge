@@ -306,7 +306,9 @@ def demand_limited_share(s: AssumptionSet) -> tuple[float, str | None]:
 def demand_label(share: float) -> str:
     """The fixed label of a demand-limited row, its binding share formatted."""
     return (
-        f"demand-limited: the BEBR household ceiling binds in {share:.1%} of draws; "
+        "demand-limited: the demand ceiling (the higher of the BEBR household "
+        "projection and the permits of the last five years) binds in "
+        f"{share:.1%} of draws; "
         "the headline is the ceiling minus today, not the parcels' supply"
     )
 

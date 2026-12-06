@@ -1,6 +1,6 @@
 # These tests check the housing-units-pep layer (V20 WP3, STATUS "V20 WP3 decisions"
 # Q-W3-3): the Census Population Estimates Program county housing-unit estimates, the
-# Alachua row only for the vintage years 2014 to 2024, one catalogue entry per workbook
+# Alachua row only for the vintage years 2014 to 2025, one catalogue entry per workbook
 # dated by its Last-Modified, raw files deleted after parsing. Session V20 made them;
 # the workbooks are synthetic, served from 127.0.0.1, and every number is a fixture.
 import datetime as dt
@@ -22,12 +22,12 @@ from synth import REAL_LAYERS, copy_real_layers
 
 DATES = {
     "2019": "Thu, 21 May 2020 14:34:44 GMT",
-    "2024": "Thu, 15 May 2025 12:15:27 GMT",
+    "2025": "Thu, 14 May 2026 13:00:33 GMT",
 }
 OLD = (
     "/programs-surveys/popest/tables/2010-2019/housing/totals/CO-EST2019-ANNHU-12.xlsx"
 )
-NEW = "/programs-surveys/popest/tables/2020-2024/housing/totals/CO-EST2024-HU-12.xlsx"
+NEW = "/programs-surveys/popest/tables/2020-2025/housing/totals/CO-EST2025-HU-12.xlsx"
 
 
 def hu(year: int) -> int:
@@ -48,7 +48,7 @@ def workbook(vintage: str, alachua: bool = True, twice: bool = False) -> bytes:
         ws.append([None, "Census", "Estimates Base", *years])
         line = [hu(2010) - 50, hu(2010) - 50, *(hu(y) for y in years)]
     else:
-        years = list(range(2020, 2025))
+        years = list(range(2020, 2026))
         ws.append(["table with row headers in column A"])
         ws.append(["Annual Estimates of Housing Units for Counties in Florida"])
         ws.append(["Geographic Area", "April 1, 2020\nEstimates Base", "Estimate"])
@@ -87,7 +87,7 @@ class Served(BaseHTTPRequestHandler):
 def files() -> dict[str, tuple[bytes, str]]:
     return {
         OLD: (workbook("2019"), DATES["2019"]),
-        NEW: (workbook("2024"), DATES["2024"]),
+        NEW: (workbook("2025"), DATES["2025"]),
     }
 
 
@@ -126,7 +126,7 @@ def test_the_alachua_july_1_estimates_of_the_vintage_years_are_kept(
     rows = pq.read_table(fetched(tmp_path)).to_pylist()
     got = {(r["vintage"], r["year"]): r["value"] for r in rows}
     assert sorted(got) == [("2019", y) for y in range(2014, 2020)] + [
-        ("2024", y) for y in range(2020, 2025)
+        ("2025", y) for y in range(2020, 2026)
     ]
     assert all(got[k] == float(hu(k[1])) for k in got)
     assert {r["measure"] for r in rows} == {"housing_units_july_1"}
@@ -139,9 +139,9 @@ def test_each_workbook_is_one_entry_dated_by_its_last_modified(
     cat = read_catalogue_file(fetched(tmp_path))
     assert cat is not None and cat.skipped == []
     by = {v.vintage: v for v in cat.inputs}
-    assert sorted(by) == ["2019", "2024"]
+    assert sorted(by) == ["2019", "2025"]
     assert by["2019"].asof.isoformat() == "2020-05-21"  # type: ignore[union-attr]
-    assert by["2024"].asof.isoformat() == "2025-05-15"  # type: ignore[union-attr]
+    assert by["2025"].asof.isoformat() == "2026-05-14"  # type: ignore[union-attr]
     assert by["2019"].url.endswith("CO-EST2019-ANNHU-12.xlsx")
     # the served bytes: openpyxl stamps the save time, so a rebuilt workbook differs
     assert by["2019"].sha256 == hashlib.sha256(files[OLD][0]).hexdigest()
@@ -161,11 +161,11 @@ def test_fetch_layer_writes_one_lock_row_per_workbook_and_verifies(
     fetch_layer(PEP, [11], copy_real_layers(tmp_path / "layers"))
     rows = [r for r in read_lock(lock_path()).entries if r.source.startswith(PEP)]
     assert sorted(r.source for r in rows) == sorted(
-        [PEP, f"{PEP}-co-est2019-annhu-12", f"{PEP}-co-est2024-hu-12"]
+        [PEP, f"{PEP}-co-est2019-annhu-12", f"{PEP}-co-est2025-hu-12"]
     )
     by = {r.source: r for r in rows}
     want = hashlib.sha256(files[NEW][0]).hexdigest()
-    assert by[f"{PEP}-co-est2024-hu-12"].sha256 == want
+    assert by[f"{PEP}-co-est2025-hu-12"].sha256 == want
     assert {r.licence_class for r in rows} == {"permissive"}
     assert verify_lock() == []
 
@@ -206,8 +206,8 @@ def test_each_county_line_goes_to_its_own_partition(
     assert pq.read_table(out / "co_no=11" / "part.parquet").equals(pq.read_table(alone))
     rows = pq.read_table(out / "co_no=12" / "part.parquet").to_pylist()
     assert {r["co_no"] for r in rows} == {12}
-    got = {r["year"]: r["value"] for r in rows if r["vintage"] == "2024"}
-    assert got[2024] == float(hu(2024) // 10)  # the Baker fixture line
+    got = {r["year"]: r["value"] for r in rows if r["vintage"] == "2025"}
+    assert got[2025] == float(hu(2025) // 10)  # the Baker fixture line
     cat = read_catalogue_file(out / "co_no=12" / "part.parquet")
     assert cat is not None
     assert {v.details["line"] for v in cat.inputs} == {".Baker County, Florida"}

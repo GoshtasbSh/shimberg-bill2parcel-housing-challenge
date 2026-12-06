@@ -90,7 +90,9 @@ def test_the_state_share_is_of_draws_where_any_county_bill_row_binds() -> None:
     assert row.ceiling_binds_share == 3 / N  # draws 0, 1, 2: any county's bill binds
     assert row.demand_limited is True
     assert row.demand_limited_label == (
-        "demand-limited: the BEBR household ceiling binds in 37.5% of draws; the "
+        "demand-limited: the demand ceiling (the higher of the BEBR household "
+        "projection and the permits of the last five years) binds in "
+        "37.5% of draws; the "
         "headline is the ceiling minus today, not the parcels' supply"
     )
 

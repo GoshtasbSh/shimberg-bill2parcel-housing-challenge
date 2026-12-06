@@ -42,8 +42,12 @@ FIPS = "12001"  # the default county (A3); any county via county=
 YEARS = (2016, 2017, 2018, 2019)
 # The first year a fit may use: 2015 has no {2014}F PIN roll (V11b: over the 100 MB
 # cap, never fetched), so its vintage atoms do not exist. LAST_FIT_YEAR is the last
-# year a rolling-origin refit can need (origin 2025 fits years up to 2024).
-FIRST_FIT_YEAR, LAST_FIT_YEAR = 2016, 2024
+# year a fit can use: 2025, the last full BPS year, read from the 2024F PIN roll. A
+# rolling origin t still fits years up to t-1 only (b2p.rolling refuses a fit that saw
+# the origin year, D-1.8); the forward run for 2026 fits the last five full years,
+# 2021-2025, the same years as the observed-permit floor of the demand ceiling (D-1.14;
+# team lead 2026-12-06, option A).
+FIRST_FIT_YEAR, LAST_FIT_YEAR = 2016, 2025
 
 
 def county_of(fips: str) -> tuple[int, str]:
