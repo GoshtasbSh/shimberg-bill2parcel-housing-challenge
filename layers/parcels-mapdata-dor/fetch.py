@@ -29,6 +29,7 @@ from b2p.fetch_scope import (
     county_keys,
     county_name,
     fetch_counties,
+    file_cap,
     name_key,
 )
 from b2p.io import atomic_path
@@ -131,7 +132,7 @@ def _dbf_date(head: bytes) -> dt.date | None:
 
 def _shapefile(path: Path) -> tuple[str, dict[str, object]]:
     """Return the .shp member and the as-of facts of a checked PIN zip."""
-    names = check_zip(path, MAX_UNZIPPED)
+    names = check_zip(path, file_cap(MAX_UNZIPPED))
     shps = [n for n in names if n.lower().endswith(".shp")]
     if len(shps) != 1:
         raise ValueError(f"{path.name} holds {len(shps)} .shp files, not one")
@@ -257,9 +258,10 @@ def _one(
         raise ValueError(f"{vintage}: {len(hits)} {who} PIN zips {names}; refused")
     item = hits[0]
     url = portal.public_url(item.url_path)
-    if item.size is not None and item.size > CAP:
+    cap = file_cap(CAP)
+    if item.size is not None and item.size > cap:
         _warn(f"{vintage}: {item.name} is listed at {item.size:,} bytes; not fetched")
-        # the cap holds for every county (TL10 part 1); the skip names the size
+        # off the statewide server the cap holds (TL10 part 1); the skip names the size
         return SkippedVintage(
             layer=LAYER, vintage=vintage, file="pin", url=url, bytes=item.size,
             reason=(
@@ -271,7 +273,7 @@ def _one(
     zname = f"{vintage}.zip" if co_no == ALACHUA else f"{co_no}-{vintage}.zip"
     # the lock row is per county: Alachua's sha must never gate another county's file
     locked = locked_sha(input_id, county_fips(co_no))
-    got = portal.download(item, f"{LAYER}/{zname}", CAP, locked)
+    got = portal.download(item, f"{LAYER}/{zname}", cap, locked)
     try:
         rows, distinct, facts = _convert(
             got.path, vintage, tmp / tmp_name(vintage, co_no), co_no

@@ -1,6 +1,7 @@
 # These tests check the parcels-mapdata-dor layer (06-DESIGN D-1.38): one data.lock row
 # per Map Data PIN vintage with its own URL, raw sha256 and as-of date from the dbf,
-# no owner column kept, a file over the 100 MB approval cap never asked for, and a
+# no owner column kept, a file over the 100 MB approval cap never asked for off the
+# statewide server (any size on it, team lead 2026-12-06), and a
 # changed vintage (sha mismatch) refused with no lock row. Session V11b made them; a
 # fake DOR portal on 127.0.0.1 serves synthetic zips.
 import datetime as dt
@@ -174,8 +175,12 @@ def test_on_the_server_each_county_gets_its_own_pin_partition(
         tmp_path / "b19", "baker_2019pin", ["K1"], dt.date(2019, 4, 1),
         (2019, 4, 1, 9, 0, 0),
     )  # fmt: skip
-    body["2018F/BAKER_PIN.zip"] = b"listed only"
+    body["2018F/BAKER_PIN.zip"] = pin_zip(
+        tmp_path / "b18", "BAKER_PIN", ["K0"], dt.date(2018, 4, 1),
+        (2018, 4, 1, 9, 0, 0),
+    )  # fmt: skip
     routes = portal(MAPDATA, body, {"2018F/BAKER_PIN.zip": BIG})
+    routes[f"{MAPDATA}/2018F/BAKER_PIN.zip"] = body["2018F/BAKER_PIN.zip"]  # served
     with local_server(routes, Logged) as base:
         monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
         fetch_layer(ID, [11, 12])
@@ -183,15 +188,15 @@ def test_on_the_server_each_county_gets_its_own_pin_partition(
     a = pq.read_table(folder / "co_no=11" / "part.parquet").to_pylist()
     b = pq.read_table(folder / "co_no=12" / "part.parquet").to_pylist()
     assert {r["co_no"] for r in a} == {11} and {r["co_no"] for r in b} == {12}
-    assert [r["parcel_id"] for r in b] == ["K1"]
+    assert sorted(r["parcel_id"] for r in b) == ["K0", "K1"]
     cat = read_catalogue_file(folder / "co_no=12" / "part.parquet")
     assert cat is not None
-    # Baker's 2018F zip is over the 100 MB cap: skipped with its size, never fetched
-    big = [s for s in cat.skipped if s.vintage == "2018F"]
-    assert big and "100,000,000" in big[0].reason
+    # Baker's 2018F zip is listed over 100 MB: on the statewide server a file of any
+    # size is approved (team lead 2026-12-06), so it is fetched, not skipped
+    assert not [s for s in cat.skipped if s.vintage == "2018F"]
     rows = read_lock(lock_path()).entries
     by = {(r.source, r.county_fips) for r in rows}
-    assert (f"{ID}-2019f", "12003") in by and (f"{ID}-2018f", "12003") not in by
+    assert (f"{ID}-2019f", "12003") in by and (f"{ID}-2018f", "12003") in by
     assert verify_lock(lock_path(), env) == []
 
 

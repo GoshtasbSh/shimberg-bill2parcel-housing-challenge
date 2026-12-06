@@ -18,6 +18,20 @@ def statewide() -> bool:
     return os.environ.get("B2P_STATEWIDE") == "1"
 
 
+# Team lead 2026-12-06 (after a Broward test hit TL10's 100 MB stop on every DOR Map
+# Data zip, about 665 MB each): on the statewide server a per-county file of any size
+# is approved. Off it, every file cap stays as written. 20 GB stands for "any size":
+# far above any listed file (Broward's Map Data zip ~665 MB, the statewide prior-roll
+# zip ~900 MB) and small enough for download.default_seconds' deadline (bytes over
+# 100 kB/s) to stay a real time.
+NO_CAP = 20_000_000_000
+
+
+def file_cap(cap: int) -> int:
+    """The byte cap of one per-county file: cap, or no cap on the statewide server."""
+    return NO_CAP if statewide() else cap
+
+
 def county_fips(co_no: int) -> str:
     """The 5-digit FIPS of a DOR county number, from the active state pack."""
     from b2p import states

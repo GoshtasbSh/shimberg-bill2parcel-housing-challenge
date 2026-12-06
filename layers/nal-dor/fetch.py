@@ -29,6 +29,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import download as dl
 from b2p.datalock import layer_dir
 from b2p.download import DownloadError, is_loopback_url, safe_child
+from b2p.fetch_scope import file_cap
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 
@@ -164,7 +165,11 @@ def _open_csv(path: Path) -> Iterator[IO[bytes]]:
         with path.open("rb") as raw:
             yield raw
         return
-    csvs = [n for n in dl.check_zip(path, MAX_CSV_BYTES) if n.lower().endswith(".csv")]
+    csvs = [
+        n
+        for n in dl.check_zip(path, file_cap(MAX_CSV_BYTES))
+        if n.lower().endswith(".csv")
+    ]
     if len(csvs) != 1:
         raise DownloadError(f"{path.name} holds {len(csvs)} CSV files, not one")
     with zipfile.ZipFile(path) as archive, archive.open(csvs[0]) as raw:
@@ -284,7 +289,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     dates = []
     for co_no, item in [(n, portal[n]) for n in wanted if n in portal]:
         name = f"nal-dor-{co_no:02d}.zip"
-        path = _get(base, quote(item.url_path), name, MAX_ZIP_BYTES)
+        path = _get(base, quote(item.url_path), name, file_cap(MAX_ZIP_BYTES))
         try:
             _write(out_dir, _attributes(path, co_no, item.roll), co_no)
         finally:

@@ -212,8 +212,23 @@ def window_query(mod: ModuleType, day: dt.date, fips: str = FIPS) -> str:
     """The query of one window: the nfip-policies filter and fields, one page and no
     $orderby (the id sort of a past window runs past the server's 60 s limit, HTTP
     503, 2026-11-15; unsorted, 2,781 rows came back in 83 s)."""
+    return _query(mod, mod.county_filter(fips, day))
+
+
+def range_filter(mod: ModuleType, fips: str, start: dt.date, end: dt.date) -> str:
+    """The window filter of mod.county_filter with its effective-date range set to
+    (start, end]: one part of a window too big for one page (2026-12-06)."""
+    whole: str = mod.county_filter(fips, end)
+    first = end - dt.timedelta(days=mod.WINDOW_DAYS)
+    old = f"policyEffectiveDate gt '{first.isoformat()}'"
+    if old not in whole:
+        raise ValueError(f"the NFIP filter has no effective-date start: {whole!r}")
+    return whole.replace(old, f"policyEffectiveDate gt '{start.isoformat()}'")
+
+
+def _query(mod: ModuleType, where: str) -> str:
     params = {
-        "$filter": mod.county_filter(fips, day),
+        "$filter": where,
         "$select": ",".join(mod.SELECT),
         "$top": str(mod.PAGE),
         "$skip": "0",
@@ -225,31 +240,59 @@ def window_query(mod: ModuleType, day: dt.date, fips: str = FIPS) -> str:
 def window_rows(
     mod: ModuleType, base: str, day: dt.date, fips: str = FIPS
 ) -> list[dict[str, object]]:
-    """Every row of the county's window ending at day (default Alachua), in one
-    unsorted page; a full page is refused (unsorted pages are not a stable order to
-    page through)."""
+    """Every row of the county's window ending at day (default Alachua). One unsorted
+    page is asked first; a full page (a big county: Broward 12011 filled 10,000 rows,
+    2026-12-06) is never paged, since unsorted pages are not a stable order, but asked
+    again as two halves of its effective-date range, split until each part fits one
+    page. The parts do not overlap (gt start, le end), so their rows are the window's
+    rows; a single day that still fills a page is refused."""
+    start = day - dt.timedelta(days=mod.WINDOW_DAYS)
+    return _part_rows(mod, base, fips, day, start, day, whole=True)
+
+
+def _part_rows(
+    mod: ModuleType,
+    base: str,
+    fips: str,
+    day: dt.date,
+    start: dt.date,
+    end: dt.date,
+    whole: bool = False,
+) -> list[dict[str, object]]:
     root = data_dir()
     name = (
         f"nfip-{day.isoformat()}.json"
         if fips == FIPS
         else (f"nfip-{fips}-{day.isoformat()}.json")
     )
+    if not whole:
+        name = name.replace(".json", f"-{start.isoformat()}-{end.isoformat()}.json")
+    query = (
+        window_query(mod, day, fips)
+        if whole
+        else _query(mod, range_filter(mod, fips, start, end))
+    )
     dest = safe_child(root, f"tmp/{LAYER}/{name}")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    got = download(f"{base}{mod.PATH}?{window_query(mod, day, fips)}", dest, root=root,
+    got = download(f"{base}{mod.PATH}?{query}", dest, root=root,
                    max_bytes=mod.MAX_PAGE_BYTES, allow_local_http=is_loopback_url(base),
                    accept="application/json", timeout_s=NFIP_TIMEOUT_S)  # fmt: skip
     try:
         rows: list[dict[str, object]] = mod.read_page(got.path.read_bytes(), fips)
     finally:
         got.path.unlink(missing_ok=True)
-    if len(rows) >= mod.PAGE:
+    if len(rows) < mod.PAGE:
+        return rows
+    if (end - start).days <= 1:
         raise ValueError(
             f"the NFIP window of {fips} ending {day} filled a whole page "
-            f"({mod.PAGE} rows); "
+            f"({mod.PAGE} rows) on the single day {end}; "
             "an unsorted query cannot page, refused"
         )
-    return rows
+    mid = start + dt.timedelta(days=(end - start).days // 2)
+    return _part_rows(mod, base, fips, day, start, mid) + _part_rows(
+        mod, base, fips, day, mid, end
+    )
 
 
 def _negative(row: dict[str, object]) -> bool:

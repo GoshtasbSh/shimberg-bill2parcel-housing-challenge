@@ -25,6 +25,7 @@ import pyarrow.csv as pcsv  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
 from b2p import download as dl
 from b2p.download import DownloadError, is_loopback_url, safe_child
+from b2p.fetch_scope import file_cap
 from b2p.io import atomic_path
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
@@ -117,7 +118,7 @@ def _portal(base: str, wanted: set[int]) -> dict[int, SaleFile]:
             if co_no not in wanted:
                 continue
             size = int(entry.get("Length", 0) or 0)
-            if size > MAX_ZIP_BYTES:
+            if size > file_cap(MAX_ZIP_BYTES):
                 raise ValueError(
                     f"{entry['Name']} is {size:,} bytes, over the 100 MB ask-first rule"
                 )
@@ -142,7 +143,9 @@ def read_sales(raw: bytes | Path, co_no: int, roll: str) -> pa.Table:
     label = f"SDF CO_NO {co_no}"
     if isinstance(raw, Path):
         names = [
-            n for n in dl.check_zip(raw, MAX_CSV_BYTES) if n.lower().endswith(".csv")
+            n
+            for n in dl.check_zip(raw, file_cap(MAX_CSV_BYTES))
+            if n.lower().endswith(".csv")
         ]
         if len(names) != 1:
             raise DownloadError(f"{raw.name} holds {len(names)} CSV files, not one")
@@ -192,7 +195,10 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     for co_no in sorted(portal):
         item = portal[co_no]
         path = _get(
-            base, quote(item.url_path), f"sdf-dor-{co_no:02d}.zip", MAX_ZIP_BYTES
+            base,
+            quote(item.url_path),
+            f"sdf-dor-{co_no:02d}.zip",
+            file_cap(MAX_ZIP_BYTES),
         )
         try:
             _write(out_dir, read_sales(path, co_no, item.roll), co_no)

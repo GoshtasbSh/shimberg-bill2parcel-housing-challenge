@@ -85,6 +85,10 @@ class Served(BaseHTTPRequestHandler):
             if fips != "12001":  # Step 2 A: another county gets its own tracts
                 rows = [r | {"censusGeoid": fips + str(r["censusGeoid"])[5:]}
                         for r in rows][:1]  # fmt: skip
+            start = q["$filter"].split("policyEffectiveDate gt '")[1][:10]
+            rows = [r for r in rows  # the date range is served as asked
+                    if start < str(r["policyEffectiveDate"])[:10] <= end]  # fmt: skip
+            self.server.pages += 1  # type: ignore[attr-defined]
             body, kind = json.dumps({"NfipPolicies": rows}).encode(), "application/json"
         else:
             self.send_error(404)
@@ -107,6 +111,7 @@ def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     httpd.seen = []  # type: ignore[attr-defined]
     httpd.h15_bad = 0  # type: ignore[attr-defined]
     httpd.h15_hits = 0  # type: ignore[attr-defined]
+    httpd.pages = 0  # type: ignore[attr-defined]
     threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     monkeypatch.setenv("B2P_FIT_VINTAGES_H15_BASE_URL", base)
@@ -247,6 +252,43 @@ def test_a_full_nfip_page_is_refused(
     out.mkdir()
     with pytest.raises(ValueError, match="whole page"):
         fetch(out, [11])
+
+
+def _spread_rows(year: int) -> list[dict[str, Any]]:
+    """Seven single-family policies on seven days of the window ending year end."""
+    days = ("01-15", "03-02", "04-20", "06-01", "08-09", "10-30", "12-31")
+    return [
+        {"censusGeoid": f"1200100{i:02d}00", "occupancyType": 1,
+         "policyCost": 400 + i, "policyCount": 1,
+         "policyEffectiveDate": f"{year}-{d}T00:00:00.000Z",
+         "policyTerminationDate": f"{year + 1}-{d}T00:00:00.000Z"}
+        for i, d in enumerate(days)
+    ]  # fmt: skip
+
+
+def test_a_window_over_one_page_is_split_by_date_and_reads_every_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: Any
+) -> None:
+    # 2026-12-06: Broward (12011) filled a 10,000-row page. The window is asked again
+    # in non-overlapping date halves until each fits: same rows, same shas.
+    monkeypatch.setitem(globals(), "nfip_rows", _spread_rows)
+    whole = read_catalogue_file(fetched(tmp_path, "whole"))
+    asked = server.pages
+    fetch = fetch_function(FIT, REAL_LAYERS)
+    nfip = fetch.__globals__["_nfip"]()
+    monkeypatch.setitem(fetch.__globals__, "_nfip", lambda: nfip)
+    monkeypatch.setattr(nfip, "PAGE", 3)
+    out = tmp_path / "split"
+    out.mkdir()
+    fetch(out, [11])
+    split = read_catalogue_file(out / "co_no=11" / "part.parquet")
+    assert whole is not None and split is not None
+    assert [v.sha256 for v in split.inputs] == [v.sha256 for v in whole.inputs]
+    assert [v.rows for v in split.inputs] == [v.rows for v in whole.inputs]
+    assert server.pages - asked > 2 * len(YEARS)  # really split
+    a = pq.read_table(tmp_path / "whole" / "co_no=11" / "part.parquet").to_pylist()
+    b = pq.read_table(out / "co_no=11" / "part.parquet").to_pylist()
+    assert a == b
 
 
 def test_a_refetch_gives_the_same_shas(tmp_path: Path) -> None:
