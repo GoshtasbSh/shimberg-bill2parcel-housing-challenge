@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -169,6 +170,25 @@ def test_alachua_alone_never_sets_the_statewide_switch(
     assert sw.Settings(work=Path("/w")).wanted() == list(range(11, 78))
 
 
+def test_statewide_gives_duckdb_a_share_of_memory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Broward test ran out of DuckDB's 1 GiB engine cap; statewide, each county
+    fitted at once gets half the memory over the workers, at least 1 GiB, and a
+    value already set wins. Alachua alone keeps the engine's own cap."""
+    sw = _tool()
+    monkeypatch.delenv("B2P_DUCKDB_MEMORY_LIMIT", raising=False)
+    ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    one = sw.Settings(work=Path("/w"), workers=1).env()["B2P_DUCKDB_MEMORY_LIMIT"]
+    assert one == f"{max(2**30, ram // 2)}B"
+    many = sw.Settings(work=Path("/w"), workers=10_000).env()
+    assert many["B2P_DUCKDB_MEMORY_LIMIT"] == f"{2**30}B"
+    alachua = sw.Settings(work=Path("/w"), counties=[11], statewide=False)
+    assert "B2P_DUCKDB_MEMORY_LIMIT" not in alachua.env()
+    monkeypatch.setenv("B2P_DUCKDB_MEMORY_LIMIT", "3GiB")
+    assert sw.Settings(work=Path("/w")).env()["B2P_DUCKDB_MEMORY_LIMIT"] == "3GiB"
+
+
 def test_expected_misses_are_sorted_from_failures_to_retry(tmp_path: Path) -> None:
     sw = _tool()
     s = sw.Settings(work=tmp_path / "w", data=tmp_path / "d")
@@ -252,3 +272,33 @@ def test_results_tables_list_every_county_and_place(tmp_path: Path) -> None:
     (p,) = list(csv.DictReader(place.open()))
     assert p["place"] == "Tallahassee" and p["extra_homes_5yr_p90"] == "9.0"
     assert "results_by_county.csv" in readme.read_text()
+
+
+def test_a_failed_bill_or_missing_benchmarks_is_never_silent(tmp_path: Path) -> None:
+    """2026-12-06 (a Broward test said "Step 6 OK" with HB 399 failed on memory):
+    problems() names every failed bill and the missing benchmarks, and the tables
+    carry a "run failed" row per county for the failed bill."""
+    import csv
+
+    sw = _tool()
+    pub, work = tmp_path / "publish", tmp_path / "work"
+    pub.mkdir()
+    work.mkdir()
+    (pub / "bills.json").write_text(json.dumps({"bills": []}))
+    ok = {"run_id": "r2", "benchmarks": [], "jobs": []}
+    why = "hb: run failed: The run used more than its 12,288 MB memory cap"
+    (work / "runs.json").write_text(json.dumps(
+        {"counties": [16], "runs": {"sb": ok}, "failed": {"hb": why}}))  # fmt: skip
+    found = sw.problems(work)
+    assert found[0] == f"hb failed: {why}"
+    assert any("benchmarks were not made" in m for m in found)
+    assert any("GB of memory" in m for m in found)
+    county, _, _ = sw.results_tables(pub, work, {"hb": "HB 399 (2026)"})
+    (row,) = list(csv.DictReader(county.open()))
+    assert (row["bill"], row["county"], row["status"]) == (
+        "HB 399 (2026)", "Broward", "run failed")  # fmt: skip
+    assert row["reason"] == why and row["extra_homes_5yr_median"] == ""
+    done = {"run_id": "r1", "benchmarks": ["b1"], "jobs": []}
+    (work / "runs.json").write_text(json.dumps(
+        {"counties": [16], "runs": {"hb": done, "sb": ok}, "failed": {}}))  # fmt: skip
+    assert sw.problems(work) == []

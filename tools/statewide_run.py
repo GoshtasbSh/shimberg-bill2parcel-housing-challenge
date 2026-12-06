@@ -87,6 +87,14 @@ class Settings:
             env["B2P_FGIO_LAYER"] = self.fgio_layer
         if self.statewide:
             env["B2P_STATEWIDE"] = "1"
+            # DuckDB's engine cap is 1 GiB (b2p.store DEFAULT_MEMORY_LIMIT_BYTES, sized
+            # for the 8 GB app limit); a Broward test (2026-12-06) ran out of it reading
+            # one parcel year at the fit-year pairs. The statewide run gives each
+            # county fitted at once an equal share of half the memory, at least 1 GiB;
+            # the cap only limits, it never changes a number. A value already set wins.
+            ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+            share = max(2**30, ram // 2 // self.fit_workers())
+            env.setdefault("B2P_DUCKDB_MEMORY_LIMIT", f"{share}B")
         else:
             env.pop("B2P_STATEWIDE", None)
         return env
@@ -835,6 +843,10 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
     # county is not stopped; the cap only limits, it never changes a number.
     phys_mb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**20
     env.setdefault("B2P_CHILD_MEM_MB", str(max(6186, phys_mb * 3 // 4)))
+    # The fit's larger DuckDB share (Settings.env) is not for the runs: the run child
+    # keeps the engine's own cap unless the person set one (2026-12-06, Broward).
+    if "B2P_DUCKDB_MEMORY_LIMIT" not in os.environ:
+        env.pop("B2P_DUCKDB_MEMORY_LIMIT", None)
     log = (_logs(s) / "6-api.log").open("w", encoding="utf-8")
     api = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
         [PY, "-m", "b2p_api.app", "serve", "--port", str(s.port)],
@@ -868,13 +880,39 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
             "No project run was published:\n"
             + "\n".join(f"- {k}: {v}" for k, v in results["failed"].items())
         )
+    # 2026-12-06 (team lead, after a Broward test printed "Step 6 OK" with one bill
+    # failed): a step that did not make every result stops, so a run that ends with
+    # no STOPPED message has every bill on every fitted county, benchmarks included.
+    missing = problems(s.work)
+    if missing:
+        raise StepFailed(
+            f"Step 6 NOT COMPLETE: {len(results['runs'])} of {len(ids)} bills ran.\n"
+            + "\n".join(f"- {m}" for m in missing)
+            + "\nThe finished bills are kept. Run step 7 to write them, then send the "
+            "zip and this message to the Bill2Parcel team."
+        )
     say(
-        f"Step 6 OK: {len(results['runs'])} of {len(ids)} runs made and published on "
-        f"{len(counties)} counties."
-        + (f" FAILED: {', '.join(results['failed'])} (in runs.json)."
-           if results["failed"] else "")
-    )  # fmt: skip
+        f"Step 6 OK: all {len(ids)} bills (and the five benchmarks) made and "
+        f"published on {len(counties)} counties."
+    )
     return results
+
+
+def problems(work: Path) -> list[str]:
+    """What step 6 did not make, from runs.json: each failed bill with its reason,
+    and the five benchmarks when the bill that carries them did not run."""
+    runs = _read_json(work / "runs.json", {})
+    out = [f"{pid} failed: {why}" for pid, why in runs.get("failed", {}).items()]
+    memory = any("memory" in why for why in runs.get("failed", {}).values())
+    if runs and not any(r.get("benchmarks") for r in runs.get("runs", {}).values()):
+        out.append("the five benchmarks were not made (they run with the first bill)")
+    if memory:
+        gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+        out.append(
+            f"this machine has {gb:.0f} GB of memory, too little for this county; "
+            "a server with more memory is needed"
+        )
+    return out
 
 
 def _wait_api(s: Settings, api: subprocess.Popen[bytes]) -> None:
@@ -960,6 +998,7 @@ def write_json(s: Settings) -> Path:
         "bytes": size,
         "runs": _read_json(s.work / "runs.json", {}),
         "refused_counties": _read_json(s.work / "refused_counties.json", {}),
+        "not_made": problems(s.work),  # empty when every result was made
     }
     _write_json(s.work / "summary.json", summary)
     bundle = s.work / "statewide-server-fit.bundle"
@@ -971,7 +1010,7 @@ def write_json(s: Settings) -> Path:
         git("bundle", "create", str(bundle), s.branch, *(["^main"] if has_main else []))
     except StepFailed:
         say("No new commit on the branch to bundle (the fit is already on main).")
-    tables = results_tables(out, s.work)
+    tables = results_tables(out, s.work, s.titles)
     zpath = s.work / "bill2parcel-statewide-json.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
@@ -984,8 +1023,17 @@ def write_json(s: Settings) -> Path:
         refused = s.work / "refused_counties.json"
         if refused.is_file():
             z.write(refused, "refused_counties.json")
-    say(f"Step 7 OK: {len(files)} JSON files ({size / 1e6:.1f} MB) in {out}.")
-    say(f"Send this one file to the Bill2Parcel team: {zpath}")
+    missing = summary["not_made"]
+    if missing:
+        print(
+            "\n" + "=" * 70 + "\nNOT COMPLETE: the zip holds only part of the "
+            "results.\n" + "\n".join(f"- {m}" for m in missing) + "\n" + "=" * 70
+        )
+        say(f"Send this file AND the message above to the Bill2Parcel team: {zpath}")
+    else:
+        say(f"Step 7 OK: {len(files)} JSON files ({size / 1e6:.1f} MB) in {out}.")
+        say("COMPLETE: every bill and the five benchmarks on every fitted county.")
+        say(f"Send this one file to the Bill2Parcel team: {zpath}")
     return zpath
 
 
@@ -997,6 +1045,8 @@ is the change in expected permitted homes (units and ADUs) over five years under
 bill against today's rules: the median and the 10th and 90th percentiles of the
 model's draws.
 A county the fit left out has status "left out" and the reason; it has no numbers.
+A bill whose run failed has status "run failed" and the reason; it has no numbers.
+summary.json "not_made" lists everything the run did not make (empty: complete).
 results_by_place.csv: the same per city (Census place) and unincorporated area.
 publish/: the JSON the public website reads (do not edit). summary.json: the run
 facts. refused_counties.json: the counties left out and why.
@@ -1010,7 +1060,9 @@ results there are a floor for the density rules and an upper bound for the set-a
 """
 
 
-def results_tables(publish: Path, work: Path) -> list[Path]:
+def results_tables(
+    publish: Path, work: Path, titles: dict[str, str] | None = None
+) -> list[Path]:
     """Write results_by_county.csv, results_by_place.csv and README.txt from the
     published runs (publish/bills.json and each run's places_unit.json) and
     refused_counties.json, for reading in a spreadsheet (2026-12-03)."""
@@ -1051,6 +1103,14 @@ def results_tables(publish: Path, work: Path) -> list[Path]:
             for co, item in sorted(refused.items(), key=lambda x: int(x[0])):
                 wc.writerow([title, "", fips_of(int(co)), item["county"], "left out",
                              *[""] * 9, run_id, item["reason"]])  # fmt: skip
+        # 2026-12-06: a bill whose run failed has a row per county saying so, so a
+        # missing bill is never silent in the tables.
+        runs = _read_json(work / "runs.json", {})
+        for pid, why in sorted(runs.get("failed", {}).items()):
+            for co in runs.get("counties", []):
+                wc.writerow([(titles or {}).get(pid, pid), pid, fips_of(int(co)),
+                             name_of(int(co)), "run failed", *[""] * 9, "",
+                             why])  # fmt: skip
     readme = work / "README.txt"
     readme.write_text(RESULTS_README, encoding="utf-8")
     return [by_county, by_place, readme]
