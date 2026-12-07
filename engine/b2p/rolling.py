@@ -58,7 +58,8 @@ def class_forecast(
     atoms: hazard.Atoms, u: hazard.Draws, alpha: Array, sd: float, new_plat: Array,
 ) -> Array:  # fmt: skip
     """Return the expected annual units per draw and class (n, C) at beta 0: the
-    smooth rule's class units on the origin's atoms plus the new-plat line.
+    smooth rule's five-year class units on the origin's atoms over 5 (the quantity the
+    fit calibrates, calibration fix 2026-12-07) plus the new-plat line.
 
     The fit pools the 2-unit and 3-4 unit options (fit_write.pool_2_4; alpha column 2
     holds the pooled intercept, column 3 is -inf). Giving the 3-4 options the pooled
@@ -67,8 +68,8 @@ def class_forecast(
     """
     a = np.array(alpha, dtype=np.float64, copy=True)
     a[:, THREE_FOUR] = a[:, TWO]
-    units, _ = smooth.class_units(smooth.prepare(atoms, u), a, 0.0, sd)
-    return np.asarray(units) + np.asarray(new_plat, dtype=np.float64)[None, :]
+    units, _ = smooth.class_units(smooth.prepare(atoms, u), a, 0.0, sd, five=True)
+    return np.asarray(units) / 5.0 + np.asarray(new_plat, dtype=np.float64)[None, :]
 
 
 def cap(units: Array, ceiling: float | None) -> Array:

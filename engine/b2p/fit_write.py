@@ -155,7 +155,8 @@ def smooth_target(target: Any) -> Any:
 def smooth_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
                    betas: list[float], chunk: int = 64) -> dict[str, Any]:  # fmt: skip
     """alpha (n, 1, C) under the smooth best-hazard rule (option_class_rule 2.0.0) per
-    draw at each beta, on the pooled atoms; draws in chunks (each draw is solved on
+    draw at each beta, on the pooled atoms, so the five-year class units equal 5 x the
+    annual target (the quantity the forecast reports, calibration fix 2026-12-07); draws in chunks (each draw is solved on
     its own, so chunks give the same alpha), warm-started from the previous beta."""
     t = np.asarray(target, dtype=np.float64)
     if t.ndim != 2 or t.shape[0] != 1:
@@ -169,7 +170,7 @@ def smooth_by_beta(atoms: hazard.Atoms, u: hazard.Draws, target: Any, sd: float,
         p = smooth.prepare(pooled, draws_subset(u, idx))
         init = None
         for k, b in zip(keys, betas, strict=True):
-            r = smooth.fit_alpha(p, float(b), tt, sd, init=init)
+            r = smooth.fit_alpha(p, float(b), tt, sd, init=init, five=True)
             out[k][idx, 0, :] = r.alpha
             init = r.alpha
     return out
@@ -415,7 +416,9 @@ def _wp3_inputs(
 ) -> dict[str, Any]:  # fmt: skip
     """NB k, units per building and rho_y as WP3 measured them
     (tools/v20_fit_inputs); D3 fills a class with no fit-year cells (wp3_values)."""
-    years = (int(fit_years[0]) - 1, *fit_years)
+    # the fit years only (calibration fix 2026-12-07): the lag-1 share of year y reads
+    # the {y-1}F roll whether or not y-1 is a fit year, so no earlier year is read
+    years = tuple(int(y) for y in fit_years)
     co = county_of(county)[0]
     se = fi.read_s_exist(cur / f"nal-dor/co_no={co}/part.parquet",
                          cur / f"parcels-mapdata-dor/co_no={co}/part.parquet",
@@ -461,7 +464,10 @@ def targets(
     data_dir()/current)."""
     cur = cur or data_dir() / "current"
     co = county_of(county)[0]
-    ys = (int(years[0]) - 1, *years)
+    # the fit years only (calibration fix 2026-12-07): the target, the new-plat line and
+    # the D2 pooled share read the same years as the fit and the ceiling (2021-2025 for
+    # the forward run); the lag-1 share of year y still reads the {y-1}F roll
+    ys = tuple(int(y) for y in years)
     nal = cur / f"nal-dor/co_no={co}/part.parquet"
     pins = cur / f"parcels-mapdata-dor/co_no={co}/part.parquet"
     se = fi.read_s_exist(nal, pins, years=ys)

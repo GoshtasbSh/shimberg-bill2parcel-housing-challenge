@@ -32,9 +32,17 @@ def mixed(seed: int = 5, lots: int = 80) -> Any:
 
 
 def target(a: Any, u: Any, sd: float, alpha: Any, beta: float) -> Any:
-    """A reachable target: the class units of a known alpha."""
+    """A reachable annual target: the five-year class units of a known alpha over 5
+    (the fit calibrates the five-year units to 5 x target, calibration fix
+    2026-12-07)."""
     prep = smooth.prepare(fw.pool_2_4(a), u)
-    return smooth.class_units(prep, alpha, beta, sd)[0].mean(axis=0)
+    return smooth.class_units(prep, alpha, beta, sd, five=True)[0].mean(axis=0) / 5.0
+
+
+def five_units(a: Any, u: Any, alpha: Any, beta: float, sd: float) -> Any:
+    """The five-year class units over 5 per draw, the quantity the fit calibrates."""
+    prep = smooth.prepare(fw.pool_2_4(a), u)
+    return smooth.class_units(prep, alpha, beta, sd, five=True)[0] / 5.0
 
 
 def known(n: int) -> Any:
@@ -43,8 +51,9 @@ def known(n: int) -> Any:
 
 
 def test_one_option_per_lot_is_the_max_g_fit() -> None:
-    """log-sum-exp of one option is that option: the smooth fit equals fit.fit_alpha
-    when every lot has one valid option."""
+    """log-sum-exp of one option is that option: the smooth solver on annual units
+    (five False) equals fit.fit_alpha when every lot has one valid option; the fitted
+    file's smooth alpha (five-year calibration) reproduces 5 x the target."""
     base, _ = pair(seed=3, lots=60)
     one = np.zeros_like(np.asarray(base.valid))
     one[:, 0] = True
@@ -56,9 +65,14 @@ def test_one_option_per_lot_is_the_max_g_fit() -> None:
     t[0, THREE_FOUR] = 2.0
     for b in (0.0, 0.05):
         want = fit.fit_alpha(fit.picked(b1, u), np.full(3, b), t, 0.3).alpha[:, 0, :]
+        prep = smooth.prepare(fw.pool_2_4(b1), u)
+        annual = smooth.fit_alpha(prep, b, fw.smooth_target(t)[0], 0.3).alpha
+        assert np.allclose(annual[:, TWO], want[:, THREE_FOUR], rtol=0, atol=1e-9)
         got = fw.smooth_by_beta(b1, u, t, 0.3, [b])[repr(b)][:, 0, :]
-        assert np.allclose(got[:, TWO], want[:, THREE_FOUR], rtol=0, atol=1e-9)
         assert np.isneginf(got[:, [ONE, THREE_FOUR, FIVE]]).all()
+        five = five_units(b1, u, got, b, 0.3)
+        assert np.all(np.abs(five[:, TWO] / 2.0 - 1) <= 1e-9)
+        assert (got[:, TWO] > annual[:, TWO]).all()  # five-year needs a higher alpha
 
 
 def test_a_new_legal_option_never_lowers_the_hazard() -> None:
@@ -105,7 +119,7 @@ def test_the_fit_reproduces_the_class_targets_at_every_beta_and_draw(sd: float) 
     for b in BETAS:
         al = got[repr(b)][:, 0, :]
         assert np.isneginf(al[:, THREE_FOUR]).all()
-        units = smooth.class_units(prep, al, b, sd)[0]
+        units = smooth.class_units(prep, al, b, sd, five=True)[0] / 5.0
         for k in (ONE, TWO, FIVE):
             assert np.all(np.abs(units[:, k] / t[0, k] - 1) <= 1e-9)
     assert np.allclose(got["0.0"][:, 0, ONE], -2.0, atol=1e-8)  # the planted alpha
@@ -295,11 +309,11 @@ def test_a_saturated_class_is_still_solved() -> None:
     a = atoms(g, units, valid)
     u = neutral(2)
     t = np.zeros((1, C))
-    t[0, TWO] = 0.5  # below the saturated lot's 2 units
+    t[0, TWO] = 0.3  # five-year 1.5, below the saturated lot's 2 units
     t[0, FIVE] = 3.0
     got = fw.smooth_by_beta(a, u, t, 0.3, [0.1])["0.1"][:, 0, :]
     assert np.isfinite(got[:, [TWO, FIVE]]).all()
     assert (got[:, TWO] < -150).all()
-    units_ = smooth.class_units(smooth.prepare(fw.pool_2_4(a), u), got, 0.1, 0.3)[0]
+    units_ = five_units(a, u, got, 0.1, 0.3)
     for k in (TWO, FIVE):
         assert np.all(np.abs(units_[:, k] / t[0, k] - 1) <= 1e-9)

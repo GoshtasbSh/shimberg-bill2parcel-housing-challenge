@@ -45,7 +45,8 @@ def test_the_fitted_nb_k_is_one_over_the_nb_size() -> None:
 def test_the_class_forecast_splits_the_pooled_fit_without_changing_it() -> None:
     a, u, sd = _mixed(), neutral(4), 0.3
     alpha = np.tile([-2.0, -3.5, -np.inf, -2.5], (u.n, 1))  # pooled 2-4 in column 2
-    pooled = smooth.class_units(smooth.prepare(fw.pool_2_4(a), u), alpha, 0.0, sd)[0]
+    prep = smooth.prepare(fw.pool_2_4(a), u)
+    pooled = smooth.class_units(prep, alpha, 0.0, sd, five=True)[0] / 5.0  # 2026-12-07
     plat = np.array([10.0, 1.0, 0.0, 5.0])
     got = rolling.class_forecast(a, u, alpha, sd, plat)
     assert got.shape == (u.n, C)

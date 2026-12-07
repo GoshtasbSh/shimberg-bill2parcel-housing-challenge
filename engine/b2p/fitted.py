@@ -60,8 +60,9 @@ POOLED_LABEL = (
 # The smooth best-hazard alpha (option_class_rule 2.0.0, team lead 2026-11-19).
 SMOOTH_LABEL = (
     "estimate: 1-unit, pooled 2-4 and 5+ alphas solved jointly per draw at each sweep "
-    "beta so the smooth best-hazard class units equal the BPS targets; choice scale 1 "
-    "(protocol option_class_rule 2.0.0); the hazard reads these"
+    "beta so the smooth best-hazard five-year class units (shock held over the five "
+    "years) equal 5 x the annual BPS targets; choice scale 1 (protocol "
+    "option_class_rule 2.0.0); the hazard reads these"
 )
 # The new-plat line (D-1.42; lead, STATUS "V21 ADU and new-plat answers").
 NEW_PLAT_LABEL = (

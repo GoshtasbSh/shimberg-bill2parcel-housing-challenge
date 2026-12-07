@@ -152,10 +152,12 @@ def _sq(r: Array) -> Array:
 
 def fit_alpha(
     p: Prepared, beta: float, target: Array, sd: float, *, init: Array | None = None,
-    tol: float = TOL, maxit: int = MAXIT,
+    tol: float = TOL, maxit: int = MAXIT, five: bool = False,
 ) -> SmoothFit:  # fmt: skip
     """Solve, per draw, the class alphas so the class units equal target (C,) (D-1.3
-    under the smooth rule): Newton on log units with the exact Jacobian, steps capped
+    under the smooth rule); with five, the five-year class units (the shock held over
+    the five years, FI-8, the quantity the forecast reports) equal 5 x target, the
+    target read as annual units (calibration fix 2026-12-07). Newton on log units with the exact Jacobian, steps capped
     at STEP_MAX and halved until the squared log residual falls. Where Newton cannot
     improve (a class whose P is exactly 1 in float has a zero Jacobian column), the
     worst class moves toward its target (a class's units never fall as its own alpha
@@ -163,7 +165,7 @@ def fit_alpha(
     not grow; a draw still flat after PUSH_MAX doublings stops (unfit). Only the
     draws not yet solved are evaluated."""
     n = p.g.shape[0]
-    t = np.asarray(target, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64) * (5.0 if five else 1.0)
     present = np.array([bool((p.ok & (p.cls == c)[None]).any()) for c in range(C)])
     alpha = np.tile(np.where(t > 0, np.nan, -np.inf), (n, 1))
     li = np.flatnonzero((t > 0) & present)
@@ -174,7 +176,7 @@ def fit_alpha(
         i0 = np.asarray(init, dtype=np.float64)[:, li]
         start = np.where(np.isfinite(i0), i0, start)
     alpha[:, li] = start
-    units, j = class_units(p, alpha, beta, sd, jac=True)
+    units, j = class_units(p, alpha, beta, sd, five=five, jac=True)
     if j is None:  # class_units(jac=True) always returns it
         raise RuntimeError("the Jacobian is missing")
     push = np.zeros(n, dtype=np.int64)
@@ -202,7 +204,7 @@ def fit_alpha(
         for _ in range(HALVINGS):
             trial = aa.copy()
             trial[:, li] += lam[:, None] * step
-            tu, tj = class_units(pa, trial, beta, sd, jac=True)
+            tu, tj = class_units(pa, trial, beta, sd, five=five, jac=True)
             bad = (lam > 0) & ~(_sq(_resid(tu, t, li)) < base)
             if not bad.any():
                 break
@@ -230,7 +232,7 @@ def fit_alpha(
                 co = aa[stuck].copy()
                 rows_ = np.arange(stuck.size)
                 co[rows_, li[worst]] -= np.where(pend, sign * STEP_MAX * 2.0**k, 0.0)
-                cu, cj = class_units(ps, co, beta, sd, jac=True)
+                cu, cj = class_units(ps, co, beta, sd, five=five, jac=True)
                 if cj is None:
                     raise RuntimeError("the Jacobian is missing")
                 after = _sq(_resid(cu, t, li))
