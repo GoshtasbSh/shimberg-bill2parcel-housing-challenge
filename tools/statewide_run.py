@@ -287,6 +287,13 @@ def check(s: Settings) -> dict[str, Any]:
         problems.append(
             f"the parcels geodatabase is missing: unzip it to {gdb} (see the notebook)"
         )
+    elif gdb.is_dir() and (cloud := _online_only(gdb)):
+        problems.append(
+            f"{len(cloud)} files of {gdb} are online-only cloud placeholders "
+            f"(for example {cloud[0]}); make the folder available offline in "
+            "Dropbox, OneDrive or iCloud, or copy it to a plain local folder, "
+            "then rerun"
+        )
     elif gdb.is_dir():
         layer = _parcel_layer(gdb)
         if layer:
@@ -313,6 +320,20 @@ def check(s: Settings) -> dict[str, Any]:
         raise StepFailed("Fix these first:\n- " + "\n- ".join(problems))
     say("Step 1 OK: the machine and the settings look right.")
     return info
+
+
+SF_DATALESS = 0x40000000  # macOS st_flags bit of a cloud file whose bytes are not local
+
+
+def _online_only(gdb: Path) -> list[str]:
+    """Names of the files in the geodatabase that a cloud drive keeps online only
+    (macOS 'dataless'). GDAL reads them as empty and stops with a bare
+    'filegdbtable.cpp' error, so step 1 names them instead. Empty off macOS."""
+    return sorted(
+        f.name
+        for f in gdb.iterdir()
+        if getattr(f.stat(follow_symlinks=True), "st_flags", 0) & SF_DATALESS
+    )
 
 
 def _parcel_layer(gdb: Path) -> str:
@@ -376,6 +397,12 @@ def download(s: Settings) -> dict[str, int]:
             say(f"Not downloaded, as expected: {layer} ({why})")
         if still:
             lines = [f"- {k}: {v}" for k, v in sorted(still.items())]
+            gdb = s.data / "Parcels.gdb"
+            if "parcels-fgio" in still and gdb.is_dir() and _online_only(gdb):
+                lines.append(
+                    f"- {gdb} has online-only cloud files again: make it available "
+                    "offline (or copy it to a plain local folder), then rerun"
+                )
             raise StepFailed(
                 "These layers could not be downloaded (also in download_report.json):"
                 "\n" + "\n".join(lines) + "\nIf a website was busy, run this cell "

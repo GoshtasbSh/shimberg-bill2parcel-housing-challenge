@@ -576,3 +576,24 @@ def test_county_notes_use_the_runs_headline_beta() -> None:
     state = {"scenario": "s", "median": 5.0}
     assert sw._county_demand(rows, state, "cap", 2) == {}  # ambiguous by median
     assert sw._county_demand(rows, state, "cap", 2, 0.5) == {"1": "own"}
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "chflags"), reason="st_flags are a BSD/macOS feature"
+)
+def test_online_only_cloud_files_of_the_parcels_folder_are_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Dropbox 'online-only' Parcels.gdb file reads as empty and GDAL stops with a
+    bare filegdbtable.cpp error (live run 2026-12-08); step 1 names the files. The
+    dataless bit cannot be set by a user, so the hidden bit stands in for it here."""
+    sw = _tool()
+    gdb = tmp_path / "Parcels.gdb"
+    gdb.mkdir()
+    (gdb / "a00000001.gdbtable").write_bytes(b"x")
+    cloud = gdb / "a00000004.gdbtable"
+    cloud.write_bytes(b"x")
+    assert sw._online_only(gdb) == []
+    os.chflags(cloud, 0x8000)  # UF_HIDDEN
+    monkeypatch.setattr(sw, "SF_DATALESS", 0x8000)
+    assert sw._online_only(gdb) == ["a00000004.gdbtable"]
