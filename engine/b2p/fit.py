@@ -284,6 +284,35 @@ def _newton(
         flat = (hi - lo) <= 4.0 * np.finfo(float).eps * np.maximum(1.0, np.abs(a))
         done |= live & flat
         a = np.where(done, a, nxt)
+    # Guarded tail (2026-12-08, Leon stage 2): on a staircase of large, widely spaced
+    # atoms the Newton step can land just inside the bracket on alternate sides of the
+    # root, so the bracket shrinks a little each step and the loop above ends
+    # unconverged. Only the cells still open here continue, and a Newton step is taken
+    # only when it is at most half the cell's previous step, else the bracket is
+    # bisected (the rtsafe rule), which converges. A cell done above is never touched,
+    # so every root found above, and every fitted file, stays bit-identical.
+    dx_prev = hi - lo
+    tail = 0
+    while not done.all() and tail < _MAX_ITER:
+        tail += 1
+        it += 1
+        fs, ds = evaluate(a)
+        r = fs - t
+        done |= live & (np.abs(r) <= FIT_RTOL * t)
+        if done.all():
+            break
+        lo = np.where(live & (r < 0), a, lo)
+        hi = np.where(live & (r > 0), a, hi)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            dx = r / ds
+        step = a - dx
+        newton = ((step > lo) & (step < hi) & np.isfinite(step)
+                  & (np.abs(dx) <= 0.5 * np.abs(dx_prev)))  # fmt: skip
+        nxt = np.where(newton, step, 0.5 * (lo + hi))
+        dx_prev = np.where(done, dx_prev, a - nxt)
+        flat = (hi - lo) <= 4.0 * np.finfo(float).eps * np.maximum(1.0, np.abs(a))
+        done |= live & flat
+        a = np.where(done, a, nxt)
     return a, done, it
 
 

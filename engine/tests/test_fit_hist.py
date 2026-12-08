@@ -375,3 +375,30 @@ def test_the_same_beta_gives_the_same_bytes_whatever_ran_before() -> None:
         for other in (fast.grid[2], fast.grid[9], x * 1.01):
             fn(float(other))
         assert fn(x) == first
+
+
+def test_newton_breaks_a_slow_two_cycle_and_keeps_converged_cells() -> None:
+    """Leon stage 2 (2026-12-08): on a staircase of large, widely spaced atoms the
+    safeguarded Newton step lands just inside the bracket on alternate sides of the
+    root, the bracket shrinks a little each time and 200 iterations end unconverged.
+    g(a) = sign(a) |a|^0.501 makes the same slow 2-cycle (x -> -0.996 x). The guarded
+    tail finds the root; a cell that converges in the main loop keeps its exact
+    iterate (byte-identical fitted files)."""
+    p = 0.501
+
+    def evaluate(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        s = np.abs(a)
+        f = 1.0 + np.sign(a) * s**p
+        with np.errstate(divide="ignore"):
+            df = np.where(s > 0, p * s ** (p - 1.0), np.inf)
+        return f, df
+
+    t = np.ones((2, 1, 1))
+    live = np.ones((2, 1, 1), bool)
+    lo, hi = np.full((2, 1, 1), -10.0), np.full((2, 1, 1), 10.0)
+    a0 = np.array([0.5, 0.0]).reshape(2, 1, 1)  # cycling cell, cell already at root
+    a, done, _ = fit._newton(evaluate, t, live, lo, hi, a0)
+    assert done.all()
+    # the root is 0; g is infinitely steep there, so the bracket collapses on it
+    assert abs(a[0, 0, 0]) <= 1e-12
+    assert a[1, 0, 0] == 0.0
