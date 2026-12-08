@@ -131,11 +131,23 @@ def county_roads(co_no: int, root: Path) -> tuple[pa.Table, dt.date]:
     return table, max(dates)
 
 
+def _wanted(counties: list[int] | None) -> list[int]:
+    """The counties to fetch: the given list; when None, Alachua off the statewide
+    server (A3) and every county of the state pack on it."""
+    from b2p import fetch_scope
+
+    if counties is None and not fetch_scope.statewide():
+        return [11]
+    return fetch_scope.fetch_counties("roads-tiger", counties)
+
+
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=NN/part.parquet per requested county (Alachua when None,
-    the only county the data rule allows on this machine, A3)."""
+    """Write out_dir/co_no=NN/part.parquet per requested county. None means Alachua
+    on this machine (A3) and every county of the state on the statewide server
+    (B2P_STATEWIDE=1): the statewide notebook fetches with no county list (2026-12-08
+    fix; before it, a statewide run got Alachua's roads only)."""
     root, dates = data_dir(), []
-    for co_no in sorted(set(counties or [11])):
+    for co_no in _wanted(counties):
         table, date = county_roads(co_no, root)
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,7 @@
 // Session F4 WP2. The independent impact note from the validated state Figure.
 import { vocabLabel } from "../../api/vocab";
 import type { StateFigure } from "../../api/figure";
+import { isBenchmark } from "../../data/benchmarks";
 import { useDataSource, useRouteRunHash } from "../../data/context";
 import { PageState, useFocusH1, useUnit } from "../../data/PageState";
 import type { Place } from "../../data/source";
@@ -63,7 +64,7 @@ export default function Note(): React.JSX.Element {
     <RunFrame phone={phone} slug={slug} run={run} shell={result.status === "ok" || result.status === "superseded" ? result.figure : null}>
       <PageState result={result}>
         {(shell) => {
-          const figure = shell.state.find((f) => f.side === null && f.source_status !== "benchmark");
+          const figure = shell.state.find((f) => f.side === null && !isBenchmark(f));
           if (figure) return import.meta.env.MODE === "figma" && slug ? <NoteSpecimen figure={figure} slug={slug} citation={shell.noteCitation} /> : <NoteBody figure={figure} places={shell.places} run_hash={shell.run_hash} />;
           return (
             <main className="f4-note"><h1>{NOTE_TITLE}</h1><p>{DISCLAIMER}</p><Card>{vocabLabel("source_status", "not_found")}</Card></main>

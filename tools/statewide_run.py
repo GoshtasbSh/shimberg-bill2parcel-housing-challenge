@@ -272,7 +272,10 @@ def check(s: Settings) -> dict[str, Any]:
         problems.append("the work folder must be outside the repository folder")
     if not s.workspace.resolve().is_relative_to(REPO.resolve()):
         problems.append("the workspace must be inside the repository folder")
-    free = shutil.disk_usage(s.work).free / 1e9
+    s.data.mkdir(parents=True, exist_ok=True)
+    # 2026-12-08 fix: the data folder holds the downloads and the store, so its disk
+    # is the one that fills (the work folder may be on another disk)
+    free = shutil.disk_usage(s.data).free / 1e9
     ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
     for p in s.projects:
         if not p.exists():
@@ -297,7 +300,8 @@ def check(s: Settings) -> dict[str, Any]:
         "work": str(s.work),
         "data": str(s.data),
         "parcels_layer": s.fgio_layer or "not used",
-        "free_disk_gb": round(free, 1),
+        "free_disk_gb (data folder)": round(free, 1),
+        "free_disk_gb (work folder)": round(shutil.disk_usage(s.work).free / 1e9, 1),
         "memory_gb": round(ram, 1),
         "counties": "all 67" if not s.counties else s.wanted(),
         "projects": [str(p) for p in s.projects],
@@ -349,13 +353,19 @@ def download(s: Settings) -> dict[str, int]:
                 "The download stopped. Last lines of the log "
                 f"{_logs(s) / '2-fetch.log'}:\n{_tail(_logs(s) / '2-fetch.log')}"
             )
+        if _store_failed(_logs(s) / "2-fetch.log"):
+            # the fetch rebuilds the store; an old store must not stand in for it
+            say("Building the parcel store again (it failed after the download)...")
+            if not b2p(s, ["data", "build-store"], "2-build-store"):
+                log_path = _logs(s) / "2-build-store.log"
+                raise StepFailed(f"build-store failed:\n{_tail(log_path)}")
         expected, retry = _sort_failures(s, failed)
         still: dict[str, str] = {}
         for layer in sorted(retry):
             say(f"Trying {layer} once more on its own...")
             log = f"2-fetch-{layer}"
             args = ["data", "fetch", layer, "--allow-large", *scope]
-            if not b2p(s, args, log):
+            if not b2p(s, args, log) or _store_failed(_logs(s) / f"{log}.log"):
                 why = fetch_failures(_logs(s) / f"{log}.log").get(layer)
                 still[layer] = why or _last_error(_logs(s) / f"{log}.log")
         _write_json(
@@ -389,7 +399,11 @@ def download(s: Settings) -> dict[str, int]:
     missing = [co for co in s.wanted() if not counts.get(str(co))]
     say(f"Parcels in the store: {sum(counts.values()):,} in {len(counts)} counties.")
     if missing:
-        say("No parcels for: " + ", ".join(f"{co} {name_of(co)}" for co in missing))
+        say(
+            "No parcels with DOR attributes for: "
+            + ", ".join(f"{co} {name_of(co)}" for co in missing)
+            + ". Step 3 lists them in refused_counties.json; tell the team."
+        )
     say("Step 2 OK.")
     return counts
 
@@ -420,11 +434,28 @@ EXPECTED = (
         "(fee_complete false)",
     ),
 )
-_FAILED = re.compile(r"^([a-z0-9][a-z0-9-]*): fetch failed: (.*)$")
+
+
+# A layer problem line of `b2p data fetch`: "fetch failed: ..." or "manual steps
+# needed: ..." (registry.MANUAL). 2026-12-08 fix: a manual-steps layer (for example
+# the DOR portal moved its folders) was not read, so step 2 said OK without it.
+def _store_failed(log: Path) -> bool:
+    """True when a fetch log shows the store rebuild after the fetch failed."""
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(x.startswith("b2p data build-store:") for x in text.splitlines())
+
+
+_FAILED = re.compile(
+    r"^([a-z0-9][a-z0-9-]*): ((?:fetch failed|manual steps needed): .*)$"
+)
 
 
 def fetch_failures(log: Path) -> dict[str, str]:
-    """Layer id -> reason, for every 'fetch failed' line of a b2p data fetch log."""
+    """Layer id -> reason, for every 'fetch failed' or 'manual steps needed' line
+    of a b2p data fetch log."""
     out: dict[str, str] = {}
     try:
         text = log.read_text(encoding="utf-8", errors="replace")
@@ -463,11 +494,13 @@ def parcel_counts(s: Settings) -> dict[str, int]:
     con = duckdb.connect(str(path), read_only=True)
     try:
         rows = con.execute(
-            "SELECT co_no, count(*) FROM parcels GROUP BY co_no ORDER BY co_no"
+            # parcels with DOR attributes (nal-dor) only: a county whose polygons
+            # loaded but whose NAL file is missing counts as none (2026-12-08 fix)
+            "SELECT co_no, count(use_code) FROM parcels GROUP BY co_no ORDER BY co_no"
         ).fetchall()
     finally:
         con.close()
-    return {str(int(co)): int(n) for co, n in rows}
+    return {str(int(co)): int(n) for co, n in rows if n}
 
 
 # ---------------------------------------------------------------- step 3: fit
@@ -478,7 +511,13 @@ def fit(s: Settings) -> dict[str, Any]:
     shrink). A county the fit refuses is left out and listed with its reason."""
     counts = _read_json(s.work / "parcel_counts.json", None) or parcel_counts(s)
     counties = [co for co in s.wanted() if counts.get(str(co))]
-    refused: dict[str, str] = {}
+    # 2026-12-08 fix: a county with no parcels is listed, never dropped silently
+    refused: dict[str, str] = {
+        str(co): "no parcels with DOR attributes in the parcel store (step 2)"
+        for co in s.wanted()
+        if not counts.get(str(co))
+    }
+    (s.work / "fit_result.json").unlink(missing_ok=True)  # step 4 needs this run's
     pairs_dir, stage1 = s.work / "pairs", s.work / "stage1"
     first_last = (
         ["--first", str(s.years[0]), "--last", str(s.years[1])] if s.years else []
@@ -514,6 +553,10 @@ def fit(s: Settings) -> dict[str, Any]:
                 f"({i}/{len(counties)}) {label}: fit-year pairs done "
                 f"({time.perf_counter() - t0:.0f} s)"
             )
+        for old in stage1.glob(f"{fips}-*.json"):
+            if not _usable(old):  # made by older code (another label): fit again
+                say(f"({i}/{len(counties)}) {label}: old stage 1 file, fitting again")
+                old.unlink()
         if not list(stage1.glob(f"{fips}-*.json")):
             t0 = time.perf_counter()
             ok = b2p(
@@ -655,9 +698,17 @@ def save_fit(s: Settings) -> str:
     final = sorted((s.work / "final").glob("*.json"))
     if not final:
         raise StepFailed("no fitted files in <work>/final; run step 3 first")
-    if git("branch", "--show-current").strip() != s.branch:
-        exists = git("branch", "--list", s.branch).strip()
-        git("switch", s.branch) if exists else git("switch", "-c", s.branch)
+    # 2026-12-08 fix: only the files of a finished step 3, each one the engine of
+    # this checkout accepts (a step 3 stopped while writing leaves a part of them)
+    done = _read_json(s.work / "fit_result.json", {})
+    bad = [p.name for p in final if not _usable(p)]
+    if sorted(done.get("files", [])) != [p.name for p in final] or bad:
+        raise StepFailed(
+            "The fitted files in <work>/final are not those of a finished step 3"
+            + (f" ({', '.join(bad)} refused)" if bad else "")
+            + ". Run step 3 again, then this step."
+        )
+    _switch_branch(s.branch)
     folder = REPO / "validation" / "fitted"
     for path in final:
         fips = path.name.split("-", 1)[0]
@@ -703,20 +754,47 @@ def save_fit(s: Settings) -> str:
 
 
 def _has_config() -> bool:
-    done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        ["git", "config", "--get", "user.email"],  # noqa: S607 - git from PATH
-        cwd=REPO,
-        capture_output=True,
-        check=False,
-    )
-    return done.returncode == 0
+    """True when git has both user.name and user.email (a commit needs both)."""
+    for key in ("user.name", "user.email"):
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "config", "--get", key],  # noqa: S607 - git from PATH
+            cwd=REPO,
+            capture_output=True,
+            check=False,
+        )
+        if done.returncode != 0 or not done.stdout.strip():
+            return False
+    return True
+
+
+def _switch_branch(branch: str) -> None:
+    """Go to the fit branch on the code that made the fit (this HEAD). 2026-12-08
+    fix: an existing branch of an earlier run carried older code; now it moves to
+    this HEAD when it is behind it, else it is kept under a dated name, never lost."""
+    if git("branch", "--show-current").strip() == branch:
+        return
+    if git("branch", "--list", branch).strip():
+        behind = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            ["git", "merge-base", "--is-ancestor", branch, "HEAD"],  # noqa: S607
+            cwd=REPO,
+            capture_output=True,
+            check=False,
+        )
+        if behind.returncode != 0:
+            keep = f"{branch}-old-{dt.datetime.now():%Y%m%d-%H%M%S}"
+            git("branch", "-m", branch, keep)
+            say(f"The old branch {branch} is kept as {keep}.")
+    git("switch", "-C", branch)
 
 
 # ---------------------------------------------------------------- step 5: projects
 
 
 def add_projects(s: Settings) -> list[str]:
-    """Step 5: unpack each bill project into the workspace, without old runs."""
+    """Step 5: unpack each bill project into the workspace, without old runs. A bill
+    already run and published on this commit with the same rules is kept (2026-12-08
+    fix: a second Run All deleted finished bills). A project folder of an earlier test
+    that is not one of these bills is set aside, so it is neither run nor published."""
     root = s.workspace / "projects"
     root.mkdir(parents=True, exist_ok=True)
     ids = []
@@ -739,10 +817,17 @@ def add_projects(s: Settings) -> list[str]:
             if not versions:
                 raise StepFailed(f"{pid}: the project has no committed rules")
             dest = root / pid
-            _remove(dest)
-            shutil.copytree(folder, dest, ignore=shutil.ignore_patterns("runs"))
-        meta["published_run_id"] = None
-        meta["archived_run_ids"] = []
+            rules_new = (folder / versions[-1]["file"]).read_bytes()
+            kept = _published_on_head(dest, rules_new)
+            if kept:
+                meta = json.loads((dest / "project.json").read_text(encoding="utf-8"))
+                say(f"Project {pid}: run {kept[:12]} published on this commit; kept")
+            else:
+                _remove(dest)
+                shutil.copytree(folder, dest, ignore=shutil.ignore_patterns("runs"))
+        if not kept:
+            meta["published_run_id"] = None
+            meta["archived_run_ids"] = []
         if pid in s.titles:
             meta["title"] = s.titles[pid]
         if s.statewide:
@@ -755,8 +840,36 @@ def add_projects(s: Settings) -> list[str]:
             raise StepFailed(f"{pid}: its committed rules file {rules} is missing")
         ids.append(pid)
         say(f"Project {pid}: '{meta['title']}', rules {versions[-1]['version']}")
+    from b2p.io import move_dir_new
+
+    aside = s.workspace / "set-aside"
+    for other in sorted(p for p in root.iterdir() if p.is_dir() and p.name not in ids):
+        aside.mkdir(parents=True, exist_ok=True)
+        target = aside / f"{other.name}-{dt.datetime.now():%Y%m%d-%H%M%S}"
+        move_dir_new(other, target)
+        say(f"Set aside an old project not in the settings: {other.name} -> {target}")
+    _write_json(s.work / "projects.json", ids)
     say(f"Step 5 OK: {len(ids)} projects in {root}.")
     return ids
+
+
+def _published_on_head(dest: Path, rules: bytes) -> str | None:
+    """The published run id of an unpacked project when that run was made on this
+    commit (clean tree) with the same committed rules file; else None."""
+    meta = _read_json(dest / "project.json", {})
+    rid = meta.get("published_run_id")
+    versions = meta.get("rules_versions") or []
+    if not rid or not versions:
+        return None
+    try:
+        same = (dest / versions[-1]["file"]).read_bytes() == rules
+    except OSError:
+        return None
+    man = _read_json(dest / "runs" / str(rid) / "manifest.json", {})
+    head = git("rev-parse", "HEAD").strip()
+    if same and man.get("git_commit") == head and man.get("git_dirty") is False:
+        return str(rid)
+    return None
 
 
 def _remove(folder: Path) -> None:
@@ -824,15 +937,15 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
             "published. Run step 4 again, and keep this notebook outside the "
             "repository folder:\n" + "\n".join(left)
         )
-    ids = list(
-        ids
-        or sorted(
-            p.name
-            for p in (s.workspace / "projects").iterdir()
-            if (p / "project.json").is_file()
-        )
-    )
-    counties = [co for co in fitted_counties() if co in s.wanted()]
+    ids = list(ids or _read_json(s.work / "projects.json", None) or [])
+    if not ids:
+        raise StepFailed("no bill project; run step 5 first")
+    # 2026-12-08 fix: the counties step 3 fitted (fit_result.json), not every file in
+    # validation/fitted: an old file of a county not fitted again (Alachua's reference
+    # file of older code) made the API refuse every run.
+    fitted = _read_json(s.work / "fit_result.json", {}).get("fitted")
+    have = set(fitted_counties())
+    counties = [co for co in (fitted or []) if co in have and co in s.wanted()]
     if not counties:
         raise StepFailed("no fitted county; run steps 3 and 4 first")
     carrier = s.benchmarks_with or ids[0]
@@ -850,6 +963,7 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
     # keeps the engine's own cap unless the person set one (2026-12-06, Broward).
     if "B2P_DUCKDB_MEMORY_LIMIT" not in os.environ:
         env.pop("B2P_DUCKDB_MEMORY_LIMIT", None)
+    s.port = _free_port(s.port)
     log = (_logs(s) / "6-api.log").open("w", encoding="utf-8")
     api = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
         [PY, "-m", "b2p_api.app", "serve", "--port", str(s.port)],
@@ -859,17 +973,30 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
-    results: dict[str, Any] = {"counties": counties, "runs": {}, "failed": {}}
+    results: dict[str, Any] = {
+        "projects": ids,
+        "counties": counties,
+        "runs": {},
+        "failed": {},
+        "finished": False,
+    }
+    (s.work / "runs.json").unlink(missing_ok=True)
     try:
         _wait_api(s, api)
         for pid in ids:
+            bench = list(BENCHMARKS) if pid == carrier else []
+            done = _done_run(s, pid, counties, bench)
+            if done:
+                say(f"{pid}: run {done['run_id'][:12]} already published here; kept")
+                results["runs"][pid] = done
+                continue
             try:
-                results["runs"][pid] = _run_one(
-                    s, pid, counties, list(BENCHMARKS) if pid == carrier else []
-                )
-            except StepFailed as err:  # 2026-12-03: the next project still runs
-                results["failed"][pid] = str(err)
-                say(f"{pid}: FAILED, the next project goes on: {str(err)[:300]}")
+                results["runs"][pid] = _run_one(s, pid, counties, bench)
+            except Exception as err:  # noqa: BLE001 - 2026-12-03: the next one runs
+                why = str(err) if isinstance(err, StepFailed) else repr(err)
+                results["failed"][pid] = why[:1000]
+                say(f"{pid}: FAILED, the next project goes on: {why[:300]}")
+        results["finished"] = True
     finally:
         api.terminate()
         try:
@@ -877,7 +1004,9 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
         except subprocess.TimeoutExpired:
             api.kill()
         log.close()
-    _write_json(s.work / "runs.json", results)
+        # 2026-12-08 fix: written even when the step stops, so step 7 never calls a
+        # stopped step 6 COMPLETE
+        _write_json(s.work / "runs.json", results)
     if not results["runs"]:
         raise StepFailed(
             "No project run was published:\n"
@@ -903,9 +1032,17 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
 
 def problems(work: Path) -> list[str]:
     """What step 6 did not make, from runs.json: each failed bill with its reason,
-    and the five benchmarks when the bill that carries them did not run."""
+    a bill not run, a step 6 that stopped or never ran, and the five benchmarks when
+    the bill that carries them did not run."""
     runs = _read_json(work / "runs.json", {})
+    if not runs:
+        return ["step 6 did not run or did not finish (no runs.json)"]
     out = [f"{pid} failed: {why}" for pid, why in runs.get("failed", {}).items()]
+    if runs.get("finished") is False:
+        out.append("step 6 stopped before every bill was tried; run step 6 again")
+    for pid in runs.get("projects", []):
+        if pid not in runs.get("runs", {}) and pid not in runs.get("failed", {}):
+            out.append(f"{pid} was not run")
     memory = any("memory" in why for why in runs.get("failed", {}).values())
     if runs and not any(r.get("benchmarks") for r in runs.get("runs", {}).values()):
         out.append("the five benchmarks were not made (they run with the first bill)")
@@ -916,6 +1053,42 @@ def problems(work: Path) -> list[str]:
             "a server with more memory is needed"
         )
     return out
+
+
+def _free_port(first: int) -> int:
+    """The first port from first on that nothing on this machine listens on. 2026-12-08
+    fix: an API left by an earlier run answered on 8011, so the run used old code."""
+    import socket
+
+    for port in range(first, first + 50):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            if sock.connect_ex(("127.0.0.1", port)) != 0:
+                if port != first:
+                    say(f"Port {first} is in use (an old API?); using port {port}.")
+                return port
+    raise StepFailed(f"no free port from {first} to {first + 49} on 127.0.0.1")
+
+
+def _done_run(
+    s: Settings, pid: str, counties: list[int], bench: list[str]
+) -> dict[str, Any] | None:
+    """The record of a bill already published on this commit, these counties and
+    these benchmarks (a step 6 run again after a stop); None when it must run."""
+    dest = s.workspace / "projects" / pid
+    meta = _read_json(dest / "project.json", {})
+    rid = meta.get("published_run_id")
+    if not rid:
+        return None
+    man = _read_json(dest / "runs" / str(rid) / "manifest.json", {})
+    scen = set(man.get("scenarios") or [])
+    if (
+        man.get("git_commit") == git("rev-parse", "HEAD").strip()
+        and man.get("git_dirty") is False
+        and sorted(man.get("counties") or []) == sorted(counties)
+        and set(bench) <= scen
+    ):
+        return {"run_id": str(rid), "minutes": 0, "benchmarks": bench, "kept": True}
+    return None
 
 
 def _wait_api(s: Settings, api: subprocess.Popen[bytes]) -> None:
@@ -948,6 +1121,8 @@ def _run_one(s: Settings, pid: str, counties: list[int], bench: list[str]) -> An
     t0, last = time.perf_counter(), ""
     while True:
         code, jobs = _api(s, "GET", f"/jobs?project_id={pid}")
+        if code != 200 or not isinstance(jobs, list):
+            raise StepFailed(f"{pid}: the job list was refused ({code}): {jobs}"[:500])
         mine = [j for j in jobs if j["submitted_at"] >= job["submitted_at"]]
         line = ", ".join(f"{j['kind']} {j['state']}" for j in mine)
         if line != last or int(time.perf_counter() - t0) % 600 < s.poll_s:
@@ -1059,7 +1234,7 @@ publish/: the JSON the public website reads (do not edit). summary.json: the run
 facts. refused_counties.json: the counties left out and why.
 statewide-server-fit.bundle: the git commit of the fitted files (for the team).
 Values marked estimate in the model (zoning, fees or rents a county lacks) are
-labelled in the run files; see MODEL_AND_ASSUMPTIONS.md in the repository.
+labelled in the run files; see docs/MODEL_AND_ASSUMPTIONS.md in the repository.
 Live Local bills outside Alachua: the "highest density allowed" lookup and the
 set-aside rent cap exist for Alachua only, so there those rules are not applied and
 the set-aside is not modelled (each run names the counties under rule_flags). Their
@@ -1097,12 +1272,20 @@ def _scenario_notes(
     rules_simulated, as the API's not_modeled_of reads it)."""
     out: dict[str, dict[str, Any]] = {}
     run = _read_json(publish / "runs" / run_id / "run.json", {})
+    sweep = _read_json(publish / "runs" / run_id / "beta_sweep.json", [])
+    unit = _read_json(publish / "runs" / run_id / "places_unit.json", {})
+    n_counties = len(
+        {str(c.get("county_fips")) for c in unit.get("counties", [])}
+        or {str(p.get("fips")) for p in run.get("places") or []}
+    )
     for f in run.get("figures", []):
         if f.get("level") != "state" or f.get("scenario") == "today":
             continue
         labels = [str(x) for x in f.get("labels") or []]
+        demand = next((x for x in labels if x.startswith("demand-limited")), "")
         out[f["scenario"]] = {
-            "demand": next((x for x in labels if x.startswith("demand-limited")), ""),
+            "demand": demand,
+            "county_demand": _county_demand(sweep, f, demand, n_counties),
             "floor": "builder_response_at_floor" in (f.get("badges") or []),
             "not_modelled": 0,
         }
@@ -1116,6 +1299,37 @@ def _scenario_notes(
     return out
 
 
+def _county_demand(
+    sweep: list[Any], state: dict[str, Any], demand: str, n_counties: int
+) -> dict[str, str]:
+    """County fips -> that county's own demand-limited label (empty: not limited).
+    2026-12-08 fix: the state label is "binds in any county", so on a run of many
+    counties it was put on every county row. Each county's own share is in the
+    published beta_sweep.json, at the run's beta: the sweep beta whose state row has
+    the run's state median and binding share. A one-county run uses the state label
+    (the same number); with no matching sweep row the counties get no label."""
+    scen, median = state.get("scenario"), state.get("median")
+    rows = [r for r in sweep if isinstance(r, dict) and r.get("scenario") == scen]
+    betas = [
+        r.get("beta")
+        for r in rows
+        if r.get("level") == "state"
+        and median is not None
+        and r.get("median") is not None
+        and abs(float(r["median"]) - float(median)) <= 1e-6 * max(1.0, abs(median))
+        and bool(r.get("demand_limited")) == bool(demand)
+    ]
+    if len(set(betas)) == 1:
+        return {
+            str(r.get("county_fips")): str(r.get("demand_limited_label") or "")
+            for r in rows
+            if r.get("level") == "county" and r.get("beta") == betas[0]
+        }
+    if n_counties == 1:
+        return {"*": demand}
+    return {}
+
+
 def _county_note(c: dict[str, Any], info: dict[str, Any]) -> str:
     """The plain note of one county row (2026-12-06, after a Clay review: a bare 0.0
     read as "no effect", and a capped headline read as supply)."""
@@ -1124,7 +1338,13 @@ def _county_note(c: dict[str, Any], info: dict[str, Any]) -> str:
     band = c.get("county") or {}
     if all(band.get(b) == 0 for b in ("median", "p10", "p90")):
         return NO_RESPONSE_FLOOR if info.get("floor") else NO_RESPONSE
-    return str(info.get("demand") or "")
+    return _demand_of(info, str(c.get("county_fips", "")))
+
+
+def _demand_of(info: dict[str, Any], fips: str) -> str:
+    """The county's own demand-limited label (see _county_demand)."""
+    by = info.get("county_demand") or {}
+    return str(by.get(fips, by.get("*", "")))
 
 
 def results_tables(
@@ -1177,7 +1397,7 @@ def results_tables(
                 wc.writerow([title, scen, fips, name, "fitted", *nums, run_id, "",
                              _county_note(c, info)])  # fmt: skip
                 for pl in c.get("places", []):
-                    below = info.get("demand") and (pl.get("median") or 0) < 0
+                    below = _demand_of(info, fips) and (pl.get("median") or 0) < 0
                     wp.writerow([title, scen, fips, name, pl["place"],
                                  pl.get("name", ""),
                                  *(pl.get(b, "") for b in band), run_id,
@@ -1196,6 +1416,19 @@ def results_tables(
     readme = work / "README.txt"
     readme.write_text(RESULTS_README, encoding="utf-8")
     return [by_county, by_place, readme]
+
+
+def _usable(path: Path) -> bool:
+    """True when the engine of this checkout accepts a fitted file (its sha, protocol
+    and smooth label); a file of older code is refused and must be fitted again."""
+    from b2p import fitted
+
+    fips, sha = path.stem.split("-", 1)
+    try:
+        fitted.load(fips, sha, folder=path.parent, allow_planted=True)
+    except Exception:  # noqa: BLE001 - any refusal means: fit it again
+        return False
+    return True
 
 
 def _newest(folder: Path, fips: str) -> Path:

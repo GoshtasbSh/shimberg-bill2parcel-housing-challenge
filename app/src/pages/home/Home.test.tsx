@@ -12,7 +12,7 @@ import { DataSourceProvider } from "../../data/context";
 import { FixtureSource, SYNTHETIC_RUNS } from "../../data/fixtureSource";
 import { createSource, type UnitLoader, type UnitRequest } from "../../data/source";
 import runFile from "../../fixtures/synthetic/public/run.cafecafecafecafecafecafecafecafecafecafecafecafecafecafecafecafe.json";
-import { about, benchmarkRows, statewideSentence } from "./HomeBody";
+import { about, benchmarkRows, headline, statewideSentence } from "./HomeBody";
 import { BodyLoading } from "./Home";
 import { isBuilt } from "./links";
 import { rangeBox } from "./RangeBars";
@@ -191,7 +191,7 @@ describe("build condition final-approval.md:105: the Benchmarks bars draw their 
   });
   it("benchmarkRows ranks the benchmark Figures and the bill's own headline by median", () => {
     const shell = { run_hash: RUN, schema_version: "1.0.0", methods_ref: base.methods_ref, places: [], state: bench(8000).map((f) => ({ ...base, ...f })) as StateFigure[] };
-    expect(benchmarkRows(shell).map((r) => [r.label, r.bill ?? false])).toEqual([["benchmark_a", false], ["synthetic_scenario", true], ["benchmark_b", false]]);
+    expect(benchmarkRows(shell).map((r) => [r.label, r.bill ?? false])).toEqual([["benchmark_a", false], ["This bill", true], ["benchmark_b", false]]);
   });
   it("rangeBox follows p10 and p90 and opens the end it clamps", () => {
     expect(rangeBox(10, 20, 2, 210)).toEqual({ left: 168, width: 20, openRight: false });
@@ -238,5 +238,16 @@ describe("variant run hashes still reach the home page", () => {
     phone(false);
     show(undefined, `/?run_hash=${SYNTHETIC_RUNS.unknown}`);
     await waitFor(() => expect(document.querySelector("[data-page-state='unknown_run']")).not.toBeNull());
+  });
+});
+
+// 2026-12-08: the engine writes source_status "simulated" on benchmark Figures too; a benchmark is known by its scenario id, so the
+// card is not "not computed" and the headline is the bill, never adu-benchmark (first in id order).
+describe("benchmarks known by scenario id", () => {
+  it("picks the bill as headline and lists the benchmarks by title", () => {
+    const sim = (scenario: string, median: number, side: StateFigure["side"] = null) => ({ ...base, scenario, median, p10: median, p90: median, side, source_status: "simulated" }) as StateFigure;
+    const shell = { run_hash: RUN, schema_version: "1.0.0", methods_ref: base.methods_ref, places: [], state: [sim("today", 7000, "today"), sim("adu-benchmark", 0), sim("fees-benchmark", 5), sim("hb-1-2026-abc123", 12)] };
+    expect(headline(shell)?.scenario).toBe("hb-1-2026-abc123");
+    expect(benchmarkRows(shell).map((r) => r.label)).toEqual(["This bill", "Handbook benchmark 5: per-unit fees halved", "Handbook benchmark 1: accessory dwelling units by right"]);
   });
 });

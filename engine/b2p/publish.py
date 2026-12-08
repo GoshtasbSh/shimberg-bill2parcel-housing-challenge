@@ -265,7 +265,9 @@ def _lever_files(folder: Path, run_hash: str, synthetic: bool) -> dict[str, byte
                     f"refused: the lever point {lever_dir.name}/{p.name} of run "
                     f"{run!r} changed while it was read"
                 )
-            out[f"{levers.GRID_DIR}/{lever_dir.name}/{p.name}"] = body
+            out[f"{levers.GRID_DIR}/{lever_dir.name}/{p.name}"] = _point_out(
+                body, point
+            )
             have.add(names[p.name])
         if have:
             index.append(
@@ -280,6 +282,27 @@ def _lever_files(folder: Path, run_hash: str, synthetic: bool) -> dict[str, byte
             {"run_hash": run_hash, "note": POINTS_NOTE, "levers": index}
         )
     return out
+
+
+def _point_out(body: bytes, point: dict[str, Any]) -> bytes:
+    """The bytes of a lever point that go out: unchanged for a run of one county; for
+    a run of several counties its state Figures only. The site reads only a point's
+    state difference Figure (app/src/workbench/levers.ts pointOf), and with every
+    county's Figures a 67-county run's points alone came to about 24 MB, near the 25 MB
+    run cap (ARCH-19; estimate from the Clay run, 2026-12-08). The run file keeps
+    every county's Figures."""
+    answers = point["answers"]
+    figures = answers.get("figures")
+    if not isinstance(figures, list):
+        return body
+    counties = {f.get("county_fips") for f in figures
+                if isinstance(f, dict) and f.get("level") == "county"}  # fmt: skip
+    if len(counties) <= 1:
+        return body
+    kept = [
+        f for f in figures if not (isinstance(f, dict) and f.get("level") == "county")
+    ]
+    return dumps(point | {"answers": answers | {"figures": kept}})
 
 
 def _clause_files(

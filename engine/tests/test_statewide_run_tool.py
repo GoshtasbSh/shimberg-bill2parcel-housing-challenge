@@ -358,3 +358,175 @@ def test_notes_say_when_a_zero_or_a_capped_number_is_not_an_effect(
     county, _, _ = sw.results_tables(pub, work, None, None)
     first = next(csv.DictReader(county.open()))
     assert first["note"] == sw.NO_RESPONSE_FLOOR
+
+
+# ---- 2026-12-08 final check of the notebook (fixes found by a read of every step)
+
+
+def test_a_manual_steps_layer_and_a_failed_store_build_are_read(tmp_path: Path) -> None:
+    """A "manual steps needed" layer is a failure step 2 retries and reports (it was
+    not read, so step 2 said OK), and a failed store rebuild after a fetch is seen."""
+    sw = _tool()
+    log = tmp_path / "2-fetch.log"
+    log.write_text(
+        "nal-dor: manual steps needed: the DOR portal folder moved\n"
+        "flood-nfhl: fetch failed: refused: licence (fail closed)\n"
+        "b2p data build-store: no parcels\n"
+    )
+    got = sw.fetch_failures(log)
+    assert got["nal-dor"].startswith("manual steps needed: ")
+    assert "fail closed" in got["flood-nfhl"]
+    s = sw.Settings(work=tmp_path / "w", data=tmp_path / "d")
+    expected, retry = sw._sort_failures(s, got)
+    assert set(expected) == {"flood-nfhl"} and set(retry) == {"nal-dor"}
+    assert sw._store_failed(log)
+    log.write_text("built x with views: parcels\n")
+    assert not sw._store_failed(log)
+
+
+def test_roads_and_transit_stops_cover_every_county_on_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no county list, roads-tiger and transit-ntad fetched Alachua only, so a
+    statewide run had no walk network or stops outside Alachua; on the server (and
+    only there, A3) None now means every county."""
+    for layer in ("roads-tiger", "transit-ntad"):
+        spec = importlib.util.spec_from_file_location(
+            f"fetch_{layer.replace('-', '_')}", REPO / "layers" / layer / "fetch.py"
+        )
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+        assert mod._wanted(None) == [11]
+        assert mod._wanted([11]) == [11]
+        monkeypatch.setenv("B2P_STATEWIDE", "1")
+        assert mod._wanted(None) == list(range(11, 78))
+        assert mod._wanted([20, 16]) == [16, 20]
+
+
+def test_step_7_never_says_complete_when_step_6_stopped(tmp_path: Path) -> None:
+    sw = _tool()
+    assert sw.problems(tmp_path) == [
+        "step 6 did not run or did not finish (no runs.json)"
+    ]
+    ok = {"run_id": "r1", "benchmarks": ["b"], "jobs": []}
+    (tmp_path / "runs.json").write_text(json.dumps({
+        "projects": ["hb", "sb"], "counties": [16], "runs": {"hb": ok},
+        "failed": {}, "finished": False}))  # fmt: skip
+    found = sw.problems(tmp_path)
+    assert any("stopped before every bill" in m for m in found)
+    assert "sb was not run" in found
+
+
+def test_a_busy_port_is_skipped() -> None:
+    import socket
+
+    sw = _tool()
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        busy = sock.getsockname()[1]
+        assert sw._free_port(busy) != busy
+
+
+def test_stage_one_files_of_older_code_are_not_reused(tmp_path: Path) -> None:
+    sw = _tool()
+    old = (
+        tmp_path
+        / "12019-0000000000000000000000000000000000000000000000000000000000000000.json"
+    )
+    old.write_text("{}")
+    assert not sw._usable(old)
+
+
+def test_each_county_note_reads_its_own_ceiling_share(tmp_path: Path) -> None:
+    """On a run of many counties the state label means "binds in any county"; each
+    county row and its places now read the county's own share from beta_sweep.json
+    at the run's beta (2026-12-08)."""
+    import csv
+
+    from b2p import aggregate
+
+    sw = _tool()
+    pub, work = tmp_path / "publish", tmp_path / "work"
+    run = pub / "runs" / "r1"
+    run.mkdir(parents=True)
+    work.mkdir()
+    (pub / "bills.json").write_text(json.dumps({"bills": [
+        {"title": "HB 1", "run_id": "r1", "project_id": "p"}]}))  # fmt: skip
+    cap = aggregate.demand_label(0.99)
+    (run / "run.json").write_text(json.dumps({"figures": [
+        {"level": "state", "scenario": "mm", "labels": [cap], "badges": [],
+         "median": 80.0}]}))  # fmt: skip
+    own = aggregate.demand_label(0.97)
+    sweep = [
+        {"scenario": "mm", "level": "state", "beta": 0.0, "median": 80.0,
+         "demand_limited": True, "demand_limited_label": cap},
+        {"scenario": "mm", "level": "county", "beta": 0.0, "county_fips": "12019",
+         "demand_limited": True, "demand_limited_label": own},
+        {"scenario": "mm", "level": "county", "beta": 0.0, "county_fips": "12001",
+         "demand_limited": False, "demand_limited_label": None},
+        {"scenario": "mm", "level": "state", "beta": 0.5, "median": 10.0,
+         "demand_limited": True, "demand_limited_label": cap},
+    ]  # fmt: skip
+    (run / "beta_sweep.json").write_text(json.dumps(sweep))
+    up = {"median": 40.0, "p10": 30.0, "p90": 50.0}
+    down = {"median": -5.0, "p10": -9.0, "p90": -1.0}
+    zero = {"median": 0.0, "p10": 0.0, "p90": 0.0}
+    (run / "places_unit.json").write_text(json.dumps({"counties": [
+        {"county_fips": fips, "scenario": "mm", "county": up,
+         "unincorporated": zero, "new_plat": zero,
+         "places": [{"place": fips + "1", "name": "Down " + fips, **down}]}
+        for fips in ("12019", "12001")]}))  # fmt: skip
+    county, place, _ = sw.results_tables(pub, work, None, None)
+    notes = {r["county_fips"]: r["note"] for r in csv.DictReader(county.open())}
+    assert notes == {"12019": own, "12001": ""}
+    places = {r["place"]: r["note"] for r in csv.DictReader(place.open())}
+    assert places == {"Down 12019": sw.PLACE_BELOW_CEILING, "Down 12001": ""}
+
+
+def test_the_fit_branch_moves_to_this_code_and_keeps_an_older_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sw = _tool()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def g(*a: str) -> str:
+        from b2p.io import spawn
+
+        return spawn(
+            ["git", "-C", str(repo), *a], timeout=60, check=True
+        ).stdout.decode()
+
+    g("init", "-q", "-b", "main")
+    g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+      "-m", "a")  # fmt: skip
+    g("switch", "-q", "-c", sw.BRANCH)
+    g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+      "-m", "old fit")  # fmt: skip
+    g("switch", "-q", "main")
+    g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+      "-m", "new code")  # fmt: skip
+    monkeypatch.setattr(sw, "REPO", repo)
+    sw._switch_branch(sw.BRANCH)
+    assert g("branch", "--show-current").strip() == sw.BRANCH
+    assert g("log", "-1", "--format=%s").strip() == "new code"
+    kept = [b for b in g("branch", "--format=%(refname:short)").split()
+            if b.startswith(sw.BRANCH + "-old-")]  # fmt: skip
+    assert len(kept) == 1
+
+
+def test_a_statewide_lever_point_goes_out_with_state_figures_only() -> None:
+    from b2p import publish
+
+    state = {"level": "state", "scenario": "b"}
+    one = {"answers": {"figures": [state, {"level": "county", "county_fips": "1"}]}}
+    body = b"unchanged bytes"
+    assert publish._point_out(body, one) == body  # one county: byte-identical
+    many = {"answers": {"figures": [
+        state, {"level": "county", "county_fips": "1"},
+        {"level": "county", "county_fips": "2"}]}}  # fmt: skip
+    out = json.loads(publish._point_out(body, many))
+    assert out["answers"]["figures"] == [state]

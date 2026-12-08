@@ -118,8 +118,20 @@ def county_stops(layer: str, co_no: int, local: bool) -> pa.Table:
     return pa.Table.from_pylist(rows, schema=SCHEMA).sort_by("objectid")
 
 
+def _wanted(counties: list[int] | None) -> list[int]:
+    """The counties to fetch: the given list; when None, Alachua off the statewide
+    server (A3) and every county of the state pack on it."""
+    from b2p import fetch_scope
+
+    if counties is None and not fetch_scope.statewide():
+        return [11]
+    return fetch_scope.fetch_counties("transit-ntad", counties)
+
+
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=NN/part.parquet per requested county (Alachua when None).
+    """Write out_dir/co_no=NN/part.parquet per requested county. None means Alachua
+    on this machine (A3) and every county of the state on the statewide server
+    (B2P_STATEWIDE=1), the same as roads-tiger (2026-12-08 fix).
 
     The snapshot date is the layer's last edit date, else the latest stop
     download_date (the day BTS read the agency feed); with neither the fetch is
@@ -128,7 +140,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     local = is_loopback_url(layer)
     info = layer_info(layer, root=data_dir(), allow_local_http=local)
     dates = []
-    for co_no in sorted(set(counties or [11])):
+    for co_no in _wanted(counties):
         table = county_stops(layer, co_no, local)
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir(parents=True, exist_ok=True)

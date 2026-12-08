@@ -8,6 +8,7 @@ import { scopeName } from "../../content/scope";
 import type { StateFigure } from "../../api/figure";
 import { FIGMA_ONLY, HOME, TEMPLATES } from "../../content/home";
 import { backtestStampKind, backtestText, figuresBacktestState } from "../../data/backtest";
+import { BENCHMARK_TITLES, isBenchmark } from "../../data/benchmarks";
 import { DemandNote } from "../../data/demand";
 import { partialPrefix } from "../../data/partial";
 import type { RunUnit, ShellUnit } from "../../data/source";
@@ -51,17 +52,17 @@ const STAMP_KIND: Record<NonNullable<StateFigure["stamp"]>, StampKind> = {
 /** The run's headline Figure: the first state Figure that is not a benchmark scenario. */
 export function headline(shell: ShellUnit): StateFigure | undefined {
   // V30 (A2-M2): the default-methods difference Figure only, never a variant or the baseline level Figure.
-  return shell.state.find((f) => f.source_status !== "benchmark" && f.side === null && f.methods_ref === shell.methods_ref);
+  return shell.state.find((f) => !isBenchmark(f) && f.side === null && f.methods_ref === shell.methods_ref);
 }
 
 /** Benchmark rows from the state Figures (source_status benchmark) plus the bill's own headline, ranked by median (frame order). */
 export function benchmarkRows(shell: ShellUnit): BarRow[] {
   const head = headline(shell);
   const rows = shell.state
-    .filter((f) => f.source_status === "benchmark" && f.median !== null)
-    .map((f): BarRow => ({ label: f.scenario, median: f.median as number, p10: f.p10, p90: f.p90 }));
+    .filter((f) => isBenchmark(f) && f.side === null && f.methods_ref === shell.methods_ref && f.median !== null)
+    .map((f): BarRow => ({ label: BENCHMARK_TITLES[f.scenario] ?? f.scenario, median: f.median as number, p10: f.p10, p90: f.p90 }));
   if (!rows.length) return [];
-  if (head && head.median !== null) rows.push({ label: head.scenario, median: head.median, p10: head.p10, p90: head.p90, bill: true });
+  if (head && head.median !== null) rows.push({ label: "This bill", median: head.median, p10: head.p10, p90: head.p90, bill: true });
   return rows.sort((a, b) => b.median - a.median);
 }
 

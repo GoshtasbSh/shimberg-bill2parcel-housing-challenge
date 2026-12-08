@@ -7,6 +7,7 @@ import { useParams } from "react-router";
 import type { StateFigure } from "../../api/figure";
 import type { FeatureId } from "../../content/features";
 import { SHELL } from "../../content/shell";
+import { isBenchmark } from "../../data/benchmarks";
 import { useDataSource, useRouteRunHash } from "../../data/context";
 import { defaultRunHash } from "../../data/defaultRun";
 import { resultsLabel, scopeName } from "../../content/scope";
@@ -139,8 +140,9 @@ export function NotDone({ title, prefix, missing = [] }: { title: string; prefix
   );
 }
 
-/** The run's headline Figure: the first state Figure that is not a benchmark scenario (as on D1). */
-export const headline = (shell: ShellUnit): StateFigure | undefined => shell.state.find((f) => f.source_status !== "benchmark");
+/** The run's headline Figure: the first state difference Figure that is not a benchmark scenario (as on D1; 2026-12-08: not the
+ *  today level Figure the run lists first, nor a benchmark by its scenario id). */
+export const headline = (shell: ShellUnit): StateFigure | undefined => shell.state.find((f) => f.side === null && !isBenchmark(f));
 
 /** The shell unit of a result, when one is there to read. */
 export const shellOf = (r: PageResult<readonly [ShellUnit, RunUnit]>): ShellUnit | null => (r.status === "ok" || r.status === "superseded" ? r.figure[0] : null);

@@ -7,6 +7,7 @@ import { vocabLabel } from "../../api/vocab";
 import type { CountyFigure, StateFigure } from "../../api/figure";
 import { useDataSource, useRouteRunHash } from "../../data/context";
 import { combine, useUnit, type PageResult } from "../../data/PageState";
+import { isBenchmark } from "../../data/benchmarks";
 import type { CountyUnit, DataSource, MethodsUnit, Result, RunUnit, ShellUnit } from "../../data/source";
 import { buildBreakSets, classifyOutcome, countyName, fmtCount, pctOfToday, statusPatterns, tierClass, type BreakKey, type BreakSet, type MapRow, type OutcomeClass, type Pattern, type Scope } from "../../map/mapspec";
 import { PATTERN_ORDER } from "../../map/patternGeom";
@@ -27,7 +28,7 @@ export function about(n: number): string {
 // V30 (A2-M2): the headline uses the run's default methods only (methods_ref equals the run's map), and it is a difference Figure, never
 // the baseline level Figure WP1 puts first.
 export const headlineOf = (shell: ShellUnit): StateFigure | undefined =>
-  shell.state.find((f) => f.source_status !== "benchmark" && f.side === null && f.methods_ref === shell.methods_ref);
+  shell.state.find((f) => !isBenchmark(f) && f.side === null && f.methods_ref === shell.methods_ref);
 
 /** Today's level Figure of the headline scenario, when the run carries one (the "Today's rules, for comparison" box). */
 export const todayOf = (shell: ShellUnit): StateFigure | undefined => shell.state.find((f) => f.side === "today");
