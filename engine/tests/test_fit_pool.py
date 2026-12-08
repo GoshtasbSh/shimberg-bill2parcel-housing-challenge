@@ -490,3 +490,26 @@ def test_the_shares_never_go_below_zero_by_rounding() -> None:
     }
     shares, _ = fp.anova_shares(logs, {"a": "r1", "b": "r1", "c": "r2", "d": "r2"})
     assert min(shares) >= 0 and abs(sum(shares) - 1.0) <= 1e-12
+
+
+def test_a_sweep_below_1e_4_loads_back_rising(tmp_path: Path) -> None:
+    """The file is written with sorted keys, and a beta under 1e-4 prints as
+    '7.5e-05', which sorts after '0.00015' as text. Load reads the sweep back in
+    numeric order, so the file and its pool are accepted (Clay, live run
+    2026-12-08)."""
+    proto = _protocol(tmp_path)
+    path = fitted.write(_county("12019", -4.0, 1.5e-4, 0.5), tmp_path / "s1", *proto)
+    text = path.read_text(encoding="utf-8")
+    assert text.index('"0.00015"') < text.index('"7.5e-05"')  # text order on disk
+    back = fitted.load("12019", path.stem.split("-", 1)[1], path.parent, *proto,
+                       allow_planted=True)  # fmt: skip
+    want = [repr(0.0), repr(7.5e-05), repr(1.5e-04)]
+    assert back.alpha_draws_by_beta is not None
+    assert list(back.alpha_draws_by_beta) == want
+    assert list(back.alpha_pooled_2_4_by_beta or {}) == want
+    assert list(back.alpha_smooth_by_beta or {}) == want
+    other = fitted.write(_county("12003", -5.0, 1.5e-4, 0.4), tmp_path / "s1", *proto)
+    bps = _bps(tmp_path, {"12019": 900.0, "12003": 60.0})
+    p = fp.pool([path, other], bps, REGIONS, protocol_path=proto[0],
+                sha_path=proto[1], allow_planted=True)  # fmt: skip
+    assert sorted(p.counties) == ["12003", "12019"]

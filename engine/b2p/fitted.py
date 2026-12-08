@@ -451,6 +451,21 @@ def write(
     return path
 
 
+# The fields keyed by repr(beta). The file is written with sorted keys, and a beta
+# under 1e-4 prints as "7.5e-05", which sorts after "0.00015" as text; load puts the
+# sweep back in numeric order (live run 2026-12-08: Clay was refused).
+BY_BETA = ("alpha_draws_by_beta", "alpha_pooled_2_4_by_beta", "alpha_smooth_by_beta")
+
+
+def _rising(by: dict[str, Any]) -> dict[str, Any]:
+    """by in numeric key order; unchanged when a key is not a number (_check
+    refuses it with its own message)."""
+    try:
+        return dict(sorted(by.items(), key=lambda kv: float(kv[0])))
+    except ValueError:
+        return by
+
+
 def load(
     county_fips: str,
     sha: str,
@@ -490,6 +505,9 @@ def load(
     if unknown:
         raise ValueError(f"refused: {path.name} has unknown fields {unknown}")
     data["e_to_beta"] = [tuple(p) for p in data["e_to_beta"]]
+    for name in BY_BETA:
+        if isinstance(data.get(name), dict):
+            data[name] = _rising(data[name])
     f = Fitted(**data)
     if f.county_fips != county_fips:
         raise ValueError(f"refused: {path.name} holds county {f.county_fips}")

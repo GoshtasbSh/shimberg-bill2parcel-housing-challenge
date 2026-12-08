@@ -287,14 +287,14 @@ def check(s: Settings) -> dict[str, Any]:
         problems.append(
             f"the parcels geodatabase is missing: unzip it to {gdb} (see the notebook)"
         )
-    elif gdb.is_dir() and (cloud := _online_only(gdb)):
+    elif s.download and (cloud := _online_only(gdb)):  # step 2 alone reads it
         problems.append(
             f"{len(cloud)} files of {gdb} are online-only cloud placeholders "
             f"(for example {cloud[0]}); make the folder available offline in "
             "Dropbox, OneDrive or iCloud, or copy it to a plain local folder, "
             "then rerun"
         )
-    elif gdb.is_dir():
+    elif s.download:
         layer = _parcel_layer(gdb)
         if layer:
             s.fgio_layer = layer

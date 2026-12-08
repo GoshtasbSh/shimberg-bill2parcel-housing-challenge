@@ -597,3 +597,10 @@ def test_online_only_cloud_files_of_the_parcels_folder_are_named(
     os.chflags(cloud, 0x8000)  # UF_HIDDEN
     monkeypatch.setattr(sw, "SF_DATALESS", 0x8000)
     assert sw._online_only(gdb) == ["a00000004.gdbtable"]
+    zpath = tmp_path / "hb.zip"
+    zpath.write_bytes(b"x")
+    s = sw.Settings(work=tmp_path / "work", data=tmp_path, projects=[zpath])
+    with pytest.raises(sw.StepFailed, match="online-only cloud placeholders"):
+        sw.check(s)
+    s.download = False  # step 2 then reads nothing from the geodatabase
+    assert sw.check(s)["parcels_layer"] == "not used"
