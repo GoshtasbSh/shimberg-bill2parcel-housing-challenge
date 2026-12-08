@@ -1273,6 +1273,13 @@ def _scenario_notes(
     out: dict[str, dict[str, Any]] = {}
     run = _read_json(publish / "runs" / run_id / "run.json", {})
     sweep = _read_json(publish / "runs" / run_id / "beta_sweep.json", [])
+    # the run's own beta (sweep.json headline_beta, beside the run in the workspace)
+    meta = (
+        _read_json(manifest.parent.parent / f"{run_id}-sweep" / "sweep.json", {})
+        if manifest
+        else {}
+    )
+    beta = meta.get("headline_beta")
     unit = _read_json(publish / "runs" / run_id / "places_unit.json", {})
     n_counties = len(
         {str(c.get("county_fips")) for c in unit.get("counties", [])}
@@ -1285,7 +1292,7 @@ def _scenario_notes(
         demand = next((x for x in labels if x.startswith("demand-limited")), "")
         out[f["scenario"]] = {
             "demand": demand,
-            "county_demand": _county_demand(sweep, f, demand, n_counties),
+            "county_demand": _county_demand(sweep, f, demand, n_counties, beta),
             "floor": "builder_response_at_floor" in (f.get("badges") or []),
             "not_modelled": 0,
         }
@@ -1300,16 +1307,28 @@ def _scenario_notes(
 
 
 def _county_demand(
-    sweep: list[Any], state: dict[str, Any], demand: str, n_counties: int
+    sweep: list[Any],
+    state: dict[str, Any],
+    demand: str,
+    n_counties: int,
+    beta: float | None = None,
 ) -> dict[str, str]:
     """County fips -> that county's own demand-limited label (empty: not limited).
     2026-12-08 fix: the state label is "binds in any county", so on a run of many
     counties it was put on every county row. Each county's own share is in the
     published beta_sweep.json, at the run's beta: the sweep beta whose state row has
     the run's state median and binding share. A one-county run uses the state label
-    (the same number); with no matching sweep row the counties get no label."""
+    (the same number); with no matching sweep row the counties get no label. When
+    the run's headline beta is known (sweep.json) it is used, not the median match:
+    a capped median can be the same at several betas (review, 2026-12-08)."""
     scen, median = state.get("scenario"), state.get("median")
     rows = [r for r in sweep if isinstance(r, dict) and r.get("scenario") == scen]
+    if beta is not None and any(r.get("beta") == beta for r in rows):
+        return {
+            str(r.get("county_fips")): str(r.get("demand_limited_label") or "")
+            for r in rows
+            if r.get("level") == "county" and r.get("beta") == beta
+        }
     betas = [
         r.get("beta")
         for r in rows

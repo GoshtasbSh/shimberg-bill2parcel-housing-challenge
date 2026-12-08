@@ -530,3 +530,49 @@ def test_a_statewide_lever_point_goes_out_with_state_figures_only() -> None:
         {"level": "county", "county_fips": "2"}]}}  # fmt: skip
     out = json.loads(publish._point_out(body, many))
     assert out["answers"]["figures"] == [state]
+
+
+def test_one_county_without_transit_stops_never_fails_the_layer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review 2026-12-08: of several counties, one with no NTAD stop in its box is
+    left without a part and named; the others are written."""
+    spec = importlib.util.spec_from_file_location(
+        "fetch_transit_ntad_skip", REPO / "layers" / "transit-ntad" / "fetch.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    import pyarrow as pa  # type: ignore[import-untyped]
+
+    def stops(layer: str, co: int, local: bool) -> Any:
+        if co == 49:
+            raise ValueError("no NTAD stops in the county 49 box (1, 2); kept")
+        return pa.table({"download_date": pa.array(["2026-01-01"])})
+
+    monkeypatch.setattr(mod, "county_stops", stops)
+    monkeypatch.setattr(mod, "layer_info", lambda *a, **k: {"lastEditDate": None})
+    monkeypatch.setattr(mod, "snapshot_of", lambda out, date: (out, date))
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    mod.fetch(tmp_path, [20, 49])
+    assert (tmp_path / "co_no=20" / "part.parquet").is_file()
+    assert not (tmp_path / "co_no=49").exists()
+    with pytest.raises(ValueError, match="no NTAD stops"):
+        mod.fetch(tmp_path / "one", [49])
+
+
+def test_county_notes_use_the_runs_headline_beta() -> None:
+    """A capped median can repeat across betas; the run's own beta decides."""
+    sw = _tool()
+    rows = [
+        {"scenario": "s", "level": "state", "beta": b, "median": 5.0,
+         "demand_limited": True} for b in (0.0, 0.5)
+    ] + [
+        {"scenario": "s", "level": "county", "beta": 0.5, "county_fips": "1",
+         "demand_limited_label": "own"},
+        {"scenario": "s", "level": "county", "beta": 0.0, "county_fips": "1",
+         "demand_limited_label": "other"},
+    ]  # fmt: skip
+    state = {"scenario": "s", "median": 5.0}
+    assert sw._county_demand(rows, state, "cap", 2) == {}  # ambiguous by median
+    assert sw._county_demand(rows, state, "cap", 2, 0.5) == {"1": "own"}

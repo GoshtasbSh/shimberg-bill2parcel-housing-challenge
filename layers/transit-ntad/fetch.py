@@ -8,6 +8,7 @@ transit-ntad runs it.
 
 import datetime as dt
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -139,14 +140,26 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     layer = os.environ.get(BASE_ENV, "").strip() or DEFAULT_LAYER
     local = is_loopback_url(layer)
     info = layer_info(layer, root=data_dir(), allow_local_http=local)
-    dates = []
-    for co_no in _wanted(counties):
-        table = county_stops(layer, co_no, local)
+    dates, wanted, written = [], _wanted(counties), 0
+    for co_no in wanted:
+        try:
+            table = county_stops(layer, co_no, local)
+        except ValueError as err:
+            # 2026-12-08: of several counties, one with no stop in its box is left
+            # without a part (its parcels read "no transit-ntad data", b2p.parcels)
+            # and named, so one rural county never fails the whole layer
+            if len(wanted) == 1 or not str(err).startswith("no NTAD stops"):
+                raise
+            print(f"transit-ntad: county {co_no}: {err}", file=sys.stderr)
+            continue
+        written += 1
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, part)
         found = [d for d in table["download_date"].to_pylist() if d is not None]
         dates += found
+    if not written:
+        raise ValueError(f"no NTAD stops in any asked county {wanted}{KEPT}")
     date = info["lastEditDate"] or (max(dates) if dates else None)
     if date is None:
         raise ValueError(f"{layer} states no last edit date and no download_date{KEPT}")
