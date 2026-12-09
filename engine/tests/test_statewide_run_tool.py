@@ -604,3 +604,25 @@ def test_online_only_cloud_files_of_the_parcels_folder_are_named(
         sw.check(s)
     s.download = False  # step 2 then reads nothing from the geodatabase
     assert sw.check(s)["parcels_layer"] == "not used"
+
+
+def test_memory_check_stops_a_run_too_big_for_the_cap_and_names_its_chunk() -> None:
+    """2026-12-09: the check before step 6 uses the engine's own county chunks and
+    the measured memory slope: Clay, Leon and Liberty with the five benchmarks (7
+    tables) need more than a 12,288 MB cap (the cap that stopped the live run) and
+    fit the 14,336 MB cap of a 16 GB machine; the bill alone fits either."""
+    tool = _tool()
+    counts = {"20": 104875, "47": 110957, "49": 5918}  # the live run's parcel counts
+    assert tool.run_cap_mb(16384) == 14336
+    assert tool.run_cap_mb(4096) == tool.RUN_MEM_MIN_MB
+    need = tool.run_memory_mb(counts, [20, 47, 49], 7)
+    assert 13180 < need <= 14336  # above the measured 13,180 MB peak
+    tables = {"hb": 7, "sb": 2}
+    out = tool.memory_problems(counts, [49, 20, 47], tables, 4, 12288)
+    assert len(out) == 1 and out[0].startswith("hb: the counties 20 ")
+    assert "47 Leon" in out[0] and "12,288 MB" in out[0]
+    assert tool.memory_problems(counts, [20, 47, 49], tables, 4, 14336) == []
+    # chunks of one county: the largest county alone decides
+    one = tool.memory_problems(counts, [20, 47, 49], {"hb": 7}, 1, 7000)
+    assert len(one) == 1 and "47 Leon" in one[0] and "20 " not in one[0]
+    assert tool.counties_per_chunk() >= 1

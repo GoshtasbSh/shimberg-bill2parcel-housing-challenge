@@ -945,6 +945,66 @@ def _api(s: Settings, method: str, path: str, body: Any = None) -> tuple[int, An
         return err.code, json.loads(err.read() or b"null")
 
 
+# 2026-12-09: the memory a run needs, for the check before step 6. estimate, measured
+# on 2026-12-09 (phys_footprint, the number the API's cap reads) with Clay, Leon and
+# Liberty: 2,289 MB for 110,957 parcels x 2 tables (the bill and today), 6,847 MB for
+# 110,957 x 7 (the bill, the five benchmarks and today), 4,549 MB for 221,750 x 2
+# and 13,180 MB for 221,750 x 7. RUN_BASE_MB + RUN_BYTES_PER_PARCEL_TABLE x parcels x
+# tables of the largest county chunk lies above every one (5 % above the largest).
+RUN_BASE_MB = 1024  # estimate, see above
+RUN_BYTES_PER_PARCEL_TABLE = 8_700  # estimate, see above
+# estimate: memory left to the system, the API and the live worker beside a run
+RESERVE_MB = 2048
+RUN_MEM_MIN_MB = 6186  # b2p_api.app RUN_MEM_MB, the API's own default
+
+
+def run_cap_mb(phys_mb: int) -> int:
+    """The run child's memory cap on a machine of phys_mb MB: all but RESERVE_MB,
+    never below the API's own default."""
+    return max(RUN_MEM_MIN_MB, phys_mb - RESERVE_MB)
+
+
+def counties_per_chunk() -> int:
+    """simulation_counties_per_chunk of the fitted assumption set the API runs."""
+    from b2p.assumptions import load_assumptions
+    from b2p.runs import run_settings
+
+    path = REPO / "assumptions" / "fl-2026q3-v2.yaml"
+    return run_settings(load_assumptions(path))[1]
+
+
+def run_memory_mb(counts: dict[str, int], chunk: Sequence[int], tables: int) -> int:
+    """The estimated peak memory (MB) of one county chunk of a run with this many
+    scenario tables (the bill, its benchmarks and today)."""
+    parcels = sum(int(counts.get(str(co), 0)) for co in chunk)
+    return RUN_BASE_MB + -(-parcels * tables * RUN_BYTES_PER_PARCEL_TABLE // 2**20)
+
+
+def memory_problems(
+    counts: dict[str, int],
+    counties: Sequence[int],
+    tables: dict[str, int],
+    per_chunk: int,
+    cap_mb: int,
+) -> list[str]:
+    """One line per project whose largest county chunk (the engine's own split: the
+    counties in order, per_chunk at a time) needs more than cap_mb; [] when all fit."""
+    order = sorted(set(counties))
+    chunks = [order[i : i + per_chunk] for i in range(0, len(order), per_chunk)]
+    out: list[str] = []
+    for pid, n in tables.items():
+        need, worst = max((run_memory_mb(counts, c, n), c) for c in chunks)
+        if need > cap_mb:
+            names = ", ".join(f"{co} {name_of(co)}" for co in worst)
+            out.append(
+                f"{pid}: the counties {names} need about {need:,} MB of memory in "
+                f"one run ({n} scenario tables), more than the {cap_mb:,} MB this "
+                f"machine allows (B2P_CHILD_MEM_MB). Use a machine with at least "
+                f"{need + RESERVE_MB:,} MB of memory, or fewer counties."
+            )
+    return out
+
+
 def fitted_counties() -> list[int]:
     """The DOR counties that have a fitted file in validation/fitted."""
     from b2p.fetch_scope import county_no
@@ -982,10 +1042,23 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
         "B2P_API_ENV_FILE": "/nonexistent",  # no AI reader is needed for a run
     }
     # The run child's memory cap is 6,186 MB by default (b2p_api.app RUN_MEM_MB, sized
-    # for an 8 GB laptop). A larger server gets three quarters of its memory, so a big
-    # county is not stopped; the cap only limits, it never changes a number.
+    # for an 8 GB laptop). Here it is the machine's memory less RESERVE_MB (2026-12-09:
+    # three quarters, 12,288 MB on a 16 GB Mac, stopped a 3-county run with the five
+    # benchmarks at about 13,200 MB); the cap only limits, it never changes a number.
     phys_mb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**20
-    env.setdefault("B2P_CHILD_MEM_MB", str(max(6186, phys_mb * 3 // 4)))
+    env.setdefault("B2P_CHILD_MEM_MB", str(run_cap_mb(phys_mb)))
+    # 2026-12-09: a run too big for the cap stops here, before any run, with what
+    # it needs, instead of hours later when the cap kills it.
+    counts = _read_json(s.work / "parcel_counts.json", None) or parcel_counts(s)
+    too_big = memory_problems(
+        counts,
+        counties,
+        {pid: 2 + (len(BENCHMARKS) if pid == carrier else 0) for pid in ids},
+        counties_per_chunk(),
+        int(env["B2P_CHILD_MEM_MB"]),
+    )
+    if too_big:
+        raise StepFailed("\n".join(too_big))
     # The fit's larger DuckDB share (Settings.env) is not for the runs: the run child
     # keeps the engine's own cap unless the person set one (2026-12-06, Broward).
     if "B2P_DUCKDB_MEMORY_LIMIT" not in os.environ:
