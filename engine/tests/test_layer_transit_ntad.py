@@ -133,3 +133,65 @@ def test_the_real_licence_is_attribution_and_quotes_both_texts() -> None:
         '"Creative Commons Attribution 3.0 United States (CC-BY-3.0)"' in real.license
     )
     assert "City of Lawndale; and Via Mobility Services." in real.license
+
+
+# Statewide run fixes of 2026-12-19: on the statewide server a fetch without a county
+# list reads every county, and a county with no stop in its box is left without a file.
+def test_on_the_statewide_server_a_county_without_stops_gets_no_file(
+    layers: Path,
+    server: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "ntad_fetch_under_test", layers / "transit-ntad" / "fetch.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    real = mod.county_stops
+
+    def stops(layer: str, co_no: int, local: bool) -> Any:
+        if co_no == 13:  # the synthetic server does not filter by box
+            raise mod.NoStops("no NTAD stops in the county 13 box")
+        return real(layer, co_no, local)
+
+    monkeypatch.setattr(mod, "county_stops", stops)
+    out = tmp_path / "out"
+    with pytest.raises(mod.NoStops):  # off the server: refused, as before
+        mod.fetch(out, [11, 13])
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    mod.fetch(out, [11, 13])
+    assert (out / "co_no=11" / "part.parquet").is_file()
+    assert not (out / "co_no=13").exists()
+    assert "transit-ntad county 13: no file written" in capsys.readouterr().err
+
+
+def test_on_the_statewide_server_no_county_list_means_every_county(
+    layers: Path, server: str, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import fetch_scope
+
+    asked: list[Any] = []
+
+    def every(layer: str, counties: list[int] | None) -> list[int]:
+        asked.append((layer, counties))
+        return [11, 13]
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setattr(fetch_scope, "fetch_counties", every)
+    fetch_layer("transit-ntad", None, layers)
+    assert asked == [("transit-ntad", None)]
+    assert (layer_path(data, "transit-ntad") / "co_no=11" / "part.parquet").is_file()
+
+
+def test_on_the_statewide_server_no_stop_anywhere_is_still_refused(
+    layers: Path, server: str, state: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    state["features"] = []
+    with pytest.raises(ValueError, match="no NTAD stops in any of the 2"):
+        fetch_layer("transit-ntad", [11, 13], layers)

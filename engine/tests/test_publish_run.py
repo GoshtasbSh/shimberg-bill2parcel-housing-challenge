@@ -106,6 +106,16 @@ def test_a_run_over_the_size_cap_is_refused_and_nothing_written(
     assert not list(tmp_path.glob(".site.tmp-*"))
 
 
+def test_the_size_cap_is_per_county_on_the_statewide_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 2026-12-19: one statewide run holds every county, so its cap is 25 MB a county.
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    assert publish.run_bytes_max() == 25 * 1024 * 1024
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    assert publish.run_bytes_max() == 67 * 25 * 1024 * 1024
+
+
 @pytest.mark.parametrize("name", ["manifest.json", "state.json", "counties.json"])
 def test_a_damaged_run_folder_is_refused_not_a_traceback(
     tmp_path: Path, job: Path, name: str

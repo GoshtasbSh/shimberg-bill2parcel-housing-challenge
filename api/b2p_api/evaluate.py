@@ -24,6 +24,7 @@ from __future__ import annotations
 import functools
 import logging
 import math
+import os
 import threading
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -68,6 +69,22 @@ JOB_TIME_S = 600.0
 # declared wall target for Alachua is under 3 min (lead, 2026-11-22, before any
 # measure); the limit is 10x that so a loaded machine still finishes.
 LEVERS_TIME_S = 1800.0
+# The statewide run bakes every county's points from one atoms load, so its tool
+# sets a longer limit here (tools/statewide_run.py, 2026-12-19); the limit only stops
+# a stuck worker, it never changes a number.
+LEVERS_TIME_ENV = "B2P_LEVERS_TIME_S"
+
+
+def levers_time_s() -> float:
+    """The wall limit of one "levers" job: LEVERS_TIME_ENV when it is a number of
+    seconds of at least LEVERS_TIME_S, else LEVERS_TIME_S."""
+    try:
+        asked = float(os.environ.get(LEVERS_TIME_ENV, ""))
+    except ValueError:
+        return LEVERS_TIME_S
+    return asked if math.isfinite(asked) and asked >= LEVERS_TIME_S else LEVERS_TIME_S
+
+
 # The evaluate handler both lanes run (tests plant another). The engine is imported
 # before the worker says it is ready, so the first request does not pay for it.
 LIVE_HANDLER = """
@@ -248,7 +265,8 @@ def levers_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
     """The "levers" job of a 2.x run: bake every registered point in a fresh
     supervised worker (the live handler code, the release tables, one atoms load).
     A lever the run lacks is named in the result, not a failure."""
-    worker = _worker(s, time_limit_s=LEVERS_TIME_S, lane="job")
+    limit = levers_time_s()
+    worker = _worker(s, time_limit_s=limit, lane="job")
     args = {
         "run": str(folder),
         "data": str(s.data_dir),
@@ -256,7 +274,7 @@ def levers_work(ctx: JobContext, s: Settings, folder: Path) -> dict[str, str]:
         "roots": _roots(s, folder),
     }
     try:
-        report = worker.request("bake", args, time_limit_s=LEVERS_TIME_S)
+        report = worker.request("bake", args, time_limit_s=limit)
     except live.LiveError as exc:
         ctx.fail("levers_failed", str(exc), [])
     except live.LiveFallback as exc:

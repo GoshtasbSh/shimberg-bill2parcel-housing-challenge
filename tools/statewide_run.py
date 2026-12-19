@@ -339,7 +339,12 @@ def download(s: Settings) -> dict[str, int]:
     count the parcels of each county. A layer that is expected to be missing (see
     EXPECTED) is noted and the run goes on; any other failed layer is tried once more
     on its own (some need another layer first); one that still fails stops the step."""
-    if s.download:
+    mark = s.work / "download_done.json"
+    if s.download and _read_json(mark, {}).get("counties") == s.wanted():
+        # 2026-12-19: running the step again after a later step stopped must not
+        # download the whole state again; the data is still checked below.
+        say(f"Already downloaded (delete {mark} to download again).")
+    elif s.download:
         scope = ["--counties", ",".join(map(str, s.wanted()))] if s.counties else []
         say("Downloading every layer (this is the longest wait of the data step)...")
         ok = b2p(s, ["data", "fetch", "--all", "--allow-large", *scope], "2-fetch")
@@ -390,6 +395,8 @@ def download(s: Settings) -> dict[str, int]:
     say(f"Parcels in the store: {sum(counts.values()):,} in {len(counts)} counties.")
     if missing:
         say("No parcels for: " + ", ".join(f"{co} {name_of(co)}" for co in missing))
+    if s.download:
+        _write_json(mark, {"counties": s.wanted()})
     say("Step 2 OK.")
     return counts
 
@@ -478,6 +485,17 @@ def fit(s: Settings) -> dict[str, Any]:
     shrink). A county the fit refuses is left out and listed with its reason."""
     counts = _read_json(s.work / "parcel_counts.json", None) or parcel_counts(s)
     counties = [co for co in s.wanted() if counts.get(str(co))]
+    done = _read_json(s.work / "fit_result.json", {})
+    if (
+        done.get("asked") == counties
+        and done.get("years") == (list(s.years) if s.years else None)
+        and done.get("files")
+        and all((s.work / "final" / name).is_file() for name in done["files"])
+    ):
+        # 2026-12-19: a finished fit is kept when the step runs again (pool and
+        # stage 2 take as long as stage 1); delete fit_result.json to fit again.
+        say(f"Already fitted: {len(done['fitted'])} counties (fit_result.json).")
+        return dict(done)
     refused: dict[str, str] = {}
     pairs_dir, stage1 = s.work / "pairs", s.work / "stage1"
     first_last = (
@@ -636,7 +654,13 @@ def fit(s: Settings) -> dict[str, Any]:
     ):
         raise StepFailed(f"fit shrink failed:\n{_tail(_logs(s) / '3-shrink.log')}")
     fitted = sorted(p.name for p in final.glob("*.json"))
-    result = {"fitted": passed, "refused": refused, "files": fitted}
+    result = {
+        "fitted": passed,
+        "refused": refused,
+        "files": fitted,
+        "asked": counties,
+        "years": list(s.years) if s.years else None,
+    }
     _write_json(s.work / "fit_result.json", result)
     say(
         f"Step 3 OK: {len(passed)} counties fitted, {len(refused)} refused "
@@ -739,6 +763,12 @@ def add_projects(s: Settings) -> list[str]:
             if not versions:
                 raise StepFailed(f"{pid}: the project has no committed rules")
             dest = root / pid
+            if _kept(s, pid):
+                # 2026-12-19: this work folder already ran and published the bill;
+                # it is not run again (delete runs.json to run every bill again).
+                say(f"Project {pid}: already run and published here; kept.")
+                ids.append(pid)
+                continue
             _remove(dest)
             shutil.copytree(folder, dest, ignore=shutil.ignore_patterns("runs"))
         meta["published_run_id"] = None
@@ -757,6 +787,16 @@ def add_projects(s: Settings) -> list[str]:
         say(f"Project {pid}: '{meta['title']}', rules {versions[-1]['version']}")
     say(f"Step 5 OK: {len(ids)} projects in {root}.")
     return ids
+
+
+def _kept(s: Settings, pid: str) -> dict[str, Any] | None:
+    """The record of this bill's finished run in <work>/runs.json, when the project
+    in the workspace still has that run published; else None."""
+    run = (_read_json(s.work / "runs.json", {}).get("runs") or {}).get(pid)
+    meta = _read_json(s.workspace / "projects" / pid / "project.json", {})
+    if run and run.get("run_id") and meta.get("published_run_id") == run["run_id"]:
+        return dict(run)
+    return None
 
 
 def _remove(folder: Path) -> None:
@@ -805,6 +845,20 @@ def _api(s: Settings, method: str, path: str, body: Any = None) -> tuple[int, An
         return err.code, json.loads(err.read() or b"null")
 
 
+def _poll(s: Settings, path: str) -> tuple[int, Any]:
+    """A GET that is tried again when the API is slow to answer (it shares the
+    machine with the run), so one late answer does not stop a long run (2026-12-19)."""
+    from b2p.transport import DownloadError
+
+    for i in range(10):
+        try:
+            return _api(s, "GET", path)
+        except (OSError, ValueError, DownloadError) as err:  # late, reset or cut
+            say(f"The API did not answer ({type(err).__name__}); trying again...")
+            time.sleep(30 * (i + 1))
+    return _api(s, "GET", path)
+
+
 def fitted_counties() -> list[int]:
     """The DOR counties that have a fitted file in validation/fitted."""
     from b2p.fetch_scope import county_no
@@ -850,6 +904,10 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
     # keeps the engine's own cap unless the person set one (2026-12-06, Broward).
     if "B2P_DUCKDB_MEMORY_LIMIT" not in os.environ:
         env.pop("B2P_DUCKDB_MEMORY_LIMIT", None)
+    # The lever points job has a wall limit sized for one county (b2p_api.evaluate
+    # LEVERS_TIME_S, 1,800 s); one run here holds every county, so it gets that much
+    # per county (2026-12-19). The limit only stops a stuck worker.
+    env.setdefault("B2P_LEVERS_TIME_S", str(1800 * max(1, len(counties))))
     log = (_logs(s) / "6-api.log").open("w", encoding="utf-8")
     api = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
         [PY, "-m", "b2p_api.app", "serve", "--port", str(s.port)],
@@ -860,9 +918,17 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
         start_new_session=True,
     )
     results: dict[str, Any] = {"counties": counties, "runs": {}, "failed": {}}
+    before = _read_json(s.work / "runs.json", {})
+    for pid in ids:  # bills this work folder already ran on the same counties
+        kept = _kept(s, pid) if before.get("counties") == counties else None
+        if kept:
+            results["runs"][pid] = kept
+            say(f"{pid}: already run and published ({kept['run_id'][:12]}); kept.")
     try:
         _wait_api(s, api)
         for pid in ids:
+            if pid in results["runs"]:
+                continue
             try:
                 results["runs"][pid] = _run_one(
                     s, pid, counties, list(BENCHMARKS) if pid == carrier else []
@@ -947,7 +1013,7 @@ def _run_one(s: Settings, pid: str, counties: list[int], bench: list[str]) -> An
         raise StepFailed(f"{pid}: the run was refused ({code}): {json.dumps(job)}")
     t0, last = time.perf_counter(), ""
     while True:
-        code, jobs = _api(s, "GET", f"/jobs?project_id={pid}")
+        code, jobs = _poll(s, f"/jobs?project_id={pid}")
         mine = [j for j in jobs if j["submitted_at"] >= job["submitted_at"]]
         line = ", ".join(f"{j['kind']} {j['state']}" for j in mine)
         if line != last or int(time.perf_counter() - t0) % 600 < s.poll_s:
@@ -1064,6 +1130,8 @@ Live Local bills outside Alachua: the "highest density allowed" lookup and the
 set-aside rent cap exist for Alachua only, so there those rules are not applied and
 the set-aside is not modelled (each run names the counties under rule_flags). Their
 results there are a floor for the density rules and an upper bound for the set-aside.
+Transit: a county with no transit stop in or within 805 m of its box has no stop
+file, so its lots read "no transit-ntad data"; there it means that no stop was found.
 """
 
 

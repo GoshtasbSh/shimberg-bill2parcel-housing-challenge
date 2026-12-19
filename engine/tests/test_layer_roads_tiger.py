@@ -183,3 +183,23 @@ def test_a_missing_neighbour_file_fails_the_fetch(
     del routes["/ROADS/tl_2025_12003_roads.zip"]
     with pytest.raises(Exception, match="404|tl_2025_12003"):
         fetch_layer("roads-tiger", [11], layers)
+
+
+# Statewide run fix of 2026-12-19: on the statewide server a fetch without a county
+# list reads every county of the state pack, not Alachua alone.
+def test_on_the_statewide_server_no_county_list_means_every_county(
+    layers: Path, server: str, data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import fetch_scope
+
+    asked: list[object] = []
+
+    def every(layer: str, counties: list[int] | None) -> list[int]:
+        asked.append((layer, counties))
+        return [11]
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setattr(fetch_scope, "fetch_counties", every)
+    fetch_layer("roads-tiger", None, layers)
+    assert asked == [("roads-tiger", None)]
+    assert fetched(data).num_rows == 3

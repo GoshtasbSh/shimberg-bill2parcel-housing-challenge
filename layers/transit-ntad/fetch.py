@@ -8,6 +8,7 @@ transit-ntad runs it.
 
 import datetime as dt
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import pyarrow.parquet as pq  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 from b2p.arcgis import KEPT, layer_info, query_features
 from b2p.download import data_dir, is_loopback_url, snapshot_of
+from b2p.fetch_scope import fetch_counties, statewide
 from b2p.manifests import Snapshot
 from b2p.walknet import county_reach
 
@@ -38,6 +40,12 @@ TEXT = [
 FIELDS = [*TEXT, "stop_lat", "stop_lon", "download_date"]
 # A chosen cap far above the 979 stops measured in the Alachua box on 2026-11-08.
 MAX_STOPS = 50_000
+
+
+class NoStops(ValueError):
+    """The layer holds no stop in a county's box."""
+
+
 SCHEMA = pa.schema(
     [
         ("objectid", pa.int64()),
@@ -96,7 +104,7 @@ def county_stops(layer: str, co_no: int, local: bool) -> pa.Table:
         filters=filters,
     )
     if not feats:
-        raise ValueError(f"no NTAD stops in the county {co_no} box {box}{KEPT}")
+        raise NoStops(f"no NTAD stops in the county {co_no} box {box}{KEPT}")
     rows: list[dict[str, Any]] = []
     for f in feats:
         props = f.get("properties") or {}
@@ -119,7 +127,13 @@ def county_stops(layer: str, co_no: int, local: bool) -> pa.Table:
 
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
-    """Write out_dir/co_no=NN/part.parquet per requested county (Alachua when None).
+    """Write out_dir/co_no=NN/part.parquet per requested county (Alachua when None;
+    every county of the state pack when None on the statewide server, 2026-12-19).
+
+    On the statewide server a county with no stop in its box gets no file and a note,
+    so one rural county does not stop the layer (a file with no rows is refused by the
+    registry); its lots then read "no transit-ntad data", which there means that no
+    stop was found. Off the server a county without stops is refused, as before.
 
     The snapshot date is the layer's last edit date, else the latest stop
     download_date (the day BTS read the agency feed); with neither the fetch is
@@ -128,13 +142,24 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     local = is_loopback_url(layer)
     info = layer_info(layer, root=data_dir(), allow_local_http=local)
     dates = []
-    for co_no in sorted(set(counties or [11])):
-        table = county_stops(layer, co_no, local)
+    server = statewide()
+    wanted = fetch_counties("transit-ntad", counties) if server else counties or [11]
+    for co_no in sorted(set(wanted)):
+        try:
+            table = county_stops(layer, co_no, local)
+        except NoStops as exc:
+            if not server:
+                raise
+            print(f"transit-ntad county {co_no}: no file written ({exc})",
+                  file=sys.stderr)  # fmt: skip
+            continue
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, part)
         found = [d for d in table["download_date"].to_pylist() if d is not None]
         dates += found
+    if not list(out_dir.rglob("part.parquet")):
+        raise NoStops(f"no NTAD stops in any of the {len(set(wanted))} counties{KEPT}")
     date = info["lastEditDate"] or (max(dates) if dates else None)
     if date is None:
         raise ValueError(f"{layer} states no last edit date and no download_date{KEPT}")

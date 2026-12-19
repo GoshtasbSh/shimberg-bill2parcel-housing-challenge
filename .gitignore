@@ -148,3 +148,5 @@ app/e2e/figma/report/
 !/docs/reports/v2/RISK-REGISTER.md
 !/docs/reports/v2/V11a-prep/
 .ipynb_checkpoints/
+# DuckDB spill folder of a process started in the repository (statewide run).
+.tmp/

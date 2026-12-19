@@ -26,6 +26,7 @@ from b2p.download import (
     snapshot_of,
     source_date,
 )
+from b2p.fetch_scope import fetch_counties, file_cap, statewide
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 from b2p.walknet import BUFFER_M, CountyReach, county_reach, tiger_to_metric
@@ -64,7 +65,7 @@ def _read(
             f"{base.rstrip('/')}/ROADS/{name}",
             dest,
             root=root,
-            max_bytes=MAX_ZIP_BYTES,
+            max_bytes=file_cap(MAX_ZIP_BYTES),
             allow_local_http=is_loopback_url(base),
         )
         date = source_date(got, name)
@@ -133,9 +134,13 @@ def county_roads(co_no: int, root: Path) -> tuple[pa.Table, dt.date]:
 
 def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     """Write out_dir/co_no=NN/part.parquet per requested county (Alachua when None,
-    the only county the data rule allows on this machine, A3)."""
+    the only county the data rule allows on this machine, A3; every county of the
+    state pack when None on the statewide server, 2026-12-19)."""
     root, dates = data_dir(), []
-    for co_no in sorted(set(counties or [11])):
+    wanted = counties or [11]
+    if statewide():
+        wanted = fetch_counties("roads-tiger", counties)
+    for co_no in sorted(set(wanted)):
         table, date = county_roads(co_no, root)
         part = out_dir / f"co_no={co_no:02d}" / "part.parquet"
         part.parent.mkdir(parents=True, exist_ok=True)

@@ -464,12 +464,23 @@ def run_payload(project_id: str, folder: Path, k: int | None) -> Mapping[str, by
     files.update(_clause_files(folder, answers.run_hash, manifest.lock_sha, synthetic))
     files.update(_rules_files(manifest, answers.run_hash))
     size = sum(len(b) for b in files.values())
-    if size > RUN_BYTES_MAX:
+    cap = run_bytes_max()
+    if size > cap:
         raise ExportRefused(
-            f"refused: run {folder.name!r} is {size} bytes, over the {RUN_BYTES_MAX} "
-            "bytes per run cap (ARCH-19, 25 MB)"
+            f"refused: run {folder.name!r} is {size} bytes, over the {cap} "
+            "bytes per run cap (ARCH-19, 25 MB per county)"
         )
     return files
+
+
+def run_bytes_max() -> int:
+    """The byte cap of one run's static export: RUN_BYTES_MAX (ARCH-19, sized for a
+    one-county run), times the counties of the state pack on the statewide server,
+    where one run holds every county (2026-12-19)."""
+    from b2p import states
+    from b2p.fetch_scope import statewide
+
+    return RUN_BYTES_MAX * (len(states.active().county_fips) if statewide() else 1)
 
 
 RULES_FILE = "rules.json"

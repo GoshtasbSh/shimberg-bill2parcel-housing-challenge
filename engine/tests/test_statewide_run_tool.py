@@ -108,6 +108,16 @@ def test_fit_step_fits_two_synthetic_counties_and_lists_the_refused_one(
     after = {p: p.stat().st_mtime_ns for p in (s.work / "stage1").glob("*.json")}
     assert before == after
 
+    # 2026-12-19: a finished fit is kept whole; no command runs on the second call
+    def never(*_: Any) -> bool:
+        raise AssertionError("a finished fit must not be fitted again")
+
+    monkeypatch.setattr(sw, "b2p", never)
+    assert sw.fit(s)["files"] == result["files"]
+    (s.work / "fit_result.json").unlink()  # the way to ask for a new fit
+    with pytest.raises(AssertionError, match="must not be fitted again"):
+        sw.fit(s)
+
 
 def test_add_projects_unzips_drops_runs_and_sets_the_title(tmp_path: Path) -> None:
     sw = _tool()
@@ -145,6 +155,25 @@ def test_add_projects_unzips_drops_runs_and_sets_the_title(tmp_path: Path) -> No
     assert got["published_run_id"] is None and got["archived_run_ids"] == []
     assert not (dest / "runs").exists()
     assert (dest / "rules" / "r-1.0.0.yaml").is_file()
+
+    # 2026-12-19: a bill this work folder already ran and published is kept when the
+    # step runs again, so a stop at a later bill does not run the first one again.
+    (dest / "runs" / "new").mkdir(parents=True)
+    got["published_run_id"] = "new"
+    (dest / "project.json").write_text(json.dumps(got))
+    record = {"counties": [11], "runs": {"hb-1-2026-abc123": {"run_id": "new"}}}
+    (tmp_path / "work").mkdir(exist_ok=True)
+    (tmp_path / "work" / "runs.json").write_text(json.dumps(record))
+    assert sw.add_projects(s) == ["hb-1-2026-abc123"]
+    assert json.loads((dest / "project.json").read_text())["published_run_id"] == "new"
+    assert (dest / "runs" / "new").is_dir()
+    # another work folder (the Alachua test before the full run) keeps nothing
+    other = sw.Settings(
+        work=tmp_path / "work2", projects=[zpath], workspace=s.workspace
+    )
+    assert sw.add_projects(other) == ["hb-1-2026-abc123"]
+    assert json.loads((dest / "project.json").read_text())["published_run_id"] is None
+    assert not (dest / "runs").exists()
 
 
 def test_add_projects_refuses_a_project_without_committed_rules(
@@ -358,3 +387,35 @@ def test_notes_say_when_a_zero_or_a_capped_number_is_not_an_effect(
     county, _, _ = sw.results_tables(pub, work, None, None)
     first = next(csv.DictReader(county.open()))
     assert first["note"] == sw.NO_RESPONSE_FLOOR
+
+
+def test_a_finished_fit_is_kept_until_its_record_or_its_settings_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-19, with no data: the record of a finished fit decides the skip.
+    sw = _tool()
+    s = sw.Settings(work=tmp_path / "work", counties=[11], years=(2021, 2025))
+    (s.work / "final").mkdir(parents=True)
+    (s.work / "final" / "12001-abc.json").write_text("{}")
+    (s.work / "parcel_counts.json").write_text(json.dumps({"11": 5}))
+    done = {
+        "fitted": [11],
+        "refused": {},
+        "files": ["12001-abc.json"],
+        "asked": [11],
+        "years": [2021, 2025],
+    }
+    (s.work / "fit_result.json").write_text(json.dumps(done))
+
+    def never(*_: Any) -> bool:
+        raise AssertionError("fitted again")
+
+    monkeypatch.setattr(sw, "b2p", never)
+    monkeypatch.setattr(sw, "fit_year_tool", never)
+    monkeypatch.setattr(sw, "fips_of", lambda co: "12001")
+    monkeypatch.setattr(sw, "name_of", lambda co: "Alachua")
+    assert sw.fit(s) == done
+    for change in ({"years": [2016, 2019]}, {"asked": [11, 12]}, {"files": ["x.json"]}):
+        (s.work / "fit_result.json").write_text(json.dumps(done | change))
+        with pytest.raises(sw.StepFailed, match="No county passed stage 1"):
+            sw.fit(s)  # not kept: the fit starts again (and fails here, by the plant)
