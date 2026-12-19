@@ -26,7 +26,7 @@ from b2p.download import (
     snapshot_of,
     source_date,
 )
-from b2p.fetch_scope import fetch_counties, file_cap, statewide
+from b2p.fetch_scope import fetch_counties, statewide
 from b2p.manifests import Snapshot
 from b2p.registry import data_dir
 from b2p.walknet import BUFFER_M, CountyReach, county_reach, tiger_to_metric
@@ -65,7 +65,7 @@ def _read(
             f"{base.rstrip('/')}/ROADS/{name}",
             dest,
             root=root,
-            max_bytes=file_cap(MAX_ZIP_BYTES),
+            max_bytes=MAX_ZIP_BYTES,
             allow_local_http=is_loopback_url(base),
         )
         date = source_date(got, name)
