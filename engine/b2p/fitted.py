@@ -489,6 +489,8 @@ def load(
     if unknown:
         raise ValueError(f"refused: {path.name} has unknown fields {unknown}")
     data["e_to_beta"] = [tuple(p) for p in data["e_to_beta"]]
+    for name in _BY_BETA:
+        data[name] = _by_rising_beta(data.get(name))
     f = Fitted(**data)
     if f.county_fips != county_fips:
         raise ValueError(f"refused: {path.name} holds county {f.county_fips}")
@@ -502,6 +504,24 @@ def load(
         raise ValueError(f"refused: {path.name} is a planted (test) file")
     _check(f)
     return f
+
+
+_BY_BETA = ("alpha_draws_by_beta", "alpha_pooled_2_4_by_beta", "alpha_smooth_by_beta")
+
+
+def _by_rising_beta(by: Any) -> Any:
+    """A per-beta table in rising beta order. The file is written with sorted text
+    keys, and the text of a beta under 0.0001 ("7.8e-05") sorts after "0.00015", so
+    the order read back is not the rising order written and checked (2026-12-19: the
+    Clay County fit stopped the three-county pool on it). Keys that are not numbers
+    are left for the checks to refuse."""
+    if not isinstance(by, dict):
+        return by
+    try:
+        keys = sorted(by, key=float)
+    except (TypeError, ValueError):
+        return by
+    return {k: by[k] for k in keys}
 
 
 _SHA_NAME = re.compile(r"[0-9a-f]{64}")
@@ -581,6 +601,8 @@ def rebind(
         raw.pop(k, None)
     data: dict[str, Any] = {k: None if v is None else _dec(v) for k, v in raw.items()}
     data["e_to_beta"] = [tuple(p) for p in data["e_to_beta"]]
+    for name in _BY_BETA:
+        data[name] = _by_rising_beta(data.get(name))
     if code_sha is not None:
         data["code_sha"] = code_sha
     new = write(Fitted(**data), folder, protocol_path, sha_path)

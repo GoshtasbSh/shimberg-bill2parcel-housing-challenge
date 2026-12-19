@@ -285,3 +285,81 @@ def test_features_to_table_raises_value_error_naming_a_column_with_mixed_types()
     ]
     with pytest.raises(ValueError, match="ZONE"):
         features_to_table(features, ["ZONE"])
+
+
+# ---- shrink_pages: a page the host cannot answer is asked again in halves (2026-12-19)
+
+
+class Heavy(ArcgisLike):
+    """ArcgisLike, but a page that holds a heavy feature with others gets HTTP 500, as
+    the land-use host does for a page over about 200 MB."""
+
+    def do_GET(self) -> None:
+        state: dict[str, Any] = self.server.routes  # type: ignore[attr-defined]
+        query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+        if "resultOffset" in query:
+            start, size = int(query["resultOffset"]), int(query["resultRecordCount"])
+            if size > 1 and set(range(start, start + size)) & set(state["heavy"]):
+                state.setdefault("requests", []).append(query)
+                self.send_error(500, "Error performing query operation")
+                return
+        super().do_GET()
+
+
+@pytest.fixture
+def heavy(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, dict[str, Any]]]:
+    from b2p import download as dl
+
+    monkeypatch.setattr(dl, "BACKOFF_S", 0.0)
+    state = {"info": syn_info(), "features": syn_features(30), "heavy": [9]}
+    with local_server(state, Heavy) as url:  # type: ignore[arg-type]
+        yield url + LAYER, state
+
+
+def test_without_shrink_pages_a_failed_page_fails_the_query(
+    heavy: tuple[str, dict[str, Any]], tmp_path: Path
+) -> None:
+    with pytest.raises(Exception, match="gave up"):
+        query_features(heavy[0], "1=1", ["ZONE"], root=tmp_path, allow_local_http=True)
+
+
+def test_shrink_pages_halves_a_failed_page_and_reads_every_feature_once(
+    heavy: tuple[str, dict[str, Any]], tmp_path: Path
+) -> None:
+    base, state = heavy
+    got = query_features(
+        base, "1=1", ["ZONE"], root=tmp_path, allow_local_http=True, shrink_pages=True
+    )
+    assert [f["properties"]["OBJECTID"] for f in got] == list(range(1, 31))
+    pages = [
+        (int(r["resultOffset"]), int(r["resultRecordCount"]))
+        for r in state["requests"]
+        if "resultOffset" in r
+    ]
+    # offset 8 fails at 4 and at 2 (each asked SHRINK_RETRIES + 1 times), then one
+    # feature a page for SHRINK_HOLD pages, then the page doubles back to 4
+    assert pages[:2] == [(0, 4), (4, 4)]
+    assert pages.count((8, 4)) == pages.count((8, 2)) == 2
+    assert [p for p in pages if p[1] == 1] == [(8, 1), (9, 1), (10, 1), (11, 1)]
+    assert pages[-1][1] == 4
+
+
+def test_shrink_pages_still_fails_when_one_feature_cannot_be_read(
+    heavy: tuple[str, dict[str, Any]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p import arcgis
+
+    base, state = heavy
+    monkeypatch.setattr(arcgis, "MAX_PAGE_BYTES", 150)  # under one feature's page
+    with pytest.raises(Exception, match="150|too large|over"):
+        query_features(
+            base,
+            "1=1",
+            ["ZONE"],
+            root=tmp_path,
+            allow_local_http=True,
+            shrink_pages=True,
+        )
+    asked = [int(r["resultRecordCount"]) for r in state["requests"]
+             if "resultOffset" in r]  # fmt: skip
+    assert asked[-1] == 1

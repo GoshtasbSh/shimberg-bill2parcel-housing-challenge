@@ -370,3 +370,125 @@ def test_a_layer_without_edit_date_and_another_count_is_refused(
     _statewide(monkeypatch, state, zp.RELEASE_COUNT + 1)
     with pytest.raises(ValueError, match="FGDL April 2022 release"):
         zp.fetch(tmp_path / "out", [11])
+
+
+# ---- on the statewide server a county is read in small pages (2026-12-19)
+
+
+def test_off_the_server_a_county_is_read_with_the_arcgis_caps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    assert zp._server_caps() == {}
+
+
+def test_on_the_server_a_county_is_read_in_small_pages_with_larger_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p import arcgis
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    caps = zp._server_caps()
+    assert caps["page_size"] == zp.SERVER_PAGE == 250
+    # Orange County measured about 475 MB of pages and Clay 27 MB of shapes per 70 MB
+    assert caps["max_total_bytes"] >= 4 * 475_000_000
+    assert caps["max_wkb_bytes"] >= 4 * 190_000_000
+    assert caps["max_seconds"] > arcgis.MAX_SECONDS
+    assert caps["repair_seconds"] > arcgis.REPAIR_SECONDS
+    assert caps["max_repair_bytes"] > arcgis.MAX_REPAIR_BYTES
+
+
+@pytest.mark.parametrize("on_server", [False, True])
+def test_the_county_query_gets_the_limits_of_its_machine(
+    on_server: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if on_server:
+        monkeypatch.setenv("B2P_STATEWIDE", "1")
+    else:
+        monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    seen: dict[str, Any] = {}
+
+    def fake(layer: str, where: str, fields: Any, **options: Any) -> list[Any]:
+        seen.update(options)
+        return []
+
+    monkeypatch.setattr(zp, "query_features", fake)
+    with pytest.raises(ValueError, match="ALACHUA"):
+        zp._county_table("https://example.org/MapServer/0", 11, zp.load_lookup(), False)
+    assert ("page_size" in seen) is on_server
+    assert {k for k in seen if k not in zp._server_caps()} == {
+        "root",
+        "allow_local_http",
+    }
+
+
+def test_the_server_limits_store_the_same_polygons(
+    server: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    zp.fetch(tmp_path / "here", [11])
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    zp.fetch(tmp_path / "there", [11])
+    here = pq.read_table(tmp_path / "here" / "co_no=11" / "part.parquet")
+    there = pq.read_table(tmp_path / "there" / "co_no=11" / "part.parquet")
+    assert here.num_rows > 0
+    assert here.equals(there)
+
+
+@pytest.mark.parametrize(("on_server", "reads"), [(False, 1), (True, 3)])
+def test_a_county_whose_download_failed_is_read_again_only_on_the_server(
+    on_server: bool, reads: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from b2p.download import DownloadError
+
+    if on_server:
+        monkeypatch.setenv("B2P_STATEWIDE", "1")
+    else:
+        monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    calls: list[int] = []
+
+    def fails(layer: str, n: int, lookup: Any, local: bool) -> Any:
+        calls.append(n)
+        raise DownloadError("synthetic: gave up")
+
+    monkeypatch.setattr(zp, "_county_table", fails)
+    with pytest.raises(DownloadError, match="gave up"):
+        zp._county_read("layer", 58, {}, False)
+    assert calls == [58] * reads
+
+
+def test_a_county_read_that_works_the_second_time_is_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p.download import DownloadError
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    calls: list[int] = []
+
+    def once(layer: str, n: int, lookup: Any, local: bool) -> Any:
+        calls.append(n)
+        if len(calls) == 1:
+            raise DownloadError("synthetic: gave up")
+        return "table"
+
+    monkeypatch.setattr(zp, "_county_table", once)
+    assert zp._county_read("layer", 58, {}, False) == "table"
+    assert calls == [58, 58]
+
+
+def test_a_county_that_is_too_large_is_not_read_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p.transport import TooLarge
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    calls: list[int] = []
+
+    def too_large(layer: str, n: int, lookup: Any, local: bool) -> Any:
+        calls.append(n)
+        raise TooLarge("synthetic: over the cap")
+
+    monkeypatch.setattr(zp, "_county_table", too_large)
+    with pytest.raises(TooLarge):
+        zp._county_read("layer", 58, {}, False)
+    assert calls == [58]

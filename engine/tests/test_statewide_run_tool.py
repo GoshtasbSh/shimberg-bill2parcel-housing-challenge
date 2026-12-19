@@ -419,3 +419,99 @@ def test_a_finished_fit_is_kept_until_its_record_or_its_settings_change(
         (s.work / "fit_result.json").write_text(json.dumps(done | change))
         with pytest.raises(sw.StepFailed, match="No county passed stage 1"):
             sw.fit(s)  # not kept: the fit starts again (and fails here, by the plant)
+
+
+def test_a_command_the_system_killed_says_so_in_its_log(tmp_path: Path) -> None:
+    # 2026-12-19: a fit killed for memory left only a progress line as its reason.
+    sw = _tool()
+    s = sw.Settings(work=tmp_path / "work")
+    assert sw.run(s, ["/bin/sh", "-c", "echo working; kill -9 $$"], "killed") is False
+    assert sw._last_error(s.work / "logs" / "killed.log").startswith(sw.KILLED + " 9")
+    assert sw.run(s, ["/bin/sh", "-c", "echo no; exit 3"], "failed") is False
+    assert sw._last_error(s.work / "logs" / "failed.log") == "no"
+
+
+def test_a_county_the_system_killed_is_fitted_once_more_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-19: with other counties sharing the memory a big county can be killed;
+    # it is tried again alone before it is left out.
+    sw = _tool()
+    s = sw.Settings(work=tmp_path / "work", counties=[11])
+    s.work.mkdir()
+    (s.work / "parcel_counts.json").write_text(json.dumps({"11": 5}))
+    calls: list[str] = []
+
+    def pairs_tool(_s: Any, args: list[str], log: str) -> bool:
+        calls.append(log)
+        if len(calls) == 1:
+            (sw._logs(s) / f"{log}.log").write_text(f"reading\n{sw.KILLED} 9: x\n")
+            return False
+        out = Path(args[args.index("--out") + 1])
+        out.mkdir(parents=True)
+        (out / "pairs.json").write_text("{}")
+        return True
+
+    def b2p(_s: Any, args: list[str], log: str) -> bool:
+        if list(args[:2]) != ["fit", "write-fitted"]:
+            return False  # the pool: the test stops here
+        out = Path(args[args.index("--out") + 1])
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "12001-a.json").write_text("{}")
+        return True
+
+    monkeypatch.setattr(sw, "fit_year_tool", pairs_tool)
+    monkeypatch.setattr(sw, "b2p", b2p)
+    monkeypatch.setattr(sw, "fips_of", lambda co: "12001")
+    monkeypatch.setattr(sw, "name_of", lambda co: "Alachua")
+    with pytest.raises(sw.StepFailed, match="fit pool failed"):
+        sw.fit(s)
+    assert calls == ["3-pairs-11", "3-pairs-11"]
+    assert json.loads((s.work / "refused_counties.json").read_text()) == {}
+
+    # a county that only fails (not killed) is not tried again
+    calls.clear()
+    for name in ("pairs", "stage1"):
+        __import__("shutil").rmtree(s.work / name)
+
+    def refuses(_s: Any, args: list[str], log: str) -> bool:
+        calls.append(log)
+        (sw._logs(s) / f"{log}.log").write_text("ValueError: no permits\n")
+        return False
+
+    monkeypatch.setattr(sw, "fit_year_tool", refuses)
+    with pytest.raises(sw.StepFailed, match="No county passed stage 1"):
+        sw.fit(s)
+    assert calls == ["3-pairs-11"]
+
+
+def test_runs_json_is_written_after_every_bill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-19: a run stopped during the second bill keeps the first one's record,
+    # so the next try does not run the first bill again.
+    sw = _tool()
+    s = sw.Settings(work=tmp_path / "work", workspace=tmp_path / "ws", counties=[11])
+    for pid in ("a-bill", "b-bill"):
+        (s.workspace / "projects" / pid).mkdir(parents=True)
+        (s.workspace / "projects" / pid / "project.json").write_text("{}")
+
+    class Api:
+        def terminate(self) -> None: ...
+        def wait(self, _t: float) -> int:
+            return 0
+
+    def run_one(_s: Any, pid: str, counties: list[int], bench: list[str]) -> Any:
+        if pid == "b-bill":
+            raise KeyboardInterrupt  # the machine or the notebook is stopped
+        return {"run_id": "r1", "minutes": 1.0, "benchmarks": bench, "jobs": []}
+
+    monkeypatch.setattr(sw, "dirty_files", lambda: [])
+    monkeypatch.setattr(sw, "fitted_counties", lambda: [11])
+    monkeypatch.setattr(sw.subprocess, "Popen", lambda *a, **k: Api())
+    monkeypatch.setattr(sw, "_wait_api", lambda *_: None)
+    monkeypatch.setattr(sw, "_run_one", run_one)
+    with pytest.raises(KeyboardInterrupt):
+        sw.run_projects(s)
+    kept = json.loads((s.work / "runs.json").read_text())
+    assert kept["counties"] == [11] and kept["runs"]["a-bill"]["run_id"] == "r1"

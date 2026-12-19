@@ -182,6 +182,17 @@ def _cap_tokens(path: Path) -> list[str]:
     that is the enclosing function's parameter is read at that function's calls."""
     import ast
 
+    def text_of(node: ast.expr) -> str:
+        # file_cap(X) is X on this machine (b2p.fetch_scope: any size only on the
+        # statewide server, team lead 2026-12-06), so the cap checked here is X.
+        if (
+            isinstance(node, ast.Call)
+            and getattr(node.func, "id", None) == "file_cap"
+            and len(node.args) == 1
+        ):
+            return ast.unparse(node.args[0])
+        return ast.unparse(node)
+
     tree = ast.parse(path.read_text(encoding="utf-8"))
     owner: dict[int, ast.FunctionDef] = {}
     for f in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
@@ -198,20 +209,35 @@ def _cap_tokens(path: Path) -> list[str]:
         kw = {k.arg: k.value for k in n.keywords}
         tok = kw.get("max_bytes") or (n.args[2] if len(n.args) > 2 else None)
         assert tok is not None, f"{path}: a download call with no byte cap"
-        text, f = ast.unparse(tok), owner.get(id(n))
+        text, f = text_of(tok), owner.get(id(n))
         params = [a.arg for a in f.args.args] if f else []
         if text not in params:
-            out.append(text)
+            # a cap held in a local name (cap = file_cap(CAP)) is read at its
+            # one assignment in the same function
+            local = [
+                a.value
+                for a in (ast.walk(f) if f else [])
+                if isinstance(a, ast.Assign)
+                and len(a.targets) == 1
+                and getattr(a.targets[0], "id", None) == text
+            ]
+            out.append(text_of(local[0]) if len(local) == 1 else text)
             continue
         i = params.index(text)
         for c in ast.walk(tree):
             if isinstance(c, ast.Call) and getattr(c.func, "id", None) == f.name:
-                out += [ast.unparse(c.args[i])] if len(c.args) > i else []
-                out += [ast.unparse(k.value) for k in c.keywords if k.arg == text]
+                out += [text_of(c.args[i])] if len(c.args) > i else []
+                out += [text_of(k.value) for k in c.keywords if k.arg == text]
     return out
 
 
-def test_every_layer_download_is_capped_at_100_mb_or_listed() -> None:
+def test_every_layer_download_is_capped_at_100_mb_or_listed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from b2p import fetch_scope
+
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    assert fetch_scope.file_cap(CAP) == CAP  # off the statewide server: as written
     root = Path(__file__).resolve().parents[2] / "layers"
     seen, bad = set(), []
     for path in sorted(root.glob("*/fetch.py")):

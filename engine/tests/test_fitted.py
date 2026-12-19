@@ -468,3 +468,38 @@ def test_a_rebind_refuses_bytes_that_are_not_the_names_sha(
     out.write_bytes(out.read_bytes().replace(b'"planted": true', b'"planted": false'))
     with pytest.raises(ValueError, match="not its name's sha"):
         fitted.rebind(out, reg["dir"], reg["protocol"], reg["sha"])
+
+
+def test_a_sweep_with_a_beta_under_one_ten_thousandth_loads_in_rising_order(
+    reg: dict[str, Path],
+) -> None:
+    # 2026-12-19: the betas of the Clay County fit. The file's keys are sorted as
+    # text, so "7.8...e-05" is read back last and the rising check refused the file.
+    betas = [0.0, 7.804397777417167e-05, 0.00015608795554834334,
+             0.00023413193332251503, 0.0003121759110966867]  # fmt: skip
+    keys = [repr(b) for b in betas]
+    assert sorted(keys) != keys
+    rows = alpha_rows()
+    pooled = [-5.0 - 0.01 * i for i in range(len(rows))]
+    f = planted(
+        alpha_draws_by_beta={k: {"12001": rows} for k in keys},
+        beta_sweep_label=fitted.SWEEP_LABEL,
+        alpha_pooled_2_4_by_beta={k: {"12001": pooled} for k in keys},
+        pooled_2_4_label=fitted.POOLED_LABEL,
+        alpha_smooth_by_beta={k: {"12001": rows} for k in keys},
+        smooth_label=fitted.SMOOTH_LABEL,
+    )
+    path = _write(reg, f)
+    back = _load(reg, "12001", path.stem.split("-", 1)[1], allow_planted=True)
+    for table in (back.alpha_draws_by_beta, back.alpha_pooled_2_4_by_beta,
+                  back.alpha_smooth_by_beta):  # fmt: skip
+        assert table is not None
+        assert list(table) == keys
+    assert _write(reg, back) == path  # the same bytes, so the same name
+    # a rebind reads the file without load(): the same order rule (review 2026-12-19)
+    _reregistered(reg, 0.13)
+    new, diff = fitted.rebind(path, reg["dir"], reg["protocol"], reg["sha"])
+    assert diff == ["protocol_sha"]
+    again = _load(reg, "12001", new.stem.split("-", 1)[1], allow_planted=True)
+    assert again.alpha_draws_by_beta is not None
+    assert list(again.alpha_draws_by_beta) == keys

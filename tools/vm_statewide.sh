@@ -6,7 +6,9 @@
 # What it does, in order:
 #   1. waits for three files in gs://BUCKET/inputs/: hb-399-2026.zip,
 #      sb-1730-2025.zip and one zip of the FGIO parcels geodatabase (any name that
-#      ends in .gdb.zip, or Parcels.zip);
+#      ends in .gdb.zip, or Parcels.zip). With the metadata key b2p-parcels-url (a
+#      direct https link to that zip, for example a Dropbox link ending in dl=1) the
+#      VM downloads the parcels zip itself and waits for the two bill zips only;
 #   2. installs git, make, unzip and uv, clones the code and runs make quick-check;
 #   3. runs the whole pipeline on Alachua alone (a short test of every step);
 #   4. runs notebooks/statewide_run.ipynb, unchanged, on all 67 counties;
@@ -19,6 +21,8 @@
 # No secret is read or written. Nothing is pushed to GitHub.
 set -u
 export PATH="/snap/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+# A unit started by systemd-run has no HOME; gcloud keeps its settings there.
+export HOME=/root CLOUDSDK_CORE_DISABLE_PROMPTS=1
 
 REPO_URL="https://github.com/GoshtasbSh/shimberg-bill2parcel-housing-challenge.git"
 RUN_USER="b2p"
@@ -44,7 +48,15 @@ if [ "${1:-}" != "work" ]; then
             "http://metadata.google.internal/computeMetadata/v1/instance/attributes/startup-script"
     chmod 0755 /usr/local/bin/vm_statewide.sh
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -q && apt-get install -y -q git make unzip curl ca-certificates
+    # At first boot Ubuntu's own updates can hold the package lock: wait for it and
+    # try again, since without git and make nothing below can run.
+    for _ in 1 2 3 4 5 6; do
+        apt-get -o DPkg::Lock::Timeout=600 update -q \
+            && apt-get -o DPkg::Lock::Timeout=600 install -y -q \
+                git make unzip curl ca-certificates python3 \
+            && break
+        sleep 30
+    done
     systemctl reset-failed "${UNIT}" 2>/dev/null
     # Its own unit, so the run does not end when the startup script does.
     systemd-run --unit="${UNIT}" --description="Bill2Parcel statewide run" \
@@ -58,6 +70,7 @@ BRANCH=$(meta b2p-branch "claude/relaxed-darwin-jkp2x2")
 GIT_NAME=$(meta b2p-git-name "Bill2Parcel statewide run")
 GIT_EMAIL=$(meta b2p-git-email "b2p-statewide@localhost")
 KEEP_ON=$(meta b2p-keep-on "")  # any value: do not turn the VM off at the end
+PARCELS_URL=$(meta b2p-parcels-url "")  # optional: the VM downloads the parcels zip
 LOG="/var/log/b2p-statewide.log"
 PHASE_FILE="/run/b2p-phase"
 exec >>"${LOG}" 2>&1
@@ -65,7 +78,15 @@ exec >>"${LOG}" 2>&1
 say() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 phase() { echo "$1" >"${PHASE_FILE}"; say "PHASE: $1"; }
 as_user() { sudo -u "${RUN_USER}" -H env PATH="${HOME_DIR}/.local/bin:${PATH}" "$@"; }
-put() { gcloud storage cp --quiet "$1" "gs://${BUCKET}/$2" >/dev/null 2>&1; }
+put() { # copy one file to the bucket; tried 5 times, a failure is logged
+    local i
+    for i in 1 2 3 4 5; do
+        gcloud storage cp --quiet "$1" "gs://${BUCKET}/$2" >/dev/null 2>>"${LOG}" && return 0
+        sleep 20
+    done
+    say "UPLOAD FAILED: $1 is not in gs://${BUCKET}/$2 (it is still on the VM disk)"
+    return 1
+}
 
 status() { # the page a person reads to see how the run is going
     {
@@ -97,7 +118,7 @@ finish() { # $1: the final word of the status page
             b2p-test/logs b2p-test/test.log 2>/dev/null) 2>/dev/null
     put /run/b2p-logs/logs.tar.gz results/logs.tar.gz
     put "${LOG}" results/vm.log
-    kill "${STATUS_PID:-0}" 2>/dev/null
+    [ -n "${STATUS_PID:-}" ] && kill "${STATUS_PID}" 2>/dev/null
     if [ -z "${KEEP_ON}" ]; then
         say "Turning the VM off (the disk and its files are kept)."
         shutdown -h +1
@@ -105,10 +126,21 @@ finish() { # $1: the final word of the status page
     exit 0
 }
 
-command -v gcloud >/dev/null 2>&1 || snap install google-cloud-cli --classic
+if ! command -v gcloud >/dev/null 2>&1; then
+    snap wait system seed.loaded
+    for _ in 1 2 3 4 5; do
+        snap install google-cloud-cli --classic && break
+        sleep 30
+    done
+fi
 if [ -z "${BUCKET}" ]; then
     say "No bucket: set the instance metadata key b2p-bucket."
     exit 1
+fi
+if ! gcloud storage ls "gs://${BUCKET}/" >/dev/null 2>>"${LOG}"; then
+    # Nothing can be reported to a bucket that cannot be read: the reason is in
+    # this log (the VM's serial port shows it) and the wait below goes on.
+    say "The bucket gs://${BUCKET} cannot be listed yet (see the error above)."
 fi
 phase "starting"
 (while true; do status; sleep 300; done) &
@@ -122,7 +154,8 @@ while true; do
     listing=$(gcloud storage ls "gs://${BUCKET}/inputs/" 2>/dev/null)
     gdb=$(echo "${listing}" | grep -iE '(\.gdb\.zip|/Parcels\.zip)$' | head -1)
     if echo "${listing}" | grep -q '/hb-399-2026\.zip$' \
-        && echo "${listing}" | grep -q '/sb-1730-2025\.zip$' && [ -n "${gdb}" ]; then
+        && echo "${listing}" | grep -q '/sb-1730-2025\.zip$' \
+        && { [ -n "${gdb}" ] || [ -n "${PARCELS_URL}" ] || [ -d "${HOME_DIR}/bill2parcel/data/Parcels.gdb" ]; }; then
         break
     fi
     sleep 60
@@ -132,7 +165,11 @@ sleep 120 # a large upload is listed only when it is whole; this is extra margin
 # ---- 2. the code
 phase "installing the code"
 if [ ! -x "${HOME_DIR}/.local/bin/uv" ]; then
-    as_user bash -c "curl -LsSf https://astral.sh/uv/install.sh | sh" || finish "FAILED: uv could not be installed"
+    for i in 1 2 3 4 5; do
+        as_user bash -c "curl -LsSf https://astral.sh/uv/install.sh | sh" && break
+        sleep 30
+    done
+    [ -x "${HOME_DIR}/.local/bin/uv" ] || finish "FAILED: uv could not be installed"
 fi
 as_user git config --global user.name "${GIT_NAME}"
 as_user git config --global user.email "${GIT_EMAIL}"
@@ -155,13 +192,29 @@ done
 as_user cp "${HOME_DIR}/bill2parcel/notebooks/statewide_run.ipynb" "${HOME_DIR}/b2p-work/"
 GDB="${HOME_DIR}/bill2parcel/data/Parcels.gdb"
 if [ ! -d "${GDB}" ]; then
-    gcloud storage cp --quiet "${gdb}" "${IN}/parcels.zip" \
-        || finish "FAILED: the parcels zip could not be copied from the bucket"
+    if [ -n "${gdb}" ]; then
+        gcloud storage cp --quiet "${gdb}" "${IN}/parcels.zip" \
+            || finish "FAILED: the parcels zip could not be copied from the bucket"
+    else
+        phase "downloading the parcels zip from b2p-parcels-url"
+        curl -fL --retry 5 --retry-delay 30 -o "${IN}/parcels.zip" "${PARCELS_URL}" \
+            || finish "FAILED: the parcels zip could not be downloaded from b2p-parcels-url"
+    fi
     chown "${RUN_USER}:${RUN_USER}" "${IN}/parcels.zip"
     as_user rm -rf "${IN}/parcels"
+    # unzip 6.0 refuses some zips over 4 GB made on a Mac; Python reads them.
     as_user unzip -q -o "${IN}/parcels.zip" -d "${IN}/parcels" \
+        || { as_user rm -rf "${IN}/parcels" \
+            && as_user python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+                "${IN}/parcels.zip" "${IN}/parcels"; } \
         || finish "FAILED: the parcels zip could not be unzipped"
     found=$(find "${IN}/parcels" -type d -name '*.gdb' -not -path '*/__MACOSX/*' | head -1)
+    if [ -z "${found}" ]; then
+        # A zip of the folder's contents (a Dropbox folder link makes one) has the
+        # geodatabase files with no Parcels.gdb folder around them.
+        first=$(find "${IN}/parcels" -type f -name '*.gdbtable' -not -path '*/__MACOSX/*' | head -1)
+        [ -n "${first}" ] && found=$(dirname "${first}")
+    fi
     [ -n "${found}" ] || finish "FAILED: no .gdb folder inside the parcels zip"
     as_user mkdir -p "${HOME_DIR}/bill2parcel/data"
     as_user mv "${found}" "${GDB}"
@@ -200,16 +253,19 @@ fi
 WORK="${HOME_DIR}/b2p-work"
 for attempt in 1 2 3; do
     phase "full run, all 67 counties (attempt ${attempt} of 3)"
+    # An API or run child left by a stopped attempt would hold the port and the
+    # project files: nothing of the run user may be alive when an attempt starts.
+    pkill -KILL -u "${RUN_USER}" 2>/dev/null && sleep 5
     as_user bash -c "cd ~/b2p-work && uv run --frozen --project ~/bill2parcel \
         --with papermill --with ipykernel papermill statewide_run.ipynb out.ipynb \
-        --log-output >> run.log 2>&1"
+        --log-output --no-progress-bar >> run.log 2>&1"
     if [ -f "${WORK}/bill2parcel-statewide-json.zip" ] \
         && tail -n 400 "${WORK}/run.log" | grep -q "COMPLETE: every bill"; then
         break
     fi
     say "The full run stopped (attempt ${attempt}); see run.log."
     status
-    sleep 600
+    [ "${attempt}" = 3 ] || sleep 600
 done
 
 # ---- 5. the result
@@ -222,13 +278,19 @@ if [ ! -f "${WORK}/bill2parcel-statewide-json.zip" ] && [ -f "${WORK}/runs.json"
         --project ~/b2p-work/sb-1730-2025.zip --no-download write_json >> ~/b2p-work/run.log 2>&1"
 fi
 phase "copying the result to the bucket"
+UPLOADED=yes
 if [ -f "${WORK}/bill2parcel-statewide-json.zip" ]; then
-    put "${WORK}/bill2parcel-statewide-json.zip" results/bill2parcel-statewide-json.zip
+    put "${WORK}/bill2parcel-statewide-json.zip" results/bill2parcel-statewide-json.zip \
+        || UPLOADED=""
     for f in results_by_county.csv results_by_place.csv summary.json refused_counties.json; do
         [ -f "${WORK}/$f" ] && put "${WORK}/$f" "results/$f"
     done
 fi
+if [ -z "${UPLOADED}" ]; then
+    finish "STOPPED: the result zip is made but could not be copied to the bucket; it is on the VM disk at ${WORK}/bill2parcel-statewide-json.zip. Start the VM again to try again."
+fi
 if tail -n 400 "${WORK}/run.log" | grep -q "COMPLETE: every bill"; then
-    finish "DONE: COMPLETE. The result is gs://${BUCKET}/results/bill2parcel-statewide-json.zip"
+    left=$(tail -n 400 "${WORK}/run.log" | grep -o "LEFT OUT of the fit: [0-9]* counties" | tail -1)
+    finish "DONE: COMPLETE${left:+ (${left}; see refused_counties.json)}. The result is gs://${BUCKET}/results/bill2parcel-statewide-json.zip"
 fi
 finish "STOPPED: NOT COMPLETE after 3 attempts; read status.txt. Start the VM again to try again."

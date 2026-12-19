@@ -16,6 +16,7 @@ from http.client import HTTPException, HTTPResponse
 from pathlib import Path, PurePosixPath
 
 from b2p import transient
+from b2p.fetch_scope import statewide
 from b2p.manifests import Snapshot
 from b2p.transport import DeadlinePassed as DeadlinePassed
 from b2p.transport import DownloadError as DownloadError
@@ -25,6 +26,8 @@ from b2p.transport import is_loopback_url as is_loopback_url
 from b2p.zip_guard import check_zip as check_zip
 
 BACKOFF_S = 1.0  # wait before the first retry; it doubles each time; tests set it to 0
+RETRIES = 3  # retries of a caller that names none
+SERVER_RETRIES = 8  # the same on the statewide server (B2P_STATEWIDE=1)
 _MAX_WAIT_S = 30.0
 # Chosen default deadline for a download whose caller gives none: a floor plus the size
 # cap at the slowest rate allowed, so a server sending one byte a minute is stopped.
@@ -216,7 +219,7 @@ def download(
     *,
     root: Path,
     max_bytes: int,
-    retries: int = 3,
+    retries: int | None = None,
     expected_sha256: str | None = None,
     allow_local_http: bool = False,
     timeout_s: float = 60,
@@ -239,6 +242,12 @@ def download(
     that is stopped deletes them.
     """
     check_url(url, allow_local_http)
+    if retries is None:
+        # 2026-12-19: the statewide download reads thousands of files over hours and
+        # one failed file stops its whole layer, so there a host that is away for a
+        # minute or two is waited for (1, 2, 4, 8, 16, 30, 30, 30 s). A caller that
+        # names its own retries keeps them on every machine.
+        retries = SERVER_RETRIES if statewide() else RETRIES
     if max_bytes <= 0 or retries < 0:
         raise ValueError("max_bytes must be positive and retries not negative")
     if deadline is None:

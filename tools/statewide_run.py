@@ -41,6 +41,7 @@ BENCHMARKS = (
 ALL_COUNTIES = tuple(range(11, 78))  # the 67 Florida DOR county numbers, 11 to 77
 STORE = "b2p.duckdb"
 ACTIVE = ("queued", "running")
+KILLED = "KILLED by signal"  # the last log line of a command the system killed
 _VENV = REPO / ".venv" / "bin"
 # The repository's own Python (uv sync makes it); the notebook kernel may be another.
 PY = str(_VENV / "python") if (_VENV / "python").exists() else sys.executable
@@ -157,6 +158,11 @@ def run(s: Settings, args: Sequence[str], log: str) -> bool:
             stderr=subprocess.STDOUT,
             check=False,
         )
+        if done.returncode < 0:
+            # 2026-12-19: a command the system killed (out of memory is signal 9)
+            # leaves no message of its own; the log's last line must say it.
+            out.write(f"\n{KILLED} {-done.returncode}: the system stopped this command"
+                      " (signal 9 is usually out of memory)\n")  # fmt: skip
     return done.returncode == 0
 
 
@@ -564,6 +570,12 @@ def fit(s: Settings) -> dict[str, Any]:
         outcome = list(
             ex.map(lambda a: stage_one(*a), enumerate(counties, 1))
         )  # one subprocess per county, so threads are enough
+    for n, (co, why) in enumerate(zip(counties, outcome, strict=True)):
+        if why and KILLED in why:
+            # 2026-12-19: killed while other counties shared the memory; alone it
+            # has the whole machine. A second kill leaves it out, with that reason.
+            say(f"{co} {name_of(co)}: stopped by the system; trying it again alone...")
+            outcome[n] = stage_one(n + 1, co)
     passed: list[int] = []
     for co, why in zip(counties, outcome, strict=True):
         if why is None:
@@ -621,6 +633,10 @@ def fit(s: Settings) -> dict[str, Any]:
 
         with ThreadPoolExecutor(max_workers=workers) as ex:
             got = list(ex.map(stage_two, passed))
+        for n, (co, why) in enumerate(zip(passed, got, strict=True)):
+            if why and KILLED in why:  # as at stage 1: once more, alone
+                say(f"{co} {name_of(co)}: stopped by the system; trying it again...")
+                got[n] = stage_two(co)
         failed = {co: why for co, why in zip(passed, got, strict=True) if why}
         if not failed:
             break
@@ -936,6 +952,9 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
             except StepFailed as err:  # 2026-12-03: the next project still runs
                 results["failed"][pid] = str(err)
                 say(f"{pid}: FAILED, the next project goes on: {str(err)[:300]}")
+            # 2026-12-19: written after every bill, so a run that is stopped later
+            # (the machine, the notebook) keeps the bills it already published.
+            _write_json(s.work / "runs.json", results)
     finally:
         api.terminate()
         try:
@@ -1102,6 +1121,13 @@ def write_json(s: Settings) -> Path:
     else:
         say(f"Step 7 OK: {len(files)} JSON files ({size / 1e6:.1f} MB) in {out}.")
         say("COMPLETE: every bill and the five benchmarks on every fitted county.")
+        left_out = summary["refused_counties"]
+        if left_out:
+            names = ", ".join(str(v.get("county")) for v in left_out.values())
+            say(
+                f"LEFT OUT of the fit: {len(left_out)} counties ({names}); they have "
+                "no results. The reasons are in refused_counties.json."
+            )
         say(f"Send this one file to the Bill2Parcel team: {zpath}")
     return zpath
 

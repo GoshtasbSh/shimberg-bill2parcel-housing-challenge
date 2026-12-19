@@ -306,3 +306,33 @@ def test_snapshot_rows_sum_all_parquet_files(tmp_path: Path) -> None:
     snap = snapshot_of(tmp_path, DAY)
     assert snap.rows == 8
     assert snap.date == DAY
+
+
+def test_the_statewide_server_waits_longer_for_a_host_that_is_away(
+    server: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-19: one failed file stops its whole layer in the statewide download
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    server["fail_first"] = 6
+    got = fetch(server, tmp_path)
+    assert len(server["seen"]) == 7
+    assert got.path.read_bytes() == BODY
+
+
+def test_off_the_server_the_retry_limit_is_the_one_given(
+    server: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("B2P_STATEWIDE", raising=False)
+    server["fail_first"] = 6
+    with pytest.raises(DownloadError, match="4 attempts"):
+        fetch(server, tmp_path)
+    assert dl.SERVER_RETRIES == 8
+
+
+def test_on_the_server_a_caller_keeps_the_retries_it_names(
+    server: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    server["fail_first"] = 6
+    with pytest.raises(DownloadError, match="2 attempts"):
+        fetch(server, tmp_path, retries=1)

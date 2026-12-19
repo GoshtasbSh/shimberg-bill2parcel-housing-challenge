@@ -14,10 +14,20 @@ from typing import Any
 
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.arcgis import KEPT, count, features_to_table, layer_info, query_features
-from b2p.download import data_dir, is_loopback_url, snapshot_of
+from b2p.arcgis import (
+    KEPT,
+    MAX_TOTAL_BYTES,
+    MAX_WKB_BYTES,
+    count,
+    features_to_table,
+    layer_info,
+    query_features,
+)
+from b2p.download import DownloadError, data_dir, is_loopback_url, snapshot_of
+from b2p.fetch_scope import file_cap, statewide
 from b2p.manifests import Snapshot
 from b2p.rules import read_yaml
+from b2p.transport import DeadlinePassed, TooLarge
 
 DEFAULT_LAYER = (
     "https://cancer.at.geoplan.ufl.edu/arcgis/rest/services/est/"
@@ -44,6 +54,19 @@ CLASSES = frozenset(
     }
 )
 FIELDS = ["FLU_ID", "JURISDICT", "COUNTY", "FLU_L2", "FLU_L2_DESC", "RES", "FLUHORIZON"]
+# On the statewide server only (B2P_STATEWIDE=1). Measured 2026-12-19 before the first
+# statewide run: Orange County's 18,713 polygons are about 475 MB of GeoJSON (Clay's
+# 3,451 are 70 MB, with 27 MB of shapes), and one 2,000-feature page of Orange passes
+# the 100 MB page cap, so the one-county caps of b2p.arcgis (250 MB of pages, 100 MB
+# of shapes, 600 s) refuse the largest counties and, with them, the whole layer.
+# There a county is read in 250-feature pages with no total cap (file_cap, the team
+# lead's 2026-12-06 rule for a per-county file) and these time and repair limits.
+# The same polygons are stored either way; off the server nothing changes.
+SERVER_PAGE = 250
+SERVER_SECONDS = 6 * 3600.0  # one county, all pages
+SERVER_REPAIR_SECONDS = 1800.0
+SERVER_REPAIR_BYTES = 16_000_000_000
+SERVER_TRIES = 3  # reads of one county before the layer fails
 # DOR county numbers 11 to 77 in the order of the 2026 NAL Users Guide (Field 1, p. 2),
 # spelled as the FLU_L2_2020 COUNTY field spells them (read 2026-10-04).
 COUNTY_NAMES = dict(
@@ -202,7 +225,7 @@ def _county_table(layer: str, co_no: int, lookup: dict[str, Any], local: bool) -
     name = COUNTY_NAMES[co_no]
     where = f"COUNTY LIKE '%{name}%'"  # also matches shared rows like 'GILCHRIST, LEVY'
     feats = query_features(
-        layer, where, FIELDS, root=data_dir(), allow_local_http=local
+        layer, where, FIELDS, root=data_dir(), allow_local_http=local, **_server_caps()
     )
     if not feats:
         raise ValueError(f"no FLU polygons match {where} for {name}{KEPT}")
@@ -217,6 +240,37 @@ def _county_table(layer: str, co_no: int, lookup: dict[str, Any], local: bool) -
     columns["confidence"] = pa.array([r["confidence"] for r in rows], pa.float64())
     columns["geometry"] = table.column("geometry")
     return pa.table(columns).sort_by("objectid")
+
+
+def _county_read(layer: str, co_no: int, lookup: dict[str, Any], local: bool) -> Any:
+    """_county_table; on the statewide server a county whose download failed is read
+    again (SERVER_TRIES in all) before the layer fails, because a failed layer starts
+    again at its first county. Off the server: one try, as before."""
+    tries = SERVER_TRIES if statewide() else 1
+    for left in range(tries - 1, -1, -1):
+        try:
+            return _county_table(layer, co_no, lookup, local)
+        except DownloadError as err:
+            # too large or out of time is not a passing fault: no second read
+            if not left or isinstance(err, TooLarge | DeadlinePassed):
+                raise
+    raise AssertionError("unreachable")
+
+
+def _server_caps() -> dict[str, Any]:
+    """The query limits of one county: none here (the b2p.arcgis caps), the larger
+    ones above on the statewide server."""
+    if not statewide():
+        return {}
+    return {
+        "page_size": SERVER_PAGE,
+        "max_seconds": SERVER_SECONDS,
+        "max_total_bytes": file_cap(MAX_TOTAL_BYTES),
+        "max_wkb_bytes": file_cap(MAX_WKB_BYTES),
+        "repair_seconds": SERVER_REPAIR_SECONDS,
+        "max_repair_bytes": SERVER_REPAIR_BYTES,
+        "shrink_pages": True,
+    }
 
 
 def _release_date(layer: str, local: bool) -> dt.date:
@@ -245,7 +299,7 @@ def fetch(out_dir: Path, counties: list[int] | None = None) -> Snapshot:
     date = info["lastEditDate"] or _release_date(layer, local)
     for n in numbers:  # one county in memory; a failure leaves out_dir for the registry
         part = out_dir / f"co_no={n:02d}" / "part.parquet"
-        table = _county_table(layer, n, lookup, local)
+        table = _county_read(layer, n, lookup, local)
         part.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, part)
     return snapshot_of(out_dir, date)

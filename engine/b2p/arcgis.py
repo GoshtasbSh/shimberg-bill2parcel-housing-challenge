@@ -25,7 +25,13 @@ import shapely  # type: ignore[import-untyped]
 import shapely.errors  # type: ignore[import-untyped]
 import shapely.geometry  # type: ignore[import-untyped]
 
-from b2p.download import DeadlinePassed, TooLarge, download, safe_child
+from b2p.download import (
+    DeadlinePassed,
+    DownloadError,
+    TooLarge,
+    download,
+    safe_child,
+)
 
 MAX_PAGE_BYTES = 100_000_000  # the data rule: no single download over 100 MB
 # Chosen caps, measured 2026-10-09: the 3,391 Alachua NFHL zones as GeoJSON are
@@ -49,6 +55,11 @@ MAX_SECONDS = 600.0  # one query, all pages (a builder limit, not a measured tim
 REPAIR_SECONDS = 30.0
 MAX_REPAIR_BYTES = 1_000_000_000
 REPAIR_POLL = 0.05
+# shrink_pages (query_features): retries of a page that can still be halved, good pages
+# before a halved page doubles again, and pages allowed past one feature a page
+SHRINK_RETRIES = 1
+SHRINK_HOLD = 4
+SHRINK_SPARE_PAGES = 64
 _PLAIN = (str, int, float, bool)
 _FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KEPT = "; the old data is kept"
@@ -73,6 +84,7 @@ def _get_json(
     allow_local_http: bool,
     max_bytes: int = MAX_INFO_BYTES,
     deadline: float | None = None,
+    retries: int | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Return url?params as JSON and its byte count, downloaded into root/tmp and
     deleted (part file too on failure); refuse errors and MAX_JSON_TOKENS tokens."""
@@ -80,7 +92,8 @@ def _get_json(
     try:
         got = download(f"{url}?{urlencode(params)}", dest, root=root,
                        max_bytes=max_bytes, allow_local_http=allow_local_http,
-                       accept="application/json", deadline=deadline)  # fmt: skip
+                       accept="application/json", deadline=deadline,
+                       retries=retries)  # fmt: skip
     except BaseException:
         dest.unlink(missing_ok=True)
         dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
@@ -219,6 +232,10 @@ def query_features(
     repair_method: str = "linework",
     geometry: bool = True,
     filters: dict[str, str] | None = None,
+    max_wkb_bytes: int | None = None,
+    repair_seconds: float | None = None,
+    max_repair_bytes: int | None = None,
+    shrink_pages: bool = False,
 ) -> list[dict[str, Any]]:
     """Return every feature matching where as dicts of properties and WKB geometry
     (None for none), ordered by object id, in pages of page_size (default the layer
@@ -233,6 +250,12 @@ def query_features(
     Invalid shapes come back repaired by make_valid with repair_method (_repair).
     filters adds spatial filter parameters (geometry, geometryType, inSR, spatialRel;
     Session V22, the NTAD stops envelope) to the count and every page.
+    max_wkb_bytes, repair_seconds and max_repair_bytes are the module caps when None; a
+    layer raises them only on the statewide server (2026-12-19, zoning-proxy).
+    shrink_pages (the same date and layer): a page that fails or is refused is asked
+    again with half as many features, down to 1, and the page grows back after
+    SHRINK_HOLD good pages. Measured: 62 Orange County land-use polygons are about
+    240 MB of GeoJSON and the host answers HTTP 500 for that page, 200 for its halves.
     """
     if not out_fields or not all(_FIELD.fullmatch(name) for name in out_fields):
         raise ValueError(f"refusing field names {out_fields!r}: plain only")
@@ -261,7 +284,12 @@ def query_features(
             raise ValueError(
                 f"{total:,} features match, over max_features {max_features}"
             )
-        limits = _Limits(layer_url, total, size, deadline, max_total_bytes)
+        limits = _Limits(
+            layer_url, total, size, deadline, max_total_bytes, max_wkb_bytes
+        )
+        if shrink_pages:
+            limits.max_pages = total + SHRINK_SPARE_PAGES
+        ask, good = size, 0
         keep = [*dict.fromkeys([*out_fields, oid])]
         features: list[dict[str, Any]] = []
         body: dict[str, Any] = {}
@@ -272,24 +300,45 @@ def query_features(
                 "outFields": ",".join(keep),
                 "orderByFields": f"{oid} ASC",
                 "resultOffset": str(len(features)),
-                "resultRecordCount": str(size),
+                "resultRecordCount": str(ask),
                 "outSR": str(out_sr),
                 "returnGeometry": "true" if geometry else "false",
                 "f": "geojson",
             }
-            body = limits.page(layer_url + "/query", params, root, local)
+            try:
+                body = limits.page(
+                    layer_url + "/query",
+                    params,
+                    root,
+                    local,
+                    SHRINK_RETRIES if shrink_pages and ask > 1 else None,
+                )
+            except DeadlinePassed:
+                raise
+            except (DownloadError, ValueError):
+                if not shrink_pages or ask == 1:
+                    raise
+                ask, good = ask // 2, 0
+                continue
             page = body.get("features")
             if not isinstance(page, list) or not all(isinstance(f, dict) for f in page):
                 raise ValueError(f"{layer_url} answered a page without a features list")
             if not page:
                 break
-            limits.check_short(len(page), len(features) + len(page), _exceeded(body))
+            limits.check_short(
+                len(page), len(features) + len(page), _exceeded(body), ask
+            )
             features.extend(limits.kept(_compact(layer_url, page, set(keep), oid)))
+            good += 1
+            if ask < size and good >= SHRINK_HOLD:
+                ask, good = min(size, ask * 2), 0
     except DeadlinePassed as exc:
         raise ValueError(f"{layer_url}: over max_seconds {max_seconds}{KEPT}") from exc
     _check_complete(layer_url, features, body, oid, total)
-    seconds = min(REPAIR_SECONDS, deadline - time.monotonic())
-    _repair(layer_url, features, repair_method, seconds)
+    if repair_seconds is None:
+        repair_seconds = REPAIR_SECONDS
+    seconds = min(repair_seconds, deadline - time.monotonic())
+    _repair(layer_url, features, repair_method, seconds, max_repair_bytes)
     return features
 
 
@@ -313,21 +362,29 @@ def _repair_child(send: Connection, wkbs: list[bytes | None], method: str) -> No
         send.send(("error", str(exc)))
 
 
-def _over_limit(child: psutil.Process, end: float, seconds: float) -> str | None:
+def _over_limit(
+    child: psutil.Process, end: float, seconds: float, max_bytes: int | None = None
+) -> str | None:
     """Say how the repair child passed its memory cap or its time, else None."""
     try:
         used = int(child.memory_info().rss)
     except psutil.Error:  # it has just ended; its answer is in the pipe
         used = 0
-    if used > MAX_REPAIR_BYTES:
-        return f"used {used:,} bytes, over the {MAX_REPAIR_BYTES:,} byte memory cap"
+    if max_bytes is None:
+        max_bytes = MAX_REPAIR_BYTES
+    if used > max_bytes:
+        return f"used {used:,} bytes, over the {max_bytes:,} byte memory cap"
     if time.monotonic() >= end:
         return f"took over {max(seconds, 0):.0f} s"
     return None
 
 
 def _repair(
-    url: str, features: list[dict[str, Any]], method: str, seconds: float
+    url: str,
+    features: list[dict[str, Any]],
+    method: str,
+    seconds: float,
+    max_bytes: int | None = None,
 ) -> None:
     """Replace each invalid geometry with its make_valid repair, tested and repaired in
     a child process killed after seconds or past MAX_REPAIR_BYTES; refuse the layer
@@ -345,7 +402,7 @@ def _repair(
     try:
         watched = psutil.Process(child.pid)
         while not recv.poll(max(min(REPAIR_POLL, end - time.monotonic()), 0)):
-            if over := _over_limit(watched, end, seconds):
+            if over := _over_limit(watched, end, seconds, max_bytes):
                 raise ValueError(
                     f"{url}: checking and repairing {n:,} geometries {over}{KEPT}"
                 )
@@ -395,15 +452,27 @@ class _Limits:
     """The page count, time and byte limits of one query_features call."""
 
     def __init__(
-        self, url: str, total: int, size: int, deadline: float, max_bytes: int
+        self,
+        url: str,
+        total: int,
+        size: int,
+        deadline: float,
+        max_bytes: int,
+        max_wkb: int | None = None,
     ) -> None:
         self.url, self.total, self.size = url, total, size
+        self.max_wkb = MAX_WKB_BYTES if max_wkb is None else max_wkb
         self.max_pages, self.pages = math.ceil(total / size) + 2, 0
         self.deadline, self.max_bytes, self.used = deadline, max_bytes, 0
         self.wkb_bytes = 0
 
     def page(
-        self, url: str, params: dict[str, str], root: Path, local: bool
+        self,
+        url: str,
+        params: dict[str, str],
+        root: Path,
+        local: bool,
+        retries: int | None = None,
     ) -> dict[str, Any]:
         """Return one page's JSON within the pages, bytes and time still left."""
         if self.pages >= self.max_pages:
@@ -420,7 +489,13 @@ class _Limits:
             raise ValueError(over)
         try:
             body, size = _get_json(
-                url, params, root, local, min(MAX_PAGE_BYTES, left), self.deadline
+                url,
+                params,
+                root,
+                local,
+                min(MAX_PAGE_BYTES, left),
+                self.deadline,
+                retries,
             )
         except TooLarge as exc:
             if left >= MAX_PAGE_BYTES:
@@ -432,23 +507,26 @@ class _Limits:
     def kept(self, features: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Return features once their WKB is added to the total; refuse past the cap."""
         self.wkb_bytes += sum(len(f["geometry"] or b"") for f in features)
-        if self.wkb_bytes > MAX_WKB_BYTES:
+        if self.wkb_bytes > self.max_wkb:
             raise ValueError(
-                f"{self.url}: shapes pass the {MAX_WKB_BYTES:,} byte WKB budget{KEPT}"
+                f"{self.url}: shapes pass the {self.max_wkb:,} byte WKB budget{KEPT}"
             )
         return features
 
-    def check_short(self, got: int, read: int, exceeded: bool) -> None:
+    def check_short(
+        self, got: int, read: int, exceeded: bool, asked: int | None = None
+    ) -> None:
         """Raise on a page longer than asked for or than the features left, or short
         before the end without exceededTransferLimit."""
-        if got > self.size or read > self.total:
+        size = self.size if asked is None else asked
+        if got > size or read > self.total:
             raise ValueError(
-                f"{self.url}: a page held {got} features, more than the {self.size} "
+                f"{self.url}: a page held {got} features, more than the {size} "
                 f"asked for or the {self.total:,} that match{KEPT}"
             )
-        if got < self.size and read < self.total and not exceeded:
+        if got < size and read < self.total and not exceeded:
             raise ValueError(
-                f"{self.url}: a page held {got} features, fewer than {self.size}, "
+                f"{self.url}: a page held {got} features, fewer than {size}, "
                 f"at {read:,} of {self.total:,} without exceededTransferLimit{KEPT}"
             )
 
