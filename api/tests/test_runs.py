@@ -990,6 +990,7 @@ def test_a_run_child_sees_the_base_env_and_the_engine_settings(
         "B2P_DUCKDB_MEMORY_LIMIT": "1GB",
         "B2P_DUCKDB_THREADS": "2",
         "B2P_PARCELS_PER_CHUNK": "50000",
+        "B2P_COUNTIES_PER_CHUNK": "1",
     }
     for name, value in engine.items():
         monkeypatch.setenv(name, value)

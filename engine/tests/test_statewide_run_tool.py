@@ -515,3 +515,42 @@ def test_runs_json_is_written_after_every_bill(
         sw.run_projects(s)
     kept = json.loads((s.work / "runs.json").read_text())
     assert kept["counties"] == [11] and kept["runs"]["a-bill"]["run_id"] == "r1"
+
+
+@pytest.mark.parametrize("named", [None, "3"])
+def test_the_runs_take_one_county_per_chunk_unless_the_person_set_a_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str | None
+) -> None:
+    # 2026-12-19: a chunk's lots are all in memory at once; four large counties
+    # together pass the run cap of a 64 GB server, one county alone does not.
+    sw = _tool()
+    s = sw.Settings(work=tmp_path / "work", workspace=tmp_path / "ws", counties=[11])
+    (s.workspace / "projects" / "a-bill").mkdir(parents=True)
+    (s.workspace / "projects" / "a-bill" / "project.json").write_text("{}")
+    seen: dict[str, str] = {}
+
+    class Api:
+        def terminate(self) -> None: ...
+        def wait(self, _t: float) -> int:
+            return 0
+
+    def popen(*_a: Any, **kw: Any) -> Api:
+        seen.update(kw["env"])
+        return Api()
+
+    if named is None:
+        monkeypatch.delenv("B2P_COUNTIES_PER_CHUNK", raising=False)
+    else:
+        monkeypatch.setenv("B2P_COUNTIES_PER_CHUNK", named)
+    monkeypatch.setattr(sw, "dirty_files", lambda: [])
+    monkeypatch.setattr(sw, "fitted_counties", lambda: [11])
+    monkeypatch.setattr(sw.subprocess, "Popen", popen)
+    monkeypatch.setattr(sw, "_wait_api", lambda *_: None)
+    monkeypatch.setattr(
+        sw, "_run_one",
+        lambda _s, _pid, _counties, bench: {
+            "run_id": "r1", "minutes": 1.0, "benchmarks": bench, "jobs": [],
+        },
+    )  # fmt: skip
+    sw.run_projects(s)
+    assert seen["B2P_COUNTIES_PER_CHUNK"] == (named or "1")

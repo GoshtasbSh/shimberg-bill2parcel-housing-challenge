@@ -376,3 +376,47 @@ def test_a_state_pack_edit_makes_a_new_run_and_the_same_bytes_reuse_it(
     assert edited.name != first.name
     roles = {i.role for i in load_run_manifest(edited / "manifest.json").inputs}
     assert "state_pack" in roles
+
+
+# 2026-12-19 (statewide readiness): B2P_COUNTIES_PER_CHUNK is the machine's memory
+# setting for the counties per chunk; the run records the size it used.
+
+
+def test_the_machine_setting_gives_the_counties_per_chunk_and_the_same_results(
+    data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own = write_illustrative_assumptions(in_data(data, tmp_path, "own.yaml"))
+
+    def two_counties(out: str, **kw: int) -> Path:
+        return run_simulation(
+            [11, 12], ["adu-benchmark", "fees-benchmark"], tmp_path / out,
+            draws=DRAWS, seed=7, data=data, assumptions=own, **kw,
+        )  # fmt: skip
+
+    together = two_counties("together", chunk=2)
+    monkeypatch.setenv("B2P_COUNTIES_PER_CHUNK", "1")
+    apart = two_counties("apart")
+    named = two_counties("named", chunk=2)  # the caller's size wins
+    monkeypatch.delenv("B2P_COUNTIES_PER_CHUNK")
+
+    def size(folder: Path) -> object:
+        manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
+        return manifest["counties_per_chunk"]
+
+    assert (size(together), size(apart), size(named)) == (2, 1, 2)
+    assert named.name == together.name and apart.name != together.name
+    for name in ("state.json", "counties.json"):
+        assert (apart / name).read_bytes() == (together / name).read_bytes(), name
+    report = reproduce(apart / "manifest.json", data)  # the setting is not needed
+    assert report.mismatched == [] and report.matches
+
+
+@pytest.mark.parametrize("text", ["0", "-1", "1.5", "four", "٣"])
+def test_a_bad_counties_per_chunk_setting_is_refused_by_name(text: str) -> None:
+    from b2p.runs import env_counties_per_chunk
+
+    with pytest.raises(ValueError, match="B2P_COUNTIES_PER_CHUNK"):
+        env_counties_per_chunk({"B2P_COUNTIES_PER_CHUNK": text})
+    assert env_counties_per_chunk({"B2P_COUNTIES_PER_CHUNK": " 3 "}) == 3
+    assert env_counties_per_chunk({"B2P_COUNTIES_PER_CHUNK": " "}) is None
+    assert env_counties_per_chunk({}) is None

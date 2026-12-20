@@ -47,6 +47,7 @@ ENGINE_ENV = (
     "B2P_DUCKDB_MEMORY_LIMIT",
     "B2P_DUCKDB_THREADS",
     "B2P_PARCELS_PER_CHUNK",
+    "B2P_COUNTIES_PER_CHUNK",  # 2026-12-19: a memory setting, as the line above
     "B2P_WORKSPACE",
 )
 # Session V05c (A1-2): a deny step after the allowlists, so a model variable or a name

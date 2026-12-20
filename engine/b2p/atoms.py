@@ -703,37 +703,11 @@ def run_atoms(
     block = run.get("financing")
     finance = None if block is None else FinanceTerms.from_report(block)
     sides = run_sides(run_folder, run)
-    parts: list[tuple[Any, ...]] = []
-    patterns: dict[str, int] = {"": 0}
-    lots: dict[tuple[str, str], int] = {}
-    missing: dict[tuple[str, str], int] = {}
-    rdev_parts: list[RDevTerms | None] = []
-    splits: list[Any] = []
-    for s_i, (scenario, side, path) in enumerate(sides):
-        fin, units, sale, valid, eff, adu, text, miss, split = _side_lots(
-            path, side, n, finance, ids
-        )
-        rdev_parts.append(_side_rdev(run_folder / scenario, path, side, n, valid, adu))
-        code = pattern_codes(text, patterns)
-        splits.append(split)
-        key = np.stack(
-            [np.full(n, s_i), county, cell, code, fees.area, transit], axis=1
-        ).astype(np.int64)
-        parts.append((key, eff, county, fin, units, sale, valid, adu))
-        lots[(scenario, side)] = n
-        missing[(scenario, side)] = miss
-    cat = [np.concatenate([p[i] for p in parts]) for i in range(7)]
-    adu = Adu(*(np.concatenate([p[7][i] for p in parts]) for i in range(4)))
-    split = None
-    if all(x is not None for x in splits):
-        split = (
-            np.concatenate([x[0] for x in splits]),
-            np.concatenate([x[1] for x in splits]),
-        )
-    atoms, rows, per_atom = keyed_atoms_split(
-        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu, finance, group,
-        _cat_rdev(rdev_parts, [p[6] for p in parts]), split,
-    )  # fmt: skip
+    ctx = _SideContext(run_folder, sides, n, finance, ids, county, cell, fees, transit)
+    made = _atoms_side_by_side(ctx) if group else None
+    if made is None:
+        made = _atoms_all_sides(ctx, group)
+    atoms, rows, lots, missing, patterns, per_atom, lot = made
     text_of = {v: t for t, v in patterns.items()}
     keys = [
         RowKey(
@@ -747,15 +721,160 @@ def run_atoms(
         )
         for r in rows
     ]
-    lot = None
-    if not group:
-        _, inverse = np.unique(cat[0], axis=0, return_inverse=True)
-        lot = atom_order(inverse.reshape(-1))
     return AtomSet(
         atoms, keys, lots, missing, lot,
         split=None if per_atom is None else per_atom[0],
         adu_split=None if per_atom is None else per_atom[1],
     )  # fmt: skip
+
+
+@dataclass(frozen=True)
+class _SideContext:
+    """What run_atoms knows before it reads a side file."""
+
+    run_folder: Path
+    sides: list[tuple[str, str, Path]]
+    n: int
+    finance: FinanceTerms | None
+    ids: pa.Array
+    county: Array
+    cell: Array
+    fees: Any
+    transit: Array
+
+
+_Made = tuple[
+    Atoms, Array, dict[tuple[str, str], int], dict[tuple[str, str], int],
+    dict[str, int], tuple[Array, Array] | None, Array | None,
+]  # fmt: skip
+
+
+def _one_side(
+    ctx: _SideContext, s_i: int, patterns: dict[str, int]
+) -> tuple[tuple[Any, ...], RDevTerms | None, Any, int]:
+    """Read side s_i: its keyed_atoms_split inputs (key, millage, county, slot fin,
+    units, for-sale, valid, ADU), its r_dev terms, its split terms and its count of
+    missing_inputs slots. New rule patterns are added to patterns."""
+    scenario, side, path = ctx.sides[s_i]
+    n = ctx.n
+    fin, units, sale, valid, eff, adu, text, miss, split = _side_lots(
+        path, side, n, ctx.finance, ctx.ids
+    )
+    rdev = _side_rdev(ctx.run_folder / scenario, path, side, n, valid, adu)
+    code = pattern_codes(text, patterns)
+    key = np.stack(
+        [np.full(n, s_i), ctx.county, ctx.cell, code, ctx.fees.area, ctx.transit],
+        axis=1,
+    ).astype(np.int64)
+    return (key, eff, ctx.county, fin, units, sale, valid, adu), rdev, split, miss
+
+
+def _atoms_all_sides(ctx: _SideContext, group: bool) -> _Made:
+    """The atoms of every side, grouped (or kept one per lot) in one pass over all
+    the sides' lots at once: the way run_atoms always worked, kept for group False
+    and for a run whose sides do not all carry split cost terms."""
+    parts: list[tuple[Any, ...]] = []
+    patterns: dict[str, int] = {"": 0}
+    lots: dict[tuple[str, str], int] = {}
+    missing: dict[tuple[str, str], int] = {}
+    rdev_parts: list[RDevTerms | None] = []
+    splits: list[Any] = []
+    for s_i, (scenario, side, _) in enumerate(ctx.sides):
+        part, rdev, split, miss = _one_side(ctx, s_i, patterns)
+        rdev_parts.append(rdev)
+        splits.append(split)
+        parts.append(part)
+        lots[(scenario, side)] = ctx.n
+        missing[(scenario, side)] = miss
+    cat = [np.concatenate([p[i] for p in parts]) for i in range(7)]
+    adu = Adu(*(np.concatenate([p[7][i] for p in parts]) for i in range(4)))
+    split = None
+    if all(x is not None for x in splits):
+        split = (
+            np.concatenate([x[0] for x in splits]),
+            np.concatenate([x[1] for x in splits]),
+        )
+    atoms, rows, per_atom = keyed_atoms_split(
+        cat[0], cat[1], cat[2], cat[3], cat[4], cat[5], cat[6], adu, ctx.finance,
+        group, _cat_rdev(rdev_parts, [p[6] for p in parts]), split,
+    )  # fmt: skip
+    lot = None
+    if not group:
+        _, inverse = np.unique(cat[0], axis=0, return_inverse=True)
+        lot = atom_order(inverse.reshape(-1))
+    return atoms, rows, lots, missing, patterns, per_atom, lot
+
+
+def _atoms_side_by_side(ctx: _SideContext) -> _Made | None:
+    """The grouped atoms of _atoms_all_sides(ctx, True), made one side at a time, so
+    only one side's lots are in memory beside the grouped atoms (2026-12-19: with
+    the five benchmarks a run has about ten sides, and all of them at once took
+    about 45 KB per parcel, over the statewide server's memory for a large county).
+
+    The same atoms, value for value: a row key starts with the side, so the sorted
+    row keys are the sides' sorted keys one after the other and no atom holds lots
+    of two sides; merged atoms keep the order of first appearance; the split terms
+    only ever divide a group; and the r_dev terms of a side without them are the
+    zeros _cat_rdev writes. None when some side, but not every side, lacks split
+    terms (then no atom is split by them, which only the one pass can do)."""
+    patterns: dict[str, int] = {"": 0}
+    lots: dict[tuple[str, str], int] = {}
+    missing: dict[tuple[str, str], int] = {}
+    made: list[tuple[Atoms, Array, tuple[Array, Array] | None]] = []
+    has_split: bool | None = None
+    for s_i, (scenario, side, _) in enumerate(ctx.sides):
+        part, rdev, split, miss = _one_side(ctx, s_i, patterns)
+        if has_split is None:
+            has_split = split is not None
+        elif has_split != (split is not None):
+            return None
+        key, eff, county, fin, units, sale, valid, adu = part
+        made.append(
+            keyed_atoms_split(
+                key, eff, county, fin, units, sale, valid, adu, ctx.finance, True,
+                rdev, split,
+            )
+        )  # fmt: skip
+        del part, key, eff, fin, units, sale, valid, adu, rdev, split
+        lots[(scenario, side)] = ctx.n
+        missing[(scenario, side)] = miss
+    atoms, rows = _join_sides([(a, r) for a, r, _ in made])
+    per_atom = None
+    if has_split:
+        per_atom = (
+            np.concatenate([p[0] for _, _, p in made if p is not None]),
+            np.concatenate([p[1] for _, _, p in made if p is not None]),
+        )
+    return atoms, rows, lots, missing, patterns, per_atom, None
+
+
+def _join_sides(made: list[tuple[Atoms, Array]]) -> tuple[Atoms, Array]:
+    """One Atoms and its row keys from the sides' grouped atoms, in side order: each
+    side's rows follow the rows of the sides before it."""
+    starts = np.cumsum([0, *(a.n_rows for a, _ in made)])
+    parts = [a for a, _ in made]
+
+    def cat(name: str) -> Array:
+        return np.concatenate([np.asarray(getattr(a, name)) for a in parts])
+
+    adus = [a.adu for a in parts]
+    adu = None
+    if all(x is not None for x in adus):
+        adu = Adu(*(np.concatenate([x[i] for x in adus if x is not None])
+                    for i in range(4)))  # fmt: skip
+    rdev = _cat_rdev([a.rdev for a in parts], [np.asarray(a.valid) for a in parts])
+    atoms = Atoms(
+        row=np.concatenate(
+            [np.asarray(a.row) + int(start)
+             for a, start in zip(parts, starts, strict=False)]
+        ),  # fmt: skip
+        n_rows=int(starts[-1]),
+        county=cat("county"), parcels=cat("parcels"), millage=cat("millage"),
+        fin=cat("fin"), carry=cat("carry"), cap=cat("cap"), units=cat("units"),
+        cls=cat("cls"), group=cat("group"), for_sale=cat("for_sale"),
+        valid=cat("valid"), tau=parts[0].tau, adu=adu, rdev=rdev,
+    )  # fmt: skip
+    return atoms, np.concatenate([r for _, r in made])
 
 
 def run_sides(run_folder: Path, run: Mapping[str, Any]) -> list[tuple[str, str, Path]]:

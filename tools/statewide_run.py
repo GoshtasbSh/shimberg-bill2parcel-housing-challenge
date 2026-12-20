@@ -916,6 +916,12 @@ def run_projects(s: Settings, ids: Sequence[str] | None = None) -> dict[str, Any
     # county is not stopped; the cap only limits, it never changes a number.
     phys_mb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**20
     env.setdefault("B2P_CHILD_MEM_MB", str(max(6186, phys_mb * 3 // 4)))
+    # One county per chunk (2026-12-19): a chunk's lots are all in memory at once, and
+    # a bill with the five benchmarks took about 39 KB per parcel (measured on Clay,
+    # Leon and Liberty), so four large counties together pass the cap above on a 64 GB
+    # server while the largest county alone (Broward, 766,819 parcels) does not. The
+    # results are the same at any size; the run's manifest records the size it used.
+    env.setdefault("B2P_COUNTIES_PER_CHUNK", "1")
     # The fit's larger DuckDB share (Settings.env) is not for the runs: the run child
     # keeps the engine's own cap unless the person set one (2026-12-06, Broward).
     if "B2P_DUCKDB_MEMORY_LIMIT" not in os.environ:

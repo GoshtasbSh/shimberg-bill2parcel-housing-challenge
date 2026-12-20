@@ -229,6 +229,7 @@ ENGINE_SETTINGS = {
     "B2P_DUCKDB_MEMORY_LIMIT": "1GB",
     "B2P_DUCKDB_THREADS": "2",
     "B2P_PARCELS_PER_CHUNK": "50000",
+    "B2P_COUNTIES_PER_CHUNK": "1",
     "B2P_WORKSPACE": "/planted/workspace",
 }
 

@@ -338,6 +338,28 @@ def _whole(value: object, name: str, least: int) -> int:
     return int(value)
 
 
+# 2026-12-19 (statewide readiness): the counties per chunk bound the run's memory (a
+# chunk's lots are all in memory at once: measured about 39 KB per parcel with the five
+# benchmarks), so a machine may set them lower than the assumption set does. The size
+# the run used is in its manifest (counties_per_chunk), which is what reproduce reads.
+COUNTIES_CHUNK_ENV = "B2P_COUNTIES_PER_CHUNK"
+
+
+def env_counties_per_chunk(env: Mapping[str, str] | None = None) -> int | None:
+    """Return B2P_COUNTIES_PER_CHUNK of env (default the process environment) as a
+    whole number of at least 1, or None when it is blank or unset. Another value
+    raises ValueError naming the variable."""
+    env = os.environ if env is None else env
+    text = env.get(COUNTIES_CHUNK_ENV, "").strip()
+    if not text:
+        return None
+    if not text.isascii() or not text.isdigit() or int(text) < 1:
+        raise ValueError(
+            f"{COUNTIES_CHUNK_ENV}={text!r} must be a whole number of at least 1"
+        )
+    return int(text)
+
+
 def run_settings(s: AssumptionSet) -> tuple[int, int]:
     """Return (simulation_horizon_years, simulation_counties_per_chunk) of the set."""
     values = {a.key: a.value for a in s.assumptions}
@@ -1394,7 +1416,8 @@ def _run_simulation(
     permits_authorized and the horizon 5.
 
     draws, seed and chunk default to simulation_draws, simulation_seed and
-    simulation_counties_per_chunk of the assumption set (default fl-2026q3.yaml); the
+    simulation_counties_per_chunk of the assumption set (default fl-2026q3.yaml), and
+    chunk to B2P_COUNTIES_PER_CHUNK before that (the machine's memory setting); the
     outcome metric is a run setting. The folder appears whole or not at all; an
     output path with a .. part is refused. Results JSON is canonical, so the same
     inputs give the same bytes. When <out>/<run_id> already exists (an earlier or a
@@ -1438,6 +1461,8 @@ def _run_simulation(
             s, _whole(yaml_draws if draws is None else draws, "draws", 1)
         )
         n_seed = _whole(yaml_seed if seed is None else seed, "seed", 0)
+        if chunk is None:  # the caller's size, else the machine's, else the set's
+            chunk = env_counties_per_chunk()
         size = _whole(yaml_chunk if chunk is None else chunk, "counties per chunk", 1)
         rule_paths = [rules_path(name).resolve() for name in scenarios]
         loaded = load_scenarios([str(p) for p in rule_paths])

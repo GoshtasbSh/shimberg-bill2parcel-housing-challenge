@@ -1317,7 +1317,9 @@ def _run_parser(sub: SubParsers) -> None:
     sim.add_argument("--metric", choices=METRICS, default="permits_authorized")
     sim.add_argument("--out", type=Path, default=Path("workspace/runs"))
     sim.add_argument(
-        "--chunk", type=int, help="counties per chunk; default: the assumption set's"
+        "--chunk",
+        type=int,
+        help="counties per chunk; default: B2P_COUNTIES_PER_CHUNK, else the set's",
     )
     sim.add_argument(
         "--assumptions", type=Path, help="assumption set file; default fl-2026q3.yaml"

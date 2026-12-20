@@ -5,6 +5,7 @@ atoms hold every lot of every side, that grouping changes no evaluated number an
 the cap decision. Every store and run here is synthetic. Session V17 made them.
 """
 
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -304,3 +305,174 @@ def test_the_atom_count_tool_judges_a_multi_county_run(
     )
     assert tool.main(["run"]) == 0
     assert "over_cap True layout per-county shards" in lines
+
+
+# 2026-12-19 (statewide readiness): run_atoms groups one side at a time, so a bill
+# with the five benchmarks fits the statewide server's memory. The atoms must be the
+# one pass's atoms, value for value.
+
+
+def same_arrays(a: object, b: object, name: str) -> None:
+    """a and b are the same value: None, a number, or arrays with the same type,
+    shape and bytes; a NamedTuple field by field."""
+    if a is None or b is None:
+        assert a is None and b is None, name
+    elif isinstance(a, tuple) and hasattr(a, "_fields"):
+        for f in a._fields:
+            same_arrays(getattr(a, f), getattr(b, f), f"{name}.{f}")
+    elif isinstance(a, int | float):
+        assert a == b, name
+    else:
+        x, y = np.asarray(a), np.asarray(b)
+        assert (x.dtype, x.shape) == (y.dtype, y.shape), name
+        assert x.tobytes() == y.tobytes(), name
+
+
+def same_atom_set(a: am.AtomSet, b: am.AtomSet) -> None:
+    for f in dataclasses.fields(a.atoms):
+        same_arrays(getattr(a.atoms, f.name), getattr(b.atoms, f.name), f.name)
+    assert a.rows == b.rows and a.lots == b.lots and a.missing == b.missing
+    same_arrays(a.split, b.split, "split")
+    same_arrays(a.adu_split, b.adu_split, "adu_split")
+    same_arrays(a.lot, b.lot, "lot")
+
+
+def one_pass_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(am, "_atoms_side_by_side", lambda ctx: None)
+
+
+def side_by_side_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(ctx: object, group: bool) -> None:
+        raise AssertionError("the one pass over every side ran")
+
+    monkeypatch.setattr(am, "_atoms_all_sides", refuse)
+
+
+def test_atoms_made_side_by_side_are_the_one_pass_atoms(
+    run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = planted(run, tmp_path)
+    with monkeypatch.context() as m:
+        one_pass_only(m)
+        old = am.run_atoms(run)
+    with monkeypatch.context() as m:
+        side_by_side_only(m)
+        new = am.run_atoms(run)
+    assert len(new.lots) >= 4 and new.atoms.size > len(new.lots)
+    assert new.split is not None
+    same_atom_set(old, new)
+
+
+def test_one_atom_per_lot_still_takes_the_one_pass(
+    run: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(ctx: object) -> None:
+        raise AssertionError("group False went side by side")
+
+    monkeypatch.setattr(am, "_atoms_side_by_side", refuse)
+    flat = am.run_atoms(run, group=False)
+    assert flat.lot is not None and flat.atoms.size == sum(flat.lots.values())
+
+
+def test_a_side_without_split_terms_sends_the_run_to_the_one_pass(
+    run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    copy = tmp_path / "mixed"
+    shutil.copytree(run, copy)
+    path = copy / "fees-benchmark" / "options.parquet"
+    t = pq.read_table(path)
+    pq.write_table(t.drop_columns(["cost_parking"]), path)
+    mixed = am.run_atoms(copy)
+    assert mixed.split is None and mixed.adu_split is None
+    with monkeypatch.context() as m:
+        one_pass_only(m)
+        same_atom_set(am.run_atoms(copy), mixed)
+
+
+def random_side(rng: np.random.Generator, n: int, side: int) -> dict[str, object]:
+    """n lots of one side drawn from 12 kinds of lot, so many lots share an atom;
+    "kind" is each lot's kind."""
+    m = 12
+    kind = rng.integers(0, m, n)
+    key = np.stack(
+        [np.full(m, side), *(rng.integers(0, 3, m) for _ in range(4))], axis=1
+    ).astype(np.int64)
+    return {
+        "kind": kind,
+        "key": key[kind],
+        "millage": rng.choice([17.0, 18.5], m)[kind],
+        "county": key[kind, 1].copy(),
+        "fin": rng.choice([1e5, 2e5], (m, K, NFIN))[kind],  # acquisition above 0
+        "units": rng.choice([1.0, 2.0, 4.0], (m, K))[kind],
+        "sale": (rng.random((m, K)) < 0.3)[kind],
+        "valid": (rng.random((m, K)) < 0.5)[kind],
+        "adu": Adu(
+            rng.choice([8e4, 9e4], (m, NFIN))[kind], np.zeros(n), np.ones(n),
+            (rng.random(m) < 0.6)[kind],
+        ),
+        # the split terms differ inside some kinds, so they divide groups
+        "split": (
+            rng.choice([0.0, 10.0], (m * 2, K, 3))[kind * 2 + rng.integers(0, 2, n)],
+            rng.choice([0.0, 5.0], (m, 3))[kind],
+        ),
+    }  # fmt: skip
+
+
+def random_rdev(rng: np.random.Generator, kind: np.ndarray) -> hazard.RDevTerms:
+    m, n = 12, kind.size
+    return hazard.RDevTerms(
+        base=rng.choice([0.0, 1.0, 2.0], (m, K))[kind],
+        fees=rng.choice([0.0, 3e3], (m, K))[kind],
+        review=rng.choice([0.0, 500.0], (m, K))[kind],
+        dep=(rng.random((m, K)) < 0.4)[kind],
+        cps=np.full(K, 28_000.0), rcls=np.zeros(K, np.int64),
+        adu_base=rng.choice([0.0, 1.0], m)[kind],
+        adu_fees=rng.choice([0.0, 1e3], m)[kind],
+        adu_review=rng.choice([0.0, 250.0], m)[kind],
+        adu_dep=(rng.random(m) < 0.4)[kind],
+        adu_cps=28_000.0, adu_rcls=0, adu_units=np.ones(n),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("with_rdev", [(False, False, False), (False, True, False),
+                                       (True, True, True)])  # fmt: skip
+def test_sides_grouped_one_by_one_join_into_the_one_pass_atoms(
+    seed: int, with_rdev: tuple[bool, ...]
+) -> None:
+    rng = np.random.default_rng(seed)
+    sides = [random_side(rng, n, i) for i, n in enumerate((400, 1, 250))]
+    rdevs = [random_rdev(rng, s["kind"]) if on else None  # type: ignore[arg-type]
+             for s, on in zip(sides, with_rdev, strict=True)]  # fmt: skip
+
+    def cat(name: str) -> np.ndarray:
+        return np.concatenate([s[name] for s in sides])  # type: ignore[arg-type]
+
+    adu = Adu(*(np.concatenate([s["adu"][i] for s in sides]) for i in range(4)))  # type: ignore[index]
+    split = (
+        np.concatenate([s["split"][0] for s in sides]),  # type: ignore[index]
+        np.concatenate([s["split"][1] for s in sides]),  # type: ignore[index]
+    )
+    whole, rows, per = am.keyed_atoms_split(
+        cat("key"), cat("millage"), cat("county"), cat("fin"), cat("units"),
+        cat("sale"), cat("valid"), adu, None, True,
+        am._cat_rdev(rdevs, [s["valid"] for s in sides]), split,  # type: ignore[misc]
+    )  # fmt: skip
+    made = [
+        am.keyed_atoms_split(
+            s["key"], s["millage"], s["county"], s["fin"], s["units"], s["sale"],  # type: ignore[arg-type]
+            s["valid"], s["adu"], None, True, r, s["split"],  # type: ignore[arg-type]
+        )
+        for s, r in zip(sides, rdevs, strict=True)
+    ]  # fmt: skip
+    joined, joined_rows = am._join_sides([(a, r) for a, r, _ in made])
+    assert 36 < whole.size < 400  # lots merged, and the split terms divided groups
+    for f in dataclasses.fields(whole):
+        same_arrays(getattr(whole, f.name), getattr(joined, f.name), f.name)
+    same_arrays(rows, joined_rows, "rows")
+    assert per is not None
+    for i in (0, 1):
+        got = np.concatenate([p[i] for _, _, p in made if p is not None])
+        same_arrays(per[i], got, f"split {i}")
