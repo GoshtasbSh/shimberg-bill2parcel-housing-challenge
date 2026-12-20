@@ -216,6 +216,16 @@ def _groups(above: list[Any], width: int) -> list[str]:
 
 name_key = fs.name_key  # one spelling rule for every fetch (b2p.fetch_scope)
 _ALIASES = fs.ALIASES
+# A footnote mark after a county name: the millage sheets of 2014 to 2024 write
+# "Orange1" and "Osceola1" (Tax Roll Reconciliation "Orange2", "Osceola2") for the
+# note that their data leave out the Reedy Creek Improvement District (read
+# 2026-12-20). No Florida county name ends in a digit or an asterisk.
+_FOOTNOTE = re.compile(r"[\s*\d]+$")
+
+
+def _row_key(label: str) -> str:
+    """Return the name key of a column A label with any footnote mark after it."""
+    return name_key(_FOOTNOTE.sub("", label.lstrip("* ")))
 
 
 def _tidy(
@@ -250,7 +260,7 @@ def _tidy_one(
             continue
         hits = [
             i for i in range(head + 1, len(rows))
-            if rows[i] and name_key(_text(rows[i][0])) in want
+            if rows[i] and _row_key(_text(rows[i][0])) in want
         ]  # fmt: skip
         if len(hits) != 1:
             raise ValueError(f"{year} {file} sheet {name!r}: {len(hits)} {who} rows")

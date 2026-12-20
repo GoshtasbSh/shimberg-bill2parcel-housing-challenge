@@ -203,3 +203,34 @@ def test_on_the_statewide_server_no_county_list_means_every_county(
     fetch_layer("roads-tiger", None, layers)
     assert asked == [("roads-tiger", None)]
     assert fetched(data).num_rows == 3
+
+
+# 2026-12-20: the Census site answers the Levy County 2025 file with an HTML
+# "Request Rejected" page; that county's 2024 file is used and named.
+def test_a_2025_file_that_cannot_be_read_is_taken_from_the_2024_edition(
+    layers: Path, server: str, data: Path, routes: dict[str, bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    fetch_layer("roads-tiger", [11], layers)
+    served = fetched(data)
+    good = routes["/ROADS/tl_2025_12003_roads.zip"]
+    routes["/ROADS/tl_2025_12003_roads.zip"] = (
+        b"<html><head><title>Request Rejected</title></head></html>"
+    )
+    routes["/TIGER2024/ROADS/tl_2024_12003_roads.zip"] = good.replace(
+        b"tl_2025_12003", b"tl_2024_12003"
+    )
+    fetch_layer("roads-tiger", [11], layers)
+    assert fetched(data).equals(served)
+    err = capsys.readouterr().err
+    assert "file 12003: TIGER/Line 2024 edition used" in err
+    assert "file 12001: TIGER/Line 2024" not in err
+    assert not list((data / "tmp").glob("*.zip*"))
+
+
+def test_when_both_editions_fail_the_2025_error_is_raised(
+    layers: Path, server: str, routes: dict[str, bytes]
+) -> None:
+    routes["/ROADS/tl_2025_12003_roads.zip"] = b"<html>Request Rejected</html>"
+    with pytest.raises(Exception, match="tl_2025_12003"):
+        fetch_layer("roads-tiger", [11], layers)

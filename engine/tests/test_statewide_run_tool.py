@@ -554,3 +554,119 @@ def test_the_runs_take_one_county_per_chunk_unless_the_person_set_a_size(
     )  # fmt: skip
     sw.run_projects(s)
     assert seen["B2P_COUNTIES_PER_CHUNK"] == (named or "1")
+
+
+def _download_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, report: Any, fails: set[str]
+) -> tuple[Any, Any, list[list[str]]]:
+    """The tool with b2p recorded: a fetch of a layer in fails fails, every other
+    command succeeds; download stops before data verify (the test ends there)."""
+    sw = _tool()
+    s = sw.Settings(
+        work=tmp_path / "work", workspace=tmp_path / "ws", data=tmp_path / "data"
+    )
+    if report is not None:
+        sw._write_json(s.work / "download_report.json", report)
+    calls: list[list[str]] = []
+
+    def b2p(_s: Any, args: list[str], log: str) -> bool:
+        calls.append(list(args))
+        if args[:2] == ["data", "verify"]:
+            raise KeyboardInterrupt  # the step goes past the fetches: stop here
+        if args[:2] == ["data", "fetch"] and args[2] in fails:
+            (sw._logs(s) / f"{log}.log").write_text(
+                f"b2p data fetch {args[2]}: still broken\n"
+            )
+            return False
+        return True
+
+    monkeypatch.setattr(sw, "b2p", b2p)
+    s.data.mkdir(parents=True, exist_ok=True)
+    (s.data / sw.STORE).write_text("")  # the store the fetches built
+    return sw, s, calls
+
+
+def test_a_later_download_fetches_only_the_layers_that_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-20: the statewide download took over four hours and stopped on four
+    # layers; the next try must not fetch the whole state again.
+    old = {  # written before 2026-12-20: no counties
+        "expected_missing": {"flood-nfhl": "licence"},
+        "failed": {"roads-tiger": "broken zip", "databook-dor": "0 Orange rows"},
+    }
+    sw, s, calls = _download_calls(tmp_path, monkeypatch, old, set())
+    with pytest.raises(KeyboardInterrupt):
+        sw.download(s)
+    fetches = [c for c in calls if c[:2] == ["data", "fetch"]]
+    assert [c[2] for c in fetches] == ["databook-dor", "roads-tiger"]
+    assert all("--all" not in c for c in calls)
+    report = json.loads((s.work / "download_report.json").read_text())
+    assert report["failed"] == {} and report["counties"] == s.wanted()
+
+
+def test_a_layer_failing_again_is_named_and_the_next_try_fetches_only_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = {"failed": {"roads-tiger": "broken zip", "databook-dor": "0 Orange rows"}}
+    sw, s, calls = _download_calls(tmp_path, monkeypatch, old, {"roads-tiger"})
+    with pytest.raises(sw.StepFailed, match="roads-tiger"):
+        sw.download(s)
+    report = json.loads((s.work / "download_report.json").read_text())
+    assert list(report["failed"]) == ["roads-tiger"]
+    calls.clear()
+    with pytest.raises(sw.StepFailed, match="roads-tiger"):
+        sw.download(s)
+    assert [c[2] for c in calls if c[:2] == ["data", "fetch"]] == ["roads-tiger"]
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        None,  # no earlier download
+        {"counties": [11], "failed": {"roads-tiger": "x"}},  # other counties
+        {"counties": None},  # not a finished report
+        "not a dict",
+    ],
+)
+def test_without_a_matching_report_the_whole_state_is_fetched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, report: Any
+) -> None:
+    sw, s, calls = _download_calls(tmp_path, monkeypatch, report, set())
+    with pytest.raises(KeyboardInterrupt):
+        sw.download(s)
+    assert calls[0][:4] == ["data", "fetch", "--all", "--allow-large"]
+
+
+def test_an_old_report_without_counties_is_not_used_for_some_counties(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sw, s, calls = _download_calls(
+        tmp_path, monkeypatch, {"failed": {"roads-tiger": "x"}}, set()
+    )
+    some = sw.Settings(work=s.work, workspace=s.workspace, data=s.data, counties=[11])
+    assert sw._earlier_failures(some) is None
+    assert sw._earlier_failures(s) == {"roads-tiger": "x"}
+
+
+def test_a_failed_verify_after_a_resumed_download_drops_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # review note 2026-12-20: an earlier report must not make every later try skip
+    # the fetch when the data it trusted does not verify
+    sw, s, calls = _download_calls(
+        tmp_path, monkeypatch, {"failed": {"roads-tiger": "x"}}, set()
+    )
+
+    def b2p(_s: Any, args: list[str], log: str) -> bool:
+        calls.append(list(args))
+        return args[:2] != ["data", "verify"]
+
+    monkeypatch.setattr(sw, "b2p", b2p)
+    with pytest.raises(sw.StepFailed, match="data verify failed"):
+        sw.download(s)
+    assert not (s.work / "download_report.json").exists()
+    calls.clear()
+    with pytest.raises(sw.StepFailed, match="data verify failed"):
+        sw.download(s)
+    assert calls[0][:3] == ["data", "fetch", "--all"]

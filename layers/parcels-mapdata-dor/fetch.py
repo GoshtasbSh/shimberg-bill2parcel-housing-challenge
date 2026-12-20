@@ -51,6 +51,11 @@ FIPS = "12001"
 CAP = 100_000_000
 MAX_UNZIPPED = 1_000_000_000  # chosen: the largest Alachua shapefile seen was 125 MB
 KEEP = "PARCELNO"  # the only dbf field read (D-2.3: owner fields never leave the zip)
+# 2026-12-20: the one other spelling of the id field in the 737 county x vintage PIN
+# files (dbf headers read 2026-12-20): Hillsborough 2018F writes PARCELID, and its
+# first records equal the PARCELNO values of the same county's 2017F and 2019F files
+# (29-06S-02W-0000-0020-0000, ...). It is read in place of PARCELNO.
+ALIASES = ("PARCELID",)
 _PIN = re.compile(r"alachua_(?:\d{4})?pin(?:\.shp)?\.zip", re.IGNORECASE)
 # Any county's PIN zip: <county name>_<optional year>pin.zip; the name is compared by
 # b2p.fetch_scope.name_key (spellings of other counties were not all read).
@@ -188,12 +193,13 @@ def _convert(
     source = f"/vsizip/{path}/{shp}"
     info = pyogrio.read_info(source)
     seen = [str(f) for f in info["fields"]]
-    if KEEP not in seen:
+    field = next((f for f in (KEEP, *ALIASES) if f in seen), None)
+    if field is None:
         raise ValueError(f"{path.name} has no {KEEP} field (fields: {seen})")
-    meta, table = pyogrio.read_arrow(source, columns=[KEEP], return_fids=True)
+    meta, table = pyogrio.read_arrow(source, columns=[field], return_fids=True)
     geom = meta["geometry_name"] or "wkb_geometry"
     n = table.num_rows
-    ids = table[KEEP].cast(pa.string())
+    ids = table[field].cast(pa.string())
     out_table = pa.table(
         {
             "co_no": pa.array([co_no] * n, pa.int16()),
@@ -212,7 +218,8 @@ def _convert(
             "crs": str(meta.get("crs") or ""),
             "geometry_type": str(info.get("geometry_type") or ""),
             "dbf_fields_seen": seen,
-            "dbf_fields_dropped": [f for f in seen if f != KEEP],
+            "dbf_fields_dropped": [f for f in seen if f != field],
+            "id_field": field,
             "null_parcel_ids": int(ids.null_count),
             "member": shp,
         }
@@ -228,6 +235,8 @@ def _details(d: dict[str, object]) -> dict[str, str | int | list[str]]:
         keep[key] = value if isinstance(value, list) else str(value)
     keep["null_parcel_ids"] = int(str(d["null_parcel_ids"]))
     keep["member"] = str(d["member"])
+    if d.get("id_field", KEEP) != KEEP:  # only when an alias was read (unchanged else)
+        keep["id_field"] = str(d["id_field"])
     keep["prj_wkt"] = str(d["prj"])
     return keep
 
@@ -255,7 +264,13 @@ def _one(
         )  # fmt: skip
     if len(hits) > 1:
         names = [h.name for h in hits]
-        raise ValueError(f"{vintage}: {len(hits)} {who} PIN zips {names}; refused")
+        if co_no == ALACHUA:
+            raise ValueError(f"{vintage}: {len(hits)} {who} PIN zips {names}; refused")
+        _warn(f"{who} {vintage}: {len(hits)} PIN zips {names}; none taken")
+        return SkippedVintage(
+            layer=LAYER, vintage=vintage, file="pin", url=None, bytes=None,
+            reason=f"NOT FOUND: {len(hits)} {who} PIN zips {names}, none taken",
+        )  # fmt: skip
     item = hits[0]
     url = portal.public_url(item.url_path)
     cap = file_cap(CAP)
@@ -278,6 +293,19 @@ def _one(
         rows, distinct, facts = _convert(
             got.path, vintage, tmp / tmp_name(vintage, co_no), co_no
         )
+    except (ValueError, DownloadError, RuntimeError) as exc:
+        # (DownloadError: an unreadable zip, check_zip; RuntimeError: GDAL errors)
+        # 2026-12-20: on the statewide server one county file of an unexpected layout
+        # stopped the whole layer after hours; outside Alachua such a file is set
+        # aside with its reason in the catalogue (the fit reads that county's
+        # vintage as NOT FOUND, as for a missing file). Alachua's stay strict.
+        if co_no == ALACHUA:
+            raise
+        _warn(f"{who} {vintage}: {item.name} refused: {exc}")
+        return SkippedVintage(
+            layer=LAYER, vintage=vintage, file="pin", url=url, bytes=got.bytes,
+            reason=f"NOT FOUND: {item.name} refused: {str(exc)[:300]}",
+        )  # fmt: skip
     finally:
         got.path.unlink(missing_ok=True)
     asof, evidence = _asof(facts)

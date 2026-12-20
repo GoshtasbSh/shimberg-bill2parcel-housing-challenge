@@ -176,6 +176,28 @@ as_user git config --global user.email "${GIT_EMAIL}"
 if [ ! -d "${HOME_DIR}/bill2parcel/.git" ]; then
     as_user git clone -b "${BRANCH}" "${REPO_URL}" "${HOME_DIR}/bill2parcel" \
         || finish "FAILED: the code could not be cloned"
+else
+    # 2026-12-20: a VM started again takes the branch's fixes. The download leaves
+    # data.lock and layer manifests changed in the clone, so the update is a
+    # fast-forward that keeps them (a fix never touches those files); one that
+    # cannot fast-forward stops here rather than lose the downloaded state.
+    fetched=""
+    for _ in 1 2 3 4 5; do
+        as_user git -C "${HOME_DIR}/bill2parcel" fetch -q origin "${BRANCH}" \
+            && { fetched=yes; break; }
+        sleep 30
+    done
+    [ -n "${fetched}" ] || finish "FAILED: the code could not be fetched from GitHub (git fetch)"
+    here=$(as_user git -C "${HOME_DIR}/bill2parcel" rev-parse --abbrev-ref HEAD)
+    if [ "${here}" = "${BRANCH}" ]; then
+        as_user git -C "${HOME_DIR}/bill2parcel" merge -q --ff-only FETCH_HEAD \
+            || finish "FAILED: the code could not be updated to the branch tip (git merge --ff-only)"
+    else
+        # After the fit the tool works on its own branch (statewide/server-fit); the
+        # code there is the code the fit was made with, so it is kept as it is.
+        say "On ${here}, not ${BRANCH}: the code is kept as the fit made it."
+    fi
+    say "code: $(as_user git -C "${HOME_DIR}/bill2parcel" log --oneline -1)"
 fi
 as_user bash -c "cd ~/bill2parcel && uv sync --frozen && make quick-check" \
     || finish "FAILED: make quick-check"

@@ -352,14 +352,27 @@ def download(s: Settings) -> dict[str, int]:
         say(f"Already downloaded (delete {mark} to download again).")
     elif s.download:
         scope = ["--counties", ",".join(map(str, s.wanted()))] if s.counties else []
-        say("Downloading every layer (this is the longest wait of the data step)...")
-        ok = b2p(s, ["data", "fetch", "--all", "--allow-large", *scope], "2-fetch")
-        failed = fetch_failures(_logs(s) / "2-fetch.log")
-        if not ok and not failed:
-            raise StepFailed(
-                "The download stopped. Last lines of the log "
-                f"{_logs(s) / '2-fetch.log'}:\n{_tail(_logs(s) / '2-fetch.log')}"
+        earlier = _earlier_failures(s)
+        if earlier is not None:
+            # 2026-12-20: the whole-state download took over four hours and stopped on
+            # four layers; a later try fetches only the layers that failed, since the
+            # others are already in the data folder (data verify below checks them).
+            say(
+                "The earlier download finished every other layer; fetching again "
+                f"only: {', '.join(sorted(earlier)) or 'none'}"
             )
+            failed = dict(earlier)
+        else:
+            say(
+                "Downloading every layer (this is the longest wait of the data step)..."
+            )
+            ok = b2p(s, ["data", "fetch", "--all", "--allow-large", *scope], "2-fetch")
+            failed = fetch_failures(_logs(s) / "2-fetch.log")
+            if not ok and not failed:
+                raise StepFailed(
+                    "The download stopped. Last lines of the log "
+                    f"{_logs(s) / '2-fetch.log'}:\n{_tail(_logs(s) / '2-fetch.log')}"
+                )
         expected, retry = _sort_failures(s, failed)
         still: dict[str, str] = {}
         for layer in sorted(retry):
@@ -371,7 +384,7 @@ def download(s: Settings) -> dict[str, int]:
                 still[layer] = why or _last_error(_logs(s) / f"{log}.log")
         _write_json(
             s.work / "download_report.json",
-            {"expected_missing": expected, "failed": still},
+            {"counties": s.wanted(), "expected_missing": expected, "failed": still},
         )
         for layer, why in sorted(expected.items()):
             say(f"Not downloaded, as expected: {layer} ({why})")
@@ -393,6 +406,9 @@ def download(s: Settings) -> dict[str, int]:
     # rows of the other counties (Alachua's) whose data is not in this data folder.
     scope = ["--counties", ",".join(map(str, s.wanted()))] if s.counties else []
     if not b2p(s, ["data", "verify", *scope], "2-verify"):
+        if s.download and not _read_json(mark, {}):
+            # a later try must fetch every layer, not trust the earlier report
+            (s.work / "download_report.json").unlink(missing_ok=True)
         raise StepFailed(f"data verify failed:\n{_tail(_logs(s) / '2-verify.log')}")
     b2p(s, ["data", "status"], "2-status")
     counts = parcel_counts(s)
@@ -448,6 +464,24 @@ def fetch_failures(log: Path) -> dict[str, str]:
         if m:
             out[m.group(1)] = m.group(2)[:300]
     return out
+
+
+def _earlier_failures(s: Settings) -> dict[str, str] | None:
+    """The layers an earlier download of these counties left failed (layer -> why),
+    from <work>/download_report.json, which is written only after the whole-state
+    fetch and its retries ended; None when there is no such report, so the whole
+    state is fetched. A report written before 2026-12-20 names no counties and
+    counts as one for every county (the statewide run is the only one that wrote
+    one without them). The expected misses are sorted again by _sort_failures."""
+    report = _read_json(s.work / "download_report.json", None)
+    if not isinstance(report, dict) or not isinstance(report.get("failed"), dict):
+        return None
+    counties = report.get("counties")
+    if counties is None and s.counties:
+        return None
+    if counties is not None and sorted(counties) != s.wanted():
+        return None
+    return {str(k): str(v) for k, v in report["failed"].items()}
 
 
 def _sort_failures(

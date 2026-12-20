@@ -266,3 +266,41 @@ def test_each_county_row_goes_to_its_own_partition(
         "12003",
     }
     assert verify_lock(lock_path(), env) == []
+
+
+def test_footnote_marks_after_county_names_match_without_false_rows() -> None:
+    # Statewide fix 2026-12-20: every real millage sheet of 2014 to 2024 writes
+    # "Orange1" and "Osceola1" (Tax Roll Reconciliation "Orange2", "Osceola2") with a
+    # footnote on Reedy Creek, so the statewide fetch found 0 Orange rows and stopped.
+    from b2p.registry import fetch_function
+
+    tidy = fetch_function(ID, REAL_LAYERS).__globals__["_tidy"]
+    rows: list[list[object]] = [
+        ["Millage Rates"],
+        ["2014 Report"],
+        ["", "County-Wide Levies"],
+        ["County", "School"],
+        ["Alachua", 7.5],
+        ["Orange1", 7.25],
+        ["Osceola2", 7.0],
+        ["*St. Johns ", 6.5],
+        ["Statewide", 7.1],
+        ["Total", 7.2],
+        ["1Data does not include Reedy Creek Improvement District.", None],
+        ["Orange Park", 1.0],  # a city line never matches the county
+        ["Data Extract: December 2014", None],
+    ]
+    got = tidy({"Millage Rates": rows}, 2014, "millage_taxes_levied", [11, 58, 59, 65])
+    cells = {co: [(r["value"], r["source_cell"]) for r in got[co]] for co in got}
+    assert cells == {
+        11: [(7.5, "B5")],
+        58: [(7.25, "B6")],
+        59: [(7.0, "B7")],
+        65: [(6.5, "B8")],
+    }
+    twice = [*rows[:6], ["Orange", 7.25], *rows[6:]]  # two Orange rows: refused
+    with pytest.raises(ValueError, match="2 Orange rows"):
+        tidy({"Millage Rates": twice}, 2014, "millage_taxes_levied", [58])
+    gone = [r for r in rows if r[0] != "Osceola2"]  # a county truly absent: refused
+    with pytest.raises(ValueError, match="0 Osceola rows"):
+        tidy({"Millage Rates": gone}, 2014, "millage_taxes_levied", [59])

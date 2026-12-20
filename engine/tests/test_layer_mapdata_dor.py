@@ -224,3 +224,111 @@ def test_verify_reports_a_vintage_row_that_differs_from_the_catalogue(
     append_rows(lock_path(), [row.model_copy(update={"sha256": "b" * 64})])
     problems = verify_lock(lock_path(), env)
     assert any(f"{ID}-2019f 12001: data.lock sha256" in p for p in problems)
+
+
+# 2026-12-20: on the statewide server one county file of an unexpected layout (a zip
+# with no .shp) stopped the whole layer after hours; outside Alachua it is set aside
+# with its reason, and Alachua stays strict.
+def test_on_the_server_a_bad_county_file_is_set_aside_not_the_layer(
+    env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    import io
+    import zipfile
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setenv("B2P_MAPDATA_VINTAGES", "2018F,2019F")
+    body = files(tmp_path / "s3")
+    no_shp = io.BytesIO()
+    with zipfile.ZipFile(no_shp, "w") as z:
+        z.writestr("baker_2019pin.txt", "no shapefile here")
+    body["2019F/baker_2019pin.zip"] = no_shp.getvalue()
+    body["2018F/BAKER_PIN.zip"] = pin_zip(
+        tmp_path / "b18", "BAKER_PIN", ["K0"], dt.date(2018, 4, 1),
+        (2018, 4, 1, 9, 0, 0),
+    )  # fmt: skip
+    with local_server(portal(MAPDATA, body, {}), Logged) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11, 12])
+    folder = layer_dir(ID, env)
+    b = pq.read_table(folder / "co_no=12" / "part.parquet").to_pylist()
+    assert sorted(r["parcel_id"] for r in b) == ["K0"]
+    cat = read_catalogue_file(folder / "co_no=12" / "part.parquet")
+    assert cat is not None
+    (skip,) = [s for s in cat.skipped if s.vintage == "2019F"]
+    assert skip.reason.startswith("NOT FOUND: baker_2019pin.zip refused:")
+    assert "holds 0 .shp files" in skip.reason
+    assert "Baker 2019F: baker_2019pin.zip refused" in capsys.readouterr().err
+
+
+def test_a_bad_alachua_file_still_stops_the_fetch(
+    env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import zipfile
+
+    monkeypatch.setenv("B2P_MAPDATA_VINTAGES", "2019F")
+    body = files(tmp_path / "s4")
+    no_shp = io.BytesIO()
+    with zipfile.ZipFile(no_shp, "w") as z:
+        z.writestr("alachua_2019pin.txt", "no shapefile here")
+    body["2019F/alachua_2019pin.zip"] = no_shp.getvalue()
+    with local_server(portal(MAPDATA, body, {}), Logged) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        with pytest.raises(Exception, match="holds 0 .shp files"):
+            fetch_layer(ID, [11])
+
+
+def test_on_the_server_an_unreadable_county_zip_is_set_aside(
+    env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setenv("B2P_MAPDATA_VINTAGES", "2018F,2019F")
+    body = files(tmp_path / "s5")
+    body["2019F/baker_2019pin.zip"] = b"<html>not a zip</html>"
+    body["2018F/BAKER_PIN.zip"] = pin_zip(
+        tmp_path / "b18", "BAKER_PIN", ["K0"], dt.date(2018, 4, 1),
+        (2018, 4, 1, 9, 0, 0),
+    )  # fmt: skip
+    with local_server(portal(MAPDATA, body, {}), Logged) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11, 12])
+    cat = read_catalogue_file(layer_dir(ID, env) / "co_no=12" / "part.parquet")
+    assert cat is not None
+    assert [s.vintage for s in cat.skipped if "refused" in s.reason] == ["2019F"]
+
+
+def test_a_file_writing_parcelid_is_read_as_the_parcel_id(
+    env: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Hillsborough 2018F writes PARCELID (dbf headers read 2026-12-20)
+    import zipfile
+
+    monkeypatch.setenv("B2P_STATEWIDE", "1")
+    monkeypatch.setenv("B2P_MAPDATA_VINTAGES", "2018F,2019F")
+    body = files(tmp_path / "s6")
+    raw = pin_zip(tmp_path / "b18", "BAKER_PIN", ["K0", "K1"], dt.date(2018, 4, 1),
+                  (2018, 4, 1, 9, 0, 0))  # fmt: skip
+    src, out = tmp_path / "in.zip", tmp_path / "out.zip"
+    src.write_bytes(raw)
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(out, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item)
+            if item.filename.lower().endswith(".dbf"):
+                data = data.replace(b"PARCELNO\x00\x00\x00", b"PARCELID\x00\x00\x00")
+            zout.writestr(item, data)
+    body["2018F/BAKER_PIN.zip"] = out.read_bytes()
+    with local_server(portal(MAPDATA, body, {}), Logged) as base:
+        monkeypatch.setenv("B2P_DOR_PORTAL_URL", base)
+        fetch_layer(ID, [11, 12])
+    part = layer_dir(ID, env) / "co_no=12" / "part.parquet"
+    rows = pq.read_table(part).to_pylist()
+    assert sorted(r["parcel_id"] for r in rows) == ["K0", "K1"]
+    cat = read_catalogue_file(part)
+    assert cat is not None
+    (v18,) = [v for v in cat.inputs if v.vintage == "2018F"]
+    assert v18.details["id_field"] == "PARCELID"
+    assert "OWNER" in v18.details["dbf_fields_dropped"]
+    alachua = read_catalogue_file(layer_dir(ID, env) / "co_no=11" / "part.parquet")
+    assert alachua is not None
+    assert all("id_field" not in v.details for v in alachua.inputs)

@@ -25,6 +25,7 @@ import io
 import json
 import os
 import time
+import urllib.error
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -33,7 +34,14 @@ from urllib.parse import quote, urlencode
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
-from b2p.download import download, is_loopback_url, safe_child, snapshot_of
+from b2p.download import (
+    DownloadError,
+    TooLarge,
+    download,
+    is_loopback_url,
+    safe_child,
+    snapshot_of,
+)
 from b2p.fetch_scope import county_fips, fetch_counties
 from b2p.insurance import (
     GROUPS,
@@ -68,6 +76,9 @@ H15_MAX = 2_000_000
 H15_TRIES = 3
 H15_WAIT_S = 5.0
 NFIP_TIMEOUT_S = 240.0  # an unsorted past window took 83 s (2026-11-15)
+# A part that fails after all retries is split down to parts of this many days (a 365
+# day window: at most 5 halvings on the way to the first such part); estimate.
+FAIL_MIN_DAYS = 15
 SCHEMA = pa.schema(
     [
         ("co_no", pa.int16()),
@@ -274,13 +285,28 @@ def _part_rows(
     )
     dest = safe_child(root, f"tmp/{LAYER}/{name}")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    got = download(f"{base}{mod.PATH}?{query}", dest, root=root,
-                   max_bytes=mod.MAX_PAGE_BYTES, allow_local_http=is_loopback_url(base),
-                   accept="application/json", timeout_s=NFIP_TIMEOUT_S)  # fmt: skip
     try:
-        rows: list[dict[str, object]] = mod.read_page(got.path.read_bytes(), fips)
-    finally:
-        got.path.unlink(missing_ok=True)
+        got = download(f"{base}{mod.PATH}?{query}", dest, root=root,
+                       max_bytes=mod.MAX_PAGE_BYTES,
+                       allow_local_http=is_loopback_url(base),
+                       accept="application/json", timeout_s=NFIP_TIMEOUT_S)  # fmt: skip
+        try:
+            rows: list[dict[str, object]] = mod.read_page(got.path.read_bytes(), fips)
+        finally:
+            got.path.unlink(missing_ok=True)
+    except DownloadError as err:
+        # 2026-12-20: OpenFEMA ends a query at its 60 s limit with HTTP 503, and the
+        # time of one 10,000-row page of the same county swings from 4 s to over 60 s
+        # (Brevard 12009, 2019 window). The statewide run gave up on a Brevard
+        # quarter after all retries. Such a part is asked again as two halves (less
+        # work per query, the same (gt start, le end] cut as a full page), down to
+        # FAIL_MIN_DAYS; a client error, a too-large body or a part that small fails.
+        if not _transient(err) or (end - start).days <= FAIL_MIN_DAYS:
+            raise
+        mid = start + dt.timedelta(days=(end - start).days // 2)
+        return _part_rows(mod, base, fips, day, start, mid) + _part_rows(
+            mod, base, fips, day, mid, end
+        )
     if len(rows) < mod.PAGE:
         return rows
     if (end - start).days <= 1:
@@ -293,6 +319,18 @@ def _part_rows(
     return _part_rows(mod, base, fips, day, start, mid) + _part_rows(
         mod, base, fips, day, mid, end
     )
+
+
+def _transient(err: DownloadError) -> bool:
+    """True when a failed NFIP part may pass as smaller parts: retries spent on server
+    errors, network errors or the deadline, or a body that is not a page (an error
+    page). False for a client error (4xx other than 408 and 429) or a too-large body."""
+    if isinstance(err, TooLarge):
+        return False
+    cause = err.__cause__
+    if isinstance(cause, urllib.error.HTTPError):
+        return cause.code >= 500 or cause.code in (408, 429)
+    return True
 
 
 def _negative(row: dict[str, object]) -> bool:

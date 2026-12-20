@@ -86,6 +86,12 @@ class Served(BaseHTTPRequestHandler):
                 rows = [r | {"censusGeoid": fips + str(r["censusGeoid"])[5:]}
                         for r in rows][:1]  # fmt: skip
             start = q["$filter"].split("policyEffectiveDate gt '")[1][:10]
+            span = (dt.date.fromisoformat(end) - dt.date.fromisoformat(start)).days
+            over = self.server.fail_over  # type: ignore[attr-defined]
+            if over is not None and span > over:  # a query too heavy for the server
+                self.server.failed += 1  # type: ignore[attr-defined]
+                self.send_error(self.server.fail_code)  # type: ignore[attr-defined]
+                return
             rows = [r for r in rows  # the date range is served as asked
                     if start < str(r["policyEffectiveDate"])[:10] <= end]  # fmt: skip
             self.server.pages += 1  # type: ignore[attr-defined]
@@ -112,6 +118,9 @@ def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     httpd.h15_bad = 0  # type: ignore[attr-defined]
     httpd.h15_hits = 0  # type: ignore[attr-defined]
     httpd.pages = 0  # type: ignore[attr-defined]
+    httpd.fail_over = None  # type: ignore[attr-defined]
+    httpd.fail_code = 503  # type: ignore[attr-defined]
+    httpd.failed = 0  # type: ignore[attr-defined]
     threading.Thread(target=httpd.serve_forever, args=(0.05,), daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     monkeypatch.setenv("B2P_FIT_VINTAGES_H15_BASE_URL", base)
@@ -289,6 +298,68 @@ def test_a_window_over_one_page_is_split_by_date_and_reads_every_row(
     a = pq.read_table(tmp_path / "whole" / "co_no=11" / "part.parquet").to_pylist()
     b = pq.read_table(out / "co_no=11" / "part.parquet").to_pylist()
     assert a == b
+
+
+def _failing(
+    monkeypatch: pytest.MonkeyPatch, server: Any, over: int, code: int = 503
+) -> Any:
+    from b2p import download as dl
+
+    monkeypatch.setattr(dl, "BACKOFF_S", 0.0)
+    server.fail_over, server.fail_code = over, code
+    return fetch_function(FIT, REAL_LAYERS)
+
+
+def test_a_part_the_server_fails_is_split_and_reads_the_same_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: Any
+) -> None:
+    # 2026-12-20: OpenFEMA answered 503 (its 60 s query limit) on a Brevard quarter
+    # until the retries ran out. A part that fails is asked again as date halves:
+    # the same rows and shas as the unfailed fetch, no duplicates, no gaps.
+    monkeypatch.setitem(globals(), "nfip_rows", _spread_rows)
+    whole = fetched(tmp_path, "whole")
+    fetch = _failing(monkeypatch, server, over=100)
+    out = tmp_path / "split"
+    out.mkdir()
+    fetch(out, [11])
+    assert server.failed > 0  # the whole windows and the halves failed
+    a = read_catalogue_file(whole)
+    b = read_catalogue_file(out / "co_no=11" / "part.parquet")
+    assert a is not None and b is not None
+    assert [v.sha256 for v in b.inputs] == [v.sha256 for v in a.inputs]
+    assert [v.rows for v in b.inputs] == [v.rows for v in a.inputs]
+    assert all(v.rows == 7 for v in b.inputs if v.kind == "nfip-window")
+    assert (
+        pq.read_table(whole).to_pylist()
+        == pq.read_table(out / "co_no=11" / "part.parquet").to_pylist()
+    )
+
+
+def test_a_server_that_keeps_failing_stops_at_the_smallest_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: Any
+) -> None:
+    from b2p.download import RETRIES, DownloadError
+
+    fetch = _failing(monkeypatch, server, over=0)
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(DownloadError, match="gave up"):
+        fetch(out, [11])
+    # 365, 182, 91, 45, 22 and 11 days: six parts, each tried RETRIES + 1 times
+    assert server.failed == 6 * (RETRIES + 1)
+
+
+def test_a_client_error_is_not_split(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server: Any
+) -> None:
+    from b2p.download import DownloadError
+
+    fetch = _failing(monkeypatch, server, over=0, code=400)
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(DownloadError, match="HTTP 400"):
+        fetch(out, [11])
+    assert server.failed == 1
 
 
 def test_a_refetch_gives_the_same_shas(tmp_path: Path) -> None:

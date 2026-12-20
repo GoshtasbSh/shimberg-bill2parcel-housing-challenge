@@ -11,6 +11,7 @@ import os
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
@@ -32,6 +33,12 @@ from b2p.registry import data_dir
 from b2p.walknet import BUFFER_M, CountyReach, county_reach, tiger_to_metric
 
 DEFAULT_BASE = "https://www2.census.gov/geo/tiger/TIGER2025"
+# 2026-12-20: the Census site answers the Levy County (12075) 2025 file, republished
+# on 2026-12-17, with an HTML "Request Rejected" page, to scripts and browsers alike.
+# A county file of the 2025 edition that cannot be read is taken from the 2024
+# edition (same layout and EPSG:4269; 15,903 of Alachua's 16,129 2025 LINEARIDs are
+# in its 2024 file, read 2026-12-20), and the fetch output names every such county.
+PRIOR = ("2025", "2024")
 # Chosen caps far above the largest zip of the team lead's approval (Decisions row "V22
 # roads (A3 exception)", 2026-11-08: Alachua 2,512,695 bytes, neighbours 0.3 to 3.6 MB).
 MAX_ZIP_BYTES = 20_000_000
@@ -52,13 +59,12 @@ SCHEMA = pa.schema(
 )
 
 
-def _read(
-    fips: str, root: Path, reach: CountyReach | None
-) -> tuple[pa.Table, dt.date, Counter[str]]:
-    """Return one county file's walkable segments (all of them, or with reach only
-    those within BUFFER_M of the reach county line), its date and dropped MTFCCs."""
-    base = os.environ.get("B2P_CENSUS_BASE_URL", "").strip() or DEFAULT_BASE
-    name = f"tl_2025_{fips}_roads.zip"
+def _file(
+    base: str, year: str, fips: str, root: Path, reach: CountyReach | None
+) -> tuple[dict[str, Any], pa.Table, dt.date]:
+    """Download one county roads file of the given edition and return its meta,
+    table (with reach: only rows in the reach box) and Last-Modified date."""
+    name = f"tl_{year}_{fips}_roads.zip"
     dest = safe_child(root, f"tmp/{name}")
     try:
         got = download(
@@ -80,6 +86,31 @@ def _read(
         dest.with_suffix(".zip.part").unlink(missing_ok=True)
     if meta["crs"] is None or pyproj.CRS.from_user_input(meta["crs"]).to_epsg() != 4269:
         raise ValueError(f"expected EPSG:4269 in {name}, found {meta['crs']}")
+    return meta, table, date
+
+
+def _read(
+    fips: str, root: Path, reach: CountyReach | None
+) -> tuple[pa.Table, dt.date, Counter[str]]:
+    """Return one county file's walkable segments (all of them, or with reach only
+    those within BUFFER_M of the reach county line), its date and dropped MTFCCs."""
+    base = os.environ.get("B2P_CENSUS_BASE_URL", "").strip() or DEFAULT_BASE
+    try:
+        meta, table, date = _file(base, "2025", fips, root, reach)
+    except Exception as exc:  # any 2025 failure: the 2024 file, or the 2025 error
+        old, new = PRIOR
+        prior = base.replace(f"TIGER{old}", f"TIGER{new}")
+        if prior == base:  # a base without the edition in it (a test server)
+            prior = f"{base.rstrip('/')}/TIGER{new}"
+        try:
+            meta, table, date = _file(prior, new, fips, root, reach)
+        except Exception:
+            raise exc from None
+        print(
+            f"roads-tiger file {fips}: TIGER/Line {new} edition used, since the "
+            f"{old} file could not be read ({str(exc)[:160]})",
+            file=sys.stderr,
+        )
     geometry = table[meta["geometry_name"] or "wkb_geometry"].cast(pa.binary())
     mtfcc = [str(m or "") for m in table["MTFCC"].to_pylist()]
     dropped = Counter(m for m in mtfcc if m in NOT_WALKABLE)
