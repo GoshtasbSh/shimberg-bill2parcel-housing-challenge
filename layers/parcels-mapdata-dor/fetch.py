@@ -16,6 +16,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+import numpy as np
 import pyarrow as pa  # type: ignore[import-untyped]
 import pyarrow.compute as pc  # type: ignore[import-untyped]
 import pyarrow.parquet as pq  # type: ignore[import-untyped]
@@ -178,11 +179,25 @@ def _asof(facts: dict[str, object]) -> tuple[dt.date | str, str]:
 
 def _flat(wkb: pa.ChunkedArray) -> pa.Array:
     """Return the shapes as 2D WKB: the 2016F to 2024F Alachua files are Polygon Z
-    (pyogrio cannot drop Z while reading Arrow, so shapely does it here)."""
-    shapes = shapely.from_wkb(wkb.combine_chunks().to_numpy(zero_copy_only=False))
+    (pyogrio cannot drop Z while reading Arrow, so shapely does it here).
+
+    2026-12-20: a county file on the statewide server held a ring that is not closed
+    (GEOS "Points of LinearRing do not form a closed linestring"), which stopped
+    the layer. A shape GEOS cannot read is kept as the bytes the file holds; the
+    fit reads only the vintage and parcel id of this layer."""
+    raw = wkb.combine_chunks().to_numpy(zero_copy_only=False)
+    try:
+        shapes = shapely.from_wkb(raw)
+    except shapely.errors.GEOSException:
+        shapes = shapely.from_wkb(raw, on_invalid="ignore")
+    bad = shapely.is_missing(shapes) & np.array([b is not None for b in raw])
     if shapely.has_z(shapes).any():
         shapes = shapely.force_2d(shapes)
-    return pa.array(shapely.to_wkb(shapes), pa.binary())
+    out = shapely.to_wkb(shapes)
+    if bad.any():
+        out = np.where(bad, raw, out)
+        _warn(f"{int(bad.sum()):,} shapes GEOS cannot read kept as written")
+    return pa.array(out, pa.binary())
 
 
 def _convert(
@@ -293,8 +308,10 @@ def _one(
         rows, distinct, facts = _convert(
             got.path, vintage, tmp / tmp_name(vintage, co_no), co_no
         )
-    except (ValueError, DownloadError, RuntimeError) as exc:
-        # (DownloadError: an unreadable zip, check_zip; RuntimeError: GDAL errors)
+    except transient.Stopping:
+        raise
+    except Exception as exc:  # any error of this one file (a ValueError of its
+        # layout, a DownloadError of an unreadable zip, a GDAL or GEOS error)
         # 2026-12-20: on the statewide server one county file of an unexpected layout
         # stopped the whole layer after hours; outside Alachua such a file is set
         # aside with its reason in the catalogue (the fit reads that county's

@@ -332,3 +332,28 @@ def test_a_file_writing_parcelid_is_read_as_the_parcel_id(
     alachua = read_catalogue_file(layer_dir(ID, env) / "co_no=11" / "part.parquet")
     assert alachua is not None
     assert all("id_field" not in v.details for v in alachua.inputs)
+
+
+def test_a_shape_geos_cannot_read_is_kept_as_written() -> None:
+    # 2026-12-20: a statewide county file held a polygon whose ring is not closed
+    # (GEOS IllegalArgumentException), which stopped the whole layer
+    import importlib.util
+    import struct
+
+    import pyarrow as pa
+
+    spec = importlib.util.spec_from_file_location(
+        "mapdata_fetch", REAL_LAYERS / ID / "fetch.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    good = shapely.to_wkb(shapely.Polygon([(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 0, 1)]))
+    bad = struct.pack("<BII", 1, 3, 1) + struct.pack("<I", 4)
+    bad += struct.pack("<8d", 0, 0, 1, 0, 1, 1, 0, 1)  # four points, not closed
+    with pytest.raises(shapely.errors.GEOSException, match="closed linestring"):
+        shapely.from_wkb([bad])
+    out = mod._flat(pa.chunked_array([pa.array([good, bad, None], pa.binary())]))
+    got = out.to_pylist()
+    assert not shapely.from_wkb(got[0]).has_z  # read shapes are still made 2D
+    assert got[1] == bad and got[2] is None
