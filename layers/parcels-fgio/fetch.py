@@ -268,6 +268,17 @@ def _read(path: Path, layer: str, fids: np.ndarray, co_no: int) -> pa.Table:
     )
 
 
+def _read_wkb(wkb: np.ndarray) -> np.ndarray:
+    """The shapes of wkb. 2026-12-21: a statewide parcel map (Holmes) held a ring that
+    is not closed, which GEOS refuses to read; such a part is read with GEOS's own
+    structural fix (the ring closed), then repaired with make_valid like any other
+    invalid shape. A part read without error is read exactly as before."""
+    try:
+        return np.asarray(shapely.from_wkb(wkb))
+    except shapely.errors.GEOSException:
+        return np.asarray(shapely.from_wkb(wkb, on_invalid="fix"))
+
+
 def _chunk(wkb: np.ndarray, counts: np.ndarray, crs: pyproj.CRS) -> dict[str, Any]:
     """Merge one chunk of whole parcels (rows parcel by parcel) into its columns.
 
@@ -278,7 +289,7 @@ def _chunk(wkb: np.ndarray, counts: np.ndarray, crs: pyproj.CRS) -> dict[str, An
     lead 2026-11-07): this rule is kept; the design text's plain point on surface
     would move every parcel point.
     """
-    shapes = _threaded(lambda w: shapely.force_2d(shapely.from_wkb(w)), wkb)
+    shapes = _threaded(lambda w: shapely.force_2d(_read_wkb(w)), wkb)
     shapes[shapely.is_missing(shapes) | shapely.is_empty(shapes)] = None
     fixed = shapes.copy()
     bad = ~shapely.is_missing(shapes) & ~_threaded(shapely.is_valid, shapes)
