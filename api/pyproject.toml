@@ -6,7 +6,7 @@ version = "0.0.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "b2p",
-    "fastapi==0.141.1",
+    "fastapi==0.165.0",
     "uvicorn==0.54.0",
     "python-multipart==0.0.32",
     # Session V27 WP2a (ARCH-24, TL12 lead decision 2026-11-16): argon2id password
