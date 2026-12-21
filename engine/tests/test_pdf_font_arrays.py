@@ -3,6 +3,7 @@
 # Type0 /W array) once per font name, before pypdf builds any font, and that the
 # income-limits-fhfc reader checks its deadline between pages. Session 03 made them
 # after a review ran 200 names sharing one long /Differences array for 36 seconds.
+import importlib
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -26,13 +27,17 @@ HELVETICA = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
 def built(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """Count the fonts pypdf builds while a test runs."""
     calls: list[int] = []
-    real = pypdf._font.Font.from_font_resource
+    # pypdf 6.21 moved its font class from pypdf._font to pypdf.generic._font.
+    fonts = getattr(pypdf, "_font", None) or importlib.import_module(
+        "pypdf.generic._font"
+    )
+    real = fonts.Font.from_font_resource
 
     def spy(font: Any) -> Any:
         calls.append(1)
         return real(font)
 
-    monkeypatch.setattr(pypdf._font.Font, "from_font_resource", spy)
+    monkeypatch.setattr(fonts.Font, "from_font_resource", spy)
     return calls
 
 
@@ -71,9 +76,11 @@ def test_many_names_sharing_one_long_font_array_are_refused_before_pypdf_builds_
     pdf = tmp_path / "fonts.pdf"
     pdf.write_bytes(one_font_pdf(200, *SHAPES[shape], pages=2))  # empty content
     assert pdf.stat().st_size < module.MAX_CONTENT // 2
-    with pytest.raises(
-        ValueError, match=f"^fonts.pdf has more than {module.MAX_CONTENT}"
-    ):
+    # pypdf 6.21 refuses an array past its own element limit while it parses the
+    # file, before the reader's budget is charged; either refusal builds no font.
+    ours = f"has more than {module.MAX_CONTENT}"
+    theirs = "is not a readable PDF: Reached maximum array element count"
+    with pytest.raises(ValueError, match=f"^fonts.pdf ({ours}|{theirs})"):
         read(pdf)
     assert built == []
 
