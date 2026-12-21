@@ -47,7 +47,9 @@ KILLED = "KILLED by signal"  # the last log line of a command the system killed
 # counties fitted beside it, and the 94 GB machine ran out of memory. The fit-year
 # pairs stay at fit_workers at a time; the two write-fitted stages run at most one
 # per HEAVY_GB of memory at once (a county killed anyway is fitted again alone).
-HEAVY_GB = 30
+# Measured peaks: Citrus 33.8 GB (147,181 parcels), Charlotte killed at 35.0 GB; the
+# peak does not follow the parcel count, so 40 GB per county leaves a margin.
+HEAVY_GB = 40
 
 
 def heavy_slots(ram_gb: float) -> int:

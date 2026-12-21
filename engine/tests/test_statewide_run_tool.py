@@ -680,7 +680,14 @@ def test_heavy_fits_are_limited_by_memory_and_pairs_are_not(
     import time as _time
 
     sw = _tool()
-    assert [sw.heavy_slots(g) for g in (8, 29.9, 30, 64, 94, 256)] == [1, 1, 1, 2, 3, 8]
+    assert [sw.heavy_slots(g) for g in (8, 39.9, 40, 94, 157, 256)] == [
+        1,
+        1,
+        1,
+        2,
+        3,
+        6,
+    ]
     counties = [11, 12, 13, 14, 15, 16]
     s = sw.Settings(work=tmp_path / "work", counties=counties, workers=6)
     s.work.mkdir()
