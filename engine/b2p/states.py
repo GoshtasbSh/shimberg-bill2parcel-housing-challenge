@@ -130,12 +130,19 @@ class DeedStampRow(BaseModel):
     name: str = Field(min_length=1)
     status: Literal["found", "not_found"]
     rate_per_100_usd: float | None = Field(default=None, ge=0)
+    # 2026-12-21: a county surtax per $100 on top of the rate (Florida s.201.031:
+    # Miami-Dade), not due on a parcel whose use code is in surtax_exempt_use_codes
+    # (the statute's single-family residence); None: no surtax.
+    surtax_per_100_usd: float | None = Field(default=None, ge=0)
+    surtax_exempt_use_codes: list[str] = Field(default_factory=list)
     note: str = ""
 
     @model_validator(mode="after")
     def _rate_iff_found(self) -> DeedStampRow:
         if (self.status == "found") != (self.rate_per_100_usd is not None):
             raise ValueError("a found deed stamp row needs a rate; not_found has none")
+        if self.surtax_per_100_usd is not None and self.status != "found":
+            raise ValueError("a deed stamp surtax needs a found row")
         return self
 
 
@@ -251,6 +258,17 @@ class StatePack(BaseModel):
                     return float("nan")
                 return row.rate_per_100_usd / 100.0
         return stamp.rate_per_100_usd / 100.0
+
+    def deed_stamp_surtax(self, fips: str) -> tuple[float, frozenset[str]]:
+        """Return a county's deed stamp surtax per dollar of consideration and the use
+        codes it is not due on; (0.0, empty) when the county has none."""
+        stamp = self.deed_stamp_tax
+        for row in [] if stamp is None else stamp.county_rows:
+            if row.fips == fips and row.surtax_per_100_usd is not None:
+                return row.surtax_per_100_usd / 100.0, frozenset(
+                    row.surtax_exempt_use_codes
+                )
+        return 0.0, frozenset()
 
     def loan_tax_rate(self) -> float:
         """Return the loan closing taxes per dollar of loan; NaN when the pack has

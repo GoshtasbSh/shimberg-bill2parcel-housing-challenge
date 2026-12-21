@@ -335,22 +335,48 @@ def test_floor_adds_the_deed_stamp_tax_on_acquisition() -> None:
     assert (adu.threshold == 0.0).all()
 
 
-def test_state_pack_deed_stamp_rate_and_miami_dade_row_not_found() -> None:
+def test_state_pack_deed_stamp_rate_and_the_miami_dade_rate_and_surtax() -> None:
+    # 2026-12-21: Miami-Dade 60 cents per $100 plus a 45-cent surtax, not due on a
+    # single-family residence (Florida DOR doc stamp page; s.201.02(1)(a), s.201.031)
     pack = states.active()
     stamp = pack.deed_stamp_tax
     assert stamp is not None
     assert stamp.rate_per_100_usd == 0.70
     assert "201.02" in stamp.source
     rows = {r.fips: r for r in stamp.county_rows}
-    assert rows["12086"].status == "not_found"
+    assert rows["12086"].status == "found"
     assert pack.deed_stamp_rate("12001") == pytest.approx(0.007, rel=1e-15)
-    assert np.isnan(pack.deed_stamp_rate("12086"))
+    assert pack.deed_stamp_rate("12086") == pytest.approx(0.006, rel=1e-15)
+    assert pack.deed_stamp_surtax("12086") == (
+        pytest.approx(0.0045),
+        frozenset({"001", "004", "005"}),
+    )
+    assert pack.deed_stamp_surtax("12001") == (0.0, frozenset())
     import pyarrow as pa
 
     got = deed_stamp_rates(
-        pa.table({"county_fips": pa.array(["12001", "12086", None], pa.string())})
+        pa.table({
+            "county_fips": pa.array(
+                ["12001", "12001", "12086", "12086", "12086", "12086", None]
+            ),
+            "use_code": pa.array(["001", "000", "001", "004", "000", None, "001"]),
+        })
+    )  # fmt: skip
+    assert got[:6] == pytest.approx([0.007, 0.007, 0.006, 0.006, 0.0105, 0.0105])
+    assert np.isnan(got[6])
+    old = deed_stamp_rates(  # a table without use codes: the surtax is due
+        pa.table({"county_fips": pa.array(["12086", "12001"], pa.string())})
     )
-    assert got[0] == pytest.approx(0.007) and np.isnan(got[1]) and np.isnan(got[2])
+    assert old == pytest.approx([0.0105, 0.007])
+
+
+def test_a_not_found_stamp_row_still_refuses_and_a_surtax_needs_a_found_row() -> None:
+    from b2p.states import DeedStampRow
+
+    row = DeedStampRow(fips="12086", name="X", status="not_found")
+    assert row.rate_per_100_usd is None
+    with pytest.raises(ValueError, match="surtax needs a found row"):
+        DeedStampRow(fips="12086", name="X", status="not_found", surtax_per_100_usd=1)
 
 
 def test_sale_ratio_not_found_text() -> None:

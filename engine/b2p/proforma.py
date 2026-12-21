@@ -440,8 +440,27 @@ def deed_stamp_rates(parcels: pa.Table) -> Array:
     found = pc.dictionary_encode(codes)
     names = found.dictionary.to_pylist()
     rates = np.array([pack.deed_stamp_rate(f) for f in names] + [np.nan])
-    index = pc.fill_null(found.indices, len(names))
-    return np.asarray(rates[index.to_numpy(zero_copy_only=False)], dtype=np.float64)
+    index = pc.fill_null(found.indices, len(names)).to_numpy(zero_copy_only=False)
+    out = np.asarray(rates[index], dtype=np.float64)
+    # 2026-12-21: a county surtax (Florida s.201.031, Miami-Dade) is added on every
+    # parcel of the county whose use code is not one the surtax is not due on.
+    surtax = [pack.deed_stamp_surtax(f) for f in names]
+    if any(rate for rate, _ in surtax):
+        codes = (
+            np.asarray(
+                pc.fill_null(
+                    pc.cast(parcels.column("use_code"), pa.string()), ""
+                ).to_numpy(zero_copy_only=False),
+                dtype=object,
+            )
+            if "use_code" in parcels.column_names
+            else np.full(n, "", dtype=object)
+        )
+        for k, (rate, exempt) in enumerate(surtax):
+            if rate:
+                due = (index == k) & ~np.isin(codes, sorted(exempt))
+                out[due] += rate
+    return out
 
 
 def _ratio(
