@@ -1,11 +1,10 @@
 <!-- Explains what Bill2Parcel is, how to start it, and how it uses AI and outside services. -->
-<!-- Session 00 made this file. It holds no product logic. -->
 
 # Bill2Parcel
 
 <img src="docs/brand/bill2parcel-logo-and-name.png" alt="Bill2Parcel logo: a bill page turning into a parcel with a house" width="420">
 
-Bill2Parcel reads a Florida state housing bill, turns each clause into a development rule a person approves, and estimates the change in homes the bill would bring over five years, by county and place and summed to the state, with an uncertainty range. Florida is the state pack (`states/fl.yaml`); the engine runs per county and sums the counties to a state total, and so far it has run on one county (Alachua). Bills that tighten rules (permit caps, moratoria, down-zoning) are not modelled yet. Real data covers Alachua County today; the statewide run waits for the team lead's written approval (scope below).
+Bill2Parcel reads a Florida state housing bill, turns each clause into a development rule a person approves, and estimates the change in homes the bill would bring over five years, by county and place and summed to the state, with an uncertainty range. Florida is the state pack (`states/fl.yaml`); the engine runs per county and sums the counties to a state total, and so far it has run on an Alachua County pilot and a three-county test (Results so far, below). Bills that tighten rules (permit caps, moratoria, down-zoning) are not modelled yet. The 67-county run is in progress, and no statewide result is claimed.
 
 It implements the challenge's five benchmark scenarios (`rules/adu-benchmark.yaml`, `rules/fees-benchmark.yaml`, `rules/missing-middle-benchmark.yaml`, `rules/parking-benchmark.yaml`, `rules/transit-benchmark.yaml`) and the Florida Live Local Act (`rules/livelocal.yaml` and its session-law files). On real Alachua data, Live Local rules r008, r095, r009, r011, r023 and r026 do not run yet: two parcel columns they need (`available_parking_dist_m`, `in_tod_area`) are not built, and the run lists them as missing.
 
@@ -14,13 +13,42 @@ Bill2Parcel is an open-source tool that turns a state housing bill into developm
 
 Scope today:
 
-- Alachua first; statewide run pending. Real data covers county FIPS 12001 (from data.lock); the statewide run waits for the team lead's written approval.
+- Alachua first; statewide run pending. The data.lock of this repository covers county FIPS 12001; the 67-county run is in progress and no statewide result is claimed.
 - Results by county and place on the public pages; parcel view in the local workbench only, until counsel answers on republishing per-parcel values (AMENDMENT-A1 A1-d).
 - Intended users: legislative and housing-finance staff; also local planning staff, to see how a state bill changes their jurisdiction's lots and to write a local ordinance's rules by hand (AMENDMENT-A2 A2-6).
 - Non-uses: not a permitting, zoning-verification, plan-review or legal-conflict tool. Local values outside opened codes are PROXY.
 - Docs from code: `make docs` writes the generated parts of `docs/method.md`, this scope block and `docs/method/ADDING-A-METHOD.md`; `make lint` fails when they are stale.
 - `make figma-diff` is a maintainer check: it needs the private design pack (`docs/design/figma-v2/`) and skips with a notice in the public repo.
 <!-- make docs: scope end -->
+
+## Start here
+
+1. `make setup-tool` installs the Python and app dependencies (Python 3.12 through uv, Node 22, pnpm).
+2. `make quick-check` takes about 30 seconds, downloads no data and needs no key. It checks every data-layer manifest, then runs, calibrates and reproduces a small synthetic sample. The numbers it prints are synthetic, not results. It ends with a line that says the run matches its output hashes.
+3. Read [docs/MODEL_AND_ASSUMPTIONS.md](docs/MODEL_AND_ASSUMPTIONS.md) for the model and its assumptions, and [docs/DISCLOSURES.md](docs/DISCLOSURES.md) for the use of AI and the open security findings.
+
+A run on real data needs the Alachua data (`make fetch-sample`) and one manual download of about 10.5 GiB (the statewide parcel File Geodatabase, below). The Make targets table below lists every target.
+
+## Results so far
+
+No statewide result exists. The 67-county run was still in progress on 21 December 2026.
+
+| Run | What it covers | Result |
+| --- | --- | --- |
+| Alachua County pilot | The Live Local Act as amended by SB 1730 (2025), against local zoning without the Act; 36 approved rules, 14 of which change the simulation; 1,024 simulated futures | About 878 extra homes in five years (range 254 to 1,498), with builder response held at 0; across the five tested settings of builder response the result runs from 878 down to 636 |
+| Three-county test (Clay, Leon, Liberty), 20 December 2026 | The same pipeline outside Alachua, with the model fitted on these three counties only | A test of the pipeline, not a state result |
+| 67 counties | The full run | In progress; no number yet |
+
+The run files of these results are not in this repository (run folders and CSV files are not tracked); they are available from the team on request. Every real result of the 2.x model is labelled DIAGNOSTIC in [docs/MODEL_AND_ASSUMPTIONS.md](docs/MODEL_AND_ASSUMPTIONS.md).
+
+## Limits
+
+- Builder response is the largest assumption. It is held at 0, the lowest tested value, and at that value the Alachua result is the highest of the five tested settings, not a cautious figure.
+- When a result reaches the county's demand ceiling, it measures the ceiling minus today's homes, not what the parcels could supply.
+- Results are not checked against permits issued after the fit years. The older 1.x model fails its backtest (Command contract, Run (1.x)).
+- Where no verified zoning map exists, zoning is estimated from parcel data (PROXY); its measured accuracy is in `evidence/proxy-accuracy-alachua.yaml`, for Alachua only.
+- Six Live Local rules do not run on real data yet (named above). Bills that tighten rules are not modelled.
+- The benchmark scenarios are hypothetical statewide rules from the challenge, not Florida law.
 
 ## Command contract
 
@@ -31,7 +59,7 @@ Run from a clean checkout. Each command is a Makefile target.
 | Setup | `make setup` | Checks Node, uv and pnpm, then `uv sync`, `pnpm -C app install --frozen-lockfile` and Playwright Chromium; sets the git hooks path. 5.65 s wall on a fresh clone on the team's Mac with warm caches (the uv cache, the pnpm store and Playwright Chromium already present), 2026-11-22. A first setup on a new machine downloads the Python packages, the app packages and Playwright Chromium: NOT MEASURED |
 | Setup (tool only) | `make setup-tool` (add `OFFLINE=1` to install from local caches) | Python and app dependencies without the Playwright browser download; enough to run the tool |
 | First look | `make quick-check` | Manifests valid, then a synthetic run, calibrate and reproduce; no data download; 17.6 s, 18.2 s and 29.1 s wall in three runs on the team's Mac (8 cores, load average 70 to 84, dependencies installed), 2026-11-22 |
-| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. It never pulls a single file over 100 MB: a layer whose manifest lists a larger download is skipped and named with its size and the command to fetch it on purpose. Today that is `nal-prior-dor`, the statewide DOR 2023F roll zip (listed 872,655,425 bytes; Alachua rows are kept and the zip is deleted), which the real 2.x run reads: `uv run b2p data fetch nal-prior-dor --counties 11`. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
+| Data | `make fetch-sample` | Fetches every layer for Alachua (county 11) into `data/`, plus the small statewide Census tables. It never pulls a single file over 100 MB: a layer whose manifest lists a larger download is skipped and named with its size and the command to fetch it on purpose. Today that is `nal-prior-dor`, the statewide DOR 2023F roll zip (listed 872,657,414 bytes; Alachua rows are kept and the zip is deleted), which the real 2.x run reads: `uv run b2p data fetch nal-prior-dor --counties 11`. The parcel File Geodatabase is a manual step (below). `uv run b2p data verify` then checks the data against `data.lock` |
 | Run (headline, 2.x) | `make run2` | A real Alachua 2.x run: `uv run b2p run simulate --counties 11 --assumptions assumptions/fl-2026q3-v2.yaml --fitted 12001=<sha>`, where `<sha>` is the name of the county's fitted file `validation/fitted/12001-<sha>.json` (`ls validation/fitted/`) |
 | Run (1.x) | `make run` | A 1.x simulation run of the five benchmarks for Alachua into `workspace/runs`. 1.x limit: the 1.x model does not reproduce past permits. Its backtest gives 1.8 homes a year against 1,672.2 observed in 2015-2020, an error of -99.9% (a 1.x comparison; for 2.x this window is in-sample, since its fit years are 2016-2019) (docs/method.md section 18), so 1.x numbers are not headlines |
 | Run (no data) | `make reproduce-sample` | Builds a clearly synthetic store in a temporary folder, runs, calibrates and reproduces it; downloads no data (uv may still sync packages). 42.35 s wall on a fresh clone on the team's Mac (8 cores, load average about 30), 2026-11-22 |
@@ -40,7 +68,7 @@ Run from a clean checkout. Each command is a Makefile target.
 | Tool (built) | `pnpm -C app build`, then `pnpm -C app preview` | The production build in `app/dist`, served by Vite preview (http://localhost:4173 by default) with the same `/api` proxy |
 | Static site | `make publish` | Writes the judged static site to `publish/` (each project's published run, `bills.json`, `publish.json`); without the 1 km grid while `k` is null in `assumptions/publish.yaml`; a synthetic run only with `PUBLISH_ALLOW_SYNTHETIC=1` |
 | Static app | `pnpm -C app build:static` | Builds the public pages without the workbench into `app/dist-static/`; serve the folder with a server that answers every unknown path with `index.html` (the pages use real paths), for example `pnpm -C app exec vite preview --outDir dist-static --host 127.0.0.1 --port 8080`; a plain `python3 -m http.server` shows the home page but answers 404 to a reloaded or pasted deep link (`docs/DEPLOY.md` lists each host's fallback). The static data adapter (`app/src/data/staticSource.ts`) reads the `make publish` output from `app/dist-static/data/` and checks each file against `publish.json`; see Publishing the judged site |
-| Test (full suite) | `make test` | Guard tests, engine and API tests, app unit tests, then the Playwright end-to-end tests (needs `make setup` for Chromium; several minutes) |
+| Test (full suite) | `make test` | Guard tests, engine and API tests, app unit tests, then the Playwright end-to-end tests (needs `make setup` for Chromium; about 18 minutes in CI). Status on 21 December 2026, CI run on commit 6709fd8: 9,570 passed, 5 failed, 37 skipped; the five are named in [docs/DISCLOSURES.md](docs/DISCLOSURES.md) |
 | Lint | `make lint` | ruff, mypy, import and call lints, NOTICE, generated types and docs |
 
 ### Environment (pinned)
@@ -133,8 +161,8 @@ Every target in the Makefile, grouped. `engine/tests/test_readme_targets.py` fai
 | [docs/method/ADDING-A-METHOD.md](docs/method/ADDING-A-METHOD.md) | Steps to add a method to the engine's methods registry |
 | [docs/hand-written-rules.md](docs/hand-written-rules.md) | Writing a bill's rules by hand (provider none) |
 | [docs/defaults-review.md](docs/defaults-review.md), [docs/glossary.md](docs/glossary.md) | Provisional defaults for review; terms |
-| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed; CI uploads them, and `make release` ships the offline ones in the release folder) |
-| [docs/MODEL_AND_ASSUMPTIONS.md](docs/MODEL_AND_ASSUMPTIONS.md), [docs/demo/DEMO-SCRIPT.md](docs/demo/DEMO-SCRIPT.md) | Model and Assumptions Overview (draft for team lead review) and the demo script (draft); the Policy Scenario Comparison, the slides and the demo video are not written yet |
+| `sbom/` (`make sbom`, `make sbom-local`) | CycloneDX SBOMs (not committed). GitHub exports the current one (Insights, Dependency graph, Export SBOM); `make sbom-local` builds one offline after `make setup`; `make release` ships the offline ones in the release folder |
+| [docs/MODEL_AND_ASSUMPTIONS.md](docs/MODEL_AND_ASSUMPTIONS.md), [docs/demo/DEMO-SCRIPT.md](docs/demo/DEMO-SCRIPT.md) | The repository's page for the Model and Assumptions Overview, and the demo script. The submitted Model & Assumptions Overview (PDF), the Policy Scenario Comparison, the slide deck and the demo video are sent with the competition submission and are not files of this repository; where the page and the submitted PDF differ, the PDF is the later text |
 
 ## Publishing the judged site
 
@@ -189,18 +217,19 @@ The full disclosures, in the challenge template's format, are in [docs/DISCLOSUR
 - The recorded model: the committed recordings and `evidence/compiler-accuracy.json` come from `gemma-4-31b-it` on UF NaviGator, which the UF NaviGator models page (https://docs.ai.it.ufl.edu/docs/navigator_models/) lists as a LOCAL model deployed on HiPerGator, UF's supercomputer. A compiler test score is shown only for that host and model; any other model prints "not measured for this model".
 - Role of the model: it only proposes rules together with verbatim quotes from the bill, and a human approves each rule. The model never computes a number or a result.
 - Tests: tests use a fake provider replaying recorded UF NaviGator answers (plus 4 hand-planted test answers), so they need no key and make no network calls to a model.
-- External services: GitHub Actions, Dependabot, CodeQL once the repository is public, the model hosts in the table above (only the one you choose is called), and the public data sources that `b2p data fetch` (`make fetch-sample`, `make fetch`) downloads from their own URLs (listed in `NOTICE` and `docs/data.md`).
+- External services: GitHub Actions, Dependabot, CodeQL, the model hosts in the table above (only the one you choose is called), and the public data sources that `b2p data fetch` (`make fetch-sample`, `make fetch`) downloads from their own URLs (listed in `NOTICE` and `docs/data.md`).
 - Fonts: Inter (variable) and JetBrains Mono are bundled with the app through the @fontsource packages (OFL-1.1), so no Google Fonts call or other font request is made at runtime.
-- AI coding assistants: OpenAI Codex, Cline (with OmniRoute and UF NaviGator models, and with Claude through the Anthropic API) and Claude Code wrote code in this repository, under human review. `docs/reports/v2/STATUS.md` records the tool of each build session; `docs/DISCLOSURES.md` lists each tool with its terms.
+- AI coding assistants: OpenAI Codex, Cline (with OmniRoute and UF NaviGator models, and with Claude through the Anthropic API) and Claude Code wrote code in this repository, under human review. The per-session build log was removed before the repository went public and stays in git history (`git show 65b90645:docs/reports/v2/STATUS.md`); `docs/DISCLOSURES.md` lists each tool with its terms.
 
 ## Security
 
 Report a vulnerability privately as [SECURITY.md](SECURITY.md) says.
 
 
-- The repository is private for now.
+- The repository is public. GitHub secret scanning, push protection, private vulnerability reporting, Dependabot alerts and CodeQL are on.
+- Open CodeQL and Dependabot findings are listed, each with its justification, in [docs/DISCLOSURES.md](docs/DISCLOSURES.md) (Security Alerts: Status and Justification).
 - A pre-commit hook in `.githooks/` refuses staged private paths and data files and runs gitleaks on staged changes. Enable it with `git config core.hooksPath .githooks`.
-- When the repository becomes public, CodeQL runs in CI, and `make public-gates` turns on GitHub secret scanning, push protection and private vulnerability reporting.
+- CodeQL runs as a GitHub workflow, and `make public-gates` is the command that turned on secret scanning, push protection and private vulnerability reporting.
 
 ## License
 

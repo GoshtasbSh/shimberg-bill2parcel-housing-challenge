@@ -5,7 +5,7 @@
 
 ## Reporting a vulnerability
 
-If you find a security issue in Bill2Parcel, report it privately; do not open a public issue. Use GitHub's **Private vulnerability reporting**: the "Report a vulnerability" button under the repository's Security tab. `make public-gates` turns it on (with secret scanning and push protection) once the repository is public; while the repository is private, write to the repository owner instead.
+If you find a security issue in Bill2Parcel, report it privately; do not open a public issue. Use GitHub's **Private vulnerability reporting**: the "Report a vulnerability" button under the repository's Security tab. `make public-gates` turns it on (with secret scanning and push protection); the repository is public and the button is on.
 
 Include enough detail to reproduce the issue: the command or page, the input, and what happened. We will acknowledge the report and respond as the challenge timeline allows.
 
@@ -17,4 +17,4 @@ Include enough detail to reproduce the issue: the command or page, the input, an
 
 ## Handling of secrets
 
-The pre-commit hook in `.githooks/` refuses staged private paths, data files and secrets (gitleaks); CI runs gitleaks, and CodeQL once the repository is public. Then `make public-gates` turns on secret scanning and push protection. If a credential is ever committed, it must be rotated (invalidated) at once: removing it from history alone is not enough once it has been pushed.
+The pre-commit hook in `.githooks/` refuses staged private paths, data files and secrets (gitleaks); CI runs gitleaks and CodeQL, and secret scanning and push protection are on (`make public-gates`). If a credential is ever committed, it must be rotated (invalidated) at once: removing it from history alone is not enough once it has been pushed.

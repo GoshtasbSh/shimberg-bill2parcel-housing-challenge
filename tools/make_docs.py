@@ -420,9 +420,9 @@ def block_scope(s: Sources) -> str:
             "",
             "Scope today:",
             "",
-            f"- Alachua first; statewide run pending. Real data covers county FIPS "
-            f"{counties} (from data.lock); the statewide run waits for the team "
-            "lead's written approval.",
+            "- Alachua first; statewide run pending. The data.lock of this "
+            f"repository covers county FIPS {counties}; the 67-county run is in "
+            "progress and no statewide result is claimed.",
             "- Results by county and place on the public pages; parcel view in the "
             "local workbench only, until counsel answers on republishing per-parcel "
             "values (AMENDMENT-A1 A1-d).",

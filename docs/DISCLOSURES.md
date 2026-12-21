@@ -127,3 +127,17 @@ How the tool is deployed matters for every row: Bill2Parcel runs on the user's o
 | #3, #4 | high, `js/incomplete-sanitization` | `app/scripts/measure-text-widths.mjs:333-334` | A development script that edits a baseline file. The escaped keys come from the project's own baseline list, not from a user. |
 
 The alerts stay open on GitHub with this record as their justification; the three follow-ups above are planned fixes.
+
+## Test run on `main` (21 December 2026)
+
+CI run 50888358898 on commit 6709fd8: the `reproduce` and `no-llm` jobs passed; the `test` job ended with 9,570 passed, 5 failed and 37 skipped. The five failing tests are open:
+
+| Test | Where it fails | What is known |
+| --- | --- | --- |
+| `test_one_thousand_draws_on_the_sample_keep_their_speed` (`engine/tests/test_simulate.py`) | Linux CI runner | A speed check against a reference time measured on another machine |
+| `test_the_sales_and_benchmark_4_sample_run_equals_its_golden` (`engine/tests/test_states.py`) | Linux CI runner | An output hash differs from the stored reference, which was made on macOS; the test file passes on the team's Mac when run by itself |
+| `test_sample_transit_distance_equals_the_pre_v22_values` (`engine/tests/test_transit_zero_change.py`) | Linux CI runner | The same kind of hash difference; passes on the team's Mac when run by itself |
+| `test_walk_layers_change_no_benchmark_output` (`engine/tests/test_transit_zero_change.py`) | Linux CI runner | The same kind of hash difference; passes on the team's Mac when run by itself |
+| `test_every_layer_download_is_capped_at_100_mb_or_listed` (`engine/tests/test_v20_alachua_rule.py`) | Everywhere | The test does not read the `file_cap(...)` form one layer's fetch script uses; the layer's download cap itself is unchanged |
+
+The cause of the hash differences between macOS and Linux is not found. The reference files were not regenerated, because a regenerated reference would hide the difference instead of explaining it.

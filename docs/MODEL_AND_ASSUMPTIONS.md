@@ -1,5 +1,7 @@
 # Bill2Parcel: Model and Assumptions Overview
 
+**Note of 21 December 2026.** The Model & Assumptions Overview submitted to the competition as a PDF is the later text. It adds a three-county test and states which results rest on partial county coverage. Where this page and the submitted PDF differ, the PDF is correct. This page still describes the Alachua-only state of 22 November 2026.
+
 This is the Model & Assumptions Overview that the Official Rules require (section 7a, item 4). It has one numbered section for each of the seven required topics, and engine/tests/test_model_overview.py checks the headings, the length limit and the Alachua labels. Session V21 drafted it on 2026-11-22 for the team lead's review (TL-4) from docs/method.md, validation/protocol.yaml and the fitted file. It is a draft until the team lead approves it.
 
 **Status of every number on this page.** Real data covers Alachua County only (DOR county 11, FIPS 12001). The statewide run is pending the team lead's written approval (TL-6). Every result below is an Alachua result, and every real 2.x number is DIAGNOSTIC until the pre-registered gate is read. Each value names its source or is labelled `estimate` (our design choice or judgment) or NOT FOUND (we looked and found no source).
