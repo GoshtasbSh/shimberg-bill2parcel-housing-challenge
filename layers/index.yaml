@@ -103,5 +103,5 @@ layers:
     name: ACS 5-year B25031 and B25111 Alachua lines 2018 to 2020 from the sequence-based summary files (backtest origins 2020 to 2022)
     consumer_steps: []
   - id: housing-units-pep
-    name: Census PEP county housing-unit estimates (July 1), Alachua 2014 to 2024 (H0 of the stock-row numerator match)
+    name: Census PEP county housing-unit estimates (July 1), Alachua 2014 to 2025 (H0 of the stock-row numerator match)
     consumer_steps: []
