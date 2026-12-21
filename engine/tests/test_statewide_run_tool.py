@@ -680,14 +680,11 @@ def test_heavy_fits_are_limited_by_memory_and_pairs_are_not(
     import time as _time
 
     sw = _tool()
-    assert [sw.heavy_slots(g) for g in (8, 39.9, 40, 94, 157, 256)] == [
-        1,
-        1,
-        1,
-        2,
-        3,
-        6,
-    ]
+    assert [sw.heavy_slots(g, 9) for g in (8, 94, 157, 288, 1000)] == [1, 1, 2, 6, 9]
+    assert sw.heavy_slots(16, 1) == 1 and sw.heavy_slots(157, 6) == 3
+    for ram, w in ((94, 9), (157, 9), (288, 9), (288, 6)):  # inside 95% of memory
+        h = sw.heavy_slots(ram, w)
+        assert h == 1 or h * sw.HEAVY_GB + (w - h) * sw.PAIRS_GB <= 0.95 * ram
     counties = [11, 12, 13, 14, 15, 16]
     s = sw.Settings(work=tmp_path / "work", counties=counties, workers=6)
     s.work.mkdir()
@@ -727,7 +724,7 @@ def test_heavy_fits_are_limited_by_memory_and_pairs_are_not(
     monkeypatch.setattr(sw, "b2p", b2p)
     monkeypatch.setattr(sw, "fips_of", lambda co: f"120{co}")
     monkeypatch.setattr(sw, "name_of", lambda co: f"C{co}")
-    monkeypatch.setattr(sw, "heavy_slots", lambda ram_gb: 2)
+    monkeypatch.setattr(sw, "heavy_slots", lambda ram_gb, workers=1: 2)
     with pytest.raises(sw.StepFailed, match="fit pool failed"):
         sw.fit(s)
     assert peak["pairs"] > 2 and peak["fit"] == 2

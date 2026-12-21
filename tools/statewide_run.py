@@ -50,11 +50,16 @@ KILLED = "KILLED by signal"  # the last log line of a command the system killed
 # Measured peaks: Citrus 33.8 GB (147,181 parcels), Charlotte killed at 35.0 GB; the
 # peak does not follow the parcel count, so 40 GB per county leaves a margin.
 HEAVY_GB = 40
+# The fit-year pairs of one county: Miami-Dade's reached 7.6 GB (2026-12-21).
+PAIRS_GB = 8
 
 
-def heavy_slots(ram_gb: float) -> int:
-    """How many stage 1 or stage 2 fits may run at once on a machine of ram_gb."""
-    return max(1, int(ram_gb // HEAVY_GB))
+def heavy_slots(ram_gb: float, workers: int = 1) -> int:
+    """How many stage 1 or stage 2 fits may run at once on a machine of ram_gb
+    while workers counties are in progress: HEAVY_GB for each of them and PAIRS_GB
+    for each other county, inside 95% of the memory (at least 1, at most workers)."""
+    room = 0.95 * ram_gb - PAIRS_GB * workers
+    return max(1, min(workers, int(room // (HEAVY_GB - PAIRS_GB))))
 
 
 _VENV = REPO / ".venv" / "bin"
@@ -124,7 +129,9 @@ class Settings:
         if self.workers > 0:
             return self.workers
         ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-        return max(1, min((os.cpu_count() or 2) // 2, int(ram_gb // 3)))
+        # 2026-12-21: three in four cores, since stage 1 holds one core and the pairs
+        # about one and a half (measured on the statewide VM); was half the cores.
+        return max(1, min((os.cpu_count() or 2) * 3 // 4, int(ram_gb // 3)))
 
     def wanted(self) -> list[int]:
         return sorted(self.counties) if self.counties else list(ALL_COUNTIES)
@@ -558,7 +565,7 @@ def fit(s: Settings) -> dict[str, Any]:
     )
     years = ["--years", f"{s.years[0]}-{s.years[1]}"] if s.years else []
     ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    heavy = threading.BoundedSemaphore(heavy_slots(ram_gb))
+    heavy = threading.BoundedSemaphore(heavy_slots(ram_gb, s.fit_workers()))
     say(
         f"Fitting {len(counties)} counties. Each county takes minutes; the log of "
         f"each one is in {_logs(s)}."
@@ -619,7 +626,7 @@ def fit(s: Settings) -> dict[str, Any]:
     workers = s.fit_workers()
     say(
         f"{workers} counties are fitted at a time; at most "
-        f"{heavy_slots(ram_gb)} of them in stage 1 or 2 at once (memory)."
+        f"{heavy_slots(ram_gb, workers)} of them in stage 1 or 2 at once (memory)."
     )
     with ThreadPoolExecutor(max_workers=workers) as ex:
         outcome = list(
