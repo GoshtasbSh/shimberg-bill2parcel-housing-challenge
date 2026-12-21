@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import zipfile
@@ -42,6 +43,18 @@ ALL_COUNTIES = tuple(range(11, 78))  # the 67 Florida DOR county numbers, 11 to 
 STORE = "b2p.duckdb"
 ACTIVE = ("queued", "running")
 KILLED = "KILLED by signal"  # the last log line of a command the system killed
+# 2026-12-21: on the statewide server Brevard's stage 1 reached 31 GB while five other
+# counties fitted beside it, and the 94 GB machine ran out of memory. The fit-year
+# pairs stay at fit_workers at a time; the two write-fitted stages run at most one
+# per HEAVY_GB of memory at once (a county killed anyway is fitted again alone).
+HEAVY_GB = 30
+
+
+def heavy_slots(ram_gb: float) -> int:
+    """How many stage 1 or stage 2 fits may run at once on a machine of ram_gb."""
+    return max(1, int(ram_gb // HEAVY_GB))
+
+
 _VENV = REPO / ".venv" / "bin"
 # The repository's own Python (uv sync makes it); the notebook kernel may be another.
 PY = str(_VENV / "python") if (_VENV / "python").exists() else sys.executable
@@ -542,6 +555,8 @@ def fit(s: Settings) -> dict[str, Any]:
         ["--first", str(s.years[0]), "--last", str(s.years[1])] if s.years else []
     )
     years = ["--years", f"{s.years[0]}-{s.years[1]}"] if s.years else []
+    ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    heavy = threading.BoundedSemaphore(heavy_slots(ram_gb))
     say(
         f"Fitting {len(counties)} counties. Each county takes minutes; the log of "
         f"each one is in {_logs(s)}."
@@ -574,21 +589,22 @@ def fit(s: Settings) -> dict[str, Any]:
             )
         if not list(stage1.glob(f"{fips}-*.json")):
             t0 = time.perf_counter()
-            ok = b2p(
-                s,
-                [
-                    "fit",
-                    "write-fitted",
-                    "--pairs",
-                    str(pairs),
-                    "--county",
-                    str(co),
-                    *years,
-                    "--out",
-                    str(stage1),
-                ],
-                f"3-stage1-{co}",
-            )
+            with heavy:
+                ok = b2p(
+                    s,
+                    [
+                        "fit",
+                        "write-fitted",
+                        "--pairs",
+                        str(pairs),
+                        "--county",
+                        str(co),
+                        *years,
+                        "--out",
+                        str(stage1),
+                    ],
+                    f"3-stage1-{co}",
+                )
             if not ok:
                 say(f"({i}/{len(counties)}) {label}: REFUSED at stage 1")
                 return "stage 1: " + _last_error(_logs(s) / f"3-stage1-{co}.log")
@@ -599,7 +615,10 @@ def fit(s: Settings) -> dict[str, Any]:
         return None
 
     workers = s.fit_workers()
-    say(f"{workers} counties are fitted at a time.")
+    say(
+        f"{workers} counties are fitted at a time; at most "
+        f"{heavy_slots(ram_gb)} of them in stage 1 or 2 at once (memory)."
+    )
     with ThreadPoolExecutor(max_workers=workers) as ex:
         outcome = list(
             ex.map(lambda a: stage_one(*a), enumerate(counties, 1))
@@ -643,6 +662,10 @@ def fit(s: Settings) -> dict[str, Any]:
                 return f"stage 2: {type(err).__name__}: {err}"[:300]
 
         def _stage_two(co: int) -> str | None:
+            with heavy:
+                return _stage_two_run(co)
+
+        def _stage_two_run(co: int) -> str | None:
             ok = b2p(
                 s,
                 [

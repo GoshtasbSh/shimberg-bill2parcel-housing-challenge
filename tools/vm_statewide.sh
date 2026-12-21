@@ -59,7 +59,11 @@ if [ "${1:-}" != "work" ]; then
     done
     systemctl reset-failed "${UNIT}" 2>/dev/null
     # Its own unit, so the run does not end when the startup script does.
+    # OOMPolicy=continue (2026-12-21): a county fit the kernel kills for memory ends
+    # only that command; the run fits that county again alone. The default (stop)
+    # ended the whole run on the first kill.
     systemd-run --unit="${UNIT}" --description="Bill2Parcel statewide run" \
+        --property=OOMPolicy=continue \
         /bin/bash /usr/local/bin/vm_statewide.sh work
     exit 0
 fi

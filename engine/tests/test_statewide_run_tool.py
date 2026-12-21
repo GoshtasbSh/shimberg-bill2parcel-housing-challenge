@@ -670,3 +670,58 @@ def test_a_failed_verify_after_a_resumed_download_drops_the_report(
     with pytest.raises(sw.StepFailed, match="data verify failed"):
         sw.download(s)
     assert calls[0][:3] == ["data", "fetch", "--all"]
+
+
+def test_heavy_fits_are_limited_by_memory_and_pairs_are_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-21: six stage 1 fits at once ran the 94 GB server out of memory
+    import threading
+    import time as _time
+
+    sw = _tool()
+    assert [sw.heavy_slots(g) for g in (8, 29.9, 30, 64, 94, 256)] == [1, 1, 1, 2, 3, 8]
+    counties = [11, 12, 13, 14, 15, 16]
+    s = sw.Settings(work=tmp_path / "work", counties=counties, workers=6)
+    s.work.mkdir()
+    (s.work / "parcel_counts.json").write_text(
+        json.dumps({str(c): 5 for c in counties})
+    )
+    lock = threading.Lock()
+    now = {"pairs": 0, "fit": 0}
+    peak = {"pairs": 0, "fit": 0}
+
+    def busy(kind: str) -> None:
+        with lock:
+            now[kind] += 1
+            peak[kind] = max(peak[kind], now[kind])
+        _time.sleep(0.05)
+        with lock:
+            now[kind] -= 1
+
+    def pairs_tool(_s: Any, args: list[str], log: str) -> bool:
+        busy("pairs")
+        out = Path(args[args.index("--out") + 1])
+        out.mkdir(parents=True)
+        (out / "pairs.json").write_text("{}")
+        return True
+
+    def b2p(_s: Any, args: list[str], log: str) -> bool:
+        if list(args[:2]) != ["fit", "write-fitted"]:
+            return False  # the pool: the test stops here
+        busy("fit")
+        co = args[args.index("--county") + 1]
+        out = Path(args[args.index("--out") + 1])
+        out.mkdir(parents=True, exist_ok=True)
+        (out / f"120{co}-a.json").write_text("{}")
+        return True
+
+    monkeypatch.setattr(sw, "fit_year_tool", pairs_tool)
+    monkeypatch.setattr(sw, "b2p", b2p)
+    monkeypatch.setattr(sw, "fips_of", lambda co: f"120{co}")
+    monkeypatch.setattr(sw, "name_of", lambda co: f"C{co}")
+    monkeypatch.setattr(sw, "heavy_slots", lambda ram_gb: 2)
+    with pytest.raises(sw.StepFailed, match="fit pool failed"):
+        sw.fit(s)
+    assert peak["pairs"] > 2 and peak["fit"] == 2
+    assert len(list((s.work / "stage1").glob("*.json"))) == len(counties)
