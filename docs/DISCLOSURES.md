@@ -11,10 +11,10 @@ Several AI coding tools wrote code in this repository, all under human review; t
 
 | Tool | Used for (STATUS.md) | Terms |
 | --- | --- | --- |
-| OpenAI Codex | builds most sessions and runs checkers and routine gates ("Tool mix (correction)", 2026-11-10); for example V16 ("v3-h", "V16 independent checks") and F4 ("F4 venue") | NOT FOUND (which Codex plan and terms page applies is not recorded). TEAM LEAD REVIEW: cite it with the date read |
+| OpenAI Codex | builds most sessions and runs checkers and routine gates ("Tool mix (correction)", 2026-11-10); for example V16 ("v3-h", "V16 independent checks") and F4 ("F4 venue") | NOT FOUND (which Codex plan and terms page applies is not recorded). (not confirmed by the deadline) |
 | Cline with OmniRoute and UF NaviGator models | additive work ("Tool mix (correction)"; the NAVIGATOR parts of the HYBRID venues, for example "V10 venue" and "V30 venue") | Cline terms: NOT FOUND. OmniRoute terms: NOT FOUND. UF NaviGator: UF Policy 12-002 Acceptable Use https://policy.ufl.edu/policy/acceptable-use-policy/ and UF Policy 1-006 Responsible Use of AI https://policy.ufl.edu/?p=11289 (opened 2026-11-14; standalone NaviGator API terms NOT FOUND) |
 | Claude via the Anthropic API, in Cline | V05c and PA ("V05c venue", "PA venue": Cline with a Claude API key) | Anthropic Commercial Terms of Service https://www.anthropic.com/legal/commercial-terms (effective 2025-06-17; opened 2026-11-14) |
-| Claude Code (Anthropic) | the lead and review sessions, the CLAUDE parts of the HYBRID venues ("V10 venue", "V30 venue"; each venue row: "Every gate stays Claude") and the short final reviews of critical engine and security sessions ("Tool mix (correction)") | NOT FOUND (which Claude Code plan and terms page applies is not recorded). TEAM LEAD REVIEW: cite it with the date read |
+| Claude Code (Anthropic) | the lead and review sessions, the CLAUDE parts of the HYBRID venues ("V10 venue", "V30 venue"; each venue row: "Every gate stays Claude") and the short final reviews of critical engine and security sessions ("Tool mix (correction)") | NOT FOUND (which Claude Code plan and terms page applies is not recorded). (not confirmed by the deadline) |
 
 - The language model in the product never computes a number: it only proposes rules with verbatim quotes from the bill, and a person approves each rule (README).
 
@@ -29,7 +29,7 @@ Bill2Parcel incorporates no model weights or embeddings. The rule compiler calls
 | OpenAI models (user's choice, user's own key) | `api.openai.com` (`engine/b2p/compiler/llm_hosts.yaml`) | OpenAI Services Agreement https://openai.com/policies/services-agreement/ (updated 2025-12-01, effective 2026-01-01; README, opened 2026-11-14) | Paid API; the user supplies the key |
 | A local loopback model (local mode only, `B2P_LOCAL_MODE=1`) | the user's own machine | the terms of the model the user runs | none from Bill2Parcel |
 
-TEAM LEAD REVIEW: quote the Gemma 4 licence and the Gemma terms of use from Google's page with the access date, and state any use restrictions (team note N8; RUNBOOK-v2 item 33).
+The Gemma 4 licence and terms of use were not confirmed by the deadline (NOT FOUND).
 
 # External APIs and Hosted Services
 
@@ -38,7 +38,7 @@ TEAM LEAD REVIEW: quote the Gemma 4 licence and the Gemma terms of use from Goog
 | UF NaviGator (`api.ai.it.ufl.edu`) | compiling a new bill with the default model | Needs a UF account and NaviGator key, so access lapses for users outside UF. Free paths stay: provider `none` (hand-written rules) and a local model | see the model table |
 | Anthropic API, OpenAI API | compiling with the user's own key, if chosen | paid, on the user's own account | see the model table |
 | Public data sources (Census, FEMA, BTS, Federal Reserve, Florida DOR, FGIO, FDEP, OIR, Florida Housing, county and city open data, UF BEBR) | `b2p data fetch`, once per layer and refresh | public downloads, no account or key (OpenFEMA is a keyless public API); a publisher could move or retire a file; `data.lock` records the URL, date and sha256 of every fetched file | the licence text of each source is quoted verbatim in `NOTICE`; the per-dataset table is `docs/DATA_PROVENANCE.md` |
-| GitHub Actions, Dependabot, CodeQL (CodeQL once the repository is public) | CI only, not needed to run the tool | free for public repositories | GitHub terms (not quoted here) |
+| GitHub Actions, Dependabot, CodeQL (CodeQL) | CI only, not needed to run the tool | free for public repositories | GitHub terms (not quoted here) |
 | Photon geocoder (`photon.komoot.io`, run by komoot) | the parcel lookup's address box: suggestions for any US address while it is typed | free, no account or key; its terms ask for fair use, throttle extensive use and do not guarantee availability, so it could lapse; the box then suggests store parcels only | Photon "Terms of Use" on https://photon.komoot.io/ (read 2026-11-25); OpenStreetMap data under the ODbL (https://www.openstreetmap.org/copyright, read 2026-11-25) |
 
 The parcel lookup's address box sends what is typed (three characters or more, not a parcel id) to photon.komoot.io, the Photon geocoder that komoot runs on OpenStreetMap data (ODbL; credit: © OpenStreetMap contributors), unless `B2P_GEOCODER=off`. The call goes through the engine's one HTTP guard to that host only, with no redirect and a 2 second limit, carries a generic User-Agent and no other data, and the typed text is never logged. A workbench bound to a non-loopback host never calls it. Store parcels are always matched locally first.
@@ -47,7 +47,7 @@ Every number the tool shows is computed locally from the fetched data; no servic
 
 # Dependency Licenses
 
-The SBOM is the source of truth: `make sbom` (CI, CycloneDX via `uv export` and cdxgen) and `make sbom-local` (offline, this draft): 264 components from `uv.lock` and `app/pnpm-lock.yaml`, every licence read from the package's own installed metadata and either permissive or flagged (`sbom/local/licences.md`, generated 2026-11-22). Exceptions:
+The SBOM is the source of truth: `make sbom` (CI, CycloneDX via `uv export` and cdxgen) and `make sbom-local` (offline; the source of this table): 264 components from `uv.lock` and `app/pnpm-lock.yaml`, every licence read from the package's own installed metadata and either permissive or flagged (`sbom/local/licences.md`, generated 2026-11-22). Exceptions:
 
 | Dependency | License | Runtime or dev-only | Notes |
 | ---------- | ------- | ------------------- | ----- |
@@ -55,14 +55,14 @@ The SBOM is the source of truth: `make sbom` (CI, CycloneDX via `uv export` and 
 | axe-core 4.14.0, @axe-core/playwright 4.14.0 | MPL-2.0 | dev-only | accessibility test gate only. Flagged |
 | hypothesis 6.168.5 | MPL-2.0 | dev-only | property tests only. Flagged |
 | pathspec 1.1.1 | MPL-2.0 | dev-only | tooling dependency. Flagged |
-| certifi 2026.7.22 | MPL-2.0 | runtime | CA certificate bundle, a dependency of pyogrio (and of httpx in dev); used unmodified. Flagged |
+| certifi 2026.10.18 | MPL-2.0 | runtime | CA certificate bundle, a dependency of pyogrio (and of httpx in dev); used unmodified. Flagged |
 | shapely 2.1.2 | BSD-3-Clause | runtime | the wheel bundles GEOS under LGPLv2.1 (`shapely-2.1.2.dist-info/licenses/LICENSE_GEOS`), dynamically linked. Flagged |
 | numpy 2.5.3, scipy 1.18.1 | BSD-3-Clause (numpy: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0) | runtime | the wheels bundle the GCC runtime libraries (libgfortran, libgcc, libquadmath) under the GPL with the GCC Runtime Library Exception (their dist-info LICENSE files). Flagged |
 | xlrd 2.0.2 | BSD (variant not stated) | runtime | the classifier says BSD; its licence text is not a plain 2- or 3-clause BSD. Flagged for reading |
 | colorama 0.4.6 | NOT FOUND | dev-only | Windows-only, not installed on the machine that built this SBOM. Flagged |
 | 24 other-platform binaries (14 `@rolldown/binding-*` 1.2.12, 10 `lightningcss-*` 1.33.0 for Linux, Windows, Android, FreeBSD, OpenHarmony and macOS x64) | NOT FOUND | dev-only | optional platform packages never installed on this Mac, so their licence was not read offline. Flagged |
 
-TEAM LEAD REVIEW: approve each flagged row or replace the package (RUNBOOK-v2 V03 TEAM LEAD line on MPL-2.0 lightningcss). Every other component is MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, PSF-2.0, Python-2.0, CC0-1.0, BlueOak-1.0.0, MIT-0, Zlib, Unlicense, OFL-1.1 (the two bundled fonts) or CC-BY-4.0 (data files).
+Decision (team lead, 21 December 2026): the flagged rows are kept as listed. The runtime ones (certifi, shapely, numpy, scipy, xlrd) are used unmodified, installed from PyPI by the user and not redistributed; the others are development-only and are not shipped. Details are in `THIRD_PARTY_NOTICES.md`, section 4. Every other component is MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, PSF-2.0, Python-2.0, CC0-1.0, BlueOak-1.0.0, MIT-0, Zlib, Unlicense, OFL-1.1 (the two bundled fonts) or CC-BY-4.0 (data files).
 
 # Generated or Copied Code
 
@@ -94,7 +94,7 @@ Open alerts before: 43. Open after the merges, read from the GitHub API at 14:25
 
 ## Code scanning (CodeQL)
 
-GitHub Actions was disabled on the repository; it was enabled on 21 December 2026 and the `codeql` workflow was run once on `main` at commit `14ccc730` (run 50881746355, Python and JavaScript/TypeScript, both jobs succeeded). Open findings read from the GitHub API at 14:45 EST: 1 critical, 33 high, 3 medium. No code was changed. Each finding is justified below from the flagged lines at commit `14ccc730`. Where a guard was not read, the row says so.
+GitHub Actions was disabled on the repository; it was enabled on 21 December 2026 and the `codeql` workflow was run once on `main` at commit `14ccc730` (run 50881746355, Python and JavaScript/TypeScript, both jobs succeeded). Open findings read from the GitHub API at 14:45 EST: 1 critical, 32 high, 3 medium (36 in all). No code was changed. Each finding is justified below from the flagged lines at commit `14ccc730`. Where a guard was not read, the row says so.
 
 How the tool is deployed matters for every row: Bill2Parcel runs on the user's own machine (API on loopback, single user). The person sending input is the person who owns the machine and the files.
 
@@ -130,14 +130,13 @@ The alerts stay open on GitHub with this record as their justification; the thre
 
 ## Test run on `main` (21 December 2026)
 
-CI run 50888358898 on commit 6709fd8: the `reproduce` and `no-llm` jobs passed; the `test` job ended with 9,570 passed, 5 failed and 37 skipped. The five failing tests are open:
+CI run 50905442197 on commit a0847a8: the `reproduce` and `no-llm` jobs passed; the `test` job ended with 9,571 passed, 4 failed and 37 skipped. The suite does not pass in full on a clean Linux checkout. The four failing tests are open:
 
 | Test | Where it fails | What is known |
 | --- | --- | --- |
 | `test_one_thousand_draws_on_the_sample_keep_their_speed` (`engine/tests/test_simulate.py`) | Linux CI runner | A speed check against a reference time measured on another machine |
-| `test_the_sales_and_benchmark_4_sample_run_equals_its_golden` (`engine/tests/test_states.py`) | Linux CI runner | An output hash differs from the stored reference, which was made on macOS; the test file passes on the team's Mac when run by itself |
 | `test_sample_transit_distance_equals_the_pre_v22_values` (`engine/tests/test_transit_zero_change.py`) | Linux CI runner | The same kind of hash difference; passes on the team's Mac when run by itself |
 | `test_walk_layers_change_no_benchmark_output` (`engine/tests/test_transit_zero_change.py`) | Linux CI runner | The same kind of hash difference; passes on the team's Mac when run by itself |
 | `test_every_layer_download_is_capped_at_100_mb_or_listed` (`engine/tests/test_v20_alachua_rule.py`) | Everywhere | The test does not read the `file_cap(...)` form one layer's fetch script uses; the layer's download cap itself is unchanged |
 
-The cause of the hash differences between macOS and Linux is not found. The reference files were not regenerated, because a regenerated reference would hide the difference instead of explaining it.
+`test_the_sales_and_benchmark_4_sample_run_equals_its_golden` (`engine/tests/test_states.py`) failed in the run on commit 6709fd8 (run 50888358898: 9,570 passed, 5 failed) and passed in this run; the cause of the change is not found. The cause of the hash differences between macOS and Linux is not found. The reference files were not regenerated, because a regenerated reference would hide the difference instead of explaining it.

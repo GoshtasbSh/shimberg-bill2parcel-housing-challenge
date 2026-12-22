@@ -1,4 +1,4 @@
-# Third-party notices (draft for the release)
+# Third-party notices
 
 This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five new dependencies added by the lead on 2026-11-23 for the bill piece reader; rapidfuzz, geopy and geopy's one dependency geographiclib added by the lead on 2026-11-25 for the parcel lookup's address type-ahead, licences read from the installed package metadata) with its licence, and says exactly what the five flagged runtime dependencies bundle, from each package's own metadata and licence files. Session F7 drafted it at the project lead's request on 2026-11-22 from the offline licence scan (`make sbom-local`, `tools/sbom_local.py`) on main 80c4f4c. It is a list of facts for the team lead's review, not legal advice.
 
@@ -24,7 +24,7 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
 | argon2-cffi-bindings | 26.2.0 | MIT | License-Expression | - |
 | b2p | 0.0.0 | Apache-2.0 | first-party: repository LICENSE | - |
 | b2p-api | 0.0.0 | Apache-2.0 | first-party: repository LICENSE | - |
-| certifi | 2026.7.22 | MPL-2.0 | License field | see section 3 |
+| certifi | 2026.10.18 | MPL-2.0 | License field | see section 3 |
 | cffi | 2.1.1 | MIT-0 | License-Expression | - |
 | charset-normalizer | 3.5.3 | MIT | License field | - |
 | click | 8.5.0 | BSD-3-Clause | License-Expression | - |
@@ -49,7 +49,7 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
 | pydantic | 2.13.5 | MIT | License-Expression | - |
 | pydantic-core | 2.46.5 | MIT | License-Expression | - |
 | pyogrio | 0.13.0 | MIT | classifier | - |
-| pypdf | 6.19.0 | BSD-3-Clause | License-Expression | - |
+| pypdf | 6.21.4 | BSD-3-Clause | License-Expression | - |
 | pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0 | License field (also bundles the PDFium binary; its dependency licences ship in the wheel's dist-info) | review |
 | pyproj | 3.8.0 | MIT | License-Expression | - |
 | python-multipart | 0.0.32 | Apache-2.0 | License-Expression | - |
@@ -106,9 +106,9 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
 - Licence files: `LICENSE.txt` and `LICENSE_GEOS` (both `License-File` in METADATA). `LICENSE_GEOS` says the binary distribution bundles Geometry Engine Open Source (GEOS), files `libgeos-*.so.*`, `libgeos_c-*.so.*`, `libgeos.dylib`, `libgeos_c.dylib`, `geos-*.dll`, `geos_c-*.dll`, availability https://libgeos.org, licence "LGPLv2.1", followed by the GNU Lesser General Public License version 2.1 text. A licence text URL is NOT FOUND in that file.
 - Installed here: `shapely/.dylibs/` holds `libgeos.3.13.1.dylib` and `libgeos_c.1.19.2.dylib`.
 
-### 3.4 certifi 2026.7.22 (licence MPL-2.0, `License` field and classifier)
+### 3.4 certifi 2026.10.18 (licence MPL-2.0, `License` field and classifier)
 
-- Licence file: `certifi-2026.7.22.dist-info/licenses/LICENSE`. It says the package "contains a modified version of ca-bundle.crt", the Mozilla CA root certificates extracted from `certdata.txt`, under the Mozilla Public License 2.0, licence text URL http://mozilla.org/MPL/2.0/ (as written in the file).
+- Licence file: `certifi-2026.10.18.dist-info/licenses/LICENSE`. It says the package "contains a modified version of ca-bundle.crt", the Mozilla CA root certificates extracted from `certdata.txt`, under the Mozilla Public License 2.0, licence text URL http://mozilla.org/MPL/2.0/ (as written in the file).
 
 ### 3.5 xlrd 2.0.2 (licence "BSD", `License` field and classifier; variant not stated)
 
@@ -117,13 +117,12 @@ This file lists every runtime dependency of Bill2Parcel (pdfplumber and its five
   - earlier work, copyright David Giffin: four clauses, including clause 3 (advertising materials must display "This product includes software developed by David Giffin") and clause 4 (every redistribution must keep that acknowledgment).
 - A licence text URL is NOT FOUND in the file; no SPDX id is declared.
 
-## 4. What the team lead must decide (TL-5)
+## 4. Licence exceptions kept, and why
 
-Facts only; each item is a decision for the team lead, with counsel where the team lead wants it.
+Decision of the team lead, 21 December 2026: the team keeps the runtime packages below as they are. Each is installed by the user from PyPI, is used unmodified and is not redistributed by Bill2Parcel (section 1).
 
-- **numpy and scipy, GCC runtime under GPL-3.0-or-later WITH GCC-exception-3.1, and libquadmath under LGPL-2.1-or-later:** whether these bundled libraries fit the challenge's dependency licence rule, and what DISCLOSURES records for them. Bill2Parcel does not redistribute these wheels (section 1); users install them from PyPI.
-- **shapely, GEOS under LGPL-2.1:** the same decision for the bundled GEOS libraries.
-- **certifi, MPL-2.0 (the CA bundle):** whether to approve it as a runtime dependency, and what DISCLOSURES records.
-- **xlrd, two BSD-style licences, one with an advertising clause:** whether to approve it, and whether the acknowledgment "This product includes software developed by David Giffin" must appear in Bill2Parcel's docs; or replace it.
-- **Where to publish this file:** as `THIRD_PARTY_NOTICES.md` in the repo, in the release folder beside `NOTICE`, or both.
+- **numpy and scipy:** their wheels bundle the GCC runtime under GPL-3.0-or-later WITH GCC-exception-3.1, and libquadmath under LGPL-2.1-or-later. Kept.
+- **shapely:** its wheel bundles the GEOS libraries under LGPL-2.1, dynamically linked. Kept.
+- **certifi:** the CA certificate bundle, MPL-2.0. Kept.
+- **xlrd:** two BSD-style licences, one with an advertising clause. Kept. As that clause asks: this product includes software developed by David Giffin.
 - The 31 flagged dev-only components (25 with no declared licence or not installed here, 6 MPL-2.0) are not in this file; they are not shipped and stay in `sbom/local/licences.md`.

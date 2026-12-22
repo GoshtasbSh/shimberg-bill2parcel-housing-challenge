@@ -11,7 +11,7 @@ Include enough detail to reproduce the issue: the command or page, the input, an
 
 ## Scope
 
-- The API binds to 127.0.0.1 only, answers only the hosts `127.0.0.1` and `localhost`, and accepts writes only from an allowed `Origin` or with the header `X-B2P-Client: app` (README, API).
+- The API binds to 127.0.0.1 by default (another address is refused unless login, TLS and an https origin are configured, docs/DEPLOY.md), answers only the hosts `127.0.0.1` and `localhost`, and accepts writes only from an allowed `Origin` or with the header `X-B2P-Client: app` (README, API).
 - A language-model key you enter is held in memory for one job and is never stored, printed or logged (README, Disclosure of AI and external services). A report that shows a key reaching a file, a log or a response is in scope.
 - The static judged site (`make publish`) serves only published runs; a path that makes it read or ship another file is in scope.
 

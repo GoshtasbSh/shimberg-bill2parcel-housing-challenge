@@ -2,9 +2,9 @@
 
 **Note of 21 December 2026.** The Model & Assumptions Overview submitted to the competition as a PDF is the later text. It adds a three-county test and states which results rest on partial county coverage. Where this page and the submitted PDF differ, the PDF is correct. This page still describes the Alachua-only state of 22 November 2026.
 
-This is the Model & Assumptions Overview that the Official Rules require (section 7a, item 4). It has one numbered section for each of the seven required topics, and engine/tests/test_model_overview.py checks the headings, the length limit and the Alachua labels. Session V21 drafted it on 2026-11-22 for the team lead's review (TL-4) from docs/method.md, validation/protocol.yaml and the fitted file. It is a draft until the team lead approves it.
+This is the Model & Assumptions Overview that the Official Rules require (section 7a, item 4). It has one numbered section for each of the seven required topics, and engine/tests/test_model_overview.py checks the headings, the length limit and the Alachua labels. Session V21 drafted it on 2026-11-22 from docs/method.md, validation/protocol.yaml and the fitted file.
 
-**Status of every number on this page.** Real data covers Alachua County only (DOR county 11, FIPS 12001). The statewide run is pending the team lead's written approval (TL-6). Every result below is an Alachua result, and every real 2.x number is DIAGNOSTIC until the pre-registered gate is read. Each value names its source or is labelled `estimate` (our design choice or judgment) or NOT FOUND (we looked and found no source).
+**Status of every number on this page.** Real data covers Alachua County only (DOR county 11, FIPS 12001). The 67-county run is in progress; no statewide result is claimed (TL-6). Every result below is an Alachua result, and every real 2.x number is DIAGNOSTIC until the pre-registered gate is read. Each value names its source or is labelled `estimate` (our design choice or judgment) or NOT FOUND (we looked and found no source).
 
 Main sources:
 - the method page, docs/method.md (section numbers are given as "method §n");
@@ -39,7 +39,7 @@ Main sources:
 Compiled Live Local Act rules files (rules/livelocal*.yaml) run on the same path; on real Alachua data rules r008, r095, r009, r011, r023 and r026 are listed as missing columns (`docs/reports/v2/session-V27a.md`), because the parcel columns `available_parking_dist_m` and `in_tod_area` are not built yet.
 
 **Scope.**
-- Geography: Florida. The engine runs any county set and aggregates to the state. The real data on this machine is Alachua only, and the statewide run waits for TL-6.
+- Geography: Florida. The engine runs any county set and aggregates to the state. The real data on this machine is Alachua only, and a three-county test and the 67-county run are described in the README (TL-6).
 - Unit of analysis: the parcel. Parcels with identical inputs are grouped into atoms and priced once. The reference run had 63,478 atoms (run 08d346a2, method §25).
 - Horizon: 5 years (`simulation_horizon_years` 5, estimate).
 - Draws: 1,024 (`simulation_draws`, estimate). Seed: 42 (`simulation_seed`).
@@ -132,7 +132,7 @@ Cleaning steps (docs/data.md has each in full):
 3. **Place.** Each parcel's point is located in a city or left unincorporated. Alachua: 58,445 in 9 cities, 50,493 outside.
 4. **Vacant lots.** For vacant use code 000, a missing living area means no dwelling (0 sq ft), not a missing input (`vacant_use_codes` [0], estimate).
 5. **Never fill a gap with 0.** A layer that is not fetched leaves its columns NULL, never 0. A NOT FOUND rule value marks the parcel as a missing input (`not_found_as_missing_input` true, estimate) rather than guessing.
-6. **Transit distance.** It is measured on the walk network (TIGER roads, 805 m buffer across county lines, cutoff 1,609.344 m).
+6. **Transit distance.** The transit benchmark counts a parcel as near transit when its straight-line distance to a stop in the listed stop file is at most 800 m (`rules/transit-benchmark.yaml`). Distances are stored up to 1,609.344 m (1 mile), which is a data cutoff, not the threshold. A walk-network distance is also built (TIGER roads, 805 m buffer across county lines) but the benchmark does not use it. Outside Alachua there is no stop file, so transit is not modelled there.
 7. **Data rules.** Raw downloads are deleted after conversion. The parcel file is read in place and never copied. Only Alachua and its neighbours' road files are fetched on this machine.
 
 ## 4. Methodological approach (equations, logic flows, scenario definitions)
@@ -175,7 +175,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 
 ## 5. Limitations and known edge cases
 
-- **One county.** Alachua alone is fitted and run. Regional and state pooling of the alphas (ANOVA, shrunk, D-1.23) is "not identified on 1 county (A3)" until Phase S. The statewide figure is pending TL-6.
+- **One county.** Alachua alone is fitted and run. Regional and state pooling of the alphas (ANOVA, shrunk, D-1.23) is "not identified on 1 county (A3)" until Phase S. No statewide figure exists yet; the 67-county run is in progress (TL-6).
 - **Builder response at floor.** The study elasticity (high 0.4741) is below the model's mechanical response (e0 0.5126). beta is therefore held at 0, and its effect is shown only in the sweep (A5).
 - **Fit-year zoning NOT FOUND.** The 2016-2019 fit uses today's zoning rules (fitted file `methods` note), so a rule change inside the fit window is not seen.
 - **Thin small-multiplex history.** The 2-4 unit classes are pooled (A4). The 3-4 unit class alone cannot be fitted.
@@ -223,7 +223,7 @@ Each draw's difference is at most the ceiling minus today, and equals it where t
 
 **Not appropriate.**
 - A forecast of total construction, a permit count for one parcel, or a market price.
-- A statewide figure before TL-6.
+- A statewide figure: the 67-county run is in progress (TL-6).
 - Quoting a demand-limited headline as the bill's supply effect.
 - Treating a DIAGNOSTIC 2.x number as validated before the gate.
 - Using proxy-zoning parcels as legal zoning determinations.
